@@ -13,7 +13,7 @@ export function NetworkStatusBadge({ profile }: { profile: ProfileSummary }): JS
   const fingerprint = profile.networkState?.running?.fingerprint ?? profile.networkState?.saved?.fingerprint;
   useEffect(() => { generation.current++; setLabel(null); setError(null); return () => { generation.current++; }; }, [fingerprint]);
   const mode = profile.networkState?.running?.mode ?? profile.network?.mode;
-  const name = mode === "chain" ? t("manager.chain") : mode === "app" ? t("manager.app") : mode === "profile" ? t("manager.single") : t("manager.direct");
+  const name = mode === "xray" ? t("xray.useInstance") : mode === "chain" ? t("manager.chain") : mode === "app" ? t("manager.app") : mode === "profile" ? t("manager.single") : t("manager.direct");
   async function test(): Promise<void> {
     const captured = generation.current; setBusy(true); setLabel(null); setError(null);
     try {

@@ -35,6 +35,7 @@ for (const entry of await readdir(linkRoot)) {
   links.push({ name: entry, target: resolve(linkRoot, await readlink(path)) });
 }
 try {
+  await run('scripts/prepare-xray.mjs', []);
   await run('node_modules/electron-vite/bin/electron-vite.js', ['build']);
   await run('scripts/strip-workspace-symlinks.cjs', []);
   await run('node_modules/electron-builder/cli.js', ['--config', buildConfig, '--win', '--x64', '--dir', '--publish', 'never']);

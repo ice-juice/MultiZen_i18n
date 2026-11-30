@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve, relative, isAbsolute, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath,pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 
@@ -14,7 +14,8 @@ try {
   const data = join(owned, 'data');
   await mkdir(data);
   const entry = join(owned, 'main.cjs');
-  await build({ entryPoints: [join(root, 'scripts/fixtures/network-store-electron.ts')], outfile: entry, bundle: true, platform: 'node', format: 'cjs', external: ['electron', 'better-sqlite3'], logLevel: 'warning' });
+  const fixture=process.argv.includes('--xray-network')?'xray-network-electron.ts':'network-store-electron.ts';
+  await build({ entryPoints: [join(root, 'scripts/fixtures',fixture)], outfile: entry, bundle: true, platform: 'node', format: 'cjs', define:{'import.meta.url':JSON.stringify(pathToFileURL(join(root,'tests/fixtures/networkServers.ts')).href)},external: ['electron', 'better-sqlite3','electron-updater','extract-zip','camoufox-js','camoufox-js/*'], logLevel: 'warning' });
   const env = { ...process.env, MULTIZEN_NETWORK_STORE_TEST_DATA: data };
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(require('electron'), [entry], { cwd: root, env, windowsHide: true, stdio: 'inherit' });

@@ -99,7 +99,7 @@ async function main() {
   const archive = join(root, "network.mzar");
   await exportProfile(manager.get(p.id)!, "fixture-passphrase", archive, { proxies: manager.proxies.archive([a.id, bId]) });
   const raw = await readFile(archive);
-  assert.equal(raw.readUInt16BE(4), 3);
+  assert.equal(raw.readUInt16BE(4), 4);
   assert.equal(raw.includes(Buffer.from("archive-secret")), false);
   await assert.rejects(importProfile(archive, "wrong", join(root, "wrong")));
   const imported = await importProfile(archive, "fixture-passphrase", join(root, "profiles"), { idTaken: id => !!manager.get(id) });
@@ -110,12 +110,33 @@ async function main() {
   assert.notEqual(restoredRoute.exitProxyId, bId);
   assert.equal(manager.proxies.resolve(restoredRoute.exitProxyId).password, "archive-secret");
   assert.deepEqual(manager.get(p.id)?.network, route);
-  const future = Buffer.from(raw); future.writeUInt16BE(4, 4);
+  const future = Buffer.from(raw); future.writeUInt16BE(5, 4);
   const futurePath = join(root, "future.mzar"); await writeFile(futurePath, future);
   await assert.rejects(importProfile(futurePath, "fixture-passphrase", join(root, "future")), /Unsupported archive version/);
   assert.throws(() => manager.insertImportedNetwork({ ...p, id: "rollback-import" }, [{ id: a.id, name: "incomplete", endpoint: manager.proxies.resolve(a.id) }]), code("NETWORK_ARCHIVE_INVALID"));
   assert.equal(manager.get("rollback-import"), null);
-  checks.push("v3 encrypted archive roundtrip remaps IDs and credentials, rejects bad passphrases/future versions/incomplete proxy snapshots");
+  checks.push("v4 ordinary archive roundtrip remaps IDs and credentials, rejects bad passphrases/future versions/incomplete proxy snapshots");
+  const vlessInput={type:"vless" as const,name:"Synthetic VLESS",host:"node.invalid",port:443,uuid:"e2150a8a-f3c3-4eab-8370-4562f67e6049",vless:{version:1 as const,transport:"tcp" as const,security:"tls" as const,serverName:"node.invalid",fingerprint:"chrome" as const,alpn:[],flow:"" as const}};
+  const node=manager.proxies.vless.create(vlessInput);const instance=manager.xrayInstances.create("Shared service",node.id);
+  assert.equal(JSON.stringify(manager.proxies.vless.list()).includes(vlessInput.uuid),false);
+  const uuidCipher=(inspect.prepare("SELECT secret FROM proxy_catalog WHERE id=?").get(node.id) as {secret:Buffer}).secret;
+  assert.equal(uuidCipher.includes(Buffer.from(vlessInput.uuid)),false);
+  manager.proxies.vless.update(node.id,1,{...vlessInput,uuid:""});assert.equal(manager.proxies.vless.resolve(node.id).uuid,vlessInput.uuid);
+  assert.throws(()=>manager.proxies.vless.delete(node.id,2),code("PROXY_IN_USE"));
+  manager.validateInstanceReady=()=>{throw Object.assign(new Error(),{errorCode:"XRAY_NOT_READY"});};
+  assert.throws(()=>manager.create({name:"disabled",network:{version:1,mode:"xray",instanceId:instance.id}}),code("XRAY_NOT_READY"));
+  manager.validateInstanceReady=()=>{};
+  const xp=manager.create({name:"VLESS archive",network:{version:1,mode:"xray",instanceId:instance.id}});
+  manager.validateInstanceReady=()=>{throw Object.assign(new Error(),{errorCode:"XRAY_NOT_READY"});};
+  manager.update(xp.id,{name:"Edit while stopped",network:xp.network});
+  const xarchive=join(root,"xray.mzar");await exportProfile(xp,"fixture-passphrase",xarchive,{xray:{instances:[instance],nodes:[manager.proxies.vless.resolve(node.id)]}});
+  assert.equal((await readFile(xarchive)).includes(Buffer.from(vlessInput.uuid)),false);
+  const xi=await importProfile(xarchive,"fixture-passphrase",join(root,"profiles"),{idTaken:id=>!!manager.get(id)});
+  const xr=manager.insertImportedNetwork(xi,xi.proxyArchive??[],xi.xrayArchive);
+  const xid=(xr.network as {instanceId:string}).instanceId;assert.notEqual(xid,instance.id);assert.equal(manager.xrayInstances.get(xid).enabled,false);
+  assert.equal(manager.proxies.vless.resolve(manager.xrayInstances.get(xid).proxyId).uuid,vlessInput.uuid);
+  assert.throws(()=>manager.xrayInstances.delete(instance.id),code("XRAY_IN_USE"));
+  checks.push("VLESS UUID OS encryption and blank retention; disabled instances rejected for new selection; v4 remaps nodes/instances and imports disabled");
   for (const version of [1, 2]) {
     const oldArchive = await importProfile(join(process.cwd(), `tests/fixtures/network-legacy-v${version}.mzar`), "legacy-fixture", join(root, "legacy-imports"));
     assert.equal(oldArchive.name, `Legacy archive v${version}`);
@@ -124,6 +145,9 @@ async function main() {
     manager.insertImported(oldArchive);
   }
   checks.push("pre-change exporter v1/v2 fixtures import with their original single-proxy semantics");
+  const oldV3=await importProfile(join(process.cwd(),"tests/fixtures/network-legacy-v3.mzar"),"legacy-fixture",join(root,"legacy-imports"));
+  assert.equal(oldV3.network?.mode,"profile");const migratedV3=manager.insertImportedNetwork(oldV3,oldV3.proxyArchive!);
+  assert.equal(manager.proxies.get((migratedV3.network as {proxyId:string}).proxyId).host,"legacy.example");checks.push("v3 fixture from committed 0.4.3 exporter imports and remaps ordinary catalog references");
   inspect.close(); manager.close();
   const reopened = new ProfileManager({ dbPath, profilesRoot: join(root, "profiles"), proxySecrets: codec });
   assert.deepEqual(reopened.get(p.id)?.network, route);

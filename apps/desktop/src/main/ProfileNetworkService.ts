@@ -5,16 +5,19 @@ import type { ProfileManager } from "@multizen/profile-manager";
 import { startRouteBridge, type BridgeHandle } from "./socks5Bridge";
 import { probeProxyGeo, type ProxyGeoResult } from "./proxyGeo";
 import { RouteHttpsAgent } from "./network/RouteHttpsAgent";
+import type { VlessRuntimeService, XrayLease } from "./xray/VlessRuntimeService";
 
-export interface ApplicationRoute { mode: "system" | "direct" | "proxy"; endpoint?: ProxyEndpoint; id?: string; revision?: number; }
+export interface ApplicationRoute { mode: "system" | "direct" | "proxy" | "xray"; instanceId?:string; endpoint?: ProxyEndpoint; id?: string; revision?: number; }
 export interface ResolvedProfileRoute {
   summary: NetworkRouteSummary;
   hops: ProxyEndpoint[];
   refs: Array<{ id: string; role: "upstream" | "exit" }>;
   direct: boolean;
+  instance?: {id:string;generation:string};
 }
-export interface RunningProfileRoute extends ResolvedProfileRoute { bridge?: BridgeHandle; profileId: string; profileName: string; }
+export interface RunningProfileRoute extends ResolvedProfileRoute { bridge?: BridgeHandle; lease?:XrayLease; profileId: string; profileName: string; }
 interface Dependencies {
+  xray?:VlessRuntimeService;
   profiles: ProfileManager;
   getApplicationRoute(): ApplicationRoute;
   /** Injectable only for deterministic state/race tests. Production uses RouteHttpsAgent. */
@@ -39,6 +42,8 @@ export class ProfileNetworkService {
     const labels: NetworkRouteSummary["hops"] = [];
     const revisions: unknown[] = [];
     let direct = network?.mode === "direct";
+    let instance:ResolvedProfileRoute["instance"];
+    const xray=(id:string):void=>{if(!this.deps.xray)throw networkError("XRAY_NOT_READY");const r=this.deps.xray.inspect(id);hops.push(r.endpoint);instance={id,generation:r.generation};revisions.push([id,r.generation]);labels.push({id,name:r.name+" · "+r.node.name,type:"vless",host:r.node.host,port:r.node.port,hasAuth:true});};
     const catalog = (id: string, role: "upstream" | "exit"): void => {
       const record = this.deps.profiles.proxies.get(id);
       assertProxyRole(record, role);
@@ -48,6 +53,7 @@ export class ProfileNetworkService {
     };
     const application = (required: boolean): void => {
       const app = this.deps.getApplicationRoute();
+      if(app.mode==="xray"){xray(app.instanceId!);return;}
       if (app.mode === "system") throw networkError("NETWORK_SYSTEM_UNSUPPORTED");
       if (app.mode === "direct") { if (required) throw networkError("NETWORK_UPSTREAM_REQUIRED"); direct = true; return; }
       if (!app.endpoint) throw networkError("NETWORK_UPSTREAM_REQUIRED");
@@ -60,10 +66,11 @@ export class ProfileNetworkService {
     if (!network && profile.proxy) {
       const endpoint = normalizeProxyEndpoint(profile.proxy); hops.push(endpoint);
       labels.push({ name: "", type: endpoint.type, host: endpoint.host, port: endpoint.port, hasAuth: !!endpoint.username });
-    } else if (network?.mode === "app") application(false);
+    } else if(network?.mode==="xray")xray(network.instanceId);
+    else if (network?.mode === "app") application(false);
     else if (network?.mode === "profile") catalog(network.proxyId, "exit");
     else if (network?.mode === "chain") {
-      if (network.upstream.source === "app") application(true); else catalog(network.upstream.proxyId, "upstream");
+      if (network.upstream.source === "app") application(true); else if(network.upstream.source==="xray")xray(network.upstream.instanceId);else catalog(network.upstream.proxyId, "upstream");
       catalog(network.exitProxyId, "exit");
     }
     if (hops.length === 2 && hops[0]!.host === hops[1]!.host && hops[0]!.port === hops[1]!.port) throw networkError("NETWORK_LOOP");
@@ -71,7 +78,7 @@ export class ProfileNetworkService {
       if (running.bridge && ["127.0.0.1", "localhost", "::1"].includes(hop.host) && hop.port === running.bridge.port) throw networkError("NETWORK_LOOP");
     }
     const fingerprint = createHmac("sha256", this.key).update(JSON.stringify({ network, hops, revisions, direct })).digest("hex");
-    return { hops, refs, direct, summary: { mode, fingerprint, hops: labels } };
+    return { hops, refs, direct,instance, summary: { mode, fingerprint, hops: labels } };
   }
 
   prepare(profile: Profile): Promise<RunningProfileRoute> {
@@ -84,10 +91,11 @@ export class ProfileNetworkService {
     this.active.set(profile.id, running);
     const pending = (async () => {
       try {
-        if (route.hops.length) running.bridge = await startRouteBridge(route.hops);
+        if(route.instance)running.lease=this.deps.xray!.acquire(route.instance.id,{id:profile.id,name:profile.name,kind:"environment"},route.instance.generation);
+        if (route.hops.length) running.bridge = await startRouteBridge(route.hops,{signal:running.lease?.signal,assertRoute:running.lease?.assert});
         if (this.disposed || this.active.get(profile.id) !== running) { await running.bridge?.close(); throw networkError("NETWORK_ABORTED"); }
         return running;
-      } catch (error) { if (this.active.get(profile.id) === running) this.active.delete(profile.id); throw error; }
+      } catch (error) {running.lease?.release(); if (this.active.get(profile.id) === running) this.active.delete(profile.id); throw error; }
     })();
     this.pending.set(profile.id, pending);
     void pending.finally(() => { if (this.pending.get(profile.id) === pending) this.pending.delete(profile.id); }).catch(() => {});
@@ -100,6 +108,7 @@ export class ProfileNetworkService {
     const pending = this.pending.get(id);
     if (pending) await pending.catch(() => {});
     await running?.bridge?.close();
+    running?.lease?.release();
   }
   async closeAll(): Promise<void> { this.disposed = true; await Promise.all([...this.active.keys()].map(id => this.release(id))); }
 
@@ -153,12 +162,15 @@ export class ProfileNetworkService {
   }
   private async probe(route: ResolvedProfileRoute, timeoutMs: number): Promise<ProxyGeoResult> {
     if (this.disposed) throw networkError("NETWORK_ABORTED");
-    const id = randomUUID(); this.testing.set(id, route);
+    const id = randomUUID();
+    const lease=route.instance?this.deps.xray!.acquire(route.instance.id,{id,name:"Route test",kind:"test"},route.instance.generation):undefined;
+    this.testing.set(id, route);
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const agent = new RouteHttpsAgent(route.hops, controller.signal);
+    const signal=lease?AbortSignal.any([controller.signal,lease.signal]):controller.signal;
+    const agent = new RouteHttpsAgent(route.hops, signal,lease?.assert);
     try {
       if (this.deps.probe) return await this.deps.probe(route, timeoutMs);
       return await probeProxyGeo({ type: "http", host: "127.0.0.1", port: 1 }, { agent, timeoutMs });
-    } finally { controller.abort(); clearTimeout(timer); agent.destroy(); this.testing.delete(id); }
+    } finally { controller.abort(); clearTimeout(timer); agent.destroy();lease?.release(); this.testing.delete(id); }
   }
 }

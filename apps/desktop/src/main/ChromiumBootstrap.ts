@@ -1,5 +1,5 @@
 import { app, net } from "electron";
-import { appFetch, appNetworkSession } from "./AppNetwork";
+import { appFetch, appRequest } from "./AppNetwork";
 import { EventEmitter } from "node:events";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -567,7 +567,12 @@ export class ChromiumBootstrap extends EventEmitter {
       // fd or flush a stray buffered chunk to outPath after we've rejected
       // (which would race the next attempt's stat()/rm() and desync resume).
       let out: ReturnType<typeof createWriteStream> | null = null;
+      let request:Electron.ClientRequest|null=null;
+      let failed=false;
       const fail = (err: Error): void => {
+        if(failed)return;
+        failed=true;
+        request?.abort();
         if (out) {
           out.destroy();
           out = null;
@@ -577,7 +582,7 @@ export class ChromiumBootstrap extends EventEmitter {
 
       // `net.request` follows redirects (GitHub → release-assets CDN) by
       // default and runs on Chromium's stack — see download()'s rationale.
-      const request = net.request({ method: "GET", url: manifest.url, redirect: "follow", session: appNetworkSession() });
+      request = appRequest({ method: "GET", url: manifest.url, redirect: "follow" });
       if (have > 0) request.setHeader("Range", `bytes=${have}-`);
 
       request.on("error", fail);
@@ -689,6 +694,7 @@ export class ChromiumBootstrap extends EventEmitter {
       signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
+      await res.body?.cancel().catch(()=>{});
       throw new Error(`HTTP ${res.status} fetching CloakBrowser releases`);
     }
     const releases = (await res.json()) as CloakBrowserRelease[];
@@ -858,6 +864,7 @@ function cloakBrowserAssetName(): string {
 async function fetchCloakBrowserSha256(sumsUrl: string, assetName: string): Promise<string> {
   const res = await appFetch(sumsUrl, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
+    await res.body?.cancel().catch(()=>{});
     throw new Error(`HTTP ${res.status} fetching CloakBrowser SHA256SUMS`);
   }
   const text = await res.text();

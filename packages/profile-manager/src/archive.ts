@@ -11,17 +11,17 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import type { Profile } from "@multizen/types";
-import { networkError, networkProxyIds, normalizeProfileNetwork, normalizeProxyEndpoint } from "@multizen/types";
-import type { ArchivedProxy } from "@multizen/types";
+import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint } from "@multizen/types";
+import type { ArchivedProxy,ArchivedXray } from "@multizen/types";
 
 const scrypt = promisify(scryptCb);
 
 const MAGIC = "MZAR";
 /** v1 = profile user-data-dir only. v2 = also bundles shared-store extension
  *  code so a fresh machine gets working extensions, not dangling references. */
-const VERSION = 3;
+const VERSION = 4;
 /** Archive versions this build can read. */
-const SUPPORTED_VERSIONS = new Set([1, 2, 3]);
+const SUPPORTED_VERSIONS = new Set([1, 2, 3,4]);
 /** AES-256-GCM */
 const ALGO = "aes-256-gcm";
 const KEY_LEN = 32;
@@ -41,6 +41,7 @@ interface BundledExtension {
 }
 
 interface ArchiveManifest {
+  xray?:ArchivedXray;
   proxies?: ArchivedProxy[];
   magic: typeof MAGIC;
   version: number;
@@ -52,6 +53,7 @@ interface ArchiveManifest {
 }
 
 export interface ExportOptions {
+  xray?:ArchivedXray;
   /** Decrypted snapshots are only serialized into the passphrase-encrypted payload. */
   proxies?: ArchivedProxy[];
   /**
@@ -84,6 +86,7 @@ export async function exportProfile(
 ): Promise<void> {
   const network = profile.network === undefined ? undefined : normalizeProfileNetwork(profile.network);
   const proxies = validateArchiveProxies(networkProxyIds(network), opts.proxies ?? []);
+  const xray=validateArchiveXray(networkInstanceId(network),opts.xray);
   const files = await collectFiles(profile.dataDir);
 
   // Collect bundled extensions (v2). Each extension's files are appended after
@@ -108,6 +111,7 @@ export async function exportProfile(
   }
 
   const manifest: ArchiveManifest = {
+    xray,
     proxies,
     magic: MAGIC,
     version: VERSION,
@@ -163,7 +167,7 @@ export interface ImportOptions {
   extensionStoreRoot?: string;
 }
 
-export interface ImportedProfile extends Profile { proxyArchive?: ArchivedProxy[]; }
+export interface ImportedProfile extends Profile { proxyArchive?: ArchivedProxy[]; xrayArchive?:ArchivedXray; }
 
 export async function importProfile(
   archivePath: string,
@@ -207,6 +211,8 @@ export async function importProfile(
   if (version < 3 && (manifest.profile.network !== undefined || manifest.proxies !== undefined)) throw networkError("NETWORK_ARCHIVE_INVALID");
   const network = manifest.profile.network === undefined ? undefined : normalizeProfileNetwork(manifest.profile.network);
   const proxies = validateArchiveProxies(networkProxyIds(network), manifest.proxies ?? []);
+  if(version<4&&(networkInstanceId(network)||manifest.xray))throw networkError("NETWORK_ARCHIVE_INVALID");
+  const xray=validateArchiveXray(networkInstanceId(network),manifest.xray);
 
   // Preserve the original id when free (faithful move to another machine); mint
   // a fresh one if it's already taken here (duplicate import), OR if the
@@ -254,9 +260,18 @@ export async function importProfile(
     }
   }
 
-  return { ...restored, network, ...(version === 3 ? { proxyArchive: proxies } : {}) };
+  return { ...restored, network, ...(version >= 3 ? { proxyArchive: proxies,xrayArchive:xray } : {}) };
 }
 
+function validateArchiveXray(id:string|undefined,value:unknown):ArchivedXray|undefined {
+  if(!id){if(value!==undefined)throw networkError("NETWORK_ARCHIVE_INVALID");return;}
+  const a=value as ArchivedXray;
+  if(!a||!Array.isArray(a.instances)||!Array.isArray(a.nodes)||a.instances.length!==1||a.nodes.length!==1)throw networkError("NETWORK_ARCHIVE_INVALID");
+  const i=a.instances[0]!,n=a.nodes[0]!;
+  if(i.id!==id||i.proxyId!==n.id||typeof i.name!=="string"||!i.name.trim()||i.name.length>120)throw networkError("NETWORK_ARCHIVE_INVALID");
+  const clean=normalizeVless({type:"vless",name:n.name,host:n.host,port:n.port,uuid:n.uuid,vless:n.vless});
+  return {instances:[{id:i.id,name:i.name,proxyId:i.proxyId,enabled:false,revision:1}],nodes:[{...clean,id:n.id,revision:1,createdAt:"",updatedAt:""}]};
+}
 function validateArchiveProxies(ids: string[], value: unknown): ArchivedProxy[] {
   if (!Array.isArray(value) || value.length !== ids.length || new Set(value.map(p => p?.id)).size !== ids.length) throw networkError("NETWORK_ARCHIVE_INVALID");
   return ids.map(id => {

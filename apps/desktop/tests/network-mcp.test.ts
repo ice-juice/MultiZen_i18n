@@ -45,3 +45,11 @@ it("passes valid shared catalog references intact and preserves route on unrelat
   await client.callTool({ name: "update_profile", arguments: { profile_id: "p", name: "Renamed" } });
   expect(profiles.update).toHaveBeenLastCalledWith("p", { name: "Renamed" });
 });
+it("advertises shared Xray routes without exposing lifecycle or credential mutation tools",async()=>{
+ const {client,profiles}=await fixture();const tools=(await client.listTools()).tools;
+ expect(tools.map(t=>t.name)).toContain("list_xray_instances");
+ expect(tools.map(t=>t.name).filter(n=>/enable_xray|import_vless|save_vless/.test(n))).toEqual([]);
+ const schema=JSON.stringify(tools.find(t=>t.name==="update_profile")?.inputSchema);expect(schema).toContain('"instanceId"');
+ const network={version:1,mode:"chain",upstream:{source:"xray",instanceId:"shared"},exitProxyId:"b"};
+ const response=await client.callTool({name:"update_profile",arguments:{profile_id:"p",network}});expect(response.isError).not.toBe(true);expect(profiles.update).toHaveBeenLastCalledWith("p",{network});
+});

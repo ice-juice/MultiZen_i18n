@@ -4,6 +4,7 @@ import type { CatalogProxySummary, ProfileNetwork, ProfileNetworkState, NetworkR
 import { ProxyEditor, networkInput, networkButton } from "./ProxyEditor";
 import { formatUiError } from "../../i18n/errors";
 import type { ProxyGeoResult } from "../../types";
+import {XraySelector} from "./XraySelector";
 
 export function routeText(route: NetworkRouteSummary, start: string, end: string): string {
   return [start, ...route.hops.map(p => p.name ? `${p.name} (${p.type.toUpperCase()})` : `${p.type.toUpperCase()} ${p.host}:${p.port}`), end].join(" → ");
@@ -38,6 +39,7 @@ export function ProfileNetworkSection({ value, onChange, profileId, legacyProxy,
   }, [identity, profileId, revision]);
 
   function selectMode(mode: string): void {
+    if(mode==="xray")onChange({version:1,mode:"xray",instanceId:""});
     if (mode === "direct" || mode === "app") onChange({ version: 1, mode });
     if (mode === "profile") onChange({ version: 1, mode, proxyId: "" });
     if (mode === "chain") onChange({ version: 1, mode, upstream: { source: "app" }, exitProxyId: "" });
@@ -62,9 +64,11 @@ export function ProfileNetworkSection({ value, onChange, profileId, legacyProxy,
     finally { setBusy(false); }
   }
   return <div className="space-y-3">
-    <label className="block text-xs text-slate-400">{t("manager.mode")}<select aria-label={t("manager.mode")} className={networkInput} value={value?.mode ?? "legacy"} onChange={e => selectMode(e.target.value)}>{!value && <option value="legacy">{t("manager.legacy")}</option>}<option value="direct">{t("manager.direct")}</option><option value="app">{t("manager.app")}</option><option value="profile">{t("manager.single")}</option><option value="chain">{t("manager.chain")}</option></select></label>
+    {value?.mode==="xray"&&<XraySelector value={value.instanceId} onChange={instanceId=>onChange({...value,instanceId})}/>}
+    {value?.mode==="chain"&&value.upstream.source==="xray"&&<XraySelector value={value.upstream.instanceId} onChange={instanceId=>onChange({...value,upstream:{source:"xray",instanceId}})}/>}
+    <label className="block text-xs text-slate-400">{t("manager.mode")}<select aria-label={t("manager.mode")} className={networkInput} value={value?.mode ?? "legacy"} onChange={e => selectMode(e.target.value)}>{!value && <option value="legacy">{t("manager.legacy")}</option>}<option value="direct">{t("manager.direct")}</option><option value="app">{t("manager.app")}</option><option value="profile">{t("manager.single")}</option><option value="chain">{t("manager.chain")}</option><option value="xray">{t("xray.useInstance")}</option></select></label>
     {value?.mode === "profile" && selector("exit", value.proxyId)}
-    {value?.mode === "chain" && <><label className="block text-xs text-slate-400">{t("manager.chooseSource")}<select aria-label={t("manager.chooseSource")} className={networkInput} value={value.upstream.source} onChange={e => onChange({ ...value, upstream: e.target.value === "app" ? { source: "app" } : { source: "catalog", proxyId: "" } })}><option value="app">{t("manager.sourceApp")}</option><option value="catalog">{t("manager.sourceCatalog")}</option></select></label>{value.upstream.source === "catalog" && selector("upstream", value.upstream.proxyId)}{selector("exit", value.exitProxyId)}</>}
+    {value?.mode === "chain" && <><label className="block text-xs text-slate-400">{t("manager.chooseSource")}<select aria-label={t("manager.chooseSource")} className={networkInput} value={value.upstream.source} onChange={e => onChange({ ...value, upstream: e.target.value === "app" ? { source: "app" } : e.target.value === "xray" ? {source:"xray",instanceId:""} : { source: "catalog", proxyId: "" } })}><option value="app">{t("manager.sourceApp")}</option><option value="catalog">{t("manager.sourceCatalog")}</option><option value="xray">{t("xray.useInstance")}</option></select></label>{value.upstream.source === "catalog" && selector("upstream", value.upstream.proxyId)}{selector("exit", value.exitProxyId)}</>}
     {!value && legacyProxy && profileId && <button type="button" className={networkButton} onClick={() => { setBusy(true); void window.multizen.network.adoptProfile(profileId, `${legacyProxy.type.toUpperCase()} ${legacyProxy.host}:${legacyProxy.port}`).then(p => { if (p.network) { onAdopted?.(p.network); onChange(p.network); } }).catch(setError).finally(() => setBusy(false)); }}>{t("manager.adoptLegacy")}</button>}
     {preview && <p className="rounded-lg bg-purple-500/10 p-3 text-xs text-purple-200 break-words">{routeText(preview, t("manager.pathEnvironment"), t("manager.pathWebsite"))}</p>}
     <p className="text-xs text-slate-500">{t("manager.changesNext")}</p>

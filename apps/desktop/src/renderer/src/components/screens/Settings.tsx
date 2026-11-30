@@ -133,7 +133,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
         <section className="rounded-xl border border-white/10 p-4 mb-4 text-xs text-slate-400">
           <p className="font-medium text-slate-200 mb-1">{t("network.title")}</p>
           <p>{t("network.description")}</p>
-          <p className="mt-2 break-all">{settings.appProxyMode === "catalog" ? `${t("proxy:manager.programCatalog")} · ${proxyNames[settings.appProxyId] ?? t("proxy:manager.missingProxy")}` : settings.appProxyMode === "manual" ? settings.appProxyUrl : settings.appProxyMode === "direct" ? t("proxy:manager.direct") : t("network.system")}</p>
+          <p className="mt-2 break-all">{settings.appProxyMode === "xray" ? t("proxy:xray.useInstance") : settings.appProxyMode === "catalog" ? `${t("proxy:manager.programCatalog")} · ${proxyNames[settings.appProxyId] ?? t("proxy:manager.missingProxy")}` : settings.appProxyMode === "manual" ? settings.appProxyUrl : settings.appProxyMode === "direct" ? t("proxy:manager.direct") : t("network.system")}</p>
           <button type="button" onClick={onOpenProxy} className="mt-3 rounded-lg bg-purple-500/20 px-3 py-2 text-purple-200">{t("proxy:manager.openManager")}</button>
         </section>
 

@@ -4,6 +4,7 @@ import electronUpdater from "electron-updater";
 import type { UpdateInfo, ProgressInfo } from "electron-updater";
 import type { AppSettings } from "@multizen/settings-store";
 import type { UpdateStatus } from "@multizen/types";
+import { withUpdaterNetwork } from "./AppNetwork";
 
 // electron-updater is CommonJS; in our ESM main we pull `autoUpdater` off the
 // default export rather than a named import (which the CJS↔ESM interop doesn't
@@ -189,7 +190,7 @@ export class UpdaterService extends EventEmitter {
     this.checking = true;
     this.lastManual = manual;
     try {
-      await autoUpdater.checkForUpdates();
+      await withUpdaterNetwork(async()=>{const result=await autoUpdater.checkForUpdates();await result?.downloadPromise;});
       // Stamp only on success so a transient failure (offline, 5xx) doesn't
       // arm the 4h gate and block the next auto-retry.
       this.lastCheckedAt = Date.now();

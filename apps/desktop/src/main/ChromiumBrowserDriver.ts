@@ -251,9 +251,11 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // user choice on both paths) needs a "user-set" flag on FingerprintConfig
     // and is out of scope for #13.
     let geoCoords: { latitude: number; longitude: number } | null = null;
+    let routeIp:string|undefined;
     if (hasProxy) {
       try {
         const geo = this.networkService ? await this.networkService.probeRunning(profileId, 4000) : await probeProxyGeo(profile.proxy!, { timeoutMs: 4000 });
+        routeIp=geo.ip;
         if (typeof geo.latitude === "number" && typeof geo.longitude === "number") {
           geoCoords = { latitude: geo.latitude, longitude: geo.longitude };
         }
@@ -374,8 +376,10 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // flags and avoid CDP/JS overrides later; those are exactly the
     // automation surfaces it hardens against.
     args.push(...buildCloakBrowserFingerprintArgs(profileId, fp));
-    if (hasProxy) {
-      args.push("--fingerprint-webrtc-ip=auto");
+    if (hasProxy && routeIp) {
+      // Reuse the full-route probe. Native auto discovery otherwise adds an
+      // uncontrolled network dependency before Chromium even creates a page.
+      args.push(`--fingerprint-webrtc-ip=${routeIp}`);
     }
     if (geoCoords) {
       // Make navigator.geolocation report coordinates that match the
@@ -577,8 +581,12 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
         crashReject = reject;
       });
       try {
-        await Promise.race([waitForCdpSessionReady(port, session, 15000), crashSignal]);
+        // Windows may scan a newly installed engine before opening DevTools.
+        // Keep a bounded cold-start allowance; proxy probes retain their own budgets.
+        await Promise.race([waitForCdpSessionReady(port, session, process.platform === "win32" ? 60000 : 15000), crashSignal]);
       } catch (e) {
+        const message=e instanceof Error?e.message:"";
+        process.stderr.write(`[chromium] startup readiness failed (${message.startsWith("CDP /json/version")?"endpoint":message.startsWith("No CDP page")?"page":message.startsWith("CDP connect/attach")?"attach":"other"})\n`);
         killPid(pid, "SIGKILL");
         // Wait for the process to actually die so a retry on the same
         // user-data-dir doesn't collide with its still-held SingletonLock.

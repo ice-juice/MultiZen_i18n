@@ -15,8 +15,10 @@ import type {
 } from "@multizen/types";
 import { defaultFingerprint } from "./fingerprint.js";
 import { ProxyCatalogStore, type ProxySecretCodec } from "./ProxyCatalogStore.js";
+import { XrayInstanceStore } from "./XrayInstanceStore.js";
+import { networkInstanceId } from "@multizen/types";
 import { networkError, normalizeProfileNetwork, networkProxyIds } from "@multizen/types";
-import type { ArchivedProxy, ProfileNetwork } from "@multizen/types";
+import type { ArchivedProxy, ProfileNetwork,ArchivedXray } from "@multizen/types";
 
 interface ProfileRow {
   network_config: string | null;
@@ -46,6 +48,8 @@ export interface ProfileManagerOptions {
 }
 
 export class ProfileManager {
+  readonly xrayInstances: XrayInstanceStore;
+  validateInstanceReady?: (id:string)=>void;
   readonly proxies: ProxyCatalogStore;
   private readonly db: Database.Database;
   private readonly profilesRoot: string;
@@ -59,8 +63,10 @@ export class ProfileManager {
     try {
       // VACUUM INTO includes committed WAL data; copying only profiles.db does not.
       const columns = this.db.prepare("PRAGMA table_info(profiles)").all() as { name: string }[];
-      if (columns.length && !columns.some(column => column.name === "network_config")) {
-        const backup = join(dirname(opts.dbPath), "backups", `before-network-${uuidv4()}`);
+      const proxyColumns=this.db.prepare("PRAGMA table_info(proxy_catalog)").all() as {name:string}[];
+      const needsNetwork=!columns.some(column=>column.name==="network_config");
+      if (columns.length && (needsNetwork||!proxyColumns.some(column=>column.name==="config"))) {
+        const backup = join(dirname(opts.dbPath), "backups", `before-${needsNetwork?"network":"xray"}-${uuidv4()}`);
         mkdirSync(backup, { recursive: true });
         const snapshot = join(backup, "profiles.db");
         this.db.prepare("VACUUM INTO ?").run(snapshot);
@@ -72,6 +78,7 @@ export class ProfileManager {
       this.migrate();
     } catch (error) { this.db.close(); throw error; }
     this.proxies = new ProxyCatalogStore(this.db, opts.proxySecrets);
+    this.xrayInstances=new XrayInstanceStore(this.db,this.proxies.vless);
   }
 
   private migrate(): void {
@@ -229,7 +236,7 @@ export class ProfileManager {
    * before extracting files.
    */
   insertImported(profile: Profile): Profile {
-    if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network) };
+    if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network,false) };
     if (this.get(profile.id)) {
       throw new Error(`Profile ${profile.id} already exists`);
     }
@@ -264,7 +271,7 @@ export class ProfileManager {
     const existing = this.get(id);
     if (!existing) throw new Error(`Profile ${id} not found`);
 
-    const network = patch.network === undefined ? existing.network : this.validNetwork(patch.network);
+    const network = patch.network === undefined ? existing.network : this.validNetwork(patch.network,JSON.stringify(patch.network)!==JSON.stringify(existing.network));
     if (network && patch.proxy && JSON.stringify(patch.proxy) !== JSON.stringify(existing.proxy)) throw networkError("NETWORK_LEGACY_CONFLICT");
 
     const now = new Date().toISOString();
@@ -325,9 +332,11 @@ export class ProfileManager {
   }
 
   /** Persist the country code resolved from the proxy's egress IP. */
-  private validNetwork(value: unknown): ProfileNetwork {
+  private validNetwork(value: unknown,requireReady=true): ProfileNetwork {
     const network = normalizeProfileNetwork(value);
     this.proxies.validateNetwork(network);
+    const instanceId=networkInstanceId(network);
+    if(instanceId){this.xrayInstances.get(instanceId);if(requireReady)this.validateInstanceReady?.(instanceId);}
     return network;
   }
 
@@ -342,9 +351,16 @@ export class ProfileManager {
   }
 
   /** Archive records are already authenticated by archive GCM before reaching here. */
-  insertImportedNetwork(profile: Profile, proxies: ArchivedProxy[]): Profile {
+  insertImportedNetwork(profile: Profile, proxies: ArchivedProxy[],xray?:ArchivedXray): Profile {
     return this.db.transaction(() => {
       const network = profile.network ? normalizeProfileNetwork(profile.network) : undefined;
+      const instanceId=networkInstanceId(network);
+      if(instanceId){
+        if(!xray||xray.instances.length!==1||xray.nodes.length!==1||xray.instances[0]!.id!==instanceId||xray.instances[0]!.proxyId!==xray.nodes[0]!.id)throw networkError("NETWORK_ARCHIVE_INVALID");
+        const n=xray.nodes[0]!;const saved=this.proxies.vless.create({type:"vless",name:n.name,host:n.host,port:n.port,uuid:n.uuid,vless:n.vless});const instance=this.xrayInstances.create(xray.instances[0]!.name,saved.id);
+        if(network?.mode==="xray")network.instanceId=instance.id;
+        if(network?.mode==="chain"&&network.upstream.source==="xray")network.upstream.instanceId=instance.id;
+      }else if(xray)throw networkError("NETWORK_ARCHIVE_INVALID");
       const ids = networkProxyIds(network);
       if (proxies.length !== ids.length || new Set(proxies.map(p => p.id)).size !== ids.length || ids.some(id => !proxies.some(p => p.id === id))) throw networkError("NETWORK_ARCHIVE_INVALID");
       const mapped = new Map(proxies.map(p => [p.id, this.proxies.create({ name: p.name, ...p.endpoint }).id]));
@@ -355,6 +371,7 @@ export class ProfileManager {
       }
       const clean = { ...profile, network, proxy: network ? undefined : profile.proxy };
       delete (clean as Profile & { proxyArchive?: unknown }).proxyArchive;
+      delete (clean as Profile & { xrayArchive?: unknown }).xrayArchive;
       return this.insertImported(clean);
     })();
   }

@@ -29,6 +29,7 @@ export interface AppSettings {
   appProxyMode: AppProxyMode;
   appProxyUrl: string;
   appProxyId: string;
+  appXrayInstanceId: string;
   /** Application display language, independent of every browser fingerprint. */
   uiLanguage: UiLanguage;
   /** Hide the main window in the system tray when its close button is used. */
@@ -75,6 +76,7 @@ const DEFAULTS: AppSettings = {
   appProxyMode: "system",
   appProxyUrl: "",
   appProxyId: "",
+  appXrayInstanceId: "",
   uiLanguage: "system",
   closeToTray: true,
   startupInitialized: false,
@@ -119,6 +121,7 @@ export class SettingsStore {
 
     const merged: AppSettings = { ...DEFAULTS, ...raw };
     if (typeof merged.appProxyId !== "string" || !/^[a-zA-Z0-9_-]{0,128}$/.test(merged.appProxyId)) merged.appProxyId = "";
+    if (typeof merged.appXrayInstanceId !== "string" || !/^[a-zA-Z0-9_-]{0,128}$/.test(merged.appXrayInstanceId)) merged.appXrayInstanceId = "";
     if (!isAppProxyMode(merged.appProxyMode)) merged.appProxyMode = "system";
     try { merged.appProxyUrl = normalizeAppProxyUrl(merged.appProxyUrl); }
     catch { merged.appProxyUrl = ""; }
@@ -175,7 +178,9 @@ export class SettingsStore {
     }
     const result = this.writes.then(async () => {
       const current = await this.load();
+      if(Object.hasOwn(captured,"appXrayInstanceId") && (typeof captured.appXrayInstanceId!=="string"||!/^[a-zA-Z0-9_-]{0,128}$/.test(captured.appXrayInstanceId)))throw Object.assign(new Error("APP_PROXY_INVALID"),{errorCode:"APP_PROXY_INVALID"});
       const next = { ...current, ...captured };
+      if(next.appProxyMode==="xray"&&!next.appXrayInstanceId)throw Object.assign(new Error("APP_PROXY_INVALID"),{errorCode:"APP_PROXY_INVALID"});
       if ((Object.hasOwn(captured, "appProxyMode") || Object.hasOwn(captured, "appProxyId")) && next.appProxyMode === "catalog" && !next.appProxyId) {
         throw Object.assign(new Error("Application proxy reference required"), { errorCode: "APP_PROXY_INVALID" });
       }

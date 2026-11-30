@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { VlessCatalog } from "./VlessCatalog.js";
 import { randomUUID } from "node:crypto";
 import { assertProxyRole, networkError, normalizeProxyEndpoint } from "@multizen/types";
 import type { ArchivedProxy, CatalogProxyInput, CatalogProxySummary, ProfileNetwork, ProxyEndpoint, ProxyUsage } from "@multizen/types";
@@ -11,6 +12,7 @@ interface Row {
 }
 
 export class ProxyCatalogStore {
+  readonly vless: VlessCatalog;
   private externalUsage: (id: string) => ProxyUsage[] = () => [];
   private changed: (id: string) => void = () => {};
 
@@ -20,12 +22,13 @@ export class ProxyCatalogStore {
       protocol TEXT NOT NULL, host TEXT NOT NULL, port INTEGER NOT NULL,
       secret BLOB, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     )`);
+    this.vless=new VlessCatalog(db,secrets,()=>this.changed(""));
   }
 
   setExternalUsageProvider(provider: (id: string) => ProxyUsage[]): void { this.externalUsage = provider; }
   onChanged(callback: (id: string) => void): void { this.changed = callback; }
   list(): CatalogProxySummary[] {
-    return (this.db.prepare("SELECT * FROM proxy_catalog ORDER BY updated_at DESC, id").all() as Row[]).map(row => this.summary(row));
+    return (this.db.prepare("SELECT * FROM proxy_catalog WHERE protocol!='vless' ORDER BY updated_at DESC, id").all() as Row[]).map(row => this.summary(row));
   }
   get(id: string): CatalogProxySummary { return this.summary(this.row(id)); }
   preview(input: CatalogProxyInput, id?: string): ProxyEndpoint { return this.normalize(input, id ? this.resolve(id) : undefined).endpoint; }
@@ -111,7 +114,7 @@ export class ProxyCatalogStore {
     return result;
   }
   private row(id: string): Row {
-    const row = this.db.prepare("SELECT * FROM proxy_catalog WHERE id=?").get(id) as Row | undefined;
+    const row = this.db.prepare("SELECT * FROM proxy_catalog WHERE id=? AND protocol!='vless'").get(id) as Row | undefined;
     if (!row) throw networkError("PROXY_NOT_FOUND");
     return row;
   }

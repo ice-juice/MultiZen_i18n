@@ -224,7 +224,7 @@ export interface BrowserDriver {
 }
 
 export interface MultizenMcpServerOptions {
-  network?: { state(id: string): ProfileNetworkState; testSaved(id: string): Promise<unknown> };
+  network?: { state(id: string): ProfileNetworkState; testSaved(id: string): Promise<unknown>;instances?():unknown };
   profileManager: ProfileManager;
   browserDriver: BrowserDriver;
   /** Optional activity log; if not provided, a fresh one is created */
@@ -454,7 +454,8 @@ async function dispatch(
 ): Promise<unknown> {
   const { profileManager, browserDriver } = deps;
   switch (name) {
-    case "list_proxies": return { proxies: profileManager.proxies.list() };
+    case "list_proxies": return { proxies: [...profileManager.proxies.list(),...(profileManager.proxies.vless?.list()??[])] };
+    case "list_xray_instances": return {instances:deps.network?.instances?.()??[]};
     case "get_profile_network": {
       const input = ProfileIdSchema.parse(args); assertProfileExists(profileManager, input.profile_id);
       if (!deps.network) throw new Error("NETWORK_UNAVAILABLE");
@@ -728,18 +729,21 @@ const FINGERPRINT_JSON_SCHEMA = {
 const NETWORK_JSON_SCHEMA = {
   description: "Explicit network route. Proxy IDs come from list_proxies. Ordinary HTTP/SOCKS5 exit; anonymous HTTP/HTTPS/SOCKS5 upstream. Changes apply next launch. System/PAC inheritance is unsupported for environments.",
   anyOf: [
+    { type: "object", required: ["version", "mode", "instanceId"], additionalProperties: false, properties: {version:{const:1},mode:{const:"xray"},instanceId:{type:"string"}} },
     { type: "object", required: ["version", "mode"], additionalProperties: false, properties: { version: { const: 1 }, mode: { enum: ["direct", "app"] } } },
     { type: "object", required: ["version", "mode", "proxyId"], additionalProperties: false, properties: { version: { const: 1 }, mode: { const: "profile" }, proxyId: { type: "string" } } },
     { type: "object", required: ["version", "mode", "upstream", "exitProxyId"], additionalProperties: false, properties: {
       version: { const: 1 }, mode: { const: "chain" }, exitProxyId: { type: "string" }, upstream: { anyOf: [
         { type: "object", required: ["source"], additionalProperties: false, properties: { source: { const: "app" } } },
         { type: "object", required: ["source", "proxyId"], additionalProperties: false, properties: { source: { const: "catalog" }, proxyId: { type: "string" } } },
+        { type: "object", required: ["source", "instanceId"], additionalProperties: false, properties: { source: { const: "xray" }, instanceId: { type: "string" } } },
       ] },
     } },
   ],
 } as const;
 
 const TOOL_DEFINITIONS = [
+  {name:"list_xray_instances",description:"List independently enabled shared Xray instances and consumers. Selecting an instance never starts it. Manage lifecycle in the desktop UI.",inputSchema:{type:"object",properties:{}}},
   { name: "list_proxies", description: "List saved ordinary proxy IDs, protocols, addresses and authentication presence. Credentials are never returned. Manage proxy records in the desktop Proxy Management page.", inputSchema: { type: "object", properties: {} } },
   { name: "get_profile_network", description: "Read saved and running route summaries and whether a restart is needed. No credentials.", inputSchema: { type: "object", required: ["profile_id"], properties: { profile_id: { type: "string" } } } },
   { name: "test_profile_network", description: "Test the saved complete route against fixed public geo endpoints. Does not launch a browser or change routing. A stale result is not committed.", inputSchema: { type: "object", required: ["profile_id"], properties: { profile_id: { type: "string" } } } },

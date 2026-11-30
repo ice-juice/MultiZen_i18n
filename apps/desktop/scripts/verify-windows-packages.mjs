@@ -43,6 +43,15 @@ try {
     const executable = join(destination, 'MultiZen.exe');
     assert.equal(hash(await readFile(executable)), sourceExe);
     assert.equal(machine(await readFile(executable)), 0x8664);
+    const core=join(destination,'resources/xray');
+    const pin=JSON.parse(await readFile(join(core,'manifest.json'),'utf8'));
+    const hostPin=JSON.parse(await readFile(join(core,'host-integrity.json'),'utf8'));
+    assert.equal(hash(await readFile(join(core,'xray.exe'))),pin.executableSha256);
+    assert.equal(hash(await readFile(join(core,'XrayHost.exe'))),hostPin.sha256);
+    assert.equal(machine(await readFile(join(core,'xray.exe'))),0x8664);
+    assert.equal(machine(await readFile(join(core,'XrayHost.exe'))),0x8664);
+    assert.match(await readFile(join(core,'LICENSE'),'utf8'),/Mozilla Public License Version 2/);
+    assert.match(await readFile(join(core,'NOTICE.txt'),'utf8'),/Corresponding source/);
     assert.ok((await readFile(join(destination, 'resources/tray/icon.ico'))).length > 0);
     const natives = (await files(join(destination, 'resources/app.asar.unpacked'))).filter(path => path.endsWith('.node'));
     assert.ok(natives.some(path => path.includes('better_sqlite3')));

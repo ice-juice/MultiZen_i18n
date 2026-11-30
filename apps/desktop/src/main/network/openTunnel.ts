@@ -6,7 +6,7 @@ import type { ProxyEndpoint } from "@multizen/types";
 import { SocketReader } from "./SocketReader";
 
 export interface TunnelTarget { host: string; port: number; }
-export interface TunnelOptions { signal?: AbortSignal; timeoutMs?: number; }
+export interface TunnelOptions { signal?: AbortSignal; timeoutMs?: number; assertRoute?: () => void; }
 export type TunnelStage = "direct" | "upstream" | "exit";
 export class TunnelError extends Error {
   constructor(readonly errorCode: string, readonly stage: TunnelStage) { super(errorCode); }
@@ -15,6 +15,7 @@ export class TunnelError extends Error {
 /** Connects first to A, asks A for B, then handshakes B over that SAME socket.
  * Hostnames after the first hop are forwarded, never resolved by this process. */
 export async function openTunnel(hops: readonly ProxyEndpoint[], target: TunnelTarget, options: TunnelOptions = {}): Promise<Socket> {
+  options.assertRoute?.();
   if (hops.length > 2) throw networkError("NETWORK_INVALID");
   const route = hops.map(normalizeProxyEndpoint);
   const destination = normalizeProxyEndpoint({ type: "socks5", ...target });
@@ -78,6 +79,7 @@ export async function openTunnel(hops: readonly ProxyEndpoint[], target: TunnelT
     }
     if (abort.signal.aborted) throw new Error("Aborted");
     socket.setNoDelay(true);
+    options.assertRoute?.();
     return socket;
   } catch (error) {
     socket?.destroy();

@@ -220,11 +220,16 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     // restores the previous tabs via --restore-last-session), Playwright-driven
     // Firefox doesn't restore the session, so a relaunch would otherwise come up
     // on a blank page. Navigating to the start page each time gives a consistent
-    // landing instead. sanitizeStartUrl rejects non-http(s)/about URLs and falls
-    // back to the app default, like the Chromium path. Fire-and-forget: a nav
-    // failure (bad proxy/network) must not throw out of launch().
+    // landing instead. Finish the initial navigation before exposing the driver:
+    // an unawaited goto can cancel the next MCP navigation (NS_BINDING_ABORTED).
+    // Network failure remains nonfatal, with a bounded startup wait.
     const startUrl = sanitizeStartUrl(profile.startUrl);
-    void initial[0]?.goto(startUrl).catch(() => {});
+    await initial[0]?.goto(startUrl, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
+    if (initial[0]?.isClosed()) {
+      await context.close().catch(() => {});
+      if (hasProxyBridge) await stopBridgeForProfile(profileId);
+      throw new Error("Browser closed during startup");
+    }
 
     const record: RunningFirefox = {
       context,

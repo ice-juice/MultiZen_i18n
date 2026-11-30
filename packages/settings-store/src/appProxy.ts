@@ -1,4 +1,4 @@
-export type AppProxyMode = "system" | "direct" | "manual" | "catalog";
+export type AppProxyMode = "system" | "direct" | "manual" | "catalog" | "xray";
 
 /** One proxy endpoint, not Chromium's proxy-rule language. Credentials are
  * deliberately unsupported: settings.json must not become a password store. */
@@ -19,5 +19,5 @@ export function normalizeAppProxyUrl(value: unknown): string {
 }
 
 export function isAppProxyMode(value: unknown): value is AppProxyMode {
-  return value === "system" || value === "direct" || value === "manual" || value === "catalog";
+  return value === "system" || value === "direct" || value === "manual" || value === "catalog" || value === "xray";
 }

@@ -11,7 +11,8 @@ export type ProfileNetwork =
   | { version: 1; mode: "direct" }
   | { version: 1; mode: "app" }
   | { version: 1; mode: "profile"; proxyId: string }
-  | { version: 1; mode: "chain"; upstream: { source: "app" } | { source: "catalog"; proxyId: string }; exitProxyId: string };
+  | { version: 1; mode: "xray"; instanceId: string }
+  | { version: 1; mode: "chain"; upstream: { source: "app" } | { source: "catalog"; proxyId: string } | { source: "xray"; instanceId: string }; exitProxyId: string };
 
 export interface CatalogProxySummary {
   id: string;
@@ -48,9 +49,9 @@ export interface ArchivedProxy {
 }
 
 export interface NetworkRouteSummary {
-  mode: "legacy" | "direct" | "app" | "profile" | "chain";
+  mode: "legacy" | "direct" | "app" | "profile" | "chain" | "xray";
   fingerprint: string;
-  hops: Array<{ id?: string; name: string; type: ProxyProtocol; host: string; port: number; hasAuth: boolean }>;
+  hops: Array<{ id?: string; name: string; type: ProxyProtocol | "vless"; host: string; port: number; hasAuth: boolean }>;
 }
 export interface ProfileNetworkState {
   saved?: NetworkRouteSummary;
@@ -87,10 +88,18 @@ export function normalizeProfileNetwork(value: unknown): ProfileNetwork {
     keys(raw, ["version", "mode", "proxyId"]);
     return { version: 1, mode: "profile", proxyId: identifier(raw.proxyId) };
   }
+  if (raw.mode === "xray") {
+    keys(raw, ["version", "mode", "instanceId"]);
+    return { version: 1, mode: "xray", instanceId: identifier(raw.instanceId) };
+  }
   if (raw.mode === "chain") {
     keys(raw, ["version", "mode", "upstream", "exitProxyId"]);
     const upstream = object(raw.upstream);
     const exitProxyId = identifier(raw.exitProxyId);
+    if (upstream.source === "xray") {
+      keys(upstream,["source","instanceId"]);
+      return { version:1, mode:"chain", upstream:{source:"xray",instanceId:identifier(upstream.instanceId)},exitProxyId };
+    }
     if (upstream.source === "app") {
       keys(upstream, ["source"]);
       return { version: 1, mode: "chain", upstream: { source: "app" }, exitProxyId };
@@ -103,6 +112,10 @@ export function normalizeProfileNetwork(value: unknown): ProfileNetwork {
     }
   }
   throw networkError("NETWORK_INVALID");
+}
+
+export function networkInstanceId(n: ProfileNetwork | undefined): string | undefined {
+  return n?.mode === "xray" ? n.instanceId : n?.mode === "chain" && n.upstream.source === "xray" ? n.upstream.instanceId : undefined;
 }
 
 export function networkProxyIds(network: ProfileNetwork | undefined): string[] {

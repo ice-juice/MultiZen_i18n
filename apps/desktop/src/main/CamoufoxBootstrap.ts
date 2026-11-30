@@ -253,6 +253,7 @@ async function downloadAndVerify(
       await rm(outPath, { force: true });
       const res = await appFetch(url);
       if (!res.ok || !res.body) {
+        await res.body?.cancel().catch(()=>{});
         throw new Error(`HTTP ${res.status} fetching Camoufox archive`);
       }
       const total = Number(res.headers.get("content-length") ?? 0);
@@ -268,8 +269,8 @@ async function downloadAndVerify(
         streamErr = e;
       });
       let received = 0;
+      const reader = res.body.getReader();
       try {
-        const reader = res.body.getReader();
         for (;;) {
           if (streamErr) throw streamErr;
           const { done, value } = await reader.read();
@@ -280,6 +281,7 @@ async function downloadAndVerify(
           onProgress?.(received, total);
         }
       } finally {
+        await reader.cancel().catch(()=>{});
         out.end();
         // 'close' still fires after 'error'; swallow a possible rejection here
         // since streamErr is checked explicitly below.

@@ -16,3 +16,4 @@ export {
 } from "./fingerprint.js";
 export { exportProfile, importProfile } from "./archive.js";
 export type { ImportedProfile } from "./archive.js";
+export { XrayInstanceStore } from "./XrayInstanceStore.js";

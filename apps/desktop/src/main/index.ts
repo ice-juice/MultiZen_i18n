@@ -51,7 +51,10 @@ import type { UiLanguage, UiErrorDetails, UiErrorEnvelope } from "../shared/i18n
 import { AppLifecycle } from "./AppLifecycle";
 import { TrayService } from "./TrayService";
 import { StartupService } from "./StartupService";
-import { applyAppProxy, initializeAppProxy, testAppProxy, setAppProxyCatalogResolver, applicationProxyEndpoint } from "./AppNetwork";
+import { applyAppProxy, initializeAppProxy, testAppProxy, setAppProxyCatalogResolver, applicationProxyEndpoint, setAppXrayRuntime, closeAppNetwork } from "./AppNetwork";
+import { VlessRuntimeService } from "./xray/VlessRuntimeService";
+import { parseVlessUri,normalizeVless,networkInstanceId } from "@multizen/types";
+import type { VlessInput } from "@multizen/types";
 import { ProfileNetworkService } from "./ProfileNetworkService";
 import { proxySecrets } from "./proxySecrets";
 import { networkProxyIds, type CatalogProxyInput, type ProfileNetwork } from "@multizen/types";
@@ -133,6 +136,7 @@ function sendToRenderer(channel: string, ...args: unknown[]): void {
 
 let profileManager: ProfileManager;
 let profileNetwork: ProfileNetworkService;
+let xrayRuntime:VlessRuntimeService;
 let browserDriver: EngineRouter;
 let engineRegistry: EngineRegistry;
 let updater: UpdaterService;
@@ -186,7 +190,7 @@ const lifecycle = new AppLifecycle({
     await languageService?.get();
   },
   closeBrowsers: async () => { try { await browserDriver?.closeAll(); } finally { await profileNetwork?.closeAll(); } },
-  stopTransport: async () => { await httpTransport?.stop(); },
+  stopTransport: async () => { await httpTransport?.stop();await closeAppNetwork();await xrayRuntime?.closeAll(); },
   closeStore: () => profileManager?.close(),
   destroyTray: () => trayService?.destroy(),
   finish: (reason) => {
@@ -241,7 +245,7 @@ function updateAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
       throw Object.assign(new Error("Tray unavailable"), { errorCode: "TRAY_UNAVAILABLE" });
     }
     const previousNetwork = cachedSettings!;
-    const changesNetwork = patch && (Object.hasOwn(patch, "appProxyMode") || Object.hasOwn(patch, "appProxyUrl") || Object.hasOwn(patch, "appProxyId"));
+    const changesNetwork = patch && (Object.hasOwn(patch,"appXrayInstanceId")||Object.hasOwn(patch, "appProxyMode") || Object.hasOwn(patch, "appProxyUrl") || Object.hasOwn(patch, "appProxyId"));
     try {
       if (changesNetwork) await applyAppProxy({ ...previousNetwork, ...patch });
       const saved = await languageService.updateSettings(patch);
@@ -354,8 +358,13 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   settingsStore = new SettingsStore(defaultSettingsPath(userData));
   profileManager = new ProfileManager({ dbPath: join(dataRoot, "profiles.db"), profilesRoot: join(dataRoot, "profiles"), proxySecrets, migrationSettingsPath: defaultSettingsPath(userData) });
   setAppProxyCatalogResolver(id => profileManager.proxies.resolve(id));
-  profileNetwork = new ProfileNetworkService({ profiles: profileManager, getApplicationRoute: () => {
+  xrayRuntime=new VlessRuntimeService(profileManager,app.isPackaged?join(process.resourcesPath,"xray"):join(app.getAppPath(),"resources/xray"),kind=>{sendToRenderer("xray:changed");if(kind!=="usage")sendToRenderer("network:changed");});
+  setAppXrayRuntime(xrayRuntime);
+  profileManager.validateInstanceReady=id=>{xrayRuntime.inspect(id);};
+  profileManager.xrayInstances.externalUsage=id=>cachedSettings?.appProxyMode==="xray"&&cachedSettings.appXrayInstanceId===id;
+  profileNetwork = new ProfileNetworkService({ profiles: profileManager,xray:xrayRuntime, getApplicationRoute: () => {
     const settings = cachedSettings!;
+    if(settings.appProxyMode==="xray")return {mode:"xray",instanceId:settings.appXrayInstanceId};
     if (settings.appProxyMode === "system" || settings.appProxyMode === "direct") return { mode: settings.appProxyMode };
     return { mode: "proxy", endpoint: applicationProxyEndpoint(settings)!,
       ...(settings.appProxyMode === "catalog" ? { id: settings.appProxyId, revision: profileManager.proxies.get(settings.appProxyId).revision } : {}) };
@@ -387,6 +396,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     onEngineAutoUpdateChanged: () => engineUpdater?.onSettingsChanged(),
   });
   await languageService.initialize();
+  await xrayRuntime.restore();
   // Configure networking before any bootstrap or automatic update can start.
   await initializeAppProxy(cachedSettings!);
   const acceptanceName = isolatedUserData ? process.env.MULTIZEN_STARTUP_TEST_NAME : undefined;
@@ -606,6 +616,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   });
 
   const mcpNetwork = {
+    instances:()=>xrayRuntime.states(),
     state: (id: string) => { const profile = profileManager.get(id); if (!profile) throw new Error("PROFILE_NOT_FOUND"); return profileNetwork.state(profile); },
     testSaved: (id: string) => profileNetwork.testSaved(id),
   };
@@ -721,6 +732,25 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     settingUpdates = pending.then(() => {}, () => {});
     return pending;
   };
+  uiHandle("xray:nodes","VLESS_INVALID",()=>profileManager.proxies.vless.list());
+  uiHandle("xray:parse","VLESS_INVALID",(_e,uri:unknown)=>parseVlessUri(uri));
+  uiHandle("xray:saveNode","VLESS_INVALID",(_e,input:VlessInput,id?:string,revision?:number)=>catalogWrite(()=>id?profileManager.proxies.vless.update(id,revision!,input):profileManager.proxies.vless.create(input)));
+  uiHandle("xray:deleteNode","PROXY_IN_USE",(_e,id:string,revision:number)=>catalogWrite(()=>profileManager.proxies.vless.delete(id,revision)));
+  uiHandle("xray:list","XRAY_NOT_READY",()=>xrayRuntime.states().map(s=>({...s,references:profileManager.xrayInstances.references(s.id)})));
+  uiHandle("xray:create","VLESS_INVALID",(_e,name:string,proxyId:string)=>catalogWrite(()=>{const i=profileManager.xrayInstances.create(name,proxyId);sendToRenderer("network:changed");return i;}));
+  uiHandle("xray:delete","XRAY_IN_USE",(_e,id:string)=>catalogWrite(()=>{profileManager.xrayInstances.delete(id);sendToRenderer("network:changed");}));
+  uiHandle("xray:action","XRAY_START_FAILED",async(_e,id:string,action:string)=>{
+    if(!["enable","disable","restart"].includes(action))throw new Error("Invalid action");
+    if(action==="enable")await xrayRuntime.enable(id);else if(action==="disable")await xrayRuntime.disable(id);else await xrayRuntime.restart(id);
+    if(cachedSettings?.appProxyMode==="xray"&&cachedSettings.appXrayInstanceId===id)await initializeAppProxy(cachedSettings);
+    sendToRenderer("network:changed");
+  });
+  uiHandle("xray:preflight","XRAY_PREFLIGHT_FAILED",()=>xrayRuntime.preflight());
+  uiHandle("xray:test","PROXY_TEST_FAILED",(_e,id:string)=>profileNetwork.testDraft({version:1,mode:"xray",instanceId:id}));
+  uiHandle("xray:testNode","PROXY_TEST_FAILED",(_e,input:VlessInput,id?:string)=>{
+    const clean=normalizeVless(input,id?profileManager.proxies.vless.resolve(id).uuid:undefined);
+    return xrayRuntime.testDraft({...clean,id:"draft",revision:0,createdAt:"",updatedAt:""},instanceId=>profileNetwork.testDraft({version:1,mode:"xray",instanceId}));
+  });
   uiHandle("network:list", "NETWORK_INVALID", () => profileManager.proxies.list().map(proxy => ({ ...proxy, usage: profileManager.proxies.usage(proxy.id) })));
   uiHandle("network:create", "PROXY_CONFIG_INVALID", (_event, input: CatalogProxyInput) => catalogWrite(() => {
     const created = profileManager.proxies.create(input); sendToRenderer("network:changed"); return created;
@@ -1044,7 +1074,8 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
           dir: storeEntryDir(extensionStoreRoot, e.id, e.version),
         }));
       try {
-        await exportProfile(profile, passphrase, result.filePath, { extensions, proxies: profileManager.proxies.archive(networkProxyIds(profile.network)) });
+        const instanceId=networkInstanceId(profile.network);const instance=instanceId?profileManager.xrayInstances.get(instanceId):undefined;
+        await exportProfile(profile, passphrase, result.filePath, { extensions, proxies: profileManager.proxies.archive(networkProxyIds(profile.network)),xray:instance?{instances:[{...instance,enabled:false}],nodes:[profileManager.proxies.vless.resolve(instance.proxyId)]}:undefined });
         return { ok: true, path: result.filePath };
       } catch (e) {
         return { ok: false, reason: e instanceof Error ? e.message : String(e), errorCode: "ARCHIVE_EXPORT_FAILED" };
@@ -1096,7 +1127,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
         // (the old create()-based path minted a new id/dataDir and orphaned the
         // cookies/logins that were just restored).
         const inserted = restored.proxyArchive
-          ? profileManager.insertImportedNetwork(restored, restored.proxyArchive)
+          ? profileManager.insertImportedNetwork(restored, restored.proxyArchive,restored.xrayArchive)
           : profileManager.insertImported(restored);
         return { ok: true, id: inserted.id };
       } catch (e) {

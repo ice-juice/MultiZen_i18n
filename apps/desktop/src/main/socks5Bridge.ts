@@ -34,7 +34,7 @@ export async function stopAllBridges(): Promise<void> { await Promise.all([...by
 
 /** Each browser connection gets its own upstream socket. Drafts/checks create
  * separate short-lived bridges without replacing any live profile bridge. */
-export async function startRouteBridge(hops: readonly ProxyEndpoint[], options: { timeoutMs?: number } = {}): Promise<BridgeHandle> {
+export async function startRouteBridge(hops: readonly ProxyEndpoint[], options: { timeoutMs?: number; assertRoute?:()=>void; signal?:AbortSignal; acquireConnection?:()=>{release():void;assert():void;signal:AbortSignal} } = {}): Promise<BridgeHandle> {
   if (!hops.length || hops.length > 2) throw networkError("NETWORK_INVALID");
   const snapshot = hops.map(normalizeProxyEndpoint);
   const sockets = new Set<Socket>();
@@ -42,6 +42,10 @@ export async function startRouteBridge(hops: readonly ProxyEndpoint[], options: 
   let closing: Promise<void> | undefined;
   const server = createServer(client => {
     if (closing) { client.destroy(); return; }
+    let lease:ReturnType<NonNullable<typeof options.acquireConnection>>|undefined;
+    try { options.assertRoute?.();lease=options.acquireConnection?.(); }catch{client.destroy();return;}
+    const invalidate=():void=>{client.destroy();};lease?.signal.addEventListener("abort",invalidate,{once:true});
+    client.once("close",()=>{lease?.signal.removeEventListener("abort",invalidate);lease?.release();});
     sockets.add(client);
     client.on("error", () => {});
     client.once("close", () => sockets.delete(client));
@@ -52,7 +56,7 @@ export async function startRouteBridge(hops: readonly ProxyEndpoint[], options: 
     const onClose = (): void => abort.abort();
     abort.signal.addEventListener("abort", onAbort, { once: true });
     client.once("close", onClose);
-    void serve(client, snapshot, abort.signal, sockets, options.timeoutMs).catch(() => {
+    void serve(client, snapshot, abort.signal, sockets, options.timeoutMs,()=>{options.assertRoute?.();lease?.assert();}).catch(() => {
       if (!client.destroyed) { client.end(reply(5)); client.destroySoon(); }
     }).finally(() => {
       clearTimeout(timer); establishing.delete(abort);
@@ -66,9 +70,10 @@ export async function startRouteBridge(hops: readonly ProxyEndpoint[], options: 
   });
   server.on("error", () => { /* individual sockets fail closed */ });
   const port = (server.address() as AddressInfo).port;
-  return {
+  const handle:BridgeHandle = {
     port, url: `socks5://127.0.0.1:${port}`,
     close() {
+      options.signal?.removeEventListener("abort",invalidateAll);
       if (!closing) {
         closing = new Promise<void>((resolve, reject) => {
           for (const controller of establishing) controller.abort();
@@ -80,11 +85,15 @@ export async function startRouteBridge(hops: readonly ProxyEndpoint[], options: 
       return closing;
     },
   };
+  const invalidateAll=():void=>{void handle.close();};
+  options.signal?.addEventListener("abort",invalidateAll,{once:true});
+  if(options.signal?.aborted)await handle.close();
+  return handle;
 }
 
 function reply(code: number): Buffer { return Buffer.from([5, code, 0, 1, 0, 0, 0, 0, 0, 0]); }
 
-async function serve(client: Socket, route: readonly ProxyEndpoint[], signal: AbortSignal, sockets: Set<Socket>, timeoutMs?: number): Promise<void> {
+async function serve(client: Socket, route: readonly ProxyEndpoint[], signal: AbortSignal, sockets: Set<Socket>, timeoutMs?: number, assertRoute?:()=>void): Promise<void> {
   client.setNoDelay(true);
   const reader = new SocketReader(client);
   let upstream: Socket | undefined;
@@ -108,7 +117,7 @@ async function serve(client: Socket, route: readonly ProxyEndpoint[], signal: Ab
       host = Array.from({ length: 8 }, (_, index) => bytes.readUInt16BE(index * 2).toString(16)).join(":");
     } else { client.end(reply(8)); reader.detach(); return; }
     const port = (await reader.read(2)).readUInt16BE(0);
-    upstream = await openTunnel(route, { host, port }, { signal, timeoutMs });
+    upstream = await openTunnel(route, { host, port }, { signal, timeoutMs, assertRoute });
     if (signal.aborted || client.destroyed) { upstream.destroy(); throw new Error("Closed client"); }
     sockets.add(upstream);
     const peer = upstream;
