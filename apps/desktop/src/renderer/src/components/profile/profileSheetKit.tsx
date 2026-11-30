@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Blocks, Fingerprint, Globe, IdCard, Network, type LucideIcon } from "lucide-react";
 import type { JSX, ReactNode } from "react";
 
@@ -10,11 +11,11 @@ import type { JSX, ReactNode } from "react";
 export type SectionId = "general" | "browser" | "proxy" | "extensions" | "fingerprint";
 
 export const SECTIONS: Array<{ id: SectionId; label: string; icon: LucideIcon }> = [
-  { id: "general", label: "General", icon: IdCard },
-  { id: "browser", label: "Browser", icon: Globe },
-  { id: "proxy", label: "Proxy", icon: Network },
-  { id: "extensions", label: "Extensions", icon: Blocks },
-  { id: "fingerprint", label: "Fingerprint", icon: Fingerprint },
+  { id: "general", label: "profiles:section.general", icon: IdCard },
+  { id: "browser", label: "profiles:section.browser", icon: Globe },
+  { id: "proxy", label: "profiles:field.proxy", icon: Network },
+  { id: "extensions", label: "profiles:section.extensions", icon: Blocks },
+  { id: "fingerprint", label: "profiles:section.fingerprint", icon: Fingerprint },
 ];
 
 /** Height of the sheet body; the content pane scrolls inside it, the rail doesn't. */
@@ -36,6 +37,7 @@ export function SectionRail({
   /** Sections to omit from the rail (e.g. Extensions on the Camoufox engine). */
   hidden?: Partial<Record<SectionId, boolean>>;
 }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   return (
     <nav
       className="flex flex-col shrink-0 py-3 px-2 gap-0.5 overflow-y-auto min-h-0"
@@ -56,7 +58,7 @@ export function SectionRail({
             }}
           >
             <Icon size={15} strokeWidth={1.75} className="shrink-0" />
-            <span className="font-medium flex-1">{label}</span>
+            <span className="font-medium flex-1">{tr(label)}</span>
             {badges?.[id] && (
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"

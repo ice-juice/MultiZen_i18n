@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, useState, type JSX } from "react";
 import { Check, Loader2, Plus, Search } from "lucide-react";
 import {
@@ -24,23 +25,23 @@ export function ExtensionCatalog({
   busyId: string | null;
   onInstall: (ext: CatalogExtension) => void;
 }): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   const [query, setQuery] = useState("");
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const match = (e: CatalogExtension): boolean =>
-      !q || e.name.toLowerCase().includes(q) || e.description.toLowerCase().includes(q);
+      !q || e.name.toLowerCase().includes(q) || tr(`extensions:${e.descriptionKey}`).toLowerCase().includes(q);
     return CATALOG_CATEGORIES.map((cat) => ({
       cat,
       items: CATALOG_EXTENSIONS.filter((e) => e.category === cat.id && match(e)),
     })).filter((g) => g.items.length > 0);
-  }, [query]);
+  }, [query, tr, i18n.resolvedLanguage]);
 
   if (CATALOG_EXTENSIONS.length === 0) {
     return (
       <div className="text-[11px] text-slate-600 leading-relaxed px-1 py-2">
-        The extension catalog is empty in this build. Add extensions by Chrome Web Store URL or
-        ID above.
+        {tr("extensions:catalogEmpty")}
       </div>
     );
   }
@@ -54,19 +55,19 @@ export function ExtensionCatalog({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search the catalog…"
+          placeholder={tr("extensions:search")}
           className="flex-1 bg-transparent text-[12px] text-slate-200 placeholder:text-slate-600 outline-none"
         />
       </div>
 
       {groups.length === 0 ? (
-        <div className="text-[11px] text-slate-600 px-1 py-2">No matches.</div>
+        <div className="text-[11px] text-slate-600 px-1 py-2">{tr("extensions:noMatch")}</div>
       ) : (
         <div className="space-y-3 max-h-[280px] overflow-y-auto pr-1">
           {groups.map(({ cat, items }) => (
             <div key={cat.id} className="space-y-1.5">
               <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500">
-                {cat.label}
+                {tr(`extensions:${cat.labelKey}`)}
               </div>
               {items.map((ext) => {
                 const added = installedIds.has(ext.id);
@@ -83,7 +84,7 @@ export function ExtensionCatalog({
                     <ExtIcon id={ext.id} />
                     <div className="flex-1 min-w-0">
                       <div className="text-[12px] text-slate-200 truncate">{ext.name}</div>
-                      <div className="text-[11px] text-slate-500 truncate">{ext.description}</div>
+                      <div className="text-[11px] text-slate-500 truncate">{tr(`extensions:${ext.descriptionKey}`)}</div>
                     </div>
                     <button
                       type="button"
@@ -93,15 +94,15 @@ export function ExtensionCatalog({
                     >
                       {added ? (
                         <>
-                          <Check size={11} /> Added
+                          <Check size={11} /> {tr("extensions:added")}
                         </>
                       ) : busy ? (
                         <>
-                          <Loader2 size={11} className="animate-spin" /> Adding
+                          <Loader2 size={11} className="animate-spin" /> {tr("extensions:adding")}
                         </>
                       ) : (
                         <>
-                          <Plus size={11} /> Add
+                          <Plus size={11} /> {tr("extensions:add")}
                         </>
                       )}
                     </button>

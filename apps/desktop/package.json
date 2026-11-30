@@ -11,6 +11,9 @@
     "build": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --dir",
     "build:mac": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --mac",
     "build:win": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --win",
+    "package:win": "node scripts/package-windows.mjs all",
+    "package:win:x64": "node scripts/package-windows.mjs x64",
+    "package:win:arm64-compat": "node scripts/package-windows.mjs arm64-compat",
     "build:linux": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --linux",
     "build:mac:publish": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --mac --publish always",
     "build:mac:x64:publish": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --mac --x64 --publish always",
@@ -18,7 +21,15 @@
     "build:win:publish": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --win --publish always",
     "build:linux:publish": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --linux --publish always",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "preview": "electron-vite preview"
+    "preview": "electron-vite preview",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "test:i18n": "vitest run --config vitest.config.ts",
+    "test:i18n:electron": "node scripts/test-i18n-electron.mjs",
+    "test:lifecycle": "vitest run --config vitest.config.ts tests/lifecycle-coordinator.test.ts tests/lifecycle-startup.test.ts tests/lifecycle-shell.test.tsx tests/lifecycle-services.test.ts tests/tray.test.ts",
+    "test:lifecycle:electron": "node scripts/test-lifecycle-electron.mjs",
+    "test:app-proxy": "vitest run --config vitest.config.ts tests/app-proxy.test.ts tests/app-proxy-ui.test.tsx",
+    "test:app-proxy:electron": "node scripts/test-app-proxy-electron.mjs",
+    "test:app-proxy:ui": "node scripts/test-app-proxy-ui-electron.mjs"
   },
   "dependencies": {
     "@emoji-mart/data": "^1.2.1",
@@ -37,25 +48,33 @@
     "extract-zip": "^2.0.1",
     "framer-motion": "^12.0.0",
     "https-proxy-agent": "^9.0.0",
+    "i18next": "25.10.10",
     "lucide-react": "^0.469.0",
     "playwright-core": "1.60.0",
     "proxy-chain": "^2.7.1",
+    "react-i18next": "16.6.6",
     "socks": "^2.8.3",
     "socks-proxy-agent": "^10.0.0",
     "uuid": "^11.0.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@testing-library/dom": "10.4.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.12",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
+    "jsdom": "26.1.0",
+    "magic-string": "0.30.21",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
-    "vite": "^6.0.3"
+    "vite": "^6.0.3",
+    "vitest": "4.1.12"
   }
 }

@@ -47,6 +47,9 @@ export class UpdaterService extends EventEmitter {
   private pendingVersion: string | null = null;
   private interval: NodeJS.Timeout | null = null;
   private started = false;
+  private disposed = false;
+  private initialTimer: NodeJS.Timeout | null = null;
+  private installErrorListener: ((error: Error) => void) | null = null;
   private readonly getSettings: () => AppSettings;
   private readonly isMac = process.platform === "darwin";
 
@@ -76,7 +79,7 @@ export class UpdaterService extends EventEmitter {
 
   /** Wire electron-updater and schedule background checks. Safe to call once. */
   init(): void {
-    if (this.started) return; // idempotent — never double-wire listeners/timers
+    if (this.started || this.disposed) return; // idempotent — never double-wire listeners/timers
     this.started = true;
     if (!app.isPackaged) {
       // Dev: there is no app-update.yml and no installer to swap. Stay idle.
@@ -89,8 +92,22 @@ export class UpdaterService extends EventEmitter {
 
     this.wireEvents();
 
-    setTimeout(() => void this.maybeAutoCheck(), POST_LAUNCH_DELAY_MS);
+    this.initialTimer = setTimeout(() => { this.initialTimer = null; void this.maybeAutoCheck(); }, POST_LAUNCH_DELAY_MS);
     this.interval = setInterval(() => void this.maybeAutoCheck(), CHECK_INTERVAL_MS);
+  }
+
+  /** Cancel our scheduling only. Keep electron-updater's staged installer and
+   * quit listeners intact, and never present an in-flight download as complete. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.initialTimer) clearTimeout(this.initialTimer);
+    if (this.interval) clearInterval(this.interval);
+    this.initialTimer = null;
+    this.interval = null;
+    // A check still resolving must not automatically begin a fresh download.
+    // This does not cancel a download already started by electron-updater.
+    autoUpdater.autoDownload = false;
   }
 
   /** Manual check from the UI — bypasses the time gate but not the in-flight guard. */
@@ -100,9 +117,29 @@ export class UpdaterService extends EventEmitter {
   }
 
   /** Apply a staged update (Windows/Linux only). Quits and relaunches. */
-  installAndRestart(): void {
+  installAndRestart(opts: { onError?: (error: Error) => void } = {}): void {
     if (this.isMac) return;
-    autoUpdater.quitAndInstall();
+    if (this.installErrorListener) autoUpdater.off("error", this.installErrorListener);
+    this.installErrorListener = null;
+    let reported = false;
+    const report = (error: Error): void => {
+      if (reported) return;
+      reported = true;
+      if (this.installErrorListener === report) this.installErrorListener = null;
+      autoUpdater.off("error", report);
+      opts.onError?.(error);
+    };
+    if (opts.onError) {
+      this.installErrorListener = report;
+      autoUpdater.once("error", report);
+    }
+    try {
+      // No success is inferred from this void API; Electron owns install/quit.
+      autoUpdater.quitAndInstall();
+    } catch (error) {
+      if (!opts.onError) throw error;
+      report(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 
   /**
@@ -119,6 +156,7 @@ export class UpdaterService extends EventEmitter {
 
   /** Re-evaluate after settings change (e.g. autoUpdate toggled on). */
   onSettingsChanged(): void {
+    if (this.disposed) return;
     if (!app.isPackaged) return;
     if (this.getSettings().autoUpdate) void this.maybeAutoCheck();
   }
@@ -133,11 +171,12 @@ export class UpdaterService extends EventEmitter {
   }
 
   private async maybeAutoCheck(): Promise<void> {
-    if (!this.getSettings().autoUpdate) return;
+    if (this.disposed || !this.getSettings().autoUpdate) return;
     await this.runCheck(false);
   }
 
   private async runCheck(manual: boolean): Promise<void> {
+    if (this.disposed) return;
     if (!app.isPackaged) {
       // Dev: give manual checks honest feedback, stay quiet otherwise.
       this.set(manual ? { kind: "up-to-date", version: app.getVersion() } : { kind: "idle" });

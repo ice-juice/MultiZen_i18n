@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import type { BrowserEngine, ChromiumStatus } from "../types";
@@ -15,6 +16,7 @@ const ENGINE_LABEL: Partial<Record<BrowserEngine, string>> = {
 };
 
 export function EngineDownloadBanner(): JSX.Element | null {
+  const { t } = useTranslation("updates");
   const [state, setState] = useState<{ engine: BrowserEngine; status: ChromiumStatus } | null>(
     null,
   );
@@ -35,7 +37,7 @@ export function EngineDownloadBanner(): JSX.Element | null {
     return (
       <Bar>
         <RefreshCw size={13} className="animate-spin text-purple-300 shrink-0" />
-        <span>Downloading {label} engine…</span>
+        <span>{t("engine.downloading", { engine: label })}</span>
         {pct !== null && <span className="mono text-[11px] text-slate-400">{pct}%</span>}
         <div className="flex-1" />
       </Bar>
@@ -46,7 +48,7 @@ export function EngineDownloadBanner(): JSX.Element | null {
     return (
       <Bar>
         <RefreshCw size={13} className="animate-spin text-purple-300 shrink-0" />
-        <span>Preparing {label}…</span>
+        <span>{t("engine.preparing", { engine: label })}</span>
         <div className="flex-1" />
       </Bar>
     );

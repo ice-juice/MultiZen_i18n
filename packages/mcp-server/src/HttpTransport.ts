@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse, type Server as HttpServer } from "node:http";
+import type { Socket } from "node:net";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { timingSafeEqual } from "node:crypto";
 import type { Server as McpServer } from "@modelcontextprotocol/sdk/server/index.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
@@ -9,6 +11,9 @@ export interface HttpTransportOptions {
   host?: string;
   /** Optional bearer token; if set, requests must send Authorization: Bearer <token> */
   authToken?: string;
+  /** The server factory wraps actual tool handlers in host lifecycle accounting.
+   * Transport drain can then avoid waiting for responses cancelled by the SDK. */
+  operationsExternallyTracked?: boolean;
 }
 
 /** Cap on a single Streamable-HTTP request body (JSON-RPC messages are tiny). */
@@ -50,6 +55,12 @@ export class HttpTransport {
   private sseTransport: SSEServerTransport | null = null;
   private createMcp: (() => McpServer) | null = null;
   private sseServer: McpServer | null = null;
+  private shuttingDown = false;
+  private stopping: Promise<void> | null = null;
+  private readonly sockets = new Set<Socket>();
+  private readonly handlers = new Set<Promise<void>>();
+  private readonly rpcCalls = new Set<Promise<void>>();
+  private readonly requestCleanups = new Set<() => void>();
 
   constructor(opts: HttpTransportOptions) {
     this.opts = opts;
@@ -64,11 +75,21 @@ export class HttpTransport {
       new Set([`${host}:${opts.port}`, `127.0.0.1:${opts.port}`, `localhost:${opts.port}`]),
     );
     this.server = createServer((req, res) => {
-      void this.handle(req, res);
+      const task = this.handle(req, res).catch(() => {
+        if (!res.headersSent) res.writeHead(500).end("request failed");
+        else if (!res.writableEnded) res.end();
+      });
+      this.handlers.add(task);
+      void task.then(() => this.handlers.delete(task));
+    });
+    this.server.on("connection", (socket) => {
+      this.sockets.add(socket);
+      socket.once("close", () => this.sockets.delete(socket));
     });
   }
 
   async start(createMcp: () => McpServer): Promise<void> {
+    if (this.shuttingDown) throw new Error("MCP transport is shutting down");
     // Guardrail: this server exposes browser-control tools on loopback. It must
     // never come up unauthenticated. Auth is wired today; warn loudly if a
     // future change ever starts it without a token rather than failing silently
@@ -98,12 +119,92 @@ export class HttpTransport {
     });
   }
 
-  async stop(): Promise<void> {
-    if (this.sseTransport) {
-      await this.sseTransport.close();
-      this.sseTransport = null;
+  /** Stop admitting work while already accepted handlers finish. */
+  beginShutdown(): void {
+    this.shuttingDown = true;
+  }
+
+  /** Wait for application work, not just HTTP response/socket lifetime.
+   * Deliberately unbounded: the owning lifecycle controls timeout/forced exit. */
+  async drain(): Promise<void> {
+    this.beginShutdown();
+    while (this.handlers.size || this.rpcCalls.size) {
+      await Promise.allSettled([...this.handlers, ...this.rpcCalls]);
     }
-    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+  }
+
+  /** Close only this server's connections. Call drain before destroying shared
+   * application state; this bounded transport cleanup is not a work-drain ACK. */
+  stop({ graceMs = 2000 }: { graceMs?: number } = {}): Promise<void> {
+    this.beginShutdown();
+    if (this.stopping) return this.stopping;
+    const deadline = Number.isFinite(graceMs) ? Math.max(0, graceMs) : 2000;
+    this.stopping = new Promise<void>((resolve) => {
+      let done = false;
+      let timer: NodeJS.Timeout | undefined;
+      const finish = (): void => {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      const closeResources = async (): Promise<void> => {
+        for (const cleanup of [...this.requestCleanups]) cleanup();
+        const transport = this.sseTransport;
+        const server = this.sseServer;
+        this.sseTransport = null;
+        this.sseServer = null;
+        await Promise.allSettled([
+          Promise.resolve().then(() => transport?.close()),
+          Promise.resolve().then(() => server?.close()),
+        ]);
+      };
+      const closed = new Promise<void>((closedResolve) => {
+        this.server.close(() => closedResolve());
+      });
+      this.server.closeIdleConnections?.();
+      timer = setTimeout(() => {
+        // Never enumerate/process-kill other servers or the user's browser.
+        for (const socket of this.sockets) socket.destroy();
+        void closeResources().catch(() => {});
+        finish();
+      }, deadline);
+      void Promise.all([closed, closeResources()]).then(finish, finish);
+    });
+    return this.stopping;
+  }
+
+  /** The SDK dispatches SSE messages without awaiting a tool handler. Keep
+   * each JSON-RPC request pending until its result/error is actually sent.
+   * If cancellation prevents any response, remain conservatively pending;
+   * only the owner's explicit forced-exit path may bypass drain(). */
+  private trackRpc(transport: Transport): void {
+    if (this.opts.operationsExternallyTracked) return;
+    const pending = new Map<string | number, Array<() => void>>();
+    const receive = transport.onmessage;
+    transport.onmessage = (message, extra) => {
+      if ("method" in message && "id" in message) {
+        let settle!: () => void;
+        const task = new Promise<void>((resolve) => { settle = resolve; });
+        this.rpcCalls.add(task);
+        const queue = pending.get(message.id) ?? [];
+        queue.push(() => { this.rpcCalls.delete(task); settle(); });
+        pending.set(message.id, queue);
+      }
+      receive?.(message, extra);
+    };
+    const send = transport.send.bind(transport);
+    transport.send = async (message, options) => {
+      try {
+        await send(message, options);
+      } finally {
+        if (!("method" in message) && "id" in message && message.id != null) {
+          const queue = pending.get(message.id);
+          queue?.shift()?.();
+          if (queue?.length === 0) pending.delete(message.id);
+        }
+      }
+    };
   }
 
   /** Constant-time bearer check; false if no/incorrect token when one is required. */
@@ -135,6 +236,10 @@ export class HttpTransport {
     }
 
     const url = req.url ?? "/";
+    if (this.shuttingDown && ((req.method === "POST" && (url.startsWith("/mcp") || url.startsWith("/messages"))) || url.startsWith("/sse"))) {
+      res.writeHead(503, { "content-type": "application/json", connection: "close" }).end(JSON.stringify({ error: "shutting_down" }));
+      return;
+    }
 
     if (url === "/healthz") {
       res.writeHead(200, { "content-type": "application/json" }).end(
@@ -171,6 +276,7 @@ export class HttpTransport {
       const transport = new SSEServerTransport("/messages", res);
       this.sseTransport = transport;
       await this.sseServer.connect(transport);
+      this.trackRpc(transport);
       // SSE keeps the response open
       return;
     }
@@ -211,13 +317,16 @@ export class HttpTransport {
     const cleanup = (): void => {
       if (cleaned) return;
       cleaned = true;
+      this.requestCleanups.delete(cleanup);
       void transport.close().catch(() => {});
       void server.close().catch(() => {});
     };
+    this.requestCleanups.add(cleanup);
     // The ephemeral server/transport live exactly as long as this request.
     res.on("close", cleanup);
     try {
       await server.connect(transport);
+      this.trackRpc(transport);
       const body = await readJsonBody(req);
       await transport.handleRequest(req, res, body);
     } catch (e) {

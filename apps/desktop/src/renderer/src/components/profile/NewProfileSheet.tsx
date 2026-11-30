@@ -1,3 +1,5 @@
+import { formatUiError } from "../../i18n/errors";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import { Kbd } from "../atoms";
 import { FingerprintForm } from "./FingerprintForm";
@@ -51,6 +53,7 @@ const EMPTY_PROXY: DraftProxy = {
  * bar commits the whole draft with Create / Create & launch.
  */
 export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   const [section, setSection] = useState<SectionId>("general");
   const [name, setName] = useState("");
   const [tagsRaw, setTagsRaw] = useState("");
@@ -64,7 +67,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
   const [extensions, setExtensions] = useState<ExtensionConfig[]>([]);
   const [fingerprint, setFingerprint] = useState<FingerprintConfig | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ key: string } | { cause: unknown } | null>(null);
 
   // Parsed tags, used both for the create call and to feed the emoji classifier.
   const tagList = tagsRaw.split(",").map((s) => s.trim()).filter(Boolean);
@@ -100,7 +103,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
   function buildProxy(): ProxyConfig | undefined {
     if (!proxy.enabled) return undefined;
     if (!proxy.host.trim()) {
-      throw new Error("Proxy host is required");
+      throw new Error("profiles:validation.proxyRequired");
     }
     return {
       type: proxy.type,
@@ -134,15 +137,15 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
 
   async function submit(autoLaunch: boolean): Promise<void> {
     if (!name.trim()) {
-      setError("Name is required");
+      setError({ key: "profiles:validation.nameRequired" });
       setSection("general");
       return;
     }
     let built: ProxyConfig | undefined;
     try {
       built = buildProxy();
-    } catch (e) {
-      setError((e as Error).message);
+    } catch {
+      setError({ key: "profiles:validation.proxyRequired" });
       setSection("proxy");
       return;
     }
@@ -162,7 +165,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
       });
       onCreated(created.id, autoLaunch);
     } catch (e) {
-      setError((e as Error).message);
+      setError({ cause: e });
       setBusy(false);
     }
   }
@@ -191,11 +194,11 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
           {section === "general" && (
             <div className="space-y-3">
               <div className="flex gap-2.5 items-end">
-                <Field label="Icon">
+                <Field label={tr("profiles:field.icon")}>
                   <EmojiField value={icon} onChange={setIcon} name={name} tags={tagList} />
                 </Field>
                 <div className="grid grid-cols-2 gap-2.5 flex-1 min-w-0">
-                  <Field label="Name">
+                  <Field label={tr("profiles:field.name")}>
                     <Input
                       autoFocusHint
                       value={name}
@@ -203,23 +206,23 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                         setName(v);
                         setError(null); // clear a stale "…required" as they fix it
                       }}
-                      placeholder="e.g. acme — sales · west"
+                      placeholder={tr("profiles:placeholder.name")}
                     />
                   </Field>
-                  <Field label="Tags">
+                  <Field label={tr("profiles:field.tags")}>
                     <Input
                       value={tagsRaw}
                       onChange={setTagsRaw}
-                      placeholder="comma-separated (optional)"
+                      placeholder={tr("profiles:placeholder.tagsOptional")}
                     />
                   </Field>
                 </div>
               </div>
-              <Field label="Notes">
+              <Field label={tr("profiles:field.notes")}>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional — what this profile is for"
+                  placeholder={tr("profiles:placeholder.notes")}
                   rows={3}
                   className="w-full px-2.5 py-2 rounded-lg bg-white/[0.03] text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:bg-white/[0.05] transition-colors resize-none"
                   style={{
@@ -249,12 +252,12 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                   onChange={(e) => setProxy((p) => ({ ...p, enabled: e.target.checked }))}
                   className="w-3.5 h-3.5 rounded accent-purple-500"
                 />
-                Use proxy
+                {tr("proxy:enable")}
               </label>
               {proxy.enabled && (
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-[110px_1fr_90px] gap-2.5">
-                    <Field label="Type">
+                    <Field label={tr("proxy:field.type")}>
                       <select
                         value={proxy.type}
                         onChange={(e) =>
@@ -267,7 +270,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                         <option value="socks5">SOCKS5</option>
                       </select>
                     </Field>
-                    <Field label="Host">
+                    <Field label={tr("proxy:field.host")}>
                       <Input
                         value={proxy.host}
                         onChange={(v) => {
@@ -287,11 +290,11 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                           }));
                           return true;
                         }}
-                        placeholder="host or host:port:user:pass"
+                        placeholder={tr("proxy:placeholder.host")}
                         mono
                       />
                     </Field>
-                    <Field label="Port">
+                    <Field label={tr("proxy:field.port")}>
                       <Input
                         value={proxy.port}
                         onChange={(v) => setProxy((p) => ({ ...p, port: v }))}
@@ -301,14 +304,14 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                     </Field>
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <Field label="Username">
+                    <Field label={tr("proxy:field.username")}>
                       <Input
                         value={proxy.username}
                         onChange={(v) => setProxy((p) => ({ ...p, username: v }))}
                         mono
                       />
                     </Field>
-                    <Field label="Password">
+                    <Field label={tr("proxy:field.password")}>
                       <Input
                         type="password"
                         value={proxy.password}
@@ -321,7 +324,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                 </div>
               )}
               <p className="text-[10px] text-slate-600 leading-relaxed mt-2.5">
-                Need proxies? Our partner{" "}
+                {tr("proxy:partnerLead")}{" "}
                 <a
                   href="https://dashboard.thordata.com/register?invitation_code=E8XWP3FP"
                   target="_blank"
@@ -330,7 +333,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                 >
                   Thordata
                 </a>
-                : residential + ISP, 10% off with{" "}
+                {tr("proxy:partnerOffer")}{" "}
                 <code className="text-slate-500">MULTIZEN10</code>.
               </p>
             </div>
@@ -353,7 +356,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
                 proxy={proxyForForm}
               />
             ) : (
-              <div className="text-[11px] text-slate-600">Loading preset…</div>
+              <div className="text-[11px] text-slate-600">{tr("profiles:status.loadingPreset")}</div>
             ))}
         </div>
       </div>
@@ -364,7 +367,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
         style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}
       >
         <div className="flex-1 min-w-0 text-[11px] leading-snug text-red-400">
-          {error}
+          {error && ("key" in error ? tr(error.key) : formatUiError(error.cause, tr))}
         </div>
         <button
           type="button"
@@ -372,7 +375,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
           onClick={onCancel}
           disabled={busy}
         >
-          Cancel
+          {tr("profiles:action.cancel")}
         </button>
         <button
           type="button"
@@ -380,7 +383,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
           onClick={() => void submit(false)}
           className="btn-secondary px-3 py-[7px] text-[12px] rounded-[9px]"
         >
-          Create
+          {tr("profiles:action.create")}
         </button>
         <button
           type="button"
@@ -388,7 +391,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
           onClick={() => void submit(true)}
           className="btn-brand px-3 py-[7px] text-[12px] rounded-[9px]"
         >
-          {busy ? "…" : "Create & launch"}
+          {busy ? "…" : tr("profiles:action.createLaunch")}
           <Kbd variant="on-brand">⌘ ⏎</Kbd>
         </button>
       </div>

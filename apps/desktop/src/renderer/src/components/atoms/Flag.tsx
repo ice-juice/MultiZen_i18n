@@ -111,18 +111,22 @@ export function ccFromTimezone(tz?: string): string | undefined {
   return TZ_TO_CC[tz];
 }
 
-// Cached so we don't reconstruct the formatter on every render.
-let regionNamesEn: Intl.DisplayNames | null = null;
-function regionFormatter(): Intl.DisplayNames {
-  regionNamesEn ??= new Intl.DisplayNames(["en"], { type: "region" });
-  return regionNamesEn;
+// Cache only display formatters; locale never affects profile or proxy values.
+const regionNames = new Map<string, Intl.DisplayNames>();
+function regionFormatter(locale: string): Intl.DisplayNames {
+  let formatter = regionNames.get(locale);
+  if (!formatter) {
+    formatter = new Intl.DisplayNames([locale], { type: "region" });
+    regionNames.set(locale, formatter);
+  }
+  return formatter;
 }
 
-/** ISO 3166-1 alpha-2 → "Luxembourg", "United States", etc. */
-export function countryNameFromCc(cc?: string): string | undefined {
-  if (!cc) return undefined;
+/** ISO 3166-1 alpha-2 to its localized display name. */
+export function countryNameFromCc(cc?: string, locale = "en"): string | undefined {
+  if (!cc || !/^[a-z]{2}$/i.test(cc)) return undefined;
   try {
-    return regionFormatter().of(cc.toUpperCase());
+    return regionFormatter(locale).of(cc.toUpperCase());
   } catch {
     return undefined;
   }

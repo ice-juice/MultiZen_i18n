@@ -10,6 +10,9 @@ import type {
 } from "@multizen/types";
 import type { ActivityEvent } from "@multizen/mcp-server";
 import type { AppSettings } from "@multizen/settings-store";
+import type { LanguageSnapshot, UiLanguage, UiErrorDetails, UiErrorEnvelope } from "../shared/i18n/types";
+import { UI_ERROR_MESSAGE_PREFIX } from "../shared/i18n/types";
+import type { StartupStatus } from "../shared/startup";
 import type {
   BrowserEngine,
   ChromiumStatus,
@@ -24,7 +27,7 @@ import type {
 /** Payload for the `extensions:installed` push (companion "Add to MultiZen"). */
 export type ExtensionInstalledEvent =
   | { ok: true; profileId: string; extension: ExtensionConfig }
-  | { ok: false; profileId: string; error: string };
+  | ({ ok: false; profileId: string; error: string } & UiErrorDetails);
 
 export interface ProxyGeoResult {
   country: string;
@@ -68,26 +71,52 @@ export type RunningStateChange =
   | { kind: "launched"; profileId: ProfileId }
   | { kind: "closed"; profileId: ProfileId; reason: "user-close" | "external-exit" };
 
+async function invokeUi<T>(channel: string, ...args: unknown[]): Promise<T> {
+  const result: unknown = await ipcRenderer.invoke(channel, ...args);
+  if (result && typeof result === "object" && "__multizenUiError" in result && result.__multizenUiError === true) {
+    const failure = result as UiErrorEnvelope;
+    // contextBridge recreates rejected Error values and can drop custom fields.
+    // Only machine metadata crosses via message; raw diagnostic text may
+    // contain paths or credentials and must not be included in this marker.
+    const details: UiErrorDetails = { errorCode: failure.errorCode, params: failure.params };
+    throw Object.assign(new Error(UI_ERROR_MESSAGE_PREFIX + JSON.stringify(details)), details);
+  }
+  return result as T;
+}
+
 const api = {
+  startup: {
+    get: (): Promise<StartupStatus> => ipcRenderer.invoke("startup:get"),
+    set: (enabled: boolean): Promise<StartupStatus> => ipcRenderer.invoke("startup:set", enabled),
+  },
+  language: {
+    get: (): Promise<LanguageSnapshot> => ipcRenderer.invoke("language:get"),
+    set: (preference: UiLanguage): Promise<LanguageSnapshot> => ipcRenderer.invoke("language:set", preference),
+    onChanged: (cb: (snapshot: LanguageSnapshot) => void): (() => void) => {
+      const listener = (_: unknown, snapshot: LanguageSnapshot): void => cb(snapshot);
+      ipcRenderer.on("language:changed", listener);
+      return () => ipcRenderer.off("language:changed", listener);
+    },
+  },
   profiles: {
     list: (): Promise<ProfileSummary[]> => ipcRenderer.invoke("profiles:list"),
     get: (id: ProfileId): Promise<Profile | null> => ipcRenderer.invoke("profiles:get", id),
     create: (input: CreateProfileInput): Promise<Profile> =>
       ipcRenderer.invoke("profiles:create", input),
     update: (id: ProfileId, patch: UpdateProfileInput): Promise<Profile> =>
-      ipcRenderer.invoke("profiles:update", id, patch),
+      invokeUi("profiles:update", id, patch),
     delete: (id: ProfileId): Promise<void> => ipcRenderer.invoke("profiles:delete", id),
     launch: (id: ProfileId): Promise<LaunchedProfile> =>
-      ipcRenderer.invoke("profiles:launch", id),
+      invokeUi("profiles:launch", id),
     close: (id: ProfileId): Promise<void> => ipcRenderer.invoke("profiles:close", id),
     exportArchive: (
       id: ProfileId,
       passphrase: string,
-    ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> =>
+    ): Promise<{ ok: true; path: string } | ({ ok: false; reason: string } & UiErrorDetails)> =>
       ipcRenderer.invoke("profiles:export", id, passphrase),
     importArchive: (
       passphrase: string,
-    ): Promise<{ ok: true; id: ProfileId } | { ok: false; reason: string }> =>
+    ): Promise<{ ok: true; id: ProfileId } | ({ ok: false; reason: string } & UiErrorDetails)> =>
       ipcRenderer.invoke("profiles:import", passphrase),
     onRunningChanged: (cb: (change: RunningStateChange) => void): (() => void) => {
       const listener = (_: unknown, change: RunningStateChange): void => cb(change);
@@ -106,9 +135,10 @@ const api = {
     },
   },
   settings: {
+    testProxy: (): Promise<{ latencyMs: number }> => invokeUi("settings:testProxy"),
     get: (): Promise<AppSettings> => ipcRenderer.invoke("settings:get"),
     update: (patch: Partial<AppSettings>): Promise<AppSettings> =>
-      ipcRenderer.invoke("settings:update", patch),
+      invokeUi("settings:update", patch),
   },
   activity: {
     recent: (): Promise<ActivityEvent[]> => ipcRenderer.invoke("activity:recent"),
@@ -155,11 +185,11 @@ const api = {
     list: (profileId: string): Promise<ExtensionConfig[]> =>
       ipcRenderer.invoke("extensions:list", profileId),
     addFromFile: (profileId: string): Promise<ExtensionConfig[]> =>
-      ipcRenderer.invoke("extensions:addFromFile", profileId),
+      invokeUi("extensions:addFromFile", profileId),
     addFromFolder: (profileId: string): Promise<ExtensionConfig[]> =>
-      ipcRenderer.invoke("extensions:addFromFolder", profileId),
+      invokeUi("extensions:addFromFolder", profileId),
     addFromWebStore: (profileId: string, urlOrId: string): Promise<ExtensionConfig[]> =>
-      ipcRenderer.invoke("extensions:addFromWebStore", profileId, urlOrId),
+      invokeUi("extensions:addFromWebStore", profileId, urlOrId),
     remove: (profileId: string, extId: string): Promise<ExtensionConfig[]> =>
       ipcRenderer.invoke("extensions:remove", profileId, extId),
     toggle: (profileId: string, extId: string, enabled: boolean): Promise<ExtensionConfig[]> =>
@@ -168,11 +198,11 @@ const api = {
     storeEntries: (): Promise<ExtensionConfig[]> =>
       ipcRenderer.invoke("extensions:storeEntries"),
     prepareFromWebStore: (urlOrId: string): Promise<ExtensionConfig> =>
-      ipcRenderer.invoke("extensions:prepareFromWebStore", urlOrId),
+      invokeUi("extensions:prepareFromWebStore", urlOrId),
     prepareFromFile: (): Promise<ExtensionConfig | null> =>
-      ipcRenderer.invoke("extensions:prepareFromFile"),
+      invokeUi("extensions:prepareFromFile"),
     prepareFromFolder: (): Promise<ExtensionConfig | null> =>
-      ipcRenderer.invoke("extensions:prepareFromFolder"),
+      invokeUi("extensions:prepareFromFolder"),
     /** Real icon from the extension's manifest, as a data URI (or null). */
     icon: (ext: ExtensionConfig, profileId: string | null): Promise<string | null> =>
       ipcRenderer.invoke("extensions:icon", ext, profileId),
@@ -224,7 +254,7 @@ const api = {
     detectGeo: (
       proxy: ProxyConfig,
       profileId?: string,
-    ): Promise<{ ok: true; geo: ProxyGeoResult } | { ok: false; error: string }> =>
+    ): Promise<{ ok: true; geo: ProxyGeoResult } | ({ ok: false; error: string } & UiErrorDetails)> =>
       ipcRenderer.invoke("proxy:detectGeo", proxy, profileId),
   },
 };

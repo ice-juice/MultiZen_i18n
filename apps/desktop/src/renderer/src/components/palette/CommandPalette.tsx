@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
 import { Boxes, Command, Download, Play, Plug, Plus, Settings as SettingsIcon } from "lucide-react";
 import type { ProfileSummary } from "../../types";
@@ -30,6 +31,7 @@ interface Row {
 }
 
 export function CommandPalette({ open, profiles, onClose, onAction }: Props): JSX.Element | null {
+  const { t } = useTranslation("shell");
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,9 +52,9 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
       const launchRow: Row = {
         id: `launch:${p.id}`,
         icon: <Play size={14} strokeWidth={1.5} className="text-current" />,
-        title: <>{p.isRunning ? "Open" : "Launch"} · {p.name}</>,
-        sub: `${p.id.slice(0, 12)} · ${p.tags.join(", ") || "no tags"}`,
-        group: "Profiles",
+        title: <>{p.isRunning ? t("open") : t("launch")} · {p.name}</>,
+        sub: `${p.id.slice(0, 12)} · ${p.tags.join(", ") || t("noTags")}`,
+        group: "profiles",
         action: { kind: p.isRunning ? "open" : "launch", profileId: p.id },
       };
       return [launchRow];
@@ -62,40 +64,40 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
       {
         id: "create",
         icon: <Plus size={14} strokeWidth={1.5} />,
-        title: q ? <>Create new profile · "<span className="mono text-purple-300">{query}</span>"</> : "Create new profile",
+        title: q ? t("palette.createNamed", { query }) : t("palette.create"),
         kbd: <Kbd>⌘ N</Kbd>,
-        group: "Actions",
+        group: "actions",
         action: { kind: "create" },
       },
       {
         id: "import",
         icon: <Download size={14} strokeWidth={1.5} />,
-        title: "Import .mzar archive",
-        group: "Actions",
+        title: t("palette.import"),
+        group: "actions",
         action: { kind: "import" },
       },
       {
         id: "section:profiles",
         icon: <Boxes size={14} strokeWidth={1.5} />,
-        title: "Go to Profiles",
+        title: t("palette.goProfiles"),
         kbd: <Kbd>⌘ 1</Kbd>,
-        group: "Navigate",
+        group: "navigate",
         action: { kind: "section", id: "profiles" },
       },
       {
         id: "section:mcp",
         icon: <Plug size={14} strokeWidth={1.5} />,
-        title: "Go to MCP",
+        title: t("palette.goMcp"),
         kbd: <Kbd>⌘ 2</Kbd>,
-        group: "Navigate",
+        group: "navigate",
         action: { kind: "section", id: "mcp" },
       },
       {
         id: "settings",
         icon: <SettingsIcon size={14} strokeWidth={1.5} />,
-        title: "Settings",
+        title: t("settings"),
         kbd: <Kbd>⌘ ,</Kbd>,
-        group: "Navigate",
+        group: "navigate",
         action: { kind: "settings" },
       },
     ];
@@ -105,7 +107,7 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
       return [...profileRows, ...filteredActions];
     }
     return [...profileRows.slice(0, 6), ...actionRows];
-  }, [profiles, query]);
+  }, [profiles, query, t]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, Row[]>();
@@ -181,7 +183,7 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search profiles, tags, actions…"
+            placeholder={t("palette.search")}
             className="flex-1 bg-transparent outline-none text-[14px] text-slate-100 placeholder:text-slate-500"
           />
           <Kbd>esc</Kbd>
@@ -200,7 +202,7 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
                   letterSpacing: "0.08em",
                 }}
               >
-                {group} · {groupRows.length} {groupRows.length === 1 ? "match" : "matches"}
+                {t(`groups.${group}`)} · {t("palette.matches", { count: groupRows.length })}
               </div>
               {groupRows.map((row) => {
                 const idx = runningIdx++;
@@ -242,7 +244,7 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
           ))}
           {rows.length === 0 && (
             <div className="px-6 py-10 text-center text-[12px] text-slate-500">
-              No matches. Press <Kbd>⌘ N</Kbd> to create a new profile.
+              {t("palette.noMatches")}
             </div>
           )}
         </div>
@@ -255,13 +257,13 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
           <span className="flex items-center gap-1.5">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>
-            navigate
+            {t("palette.navigate")}
           </span>
           <span className="flex items-center gap-1.5">
-            <Kbd>⏎</Kbd> select
+            <Kbd>⏎</Kbd> {t("palette.select")}
           </span>
           <span className="flex-1" />
-          <span className="mono">{rows.length} commands</span>
+          <span className="mono">{t("palette.commands", { count: rows.length })}</span>
         </div>
       </div>
     </div>

@@ -19,7 +19,7 @@ import type {
 /** Payload for the `extensions:installed` push (companion "Add to MultiZen"). */
 export type ExtensionInstalledEvent =
   | { ok: true; profileId: string; extension: ExtensionConfig }
-  | { ok: false; profileId: string; error: string };
+  | ({ ok: false; profileId: string; error: string } & UiErrorDetails);
 
 export interface DeviceCatalogEntry {
   family: DeviceFamily;
@@ -52,6 +52,8 @@ export interface ProxyGeoResult {
 }
 import type { ActivityEvent } from "@multizen/mcp-server";
 import type { AppSettings } from "@multizen/settings-store";
+import type { LanguageApi, UiErrorDetails } from "../../shared/i18n/types";
+import type { StartupStatus } from "../../shared/startup";
 
 export interface SystemInfo {
   mcpHttpUrl: string | null;
@@ -66,6 +68,11 @@ export type RunningStateChange =
   | { kind: "closed"; profileId: ProfileId; reason: "user-close" | "external-exit" };
 
 export interface MultizenApi {
+  startup: {
+    get: () => Promise<StartupStatus>;
+    set: (enabled: boolean) => Promise<StartupStatus>;
+  };
+  language: LanguageApi;
   profiles: {
     list: () => Promise<ProfileSummary[]>;
     get: (id: ProfileId) => Promise<Profile | null>;
@@ -77,16 +84,17 @@ export interface MultizenApi {
     exportArchive: (
       id: ProfileId,
       passphrase: string,
-    ) => Promise<{ ok: true; path: string } | { ok: false; reason: string }>;
+    ) => Promise<{ ok: true; path: string } | ({ ok: false; reason: string } & UiErrorDetails)>;
     importArchive: (
       passphrase: string,
-    ) => Promise<{ ok: true; id: ProfileId } | { ok: false; reason: string }>;
+    ) => Promise<{ ok: true; id: ProfileId } | ({ ok: false; reason: string } & UiErrorDetails)>;
     onRunningChanged: (cb: (change: RunningStateChange) => void) => () => void;
     onProxyCountryUpdated: (
       cb: (update: { id: string; country: string }) => void,
     ) => () => void;
   };
   settings: {
+    testProxy: () => Promise<{ latencyMs: number }>;
     get: () => Promise<AppSettings>;
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
   };
@@ -157,7 +165,7 @@ export interface MultizenApi {
     detectGeo: (
       proxy: ProxyConfig,
       profileId?: string,
-    ) => Promise<{ ok: true; geo: ProxyGeoResult } | { ok: false; error: string }>;
+    ) => Promise<{ ok: true; geo: ProxyGeoResult } | ({ ok: false; error: string } & UiErrorDetails)>;
   };
 }
 

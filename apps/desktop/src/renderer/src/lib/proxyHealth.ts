@@ -17,7 +17,7 @@ export type ProxyHealth =
   | { status: "direct" }
   | { status: "checking"; cc?: string }
   | { status: "ok"; cc?: string; country?: string; ip?: string }
-  | { status: "error"; error: string; cc?: string };
+  | { status: "error"; error: unknown; cc?: string };
 
 interface Entry {
   health: ProxyHealth;
@@ -91,9 +91,9 @@ function probe(profileId: string, proxy: ProxyConfig, lastCc?: string): Promise<
         const res = await window.multizen.proxy.detectGeo(proxy, profileId);
         health = res.ok
           ? { status: "ok", cc: res.geo.country, country: res.geo.countryName, ip: res.geo.ip }
-          : { status: "error", error: res.error, cc: lastCc };
+          : { status: "error", error: res, cc: lastCc };
       } catch (e) {
-        health = { status: "error", error: e instanceof Error ? e.message : String(e), cc: lastCc };
+        health = { status: "error", error: e, cc: lastCc };
       }
       cache.set(profileId, { health, ts: Date.now(), key });
       notify(profileId);

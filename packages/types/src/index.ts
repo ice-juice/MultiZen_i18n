@@ -367,6 +367,8 @@ export type SandboxUiState =
 /** Cross-process DTO for the Linux sandbox status (main -> renderer). */
 export interface SandboxStatus {
   state: SandboxUiState;
+  /** Stable UI reason for translating existing status after a language change. */
+  reasonCode?: string;
   /** Human-readable reason, shown when state is "unsupported". */
   reasonText?: string;
   /** Manual `sudo` command the user can run instead of the one-click setup. */

@@ -11,7 +11,7 @@
 
 export interface CatalogCategory {
   id: string;
-  label: string;
+  labelKey: string;
 }
 
 export interface CatalogExtension {
@@ -19,19 +19,19 @@ export interface CatalogExtension {
   id: string;
   name: string;
   /** One short line; shown under the name in the picker. */
-  description: string;
+  descriptionKey: string;
   /** Category id (see CATALOG_CATEGORIES). */
   category: string;
 }
 
 export const CATALOG_CATEGORIES: CatalogCategory[] = [
-  { id: "adblock", label: "Ad blocking" },
-  { id: "privacy", label: "Privacy & anti-track" },
-  { id: "productivity", label: "Productivity & tabs" },
-  { id: "password", label: "Passwords & wallets" },
-  { id: "developer", label: "Developer tools" },
-  { id: "utility", label: "Utilities" },
-  { id: "social", label: "Social & shopping" },
+  { id: "adblock", labelKey: "category.adblock" },
+  { id: "privacy", labelKey: "category.privacy" },
+  { id: "productivity", labelKey: "category.productivity" },
+  { id: "password", labelKey: "category.password" },
+  { id: "developer", labelKey: "category.developer" },
+  { id: "utility", labelKey: "category.utility" },
+  { id: "social", labelKey: "category.social" },
 ];
 
 // Verified curation pass (2026-07-05): each entry confirmed against its live
@@ -41,47 +41,47 @@ export const CATALOG_CATEGORIES: CatalogCategory[] = [
 // (MV2). Keep MV3-only when extending.
 export const CATALOG_EXTENSIONS: CatalogExtension[] = [
   // Ad blocking
-  { id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite", description: "Efficient declarative MV3 content blocker", category: "adblock" },
-  { id: "bgnkhhnnamicmpeenaelnjfhikgbkllg", name: "AdGuard AdBlocker", description: "Blocks ads, pop-ups and trackers across sites", category: "adblock" },
-  { id: "cfhdojbkjhnklbpkdaibdccddilifddb", name: "Adblock Plus - free ad blocker", description: "Blocks ads on YouTube and across the web", category: "adblock" },
-  { id: "mlomiejdfkolichcflejclcbmpeaniij", name: "Ghostery Tracker & Ad Blocker", description: "Blocks ads and stops trackers, speeds up pages", category: "adblock" },
+  { id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite", descriptionKey: "description.ublock", category: "adblock" },
+  { id: "bgnkhhnnamicmpeenaelnjfhikgbkllg", name: "AdGuard AdBlocker", descriptionKey: "description.adguard", category: "adblock" },
+  { id: "cfhdojbkjhnklbpkdaibdccddilifddb", name: "Adblock Plus - free ad blocker", descriptionKey: "description.adblockPlus", category: "adblock" },
+  { id: "mlomiejdfkolichcflejclcbmpeaniij", name: "Ghostery Tracker & Ad Blocker", descriptionKey: "description.ghostery", category: "adblock" },
 
   // Privacy & anti-track
-  { id: "pkehgijcmpdhfbdbbnkijodmdjhbjlgp", name: "Privacy Badger", description: "EFF tool that auto-blocks hidden trackers", category: "privacy" },
-  { id: "ihcjicgdanjaechkgeegckofjjedodee", name: "Malwarebytes Browser Guard", description: "Blocks malware, scams, phishing and trackers", category: "privacy" },
-  { id: "edibdbjcniadpccecjdfdjjppcpchdlm", name: "I still don't care about cookies", description: "Hides or blocks cookie consent pop-ups", category: "privacy" },
+  { id: "pkehgijcmpdhfbdbbnkijodmdjhbjlgp", name: "Privacy Badger", descriptionKey: "description.badger", category: "privacy" },
+  { id: "ihcjicgdanjaechkgeegckofjjedodee", name: "Malwarebytes Browser Guard", descriptionKey: "description.malwarebytes", category: "privacy" },
+  { id: "edibdbjcniadpccecjdfdjjppcpchdlm", name: "I still don't care about cookies", descriptionKey: "description.cookies", category: "privacy" },
 
   // Productivity & tabs
-  { id: "laookkfknpbbblfpciffpaejjkokdgca", name: "Momentum", description: "Personal dashboard new-tab page for focus", category: "productivity" },
-  { id: "chphlpgkkbolifaimnlloiipkdnihall", name: "OneTab", description: "Collapse open tabs into a list to save memory", category: "productivity" },
-  { id: "hddnkoipeenegfoeaoibdmnaalmgkpip", name: "Toby: Tab Management Tool", description: "Save and organize browser tabs into collections", category: "productivity" },
-  { id: "knheggckgoiihginacbkhaalnibhilkk", name: "Notion Web Clipper", description: "Save any web page into Notion with one click", category: "productivity" },
-  { id: "kbfnbcaeplbcioakkpcpgfkobkghlhen", name: "Grammarly: AI Writing Assistant", description: "Grammar, spelling and clarity suggestions", category: "productivity" },
+  { id: "laookkfknpbbblfpciffpaejjkokdgca", name: "Momentum", descriptionKey: "description.momentum", category: "productivity" },
+  { id: "chphlpgkkbolifaimnlloiipkdnihall", name: "OneTab", descriptionKey: "description.onetab", category: "productivity" },
+  { id: "hddnkoipeenegfoeaoibdmnaalmgkpip", name: "Toby: Tab Management Tool", descriptionKey: "description.toby", category: "productivity" },
+  { id: "knheggckgoiihginacbkhaalnibhilkk", name: "Notion Web Clipper", descriptionKey: "description.notion", category: "productivity" },
+  { id: "kbfnbcaeplbcioakkpcpgfkobkghlhen", name: "Grammarly: AI Writing Assistant", descriptionKey: "description.grammarly", category: "productivity" },
 
   // Passwords & wallets
-  { id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden Password Manager", description: "Open-source password manager and generator", category: "password" },
-  { id: "ghmbeldphafepmbegfdlkpapadhbakde", name: "Proton Pass: Free Password Manager", description: "Encrypted password manager by Proton", category: "password" },
-  { id: "aeblfdkhhhdcdjpifhhbdiojplfjncoa", name: "1Password – Password Manager", description: "Sign in, save and generate passwords", category: "password" },
-  { id: "oboonakemofpalcgghocfoadofidjkkk", name: "KeePassXC-Browser", description: "KeePassXC integration for the browser", category: "password" },
-  { id: "nkbihfbeogaeaoehlefnkodbefgpgknn", name: "MetaMask", description: "Ethereum crypto wallet and Web3 login", category: "password" },
-  { id: "bfnaelmomeimhlpmgjnjophhpkkoljpa", name: "Phantom", description: "Multichain crypto wallet for DeFi and NFTs", category: "password" },
+  { id: "nngceckbapebfimnlniiiahkandclblb", name: "Bitwarden Password Manager", descriptionKey: "description.bitwarden", category: "password" },
+  { id: "ghmbeldphafepmbegfdlkpapadhbakde", name: "Proton Pass: Free Password Manager", descriptionKey: "description.proton", category: "password" },
+  { id: "aeblfdkhhhdcdjpifhhbdiojplfjncoa", name: "1Password – Password Manager", descriptionKey: "description.onepassword", category: "password" },
+  { id: "oboonakemofpalcgghocfoadofidjkkk", name: "KeePassXC-Browser", descriptionKey: "description.keepass", category: "password" },
+  { id: "nkbihfbeogaeaoehlefnkodbefgpgknn", name: "MetaMask", descriptionKey: "description.metamask", category: "password" },
+  { id: "bfnaelmomeimhlpmgjnjophhpkkoljpa", name: "Phantom", descriptionKey: "description.phantom", category: "password" },
 
   // Developer tools
-  { id: "fmkadmapgofadopljbjfkapdkoienihi", name: "React Developer Tools", description: "Adds React debugging to Chrome DevTools", category: "developer" },
-  { id: "lmhkpmbekcpmknklioeibfkpmmfibljd", name: "Redux DevTools", description: "Inspect Redux application state changes", category: "developer" },
-  { id: "gppongmhjkpfnbhagpmjfkannfbllamg", name: "Wappalyzer - Technology profiler", description: "Identify technologies used on websites", category: "developer" },
-  { id: "bcjindcccaagfpapjjmafapmmgkkhgoa", name: "JSON Formatter", description: "Pretty-prints JSON responses in the browser", category: "developer" },
-  { id: "nhdogjmejiglipccpnnnanhbledajbpd", name: "Vue.js devtools", description: "Debugging tools for Vue.js applications", category: "developer" },
-  { id: "bhlhnicpbhignbdhedgjhgdocnmhomnp", name: "ColorZilla", description: "Eyedropper, color picker and gradient tools", category: "developer" },
+  { id: "fmkadmapgofadopljbjfkapdkoienihi", name: "React Developer Tools", descriptionKey: "description.react", category: "developer" },
+  { id: "lmhkpmbekcpmknklioeibfkpmmfibljd", name: "Redux DevTools", descriptionKey: "description.redux", category: "developer" },
+  { id: "gppongmhjkpfnbhagpmjfkannfbllamg", name: "Wappalyzer - Technology profiler", descriptionKey: "description.wappalyzer", category: "developer" },
+  { id: "bcjindcccaagfpapjjmafapmmgkkhgoa", name: "JSON Formatter", descriptionKey: "description.json", category: "developer" },
+  { id: "nhdogjmejiglipccpnnnanhbledajbpd", name: "Vue.js devtools", descriptionKey: "description.vue", category: "developer" },
+  { id: "bhlhnicpbhignbdhedgjhgdocnmhomnp", name: "ColorZilla", descriptionKey: "description.colorzilla", category: "developer" },
 
   // Utilities
-  { id: "lmjnegcaeklhafolokijcfjliaokphfk", name: "Video DownloadHelper", description: "Download videos from the web", category: "utility" },
-  { id: "fdpohaocaechififmbbbbbknoalclacl", name: "GoFullPage - Full Page Screen Capture", description: "Capture a full-page screenshot of any page", category: "utility" },
-  { id: "nlipoenfbbikpbjkfpfillcgkoblgpmj", name: "Awesome Screenshot & Screen Recorder", description: "Capture and record the screen", category: "utility" },
-  { id: "eimadpbcbfnmbkopoojfekhnkhdbieeh", name: "Dark Reader", description: "Dark mode for every website", category: "utility" },
+  { id: "lmjnegcaeklhafolokijcfjliaokphfk", name: "Video DownloadHelper", descriptionKey: "description.video", category: "utility" },
+  { id: "fdpohaocaechififmbbbbbknoalclacl", name: "GoFullPage - Full Page Screen Capture", descriptionKey: "description.gofullpage", category: "utility" },
+  { id: "nlipoenfbbikpbjkfpfillcgkoblgpmj", name: "Awesome Screenshot & Screen Recorder", descriptionKey: "description.screenshot", category: "utility" },
+  { id: "eimadpbcbfnmbkopoojfekhnkhdbieeh", name: "Dark Reader", descriptionKey: "description.darkreader", category: "utility" },
 
   // Social & shopping
-  { id: "bmnlcjabgnpnenekpadlanbbkooimhnj", name: "PayPal Honey: Automated Coupons & Rewards", description: "Finds coupon codes and rewards when shopping", category: "social" },
-  { id: "chhjbpecpncaggjpdakmflnfcopglcmi", name: "Rakuten: Get Cash Back For Shopping", description: "Earn cash back at online stores", category: "social" },
-  { id: "neebplgakaahbhdphmkckjjcegoiijjo", name: "Keepa - Amazon Price Tracker", description: "Amazon price history charts and drop alerts", category: "social" },
+  { id: "bmnlcjabgnpnenekpadlanbbkooimhnj", name: "PayPal Honey: Automated Coupons & Rewards", descriptionKey: "description.honey", category: "social" },
+  { id: "chhjbpecpncaggjpdakmflnfcopglcmi", name: "Rakuten: Get Cash Back For Shopping", descriptionKey: "description.rakuten", category: "social" },
+  { id: "neebplgakaahbhdphmkckjjcegoiijjo", name: "Keepa - Amazon Price Tracker", descriptionKey: "description.keepa", category: "social" },
 ];

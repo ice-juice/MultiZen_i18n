@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { useTranslation } from "react-i18next";
+import { formatUiError } from "./i18n/errors";
+import type { UiErrorDetails } from "../../shared/i18n/types";
 import { TopBar } from "./components/screens/TopBar";
 import { LeftRail, type Section } from "./components/screens/LeftRail";
 import { Constellation } from "./components/profile/Constellation";
@@ -25,7 +28,10 @@ type ModalState =
   | { kind: "export-passphrase"; profileId: string }
   | { kind: "delete-confirm"; profileId: string };
 
+type ToastMessage = { key: string; params?: Record<string, string | number>; error?: UiErrorDetails };
+
 export function App(): JSX.Element {
+  const { t } = useTranslation("app");
   // Persisted UI state — survives app restarts under localStorage `multizen.ui.*`.
   const [section, setSection] = usePersistedState<Section>("section", "profiles");
   const [drawerOpen, setDrawerOpen] = usePersistedState<boolean>("drawerOpen", false);
@@ -65,8 +71,8 @@ export function App(): JSX.Element {
     return window.multizen.extensions.onInstalled((e) => {
       showToast(
         e.ok
-          ? `Added "${e.extension.name}" — relaunch the profile to apply`
-          : `Extension install failed: ${e.error}`,
+          ? { key: "toast.extensionAdded", params: { name: e.extension.name } }
+          : { key: "toast.extensionFailed", error: e },
       );
     });
   }, []);
@@ -88,7 +94,7 @@ export function App(): JSX.Element {
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const refresh = useCallback(async () => {
     if (!window.multizen) return;
@@ -221,7 +227,7 @@ export function App(): JSX.Element {
     return () => window.removeEventListener("keydown", onKey);
   }, [showSheet]);
 
-  function showToast(msg: string): void {
+  function showToast(msg: ToastMessage): void {
     setToast(msg);
     window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 4000);
   }
@@ -241,7 +247,7 @@ export function App(): JSX.Element {
     try {
       await window.multizen.profiles.launch(id);
     } catch (e) {
-      showToast(`Launch failed: ${(e as Error).message}`);
+      showToast({ key: "toast.launchFailed", error: e as UiErrorDetails });
     }
     await refresh();
   }
@@ -262,7 +268,7 @@ export function App(): JSX.Element {
     setModal({ kind: "none" });
     const result = await window.multizen.profiles.importArchive(passphrase);
     if (!result.ok) {
-      if (result.reason !== "cancelled") showToast(`Import failed: ${result.reason}`);
+      if (result.reason !== "cancelled") showToast({ key: "toast.importFailed", error: result });
       return;
     }
     await refresh();
@@ -271,15 +277,15 @@ export function App(): JSX.Element {
   async function exportProfile(profileId: string, passphrase: string): Promise<void> {
     setModal({ kind: "none" });
     if (passphrase.length < 8) {
-      showToast("Passphrase must be at least 8 characters");
+      showToast({ key: "toast.passphraseShort" });
       return;
     }
     const result = await window.multizen.profiles.exportArchive(profileId, passphrase);
     if (result.ok) {
-      const file = result.path.split("/").slice(-1)[0];
-      showToast(`Exported to ${file}`);
+      const file = result.path.split(/[\\/]/).at(-1) ?? result.path;
+      showToast({ key: "toast.exported", params: { file } });
     } else if (result.reason !== "cancelled") {
-      showToast(`Export failed: ${result.reason}`);
+      showToast({ key: "toast.exportFailed", error: result });
     }
   }
 
@@ -345,7 +351,7 @@ export function App(): JSX.Element {
               className="m-6 px-4 py-3 rounded-lg text-sm text-red-300"
               style={{ background: "rgba(239,68,68,0.06)", boxShadow: "inset 0 0 0 1px rgba(239,68,68,0.25)" }}
             >
-              Preload bridge missing — <code>window.multizen</code> is undefined. Open DevTools for details.
+              {t("bridgeMissing")}
             </div>
           )}
 
@@ -353,8 +359,8 @@ export function App(): JSX.Element {
             <>
               <Modal
                 open={showSheet}
-                title="New profile"
-                subtitle="Cookies, login state, and fingerprint live in this profile only."
+                title={t("newTitle")}
+                subtitle={t("newSubtitle")}
                 width={720}
                 onClose={() => {
                   setShowSheet(false);
@@ -363,9 +369,9 @@ export function App(): JSX.Element {
                 confirmClose={async () => {
                   if (!sheetDirty) return true;
                   return confirm({
-                    title: "Discard your changes?",
-                    body: "You haven't created the profile yet. Closing will lose what you've entered.",
-                    confirmLabel: "Discard",
+                    titleMessage: { ns: "app", key: "discardTitle" },
+                    bodyMessage: { ns: "app", key: "discardBody" },
+                    confirmMessage: { ns: "app", key: "discard" },
                     destructive: true,
                   });
                 }}
@@ -423,8 +429,8 @@ export function App(): JSX.Element {
           on close. */}
       <Modal
         open={editingProfile !== null}
-        title={editingProfile ? `Edit ${editingProfile.name}` : "Edit profile"}
-        subtitle="Changes autosave and apply on the next profile launch."
+        title={editingProfile ? t("editNamed", { name: editingProfile.name }) : t("editTitle")}
+        subtitle={t("editSubtitle")}
         width={720}
         onClose={() => {
           setEditingProfile(null);
@@ -463,24 +469,24 @@ export function App(): JSX.Element {
 
       <Prompt
         open={modal.kind === "import-passphrase"}
-        title="Import profile archive"
-        description="Choose a .mzar file. Provide the passphrase used at export time."
-        label="Passphrase"
+        title={t("importTitle")}
+        description={t("importDescription")}
+        label={t("passphrase")}
         inputType="password"
-        placeholder="Passphrase"
-        confirmLabel="Choose file & import"
+        placeholder={t("passphrase")}
+        confirmLabel={t("importAction")}
         onSubmit={importProfile}
         onCancel={() => setModal({ kind: "none" })}
       />
 
       <Prompt
         open={modal.kind === "export-passphrase"}
-        title="Export profile archive"
-        description="Choose a passphrase to encrypt the archive. You'll need it to import this profile elsewhere. Minimum 8 characters."
-        label="New passphrase"
+        title={t("exportTitle")}
+        description={t("exportDescription")}
+        label={t("newPassphrase")}
         inputType="password"
-        placeholder="At least 8 characters"
-        confirmLabel="Encrypt & save…"
+        placeholder={t("passphrasePlaceholder")}
+        confirmLabel={t("exportAction")}
         onSubmit={(p) => {
           if (modal.kind === "export-passphrase") {
             return exportProfile(modal.profileId, p);
@@ -492,9 +498,9 @@ export function App(): JSX.Element {
 
       <Confirm
         open={modal.kind === "delete-confirm"}
-        title="Delete this profile?"
-        description="Cookies, login state, and on-disk data will be erased permanently. This cannot be undone."
-        confirmLabel="Yes, delete"
+        title={t("deleteTitle")}
+        description={t("deleteDescription")}
+        confirmLabel={t("deleteAction")}
         destructive
         onConfirm={() => {
           if (modal.kind === "delete-confirm") void deleteProfile(modal.profileId);
@@ -513,7 +519,7 @@ export function App(): JSX.Element {
             animation: "mz-slide-up 200ms ease-out",
           }}
         >
-          {toast}
+          {t(toast.key, { ...toast.params, ...(toast.error ? { error: formatUiError(toast.error, t) } : {}) })}
         </div>
       )}
     </div>

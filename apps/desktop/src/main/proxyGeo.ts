@@ -97,7 +97,11 @@ export async function probeProxyGeo(
       errors.push(`${provider.name}: ${(e as Error).message}`);
     }
   }
-  throw new Error(classifyProxyError(errors));
+  throw classifyProxyError(errors);
+}
+
+export class ProxyProbeError extends Error {
+  constructor(message: string, readonly errorCode: string) { super(message); }
 }
 
 /**
@@ -107,7 +111,7 @@ export async function probeProxyGeo(
  * a plaintext auth-rejection instead of a CONNECT tunnel). Users should see what
  * to fix, not BoringSSL internals.
  */
-function classifyProxyError(errors: string[]): string {
+export function classifyProxyError(errors: string[]): ProxyProbeError {
   const blob = errors.join(" | ").toLowerCase();
   const has = (...needles: string[]): boolean => needles.some((n) => blob.includes(n));
 
@@ -123,30 +127,30 @@ function classifyProxyError(errors: string[]): string {
       "authentication failed",
     )
   ) {
-    return "The proxy rejected your credentials. Double-check the username and password.";
+    return new ProxyProbeError("The proxy rejected your credentials. Double-check the username and password.", "PROXY_AUTH_FAILED");
   }
   if (has("wrong_version_number", "tlsv1 alert", "ssl routines", "eproto")) {
-    return (
+    return new ProxyProbeError(
       "The proxy refused the connection or rejected your credentials. Check the host, " +
-      "port, username, password, and that the proxy Type (HTTP vs SOCKS5) is correct."
+      "port, username, password, and that the proxy Type (HTTP vs SOCKS5) is correct.", "PROXY_PROTOCOL_FAILED"
     );
   }
   if (has("econnrefused")) {
-    return "Connection refused — nothing is listening there. Check the proxy host and port.";
+    return new ProxyProbeError("Connection refused — nothing is listening there. Check the proxy host and port.", "PROXY_CONNECTION_REFUSED");
   }
   if (has("econnreset", "epipe", "socket hang up")) {
-    return "The proxy dropped the connection — it may be overloaded or blocking this request.";
+    return new ProxyProbeError("The proxy dropped the connection — it may be overloaded or blocking this request.", "PROXY_CONNECTION_RESET");
   }
   if (has("enotfound", "eai_again")) {
-    return "Couldn't resolve the proxy host. Check the host name for typos.";
+    return new ProxyProbeError("Couldn't resolve the proxy host. Check the host name for typos.", "PROXY_DNS_FAILED");
   }
   if (has("ehostunreach", "enetunreach")) {
-    return "The proxy host is unreachable. Check the host and your network.";
+    return new ProxyProbeError("The proxy host is unreachable. Check the host and your network.", "PROXY_UNREACHABLE");
   }
   if (has("timed out", "etimedout", "deadline reached")) {
-    return "The proxy didn't respond in time — it may be slow, down, or blocking this request.";
+    return new ProxyProbeError("The proxy didn't respond in time — it may be slow, down, or blocking this request.", "PROXY_TIMEOUT");
   }
-  return "Proxy test failed. Check the proxy details (host, port, type, credentials) and try again.";
+  return new ProxyProbeError("Proxy test failed. Check the proxy details (host, port, type, credentials) and try again.", "PROXY_TEST_FAILED");
 }
 
 /** GET a URL through the proxy agent and parse the JSON body. */

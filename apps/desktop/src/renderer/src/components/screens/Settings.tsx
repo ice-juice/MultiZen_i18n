@@ -1,4 +1,5 @@
-import { useEffect, useState, type JSX, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import {
   Boxes,
   Check,
@@ -14,7 +15,11 @@ import {
   Zap,
 } from "lucide-react";
 import { Pill } from "../atoms";
+import { LanguageSwitcher } from "./LanguageSwitcher";
+import { AppProxySettings } from "./AppProxySettings";
+import type { TFunction } from "i18next";
 import { relativeTime } from "../../lib/relativeTime";
+import { formatUiError } from "../../i18n/errors";
 import type {
   AppSettings,
   ChromiumStatus,
@@ -29,6 +34,7 @@ interface Props {
 }
 
 export function Settings({ onImport }: Props): JSX.Element {
+  const { t, i18n } = useTranslation("settings");
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [copied, setCopied] = useState(false);
@@ -108,7 +114,7 @@ export function Settings({ onImport }: Props): JSX.Element {
   if (!settings) {
     return (
       <div className="flex-1 overflow-auto p-8">
-        <div className="max-w-[720px] mx-auto text-[13px] text-slate-500">Loading…</div>
+        <div className="max-w-[720px] mx-auto text-[13px] text-slate-500">{t("loading")}</div>
       </div>
     );
   }
@@ -116,20 +122,27 @@ export function Settings({ onImport }: Props): JSX.Element {
   return (
     <div className="flex-1 overflow-auto" style={{ padding: "24px 32px" }}>
       <div className="max-w-[720px] mx-auto">
-        <div className="text-lg font-bold tracking-tight text-slate-100 mb-1.5">Settings</div>
+        <div className="text-lg font-bold tracking-tight text-slate-100 mb-1.5">{t("title")}</div>
         <div className="text-[13px] text-slate-500 mb-5">
-          MCP server, archives, build info. Configuration is local — MultiZen does not call any
-          external API on your behalf.
+          {t("description")}
         </div>
+
+        <div className="mb-4"><LanguageSwitcher /></div>
+        <AppProxySettings initialSettings={settings} />
+
+        <LifecycleSettings
+          closeToTray={settings.closeToTray}
+          onCloseToTraySaved={(enabled) => setSettings((current) => current ? { ...current, closeToTray: enabled } : current)}
+        />
 
         <Row
           icon={<Zap size={16} strokeWidth={1.5} />}
-          title="MCP server"
-          desc="Local HTTP transport that Cursor / Claude Desktop / Cline / any MCP client connects to. Requires the auth token below. The MCP tab has ready-to-paste client configs."
+          title={t("mcp.title")}
+          desc={t("mcp.description")}
         >
           <div className="flex gap-2 items-center flex-wrap">
             <Pill kind={info?.mcpHttpUrl ? "running" : "idle"} dot={!!info?.mcpHttpUrl}>
-              {info?.mcpHttpUrl ? `running on :${settings.mcpHttpPort}` : "off"}
+              {info?.mcpHttpUrl ? t("mcp.running" , { port: settings.mcpHttpPort }) : t("off")}
             </Pill>
 
             {info?.mcpHttpUrl && (
@@ -149,7 +162,7 @@ export function Settings({ onImport }: Props): JSX.Element {
                   type="button"
                   onClick={copyMcpUrl}
                   className="text-purple-400 hover:text-purple-300 transition-colors"
-                  aria-label="Copy URL"
+                  aria-label={t("copyUrl")}
                 >
                   {copied ? <Check size={13} /> : <Copy size={13} />}
                 </button>
@@ -160,9 +173,7 @@ export function Settings({ onImport }: Props): JSX.Element {
           {info?.mcpAuthToken && (
             <div className="mt-2">
               <div className="text-[11px] text-slate-500 mb-1">
-                Auth token — required. Send as{" "}
-                <span className="mono text-slate-400">Authorization: Bearer &lt;token&gt;</span>. Keep
-                it secret.
+                {t("mcp.tokenHint")}
               </div>
               <div
                 className="flex items-center gap-2"
@@ -180,7 +191,7 @@ export function Settings({ onImport }: Props): JSX.Element {
                   type="button"
                   onClick={() => setTokenShown((v) => !v)}
                   className="text-slate-400 hover:text-slate-200 transition-colors"
-                  aria-label={tokenShown ? "Hide token" : "Reveal token"}
+                  aria-label={tokenShown ? t("hideToken") : t("revealToken")}
                 >
                   {tokenShown ? <EyeOff size={13} /> : <Eye size={13} />}
                 </button>
@@ -188,7 +199,7 @@ export function Settings({ onImport }: Props): JSX.Element {
                   type="button"
                   onClick={copyMcpToken}
                   className="text-purple-400 hover:text-purple-300 transition-colors"
-                  aria-label="Copy token"
+                  aria-label={t("copyToken")}
                 >
                   {tokenCopied ? <Check size={13} /> : <Copy size={13} />}
                 </button>
@@ -203,14 +214,14 @@ export function Settings({ onImport }: Props): JSX.Element {
               onChange={(e) => void patch({ mcpHttpEnabled: e.target.checked })}
               className="w-3.5 h-3.5 rounded accent-purple-500"
             />
-            Auto-start MCP HTTP transport on app launch
+            {t("mcp.autoStart")}
           </label>
         </Row>
 
         <Row
           icon={<Chrome size={16} strokeWidth={1.5} />}
-          title="Default engine for new profiles"
-          desc="New profiles use this engine unless you pick another. Existing profiles keep their own."
+          title={t("engine.title")}
+          desc={t("engine.description")}
         >
           <div className="grid gap-2 sm:grid-cols-2">
             {engineOptions.map((option) => {
@@ -230,10 +241,10 @@ export function Settings({ onImport }: Props): JSX.Element {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-medium text-slate-100">{option.label}</span>
-                    {selected && <Pill kind="running">active</Pill>}
+                    {selected && <Pill kind="running">{t("engine.active")}</Pill>}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                    {option.description}
+                    {t(option.description)}
                   </div>
                 </button>
               );
@@ -243,8 +254,8 @@ export function Settings({ onImport }: Props): JSX.Element {
           <div className="mt-3 flex items-center gap-2.5 flex-wrap">
             <span className="text-[12px] text-slate-400">
               {chromiumStatus?.kind === "ready"
-                ? `Installed: v${chromiumStatus.version}`
-                : "Engine not downloaded yet"}
+                ? t("engine.installed", { version: chromiumStatus.version })
+                : t("engine.missing")}
             </span>
             <button
               type="button"
@@ -264,10 +275,10 @@ export function Settings({ onImport }: Props): JSX.Element {
                     : ""
                 }
               />
-              Check for updates
+              {t("updates.check")}
             </button>
             <span className="text-[12px] text-slate-400">
-              {engineUpdateLabel(engineUpdateStatus)}
+              {engineUpdateLabel(engineUpdateStatus, t)}
             </span>
           </div>
           <label className="flex items-center gap-2.5 mt-3 text-[12px] text-slate-400 cursor-pointer">
@@ -277,29 +288,29 @@ export function Settings({ onImport }: Props): JSX.Element {
               onChange={(e) => void patch({ engineAutoUpdate: e.target.checked })}
               className="w-3.5 h-3.5 rounded accent-purple-500"
             />
-            Automatically keep the browser engine up to date
+            {t("engine.autoUpdate")}
           </label>
         </Row>
 
         {sandbox && sandbox.state !== "n/a" && sandbox.state !== "not-restricted" && (
           <Row
             icon={<ShieldAlert size={16} strokeWidth={1.5} />}
-            title="Linux browser sandbox"
-            desc="This kernel restricts the browser's sandbox. MultiZen can re-enable it for just this browser with a one-time system authorization — the sandbox stays on with no warning banner."
+            title={t("sandbox.title")}
+            desc={t("sandbox.description")}
           >
             <div className="flex items-center gap-2.5 flex-wrap">
               {sandbox.state === "active" ? (
                 <Pill kind="running" dot>
-                  sandbox on
+                  {t("sandbox.on")}
                 </Pill>
               ) : (
                 <>
                   <Pill kind="idle">
                     {sandbox.state === "declined"
-                      ? "launching without sandbox"
+                      ? t("sandbox.declined")
                       : sandbox.state === "unsupported"
-                        ? "sandbox unavailable"
-                        : "setup needed"}
+                        ? t("sandbox.unavailable")
+                        : t("sandbox.needsSetup")}
                   </Pill>
                   {sandbox.state !== "unsupported" && (
                     <button
@@ -308,20 +319,20 @@ export function Settings({ onImport }: Props): JSX.Element {
                       onClick={() => void runSandboxSetup()}
                       disabled={sandboxBusy}
                     >
-                      {sandboxBusy ? "Setting up…" : "Set up secure sandbox"}
+                      {sandboxBusy ? t("sandbox.settingUp") : t("sandbox.setup")}
                     </button>
                   )}
                 </>
               )}
             </div>
-            {sandbox.reasonText && (
+            {sandbox.reasonCode && (
               <div className="text-[11px] text-slate-500 mt-2 leading-relaxed">
-                {sandbox.reasonText}
+                {t(sandbox.reasonCode === "downloadFirst" ? "sandbox.downloadFirst" : `sandbox.reason.${sandbox.reasonCode}`, { ns: "native", defaultValue: t("sandbox.unavailable") })}
               </div>
             )}
             {sandbox.manualCommand && (
               <div className="mt-2">
-                <div className="text-[11px] text-slate-600 mb-1">Or enable it manually:</div>
+                <div className="text-[11px] text-slate-600 mb-1">{t("sandbox.manual")}</div>
                 <div
                   className="flex items-center gap-2"
                   style={{
@@ -342,7 +353,7 @@ export function Settings({ onImport }: Props): JSX.Element {
                       window.setTimeout(() => setSandboxCmdCopied(false), 1500);
                     }}
                     className="text-purple-400 hover:text-purple-300 transition-colors"
-                    aria-label="Copy command"
+                    aria-label={t("copyCommand")}
                   >
                     {sandboxCmdCopied ? <Check size={13} /> : <Copy size={13} />}
                   </button>
@@ -354,8 +365,8 @@ export function Settings({ onImport }: Props): JSX.Element {
 
         <Row
           icon={<Boxes size={16} strokeWidth={1.5} />}
-          title="Archives"
-          desc=".mzar files are encrypted bundles of profiles — cookies, login state, fingerprints, notes — protected with a passphrase you set at export time."
+          title={t("archives.title")}
+          desc={t("archives.description")}
         >
           <div className="flex gap-2">
             <button
@@ -363,7 +374,7 @@ export function Settings({ onImport }: Props): JSX.Element {
               className="btn-secondary px-3 py-[7px] text-[12px] rounded-[9px]"
               onClick={onImport}
             >
-              Import .mzar archive
+              {t("archives.import")}
             </button>
             <a
               href="https://github.com/multizenteam/multizen-browser#archives"
@@ -371,18 +382,18 @@ export function Settings({ onImport }: Props): JSX.Element {
               rel="noopener"
               className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px]"
             >
-              Read archive format docs
+              {t("archives.docs")}
             </a>
           </div>
         </Row>
 
         <Row
           icon={<DownloadCloud size={16} strokeWidth={1.5} />}
-          title="Updates"
+          title={t("updates.title")}
           desc={
             info?.platform === "darwin"
-              ? "Auto-install isn't available on macOS yet — we'll notify you in-app to download the new version."
-              : "MultiZen checks for updates in the background and installs them on restart."
+              ? t("updates.mac")
+              : t("updates.other")
           }
         >
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -396,12 +407,12 @@ export function Settings({ onImport }: Props): JSX.Element {
                 size={12}
                 className={updateStatus?.kind === "checking" ? "animate-spin" : ""}
               />
-              Check for updates
+              {t("updates.check")}
             </button>
-            <span className="text-[12px] text-slate-400">{updateLabel(updateStatus)}</span>
+            <span className="text-[12px] text-slate-400">{updateLabel(updateStatus, t)}</span>
           </div>
           <div className="text-[11px] text-slate-600 mt-2">
-            Last checked: {lastChecked ? relativeTime(new Date(lastChecked).toISOString()) : "never"}
+            {t("updates.lastChecked", { time: relativeTime(lastChecked ? new Date(lastChecked).toISOString() : undefined, i18n.resolvedLanguage) })}
           </div>
           <label className="flex items-center gap-2.5 mt-3 text-[12px] text-slate-400 cursor-pointer">
             <input
@@ -410,14 +421,14 @@ export function Settings({ onImport }: Props): JSX.Element {
               onChange={(e) => void patch({ autoUpdate: e.target.checked })}
               className="w-3.5 h-3.5 rounded accent-purple-500"
             />
-            Automatically check for updates
+            {t("updates.autoCheck")}
           </label>
         </Row>
 
         <Row
           icon={<ShieldCheck size={16} strokeWidth={1.5} />}
-          title="Anonymous usage"
-          desc="Off by default. Help gauge how many people run MultiZen."
+          title={t("usage.title")}
+          desc={t("usage.description")}
         >
           <label className="flex items-center gap-2.5 text-[12px] text-slate-400 cursor-pointer">
             <input
@@ -426,18 +437,14 @@ export function Settings({ onImport }: Props): JSX.Element {
               onChange={(e) => void patch({ usageReporting: e.target.checked })}
               className="w-3.5 h-3.5 rounded accent-purple-500"
             />
-            Send an anonymous daily heartbeat
+            {t("usage.send")}
           </label>
           <div className="text-[11px] text-slate-600 mt-2 leading-relaxed">
-            When on, sends once a day: app version, OS family, and a random
-            single-use token — <b>no</b> account, <b>no</b> persistent ID, and your IP is
-            never stored (a coarse country is derived server-side then discarded). No
-            profiles, proxies, or browsing are ever included. Set{" "}
-            <code className="text-slate-500">MULTIZEN_NO_TELEMETRY=1</code> to force it off.
+            {t("usage.details")}
           </div>
         </Row>
 
-        <Row icon={<Sparkles size={16} strokeWidth={1.5} />} title="About" desc="">
+        <Row icon={<Sparkles size={16} strokeWidth={1.5} />} title={t("about")} desc="">
           <div className="mono text-[12px] text-slate-400 leading-relaxed">
             MultiZen v{info?.appVersion ?? "0.0.0"} · {info?.platform ?? "—"} · Electron{" "}
             {electronVersion()}
@@ -448,6 +455,146 @@ export function Settings({ onImport }: Props): JSX.Element {
   );
 }
 
+interface StartupState {
+  supported: boolean;
+  enabled: boolean;
+  errorCode?: string;
+}
+
+function LifecycleSettings({ closeToTray, onCloseToTraySaved }: {
+  closeToTray: boolean;
+  onCloseToTraySaved: (enabled: boolean) => void;
+}): JSX.Element {
+  const { t } = useTranslation("settings");
+  const alive = useRef(true);
+  const trayLock = useRef(false);
+  const startupLock = useRef(false);
+  const [trayBusy, setTrayBusy] = useState(false);
+  const [trayError, setTrayError] = useState<unknown>(null);
+  const [startup, setStartup] = useState<StartupState | null>(null);
+  const [startupBusy, setStartupBusy] = useState(true);
+  const [startupReadError, setStartupReadError] = useState<unknown>(null);
+  const [startupError, setStartupError] = useState<unknown>(null);
+
+  const readStartup = useCallback(async () => {
+    if (startupLock.current) return;
+    startupLock.current = true;
+    setStartupBusy(true);
+    setStartupError(null);
+    setStartupReadError(null);
+    try {
+      const next = window.multizen?.startup
+        ? await window.multizen.startup.get()
+        : { supported: false, enabled: false };
+      if (alive.current) {
+        setStartup(next);
+        if (next.errorCode && next.errorCode !== "STARTUP_UNSUPPORTED") setStartupReadError(next);
+      }
+    } catch {
+      if (alive.current) setStartupReadError({ errorCode: "STARTUP_READ_FAILED" });
+    } finally {
+      startupLock.current = false;
+      if (alive.current) setStartupBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    void readStartup();
+    return () => { alive.current = false; };
+  }, [readStartup]);
+
+  async function changeTray(enabled: boolean): Promise<void> {
+    if (trayLock.current) return;
+    trayLock.current = true;
+    setTrayBusy(true);
+    setTrayError(null);
+    try {
+      const next = await window.multizen.settings.update({ closeToTray: enabled });
+      if (alive.current) {
+        onCloseToTraySaved(next.closeToTray);
+        if (next.closeToTray !== enabled) setTrayError({ errorCode: "SETTINGS_SAVE_FAILED" });
+      }
+    } catch (error) {
+      // A lost response is not proof the disk write failed. Read once, never
+      // replay the mutation; keep the last confirmed value if reading fails.
+      try {
+        const actual = await window.multizen.settings.get();
+        if (alive.current) {
+          onCloseToTraySaved(actual.closeToTray);
+          if (actual.closeToTray !== enabled) setTrayError(error);
+        }
+      } catch {
+        if (alive.current) setTrayError({ errorCode: "SETTINGS_SAVE_FAILED" });
+      }
+    } finally {
+      trayLock.current = false;
+      if (alive.current) setTrayBusy(false);
+    }
+  }
+
+  async function changeStartup(enabled: boolean): Promise<void> {
+    if (startupLock.current || !startup?.supported || startupReadError) return;
+    startupLock.current = true;
+    setStartupBusy(true);
+    setStartupError(null);
+    try {
+      const next = await window.multizen.startup.set(enabled);
+      if (alive.current) {
+        setStartup(next);
+        if (next.errorCode === "STARTUP_READ_FAILED" || next.errorCode === "STARTUP_APPROVAL_REQUIRED") setStartupReadError(next);
+        else if (next.errorCode) setStartupError(next);
+        else if (next.enabled !== enabled) setStartupError({ errorCode: "STARTUP_READBACK_MISMATCH" });
+      }
+    } catch {
+      try {
+        const actual = await window.multizen.startup.get();
+        if (alive.current) {
+          setStartup(actual);
+          if (actual.errorCode) setStartupReadError(actual);
+          else if (actual.enabled !== enabled) setStartupError({ errorCode: "STARTUP_WRITE_FAILED" });
+        }
+      } catch {
+        if (alive.current) setStartupReadError({ errorCode: "STARTUP_READ_FAILED" });
+      }
+    } finally {
+      startupLock.current = false;
+      if (alive.current) setStartupBusy(false);
+    }
+  }
+
+  return <Row icon={<Zap size={16} strokeWidth={1.5} />} title={t("lifecycle.title")} desc={t("lifecycle.description")}>
+    <div className="space-y-4">
+      <div>
+        <label className="flex items-center gap-2.5 text-[12px] text-slate-300 cursor-pointer">
+          <input type="checkbox" checked={!!closeToTray} disabled={trayBusy}
+            onChange={(event) => void changeTray(event.target.checked)} className="w-3.5 h-3.5 rounded accent-purple-500 disabled:opacity-50" />
+          {t("lifecycle.closeToTray")}
+        </label>
+        <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{t("lifecycle.closeToTrayHint")}</p>
+        {trayBusy && <p role="status" className="text-[11px] text-slate-400 mt-1">{t("lifecycle.saving")}</p>}
+        {trayError != null && <p role="alert" className="text-[11px] text-red-300 mt-1">{formatUiError(trayError, t)}</p>}
+      </div>
+      <div>
+        <label className="flex items-center gap-2.5 text-[12px] text-slate-300 cursor-pointer">
+          <input type="checkbox" checked={startup?.enabled ?? false}
+            disabled={startupBusy || !startup?.supported || startupReadError != null}
+            onChange={(event) => void changeStartup(event.target.checked)} className="w-3.5 h-3.5 rounded accent-purple-500 disabled:opacity-50" />
+          {t("lifecycle.startAtLogin")}
+        </label>
+        <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{t("lifecycle.startAtLoginHint")}</p>
+        {startupBusy && <p role="status" className="text-[11px] text-slate-400 mt-1">{t("lifecycle.saving")}</p>}
+        {!startupBusy && startup && !startup.supported && <p className="text-[11px] text-slate-500 mt-1">{t("lifecycle.unsupported")}</p>}
+        {startupReadError != null && <div className="flex items-center gap-2 mt-1">
+          <p role="alert" className="text-[11px] text-red-300">{formatUiError(startupReadError, t)}</p>
+          <button type="button" disabled={startupBusy} onClick={() => void readStartup()} className="text-[11px] text-purple-300 underline disabled:opacity-50">{t("lifecycle.retry")}</button>
+        </div>}
+        {startupError != null && <p role="alert" className="text-[11px] text-red-300 mt-1">{formatUiError(startupError, t)}</p>}
+      </div>
+    </div>
+  </Row>;
+}
+
 const engineOptions: Array<{
   value: AppSettings["browserEngine"];
   label: string;
@@ -456,12 +603,12 @@ const engineOptions: Array<{
   {
     value: "cloakbrowser",
     label: "CloakBrowser",
-    description: "Source-patched Chromium from CloakHQ releases. Primary runtime.",
+    description: "engine.cloakbrowser",
   },
   {
     value: "camoufox",
     label: "Camoufox",
-    description: "Firefox-based anti-detect. A non-Chrome TLS/JS fingerprint.",
+    description: "engine.camoufox",
   },
 ];
 
@@ -470,44 +617,44 @@ function electronVersion(): string {
   return "33";
 }
 
-function updateLabel(status: UpdateStatus | null): string {
+function updateLabel(status: UpdateStatus | null, t: TFunction): string {
   switch (status?.kind) {
     case "checking":
-      return "Checking…";
+      return t("updates.checking");
     case "up-to-date":
-      return "You're on the latest version";
+      return t("updates.latest");
     case "available":
-      return `v${status.version} available`;
+      return t("updates.available", { version: status.version });
     case "downloading":
-      return `Downloading v${status.version}… ${status.percent}%`;
+      return t("updates.downloading", { version: status.version, percent: status.percent });
     case "ready":
-      return `v${status.version} ready — restart to update`;
+      return t("updates.ready", { version: status.version });
     case "error":
-      return `Check failed: ${status.message}`;
+      return t("updates.failed", { message: formatUiError(status, t) });
     default:
       return "";
   }
 }
 
-function engineUpdateLabel(status: EngineUpdateStatus | null): string {
+function engineUpdateLabel(status: EngineUpdateStatus | null, t: TFunction): string {
   switch (status?.kind) {
     case "checking":
-      return "Checking…";
+      return t("updates.checking");
     case "up-to-date":
-      return "Engine is up to date";
+      return t("engine.latest");
     case "available":
-      return `v${status.version} available`;
+      return t("updates.available", { version: status.version });
     case "downloading": {
       const pct =
         status.bytesTotal > 0
           ? Math.round((status.bytesReceived / status.bytesTotal) * 100)
           : 0;
-      return `Downloading v${status.version}… ${pct}%`;
+      return t("updates.downloading", { version: status.version, percent: pct });
     }
     case "staged":
-      return `v${status.version} will apply next time you launch a profile`;
+      return t("engine.staged", { version: status.version });
     case "error":
-      return `Check failed: ${status.message}`;
+      return t("updates.failed", { message: formatUiError(status, t) });
     default:
       return "";
   }

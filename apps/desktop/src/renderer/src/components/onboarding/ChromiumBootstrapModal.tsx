@@ -1,8 +1,12 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useState, type JSX } from "react";
 import { AlertTriangle, Download, Loader2 } from "lucide-react";
 import { Button } from "../atoms/Button";
 import { Cube } from "../atoms/Cube";
+import type { TFunction } from "i18next";
 import type { ChromiumStatus } from "../../types";
+import { formatUiError } from "../../i18n/errors";
+import { AppProxySettings } from "../screens/AppProxySettings";
 
 /**
  * Blocks the UI until the patched Chromium binary is present. Shown:
@@ -14,7 +18,9 @@ import type { ChromiumStatus } from "../../types";
  * When status is "ready", modal is hidden — Chromium is good to spawn.
  */
 export function ChromiumBootstrapModal(): JSX.Element | null {
+  const { t, i18n } = useTranslation("onboarding");
   const [status, setStatus] = useState<ChromiumStatus | null>(null);
+  const [proxyOpen, setProxyOpen] = useState(false);
 
   useEffect(() => {
     if (!window.multizen) return;
@@ -31,7 +37,7 @@ export function ChromiumBootstrapModal(): JSX.Element | null {
       style={{ background: "rgba(5,6,10,0.7)", backdropFilter: "blur(12px)" }}
     >
       <div
-        className="rounded-2xl p-6 w-full max-w-md mx-6"
+        className="rounded-2xl p-6 w-full max-w-md mx-6 max-h-[90vh] overflow-y-auto"
         style={{
           background: "rgba(15,16,22,0.95)",
           boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.10), 0 30px 80px rgba(0,0,0,0.6)",
@@ -40,61 +46,66 @@ export function ChromiumBootstrapModal(): JSX.Element | null {
         <div className="flex items-center gap-3 mb-4">
           <Cube size={36} glow={false} />
           <div>
-            <div className="text-[15px] font-bold text-slate-100">{titleFor(status)}</div>
-            <div className="text-[12px] text-slate-400 mt-0.5">{subtitleFor(status)}</div>
+            <div className="text-[15px] font-bold text-slate-100">{titleFor(status, t)}</div>
+            <div className="text-[12px] text-slate-400 mt-0.5">{subtitleFor(status, t)}</div>
           </div>
         </div>
 
         <Body status={status} />
+        <details className="mt-4" onToggle={(event) => setProxyOpen(event.currentTarget.open)}>
+          <summary className="text-[12px] text-purple-300 cursor-pointer mb-3">{t("settings:network.title")}</summary>
+          {proxyOpen && <AppProxySettings />}
+        </details>
       </div>
     </div>
   );
 }
 
-function titleFor(status: ChromiumStatus): string {
+function titleFor(status: ChromiumStatus, t: TFunction): string {
   switch (status.kind) {
     case "missing":
-      return "Setting up MultiZen";
+      return t("setup.missing");
     case "fetching-manifest":
-      return "Looking up the browser runtime";
+      return t("setup.manifest");
     case "downloading":
-      return "Downloading browser runtime";
+      return t("setup.download");
     case "verifying":
-      return "Verifying download";
+      return t("setup.verify");
     case "extracting":
-      return "Installing browser runtime";
+      return t("setup.install");
     case "error":
-      return "Setup failed";
+      return t("setup.failed");
     default:
       return "MultiZen";
   }
 }
 
-function subtitleFor(status: ChromiumStatus): string {
+function subtitleFor(status: ChromiumStatus, t: TFunction): string {
   switch (status.kind) {
     case "missing":
-      return "First-run download. About 150-550 MB.";
+      return t("setup.firstDownload");
     case "fetching-manifest":
-      return "Resolving the latest compatible build";
+      return t("setup.resolveBuild");
     case "downloading":
-      return `Runtime ${status.version}`;
+      return t("setup.runtime", { version: status.version });
     case "verifying":
-      return "Checking integrity (SHA-256 + macOS code signature)";
+      return t("setup.integrity");
     case "extracting":
-      return `Unpacking runtime ${status.version}…`;
+      return t("setup.unpackVersion", { version: status.version });
     case "error":
-      return "We could not download the Chromium binary.";
+      return t("setup.downloadFailed");
     default:
       return "";
   }
 }
 
 function Body({ status }: { status: ChromiumStatus }): JSX.Element {
+  const { t, i18n } = useTranslation("onboarding");
   if (status.kind === "missing") {
     return (
       <div className="flex items-center gap-2 text-[12px] text-slate-400">
         <Loader2 size={14} className="animate-spin text-purple-400" />
-        Preparing download…
+        {t("setup.preparing")}
       </div>
     );
   }
@@ -103,7 +114,7 @@ function Body({ status }: { status: ChromiumStatus }): JSX.Element {
     return (
       <div className="flex items-center gap-2 text-[12px] text-slate-400">
         <Loader2 size={14} className="animate-spin text-purple-400" />
-        Resolving latest stable version…
+        {t("setup.resolveStable")}
       </div>
     );
   }
@@ -112,7 +123,7 @@ function Body({ status }: { status: ChromiumStatus }): JSX.Element {
     return (
       <div className="flex items-center gap-2 text-[12px] text-slate-400">
         <Loader2 size={14} className="animate-spin text-purple-400" />
-        Unpacking and verifying signature…
+        {t("setup.unpacking")}
       </div>
     );
   }
@@ -138,7 +149,7 @@ function Body({ status }: { status: ChromiumStatus }): JSX.Element {
         </div>
         <div className="flex items-center justify-between text-[11px] mono text-slate-500">
           <span>
-            {formatMB(status.bytesReceived)} / {formatMB(status.bytesTotal)}
+            {formatMB(status.bytesReceived, i18n.resolvedLanguage)} / {formatMB(status.bytesTotal, i18n.resolvedLanguage)}
           </span>
           <span>{pct}%</span>
         </div>
@@ -150,7 +161,7 @@ function Body({ status }: { status: ChromiumStatus }): JSX.Element {
     return (
       <div className="flex items-center gap-2 text-[12px] text-slate-400">
         <Loader2 size={14} className="animate-spin text-purple-400" />
-        Verifying SHA-256 checksum…
+        {t("setup.checksum")}
       </div>
     );
   }
@@ -176,7 +187,7 @@ function Body({ status }: { status: ChromiumStatus }): JSX.Element {
               wordBreak: "break-word",
             }}
           >
-            {status.message}
+            {formatUiError(status, t)}
           </div>
         </div>
         <Button
@@ -185,7 +196,7 @@ function Body({ status }: { status: ChromiumStatus }): JSX.Element {
           leftIcon={<Download size={14} strokeWidth={1.5} />}
           onClick={() => void window.multizen.chromium.retry()}
         >
-          Retry download
+          {t("setup.retry")}
         </Button>
       </>
     );
@@ -194,6 +205,6 @@ function Body({ status }: { status: ChromiumStatus }): JSX.Element {
   return <></>;
 }
 
-function formatMB(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+function formatMB(bytes: number, locale?: string): string {
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / 1024 / 1024)} MB`;
 }

@@ -1,6 +1,8 @@
+import { formatUiError } from "../../i18n/errors";
+import { useTranslation } from "react-i18next";
 import { useState, type JSX } from "react";
 import { AlertTriangle, CheckCircle2, Globe2, Loader2 } from "lucide-react";
-import { Flag } from "../atoms";
+import { Flag, countryNameFromCc } from "../atoms";
 import type { ProxyConfig, ProxyGeoResult } from "../../types";
 
 /**
@@ -22,9 +24,10 @@ interface Props {
 }
 
 export function ProxyTester({ proxy, profileId, onProbed }: Props): JSX.Element | null {
+  const { t: tr } = useTranslation("profiles");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ProxyGeoResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   if (!proxy || !proxy.host) return null;
 
@@ -38,9 +41,9 @@ export function ProxyTester({ proxy, profileId, onProbed }: Props): JSX.Element 
       if (r.ok) {
         setResult(r.geo);
         onProbed?.();
-      } else setError(r.error);
+      } else setError(r);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -59,16 +62,17 @@ export function ProxyTester({ proxy, profileId, onProbed }: Props): JSX.Element 
         }}
       >
         {busy ? <Loader2 size={11} className="animate-spin" /> : <Globe2 size={11} />}
-        {busy ? "Testing…" : "Test proxy"}
+        {busy ? tr("proxy:testing") : tr("proxy:test")}
       </button>
 
       {result && <ResultCard result={result} />}
-      {error && <ErrorCard message={error} />}
+      {error != null && <ErrorCard message={error} />}
     </div>
   );
 }
 
 function ResultCard({ result }: { result: ProxyGeoResult }): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   return (
     <div
       className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg"
@@ -83,15 +87,15 @@ function ResultCard({ result }: { result: ProxyGeoResult }): JSX.Element {
           <Flag cc={result.country} />
           <span className="min-w-0 truncate">
             {result.city ? `${result.city}, ` : ""}
-            {result.countryName}
+            {countryNameFromCc(result.country, i18n.resolvedLanguage) ?? result.countryName}
           </span>
           {typeof result.latencyMs === "number" && (
             <span
               className="ml-auto flex-shrink-0 text-[10px] mono"
               style={{ color: latencyColor(result.latencyMs) }}
-              title="Round-trip of the test request through the proxy"
+              title={tr("proxy:latencyTitle")}
             >
-              {result.latencyMs} ms
+              {tr("proxy:latency", { value: new Intl.NumberFormat(i18n.resolvedLanguage).format(result.latencyMs) })}
             </span>
           )}
         </div>
@@ -101,7 +105,7 @@ function ResultCard({ result }: { result: ProxyGeoResult }): JSX.Element {
             {result.ip}
           </div>
           <div>
-            <span className="text-emerald-300/50">TZ&nbsp;&nbsp;</span>
+            <span className="text-emerald-300/50">{tr("proxy:field.timezone")}{"  "}</span>
             {result.timezone}
           </div>
         </div>
@@ -119,7 +123,8 @@ function latencyColor(ms: number): string {
   return "#f87171"; // red-400
 }
 
-function ErrorCard({ message }: { message: string }): JSX.Element {
+function ErrorCard({ message }: { message: unknown }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   return (
     <div
       className="flex items-start gap-2 px-3 py-2 rounded-lg text-[11px] text-red-300"
@@ -129,7 +134,7 @@ function ErrorCard({ message }: { message: string }): JSX.Element {
       }}
     >
       <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
-      <span className="break-words">{message}</span>
+      <span className="break-words">{formatUiError(message, tr)}</span>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import {
   useCallback,
   useEffect,
@@ -7,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import i18n from "../../i18n";
 
 /**
  * Generic modal primitive. Handles:
@@ -64,6 +66,7 @@ export function Modal({
   panelClassName,
   children,
 }: ModalProps): JSX.Element | null {
+  const { t } = useTranslation("shell");
   const idRef = useRef<number>(0);
   const previouslyFocused = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -191,7 +194,7 @@ export function Modal({
             <button
               type="button"
               onClick={() => void tryClose()}
-              aria-label="Close"
+              aria-label={t("close")}
               className="w-7 h-7 flex items-center justify-center rounded-md text-slate-500 hover:text-slate-200 hover:bg-white/[0.06] transition-colors"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -230,8 +233,18 @@ export function Modal({
  *   });
  */
 
+export interface ConfirmMessage {
+  key: string;
+  ns?: string;
+  params?: Record<string, string | number>;
+}
+
 export interface ConfirmOptions {
-  title: string;
+  title?: string;
+  titleMessage?: ConfirmMessage;
+  bodyMessage?: ConfirmMessage;
+  confirmMessage?: ConfirmMessage;
+  cancelMessage?: ConfirmMessage;
   body?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
@@ -248,6 +261,7 @@ let confirmHostSetter:
   | null = null;
 
 export function ConfirmHost(): JSX.Element | null {
+  const { t } = useTranslation("shell");
   const [state, setState] = useState<ConfirmHostState>({
     open: false,
     title: "",
@@ -259,6 +273,12 @@ export function ConfirmHost(): JSX.Element | null {
       confirmHostSetter = null;
     };
   }, []);
+
+  const translate = (message: ConfirmMessage): string => String(t(message.key, { ns: message.ns ?? "shell", ...message.params }));
+  const title = state.titleMessage ? translate(state.titleMessage) : state.title;
+  const body = state.bodyMessage ? translate(state.bodyMessage) : state.body;
+  const confirmLabel = state.confirmMessage ? translate(state.confirmMessage) : (state.confirmLabel ?? t("confirm"));
+  const cancelLabel = state.cancelMessage ? translate(state.cancelMessage) : (state.cancelLabel ?? t("cancel"));
 
   const close = (value: boolean): void => {
     state.resolve?.(value);
@@ -274,10 +294,10 @@ export function ConfirmHost(): JSX.Element | null {
       panelClassName="!rounded-2xl"
     >
       <div className="px-5 pt-5 pb-4">
-        <div className="text-[15px] font-bold text-slate-100">{state.title}</div>
-        {state.body && (
+        <div className="text-[15px] font-bold text-slate-100">{title}</div>
+        {body && (
           <div className="text-[13px] text-slate-400 mt-2 leading-relaxed">
-            {state.body}
+            {body}
           </div>
         )}
         <div className="flex items-center justify-end gap-2 mt-5">
@@ -286,7 +306,7 @@ export function ConfirmHost(): JSX.Element | null {
             onClick={() => close(false)}
             className="px-3 h-8 text-[12px] rounded-lg text-slate-300 hover:text-slate-100 hover:bg-white/[0.06] transition-colors"
           >
-            {state.cancelLabel ?? "Cancel"}
+            {cancelLabel}
           </button>
           <button
             type="button"
@@ -303,7 +323,7 @@ export function ConfirmHost(): JSX.Element | null {
                 : "inset 0 1px 0 rgba(255,255,255,0.16), 0 4px 12px -2px rgba(168,85,247,0.4)",
             }}
           >
-            {state.confirmLabel ?? "Confirm"}
+            {confirmLabel}
           </button>
         </div>
       </div>
@@ -314,7 +334,7 @@ export function ConfirmHost(): JSX.Element | null {
 export function confirm(opts: ConfirmOptions): Promise<boolean> {
   if (!confirmHostSetter) {
     // Fallback when host isn't mounted (rare — shouldn't happen).
-    return Promise.resolve(window.confirm(opts.title));
+    return Promise.resolve(window.confirm(opts.titleMessage ? String(i18n.t(opts.titleMessage.key, { ns: opts.titleMessage.ns ?? "shell", ...opts.titleMessage.params })) : (opts.title ?? "")));
   }
   return new Promise((resolve) => {
     confirmHostSetter!({

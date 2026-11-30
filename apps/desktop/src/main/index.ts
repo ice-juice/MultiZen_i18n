@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from "electron";
-import { join, resolve, sep } from "node:path";
+import { join, resolve, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import {
   ProfileManager,
   exportProfile,
@@ -20,7 +20,7 @@ import {
   type ActivityLog,
 } from "@multizen/mcp-server";
 import { SettingsStore, defaultSettingsPath, type AppSettings } from "@multizen/settings-store";
-import { LinuxSandboxManager, describeSandboxReason } from "./linuxSandbox";
+import { LinuxSandboxManager } from "./linuxSandbox";
 import type {
   EngineUpdateStatus,
   ExtensionConfig,
@@ -44,8 +44,50 @@ import {
   readManifestIcon,
 } from "./extensions/extensionStore.ts";
 import { probeProxyGeo, type ProxyGeoResult } from "./proxyGeo.ts";
+import { LanguageService } from "./LanguageService";
+import { nativeText, setMainLanguage, refreshApplicationMenu } from "./i18n";
+import { resolveLanguage } from "../shared/i18n/resolveLanguage";
+import type { UiLanguage, UiErrorDetails, UiErrorEnvelope } from "../shared/i18n/types";
+import { AppLifecycle } from "./AppLifecycle";
+import { TrayService } from "./TrayService";
+import { StartupService } from "./StartupService";
+import { applyAppProxy, initializeAppProxy, testAppProxy } from "./AppNetwork";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
+
+/** UI-only invoke failures keep stable metadata across Electron's Error
+ * serialization; MCP calls still use their original direct service contract. */
+function uiHandle(
+  channel: string,
+  fallbackCode: string,
+  listener: Parameters<typeof ipcMain.handle>[1],
+): void {
+  handle(channel, async (event, ...args) => {
+    try { return await listener(event, ...args); }
+    catch (error) {
+      return {
+        __multizenUiError: true,
+        errorCode: (error as UiErrorDetails | null)?.errorCode ?? fallbackCode,
+        params: (error as UiErrorDetails | null)?.params,
+        message: error instanceof Error ? error.message : String(error),
+      } satisfies UiErrorEnvelope;
+    }
+  });
+}
+
+function archiveErrorCode(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  // Exact first-party archive failure categories, not a global translation of
+  // arbitrary exception text. Keep reason intact for backwards compatibility.
+  if (message === "Wrong passphrase or corrupted archive.") return "ARCHIVE_PASSPHRASE_OR_CORRUPT";
+  if (message === "Not a MultiZen archive" || message.startsWith("Unsupported archive version:")) return "ARCHIVE_INVALID";
+  return "ARCHIVE_IMPORT_FAILED";
+}
+
+function localizeSandboxStatus(status: SandboxStatus): SandboxStatus {
+  const code = (status as SandboxStatus & { reasonCode?: string }).reasonCode;
+  return code ? { ...status, reasonText: nativeText(code === "downloadFirst" ? "sandbox.downloadFirst" : `sandbox.reason.${code}`) } : status;
+}
 
 /**
  * Resolve the master 1024×1024 brand icon. In packaged builds Electron picks
@@ -97,13 +139,117 @@ let extensionsService: ExtensionsService;
 const recentCompanionInstalls = new Set<string>();
 let activityLog: ActivityLog;
 let settingsStore: SettingsStore;
+let languageService: LanguageService;
 let httpTransport: HttpTransport | null = null;
 let mcpAuthToken: string | null = null;
 let cachedSettings: AppSettings | null = null;
+let trayService: TrayService | null = null;
+let startupService: StartupService | null = null;
+let startupRegistrationError: string | undefined;
+let pendingShow = false;
+let ownsInstance = true;
+let startupTask: Promise<void> | null = null;
+let initialized = false;
+
+function showMainWindow(): void {
+  if (!lifecycle.isRunning) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    pendingShow = true;
+    if (initialized) createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  pendingShow = false;
+}
+
+const lifecycle = new AppLifecycle({
+  beginShutdown: () => {
+    browserDriver?.beginShutdown();
+    httpTransport?.beginShutdown();
+    updater?.dispose();
+    engineUpdater?.dispose();
+    usageReporting?.stop();
+  },
+  drainServices: async () => {
+    await startupTask?.catch(() => {});
+    // Startup may have completed after an early OS/application quit request.
+    browserDriver?.beginShutdown();
+    httpTransport?.beginShutdown();
+    updater?.dispose(); engineUpdater?.dispose(); usageReporting?.stop();
+    await httpTransport?.drain();
+    await languageService?.get();
+  },
+  closeBrowsers: async () => { await browserDriver?.closeAll(); },
+  stopTransport: async () => { await httpTransport?.stop(); },
+  closeStore: () => profileManager?.close(),
+  destroyTray: () => trayService?.destroy(),
+  finish: (reason) => {
+    if (reason !== "install-update") { app.quit(); return; }
+    let recovering = false;
+    const recover = (): void => {
+      if (recovering) return;
+      recovering = true;
+      dialog.showErrorBox(nativeText("lifecycle.updateFailedTitle"), nativeText("lifecycle.updateFailedDetail"));
+      app.relaunch({ args: process.argv.slice(app.isPackaged ? 1 : 2).filter(arg => arg !== "--multizen-startup") });
+      app.exit(1);
+    };
+    try { updater.installAndRestart({ onError: recover }); }
+    catch { recover(); }
+    // The updater has no success ACK. A working install exits immediately;
+    // never leave a cleaned-up app resident if the installer never responds.
+    const watchdog = setTimeout(recover, 10000);
+    watchdog.unref();
+  },
+  forceExit: () => { trayService?.destroy(); app.exit(1); },
+  onSlowShutdown: async (signal) => {
+    const result = await dialog.showMessageBox({
+      signal,
+      type: "warning", title: nativeText("lifecycle.title"),
+      message: nativeText("lifecycle.detail"),
+      buttons: [nativeText("lifecycle.wait"), nativeText("lifecycle.force")],
+      defaultId: 0, cancelId: 0,
+    });
+    return result.response === 1 ? "force" : "wait";
+  },
+  reportFailure: (stage) => process.stderr.write(`[multizen] shutdown stage failed: ${stage}\n`),
+});
+
+/** All accepted UI work is drained before the profile database closes. */
+function handle(channel: string, listener: Parameters<typeof ipcMain.handle>[1]): void {
+  ipcMain.handle(channel, (event, ...args) => lifecycle.run(() => listener(event, ...args)));
+}
+
+function requestQuit(): void { void lifecycle.requestQuit(); }
+
+let settingUpdates: Promise<unknown> = Promise.resolve();
+function updateAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  const update = settingUpdates.then(async () => {
+    if (patch?.closeToTray === true && !trayService?.enable()) {
+      showMainWindow();
+      throw Object.assign(new Error("Tray unavailable"), { errorCode: "TRAY_UNAVAILABLE" });
+    }
+    const previousNetwork = cachedSettings!;
+    const changesNetwork = patch && (Object.hasOwn(patch, "appProxyMode") || Object.hasOwn(patch, "appProxyUrl"));
+    try {
+      if (changesNetwork) await applyAppProxy({ ...previousNetwork, ...patch });
+      return await languageService.updateSettings(patch);
+    }
+    catch (error) {
+      if (changesNetwork) await initializeAppProxy(previousNetwork);
+      if (!cachedSettings?.closeToTray) trayService?.destroy();
+      throw error;
+    }
+  });
+  settingUpdates = update.then(() => {}, () => {});
+  return update;
+}
 
 function createWindow(): void {
   const iconPath = resolveAppIcon();
   mainWindow = new BrowserWindow({
+    show: !startupService?.onStartup || !cachedSettings?.closeToTray || !trayService?.isAvailable || pendingShow,
     width: 1280,
     height: 800,
     minWidth: 900,
@@ -117,6 +263,17 @@ function createWindow(): void {
       contextIsolation: true,
     },
   });
+  const window = mainWindow;
+  window.on("close", (event) => {
+    if (lifecycle.canQuit) return;
+    if (!lifecycle.isRunning) { event.preventDefault(); return; }
+    if (cachedSettings?.closeToTray && trayService?.isAvailable) {
+      event.preventDefault();
+      window.hide();
+    }
+  });
+  window.on("closed", () => { if (mainWindow === window) mainWindow = null; });
+  window.on("session-end", () => { void lifecycle.requestQuit("session-end"); });
 
   // Open external links (target="_blank" / window.open) in the user's real
   // browser instead of a new Electron window, and never let the app window
@@ -146,12 +303,26 @@ function createWindow(): void {
 // Name must be set BEFORE app.whenReady() so the dock and menu bar pick
 // it up — otherwise macOS shows "Electron" until app fully loads.
 app.setName("MultiZen");
+// Explicit opt-in isolation for development/acceptance tests, never silently
+// redirect an installed user’s data. Electron requires this before ready.
+const isolatedUserData = process.env.MULTIZEN_USER_DATA_DIR;
+if (isolatedUserData) {
+  if (!isAbsolute(isolatedUserData)) throw new Error("MULTIZEN_USER_DATA_DIR must be an absolute path");
+  mkdirSync(isolatedUserData, { recursive: true });
+  app.setPath("userData", isolatedUserData);
+}
+const skipAutomaticBootstrap = process.env.MULTIZEN_SKIP_ENGINE_BOOTSTRAP === "1";
+// The lock uses the selected userData path. Isolated acceptance runs therefore
+// cannot activate or quit the user's normal installation.
+ownsInstance = app.requestSingleInstanceLock();
+if (!ownsInstance) app.quit();
+app.on("second-instance", () => { pendingShow = true; showMainWindow(); });
 app.setAboutPanelOptions({
   applicationName: "MultiZen",
   applicationVersion: app.getVersion(),
 });
 
-app.whenReady().then(async () => {
+startupTask = ownsInstance ? app.whenReady().then(async () => {
   // macOS: explicitly set the dock icon. In packaged .app bundles macOS
   // picks the .icns automatically, but in dev (running ./node_modules/.bin/electron)
   // the dock shows the generic Electron icon unless we override it here.
@@ -169,7 +340,57 @@ app.whenReady().then(async () => {
   const extensionStoreRoot = join(dataRoot, "extension-store");
 
   settingsStore = new SettingsStore(defaultSettingsPath(userData));
-  cachedSettings = await settingsStore.load();
+  languageService = new LanguageService({
+    store: settingsStore,
+    getSystemLocale: () => app.getLocale(),
+    onSettings: (settings) => {
+      cachedSettings = settings;
+      if (!settings.closeToTray && trayService) {
+        if (mainWindow && !mainWindow.isVisible()) showMainWindow();
+        trayService.destroy();
+      }
+    },
+    onLanguage: (snapshot) => {
+      setMainLanguage(snapshot.resolvedLanguage);
+      refreshApplicationMenu();
+      trayService?.refresh();
+      if (mainWindow && !mainWindow.isVisible() && !trayService?.isAvailable) showMainWindow();
+      sendToRenderer("language:changed", snapshot);
+    },
+    onAutoUpdateChanged: () => updater?.onSettingsChanged(),
+    onEngineAutoUpdateChanged: () => engineUpdater?.onSettingsChanged(),
+  });
+  await languageService.initialize();
+  // Configure networking before any bootstrap or automatic update can start.
+  await initializeAppProxy(cachedSettings!);
+  const acceptanceName = isolatedUserData ? process.env.MULTIZEN_STARTUP_TEST_NAME : undefined;
+  startupService = new StartupService({
+    app: {
+      isPackaged: app.isPackaged && !isolatedUserData,
+      getLoginItemSettings: (options) => app.getLoginItemSettings(options),
+      setLoginItemSettings: (settings) => app.setLoginItemSettings(settings),
+    },
+    acceptanceName,
+  });
+  if (!cachedSettings?.startupInitialized && startupService.get().supported) {
+    try {
+      // Commit the first-run decision BEFORE touching the OS. On future runs,
+      // respect changes made in Windows Startup Apps/System Settings.
+      await languageService.updateSettings({ startupInitialized: true });
+      const result = await startupService.set(true);
+      startupRegistrationError = result.errorCode;
+    } catch {
+      startupRegistrationError = "STARTUP_WRITE_FAILED";
+    }
+    if (startupRegistrationError) process.stderr.write(`[multizen] login startup initialization: ${startupRegistrationError}\n`);
+  }
+  const trayIcon = app.isPackaged
+    ? join(process.resourcesPath, "tray", process.platform === "win32" ? "icon.ico" : "icon.png")
+    : join(__dirname, "../../resources/tray", process.platform === "win32" ? "icon.ico" : "icon.png");
+  trayService = new TrayService({ iconPath: trayIcon, onOpen: showMainWindow, onQuit: requestQuit });
+  if (cachedSettings?.closeToTray && !trayService.enable()) {
+    dialog.showErrorBox(nativeText("tray.tooltip"), nativeText("tray.unavailable"));
+  }
 
   profileManager = new ProfileManager({
     dbPath: join(dataRoot, "profiles.db"),
@@ -209,9 +430,11 @@ app.whenReady().then(async () => {
   // Kick off the default engine's download in the background so the UI can
   // render immediately and show progress. Profile launches wait until their
   // engine is ready.
-  void engineRegistry.ensure("cloakbrowser").catch((e) => {
-    process.stderr.write(`Chromium bootstrap failed: ${String(e)}\n`);
-  });
+  if (!skipAutomaticBootstrap) {
+    void engineRegistry.ensure("cloakbrowser").catch((e) => {
+      process.stderr.write(`Chromium bootstrap failed: ${String(e)}\n`);
+    });
+  }
 
   // Browser-ENGINE update manager. Keeps the downloaded Chromium runtime
   // (CloakBrowser) fresh — background check + side-by-side stage that applies
@@ -265,20 +488,17 @@ app.whenReady().then(async () => {
   const linuxSandbox = new LinuxSandboxManager({
     getState: () => cachedSettings?.linuxSandboxState ?? "unset",
     setState: async (s) => {
-      cachedSettings = await settingsStore.update({ linuxSandboxState: s });
+      await languageService.updateSettings({ linuxSandboxState: s });
     },
     hasWindow: () => mainWindow !== null && !mainWindow.isDestroyed(),
     promptSetup: async () => {
       const choice = await dialog.showMessageBox(mainWindow!, {
         type: "warning",
-        buttons: ["Set up secure sandbox", "Launch without sandbox"],
+        buttons: [nativeText("sandbox.setup"), nativeText("sandbox.without")],
         defaultId: 0,
         cancelId: 1,
-        message: "Enable the secure browser sandbox?",
-        detail:
-          "This Linux kernel blocks the browser's sandbox. MultiZen can re-enable it for " +
-          "just this browser with a one-time system authorization (you will be asked for " +
-          "your password). Otherwise the browser launches without its sandbox.",
+        message: nativeText("sandbox.enableTitle"),
+        detail: nativeText("sandbox.enableDetail"),
       });
       return choice.response === 0 ? "setup" : "no-sandbox";
     },
@@ -286,9 +506,9 @@ app.whenReady().then(async () => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       await dialog.showMessageBox(mainWindow, {
         type: "info",
-        buttons: ["OK"],
-        message: "Secure sandbox not enabled",
-        detail: `${describeSandboxReason(notice.reason)}\n\nTo enable it manually, run:\n\n${notice.manualCommand}`,
+        buttons: [nativeText("ok")],
+        message: nativeText("sandbox.unavailableTitle"),
+        detail: nativeText("sandbox.manual", { reason: nativeText(`sandbox.reason.${notice.reason}`), command: notice.manualCommand }),
       });
     },
   });
@@ -310,15 +530,15 @@ app.whenReady().then(async () => {
       if (recentCompanionInstalls.has(dedupeKey)) return;
       recentCompanionInstalls.add(dedupeKey);
       setTimeout(() => recentCompanionInstalls.delete(dedupeKey), 15000);
-      void (async () => {
+      void lifecycle.run(async () => {
         const profile = profileManager.get(profileId);
         const choice = await dialog.showMessageBox(mainWindow!, {
           type: "question",
-          buttons: ["Add to MultiZen", "Cancel"],
+          buttons: [nativeText("extension.add"), nativeText("cancel")],
           defaultId: 0,
           cancelId: 1,
-          message: "Add this extension to the profile?",
-          detail: `Extension ${extensionId} will be installed into "${profile?.name ?? profileId}" and load on the next launch.`,
+          message: nativeText("extension.confirmTitle"),
+          detail: nativeText("extension.confirmDetail", { extensionId, profileName: profile?.name ?? profileId }),
         });
         if (choice.response !== 0) return;
         try {
@@ -335,7 +555,8 @@ app.whenReady().then(async () => {
               sendToRenderer("extensions:installed", {
                 ok: false,
                 profileId,
-                error: `Added it, but the profile didn't reopen — launch it again. (${(e as Error).message})`,
+                error: (e as Error).message,
+                errorCode: "EXTENSION_REOPEN_FAILED",
               });
             });
           }
@@ -344,9 +565,10 @@ app.whenReady().then(async () => {
             ok: false,
             profileId,
             error: (e as Error).message,
+            errorCode: "EXTENSION_INSTALL_FAILED",
           });
         }
-      })();
+      }).catch(() => {});
     },
   });
 
@@ -360,7 +582,7 @@ app.whenReady().then(async () => {
     chromiumDriver,
   });
 
-  const mcp = createMultizenMcpServer({ profileManager, browserDriver });
+  const mcp = createMultizenMcpServer({ profileManager, browserDriver, runOperation: operation => lifecycle.run(operation) });
   activityLog = mcp.activityLog;
 
   // Forward activity events to renderer
@@ -380,10 +602,10 @@ app.whenReady().then(async () => {
   // the user changed proxy and we cleared the stale value). Runs once at
   // startup so the GUI flag chip reflects the proxy egress without forcing
   // the user to click "Test proxy" or relaunch.
-  void backfillProxyCountries();
+  void lifecycle.run(backfillProxyCountries).catch(() => {});
 
   // Optional embedded HTTP+SSE transport so external Cursor/Claude can connect
-  if (cachedSettings.mcpHttpEnabled) {
+  if (cachedSettings?.mcpHttpEnabled) {
     try {
       // Require a bearer token so only clients that hold the locally-stored
       // secret (not a random local process, not a DNS-rebinding web page) can
@@ -392,12 +614,13 @@ app.whenReady().then(async () => {
       httpTransport = new HttpTransport({
         port: cachedSettings.mcpHttpPort,
         authToken: mcpAuthToken,
+        operationsExternallyTracked: true,
       });
       // Streamable HTTP builds a fresh MCP server per request; give it a factory
       // that reuses the same profileManager/browserDriver AND the shared
       // activityLog, so every transport's tool calls land in the one live feed.
       await httpTransport.start(
-        () => createMultizenMcpServer({ profileManager, browserDriver, activityLog }).server,
+        () => createMultizenMcpServer({ profileManager, browserDriver, activityLog, runOperation: operation => lifecycle.run(operation) }).server,
       );
     } catch (e) {
       // Port collision is non-fatal — log and continue
@@ -407,23 +630,23 @@ app.whenReady().then(async () => {
   }
 
   // Profile IPC
-  ipcMain.handle("profiles:list", () =>
+  handle("profiles:list", () =>
     profileManager.list().map((p) => ({
       ...p,
       isRunning: browserDriver.isRunning(p.id),
       engine: resolveEngine(p.engine, cachedSettings?.browserEngine ?? "cloakbrowser"),
     })),
   );
-  ipcMain.handle("profiles:get", (_e, id: string) => profileManager.get(id));
-  ipcMain.handle("profiles:create", (_e, input: Parameters<ProfileManager["create"]>[0]) =>
+  handle("profiles:get", (_e, id: string) => profileManager.get(id));
+  handle("profiles:create", (_e, input: Parameters<ProfileManager["create"]>[0]) =>
     profileManager.create({
       ...input,
       // New profiles inherit the app-wide default engine unless one was picked.
       engine: input.engine ?? cachedSettings?.browserEngine ?? "cloakbrowser",
     }),
   );
-  ipcMain.handle(
-    "profiles:update",
+  uiHandle(
+    "profiles:update", "PROFILE_UPDATE_FAILED",
     (_e, id: string, patch: Parameters<ProfileManager["update"]>[1]) => {
       // A profile's engine can't change while it's running — the live browser
       // is tied to the current engine's binary + user-data-dir. Reject only a
@@ -433,14 +656,14 @@ app.whenReady().then(async () => {
         const current = profileManager.get(id);
         const defaultEngine = cachedSettings?.browserEngine ?? "cloakbrowser";
         if (resolveEngine(current?.engine, defaultEngine) !== resolveEngine(patch.engine, defaultEngine)) {
-          throw new Error("Stop the profile before changing its engine.");
+          throw Object.assign(new Error("Stop the profile before changing its engine."), { errorCode: "PROFILE_RUNNING_ENGINE_CHANGE" });
         }
       }
       return profileManager.update(id, patch);
     },
   );
-  ipcMain.handle("profiles:delete", (_e, id: string) => {
-    void browserDriver.close(id).catch(() => {});
+  handle("profiles:delete", async (_e, id: string) => {
+    await browserDriver.close(id).catch(() => {});
     profileManager.delete(id);
     // Reclaim shared store entries this profile referenced that no other profile
     // still uses (delete() only removed the profile's own dataDir). Best-effort.
@@ -449,25 +672,56 @@ app.whenReady().then(async () => {
       profileManager.allExtensionRefs().map((r) => r.ext),
     ).catch(() => {});
   });
-  ipcMain.handle("profiles:launch", (_e, id: string) => browserDriver.launch(id));
-  ipcMain.handle("profiles:close", (_e, id: string) => browserDriver.close(id));
+  uiHandle("profiles:launch", "PROFILE_LAUNCH_FAILED", (_e, id: string) => browserDriver.launch(id));
+  handle("profiles:close", (_e, id: string) => browserDriver.close(id));
 
   // Settings IPC
-  ipcMain.handle("settings:get", () => settingsStore.load());
-  ipcMain.handle("settings:update", async (_e, patch: Partial<AppSettings>) => {
-    cachedSettings = await settingsStore.update(patch);
-    // Let the updaters react to their auto-update toggles without a restart.
-    updater?.onSettingsChanged();
-    engineUpdater?.onSettingsChanged();
-    return cachedSettings;
+  handle("settings:get", () => settingsStore.load());
+  uiHandle("settings:update", "SETTINGS_SAVE_FAILED", (_e, patch: Partial<AppSettings>) => updateAppSettings(patch));
+  uiHandle("settings:testProxy", "APP_PROXY_TEST_FAILED", async () => {
+    await settingUpdates;
+    return testAppProxy();
+  });
+  const verifyStartupSender = (event: Electron.IpcMainInvokeEvent): void => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error("Invalid startup IPC sender");
+    }
+  };
+  handle("startup:get", (event) => {
+    verifyStartupSender(event);
+    const current = startupService!.get();
+    const initialError = startupRegistrationError;
+    startupRegistrationError = undefined;
+    return initialError && !current.enabled ? { ...current, errorCode: current.errorCode ?? initialError } : current;
+  });
+  handle("startup:set", async (event, enabled: boolean) => {
+    verifyStartupSender(event);
+    startupRegistrationError = undefined;
+    if (typeof enabled !== "boolean") return startupService!.set(enabled);
+    if (startupService!.get().supported && !cachedSettings?.startupInitialized) {
+      await updateAppSettings({ startupInitialized: true });
+    }
+    return startupService!.set(enabled);
+  });
+  handle("language:get", (event) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error("Invalid language IPC sender");
+    }
+    return languageService.get();
+  });
+  handle("language:set", (event, preference: UiLanguage) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error("Invalid language IPC sender");
+    }
+    return languageService.set(preference);
   });
 
   // Activity IPC
-  ipcMain.handle("activity:recent", () => activityLog.recent());
+  handle("activity:recent", () => activityLog.recent());
 
   // Chromium bootstrap IPC
-  ipcMain.handle("chromium:status", () => engineRegistry.get("cloakbrowser").getStatus());
-  ipcMain.handle("chromium:retry", () => engineRegistry.get("cloakbrowser").ensure());
+  handle("chromium:status", () => engineRegistry.get("cloakbrowser").getStatus());
+  handle("chromium:retry", () => engineRegistry.get("cloakbrowser").ensure());
 
   // Linux sandbox IPC. `status` drives the Settings row (live-computed, hidden
   // off affected systems); `setup` runs the one-time secure setup on demand.
@@ -480,47 +734,50 @@ app.whenReady().then(async () => {
       return null;
     }
   };
-  ipcMain.handle("sandbox:status", () => linuxSandbox.getStatus(resolveEngineBinaryPath()));
-  ipcMain.handle("sandbox:setup", async () => {
+  handle("sandbox:status", () => localizeSandboxStatus(linuxSandbox.getStatus(resolveEngineBinaryPath())));
+  handle("sandbox:setup", async () => {
     try {
       const b = engineRegistry.get("cloakbrowser");
       await b.ensure();
-      return await linuxSandbox.setupFromSettings(b.resolveBinaryPath());
+      return localizeSandboxStatus(await linuxSandbox.setupFromSettings(b.resolveBinaryPath()));
     } catch (e) {
       // The engine must be downloaded before we can target its binary; surface
       // that as a status instead of rejecting the invoke (unhandled in renderer).
       console.warn("[multizen] sandbox:setup failed:", (e as Error).message);
       return {
         state: "needs-setup",
-        reasonText: "The browser engine needs to finish downloading before secure setup can run.",
-      } satisfies SandboxStatus;
+        reasonText: nativeText("sandbox.downloadFirst"),
+        reasonCode: "downloadFirst",
+      } satisfies SandboxStatus & { reasonCode: string };
     }
   });
 
   // Extensions IPC (per-profile)
-  ipcMain.handle("extensions:list", (_e, profileId: string) =>
+  handle("extensions:list", (_e, profileId: string) =>
     extensionsService.list(profileId),
   );
-  ipcMain.handle("extensions:addFromFile", async (_e, profileId: string) => {
+  uiHandle("extensions:addFromFile", "EXTENSION_INSTALL_FAILED", async (_e, profileId: string) => {
     const r = await dialog.showOpenDialog(mainWindow!, {
-      title: "Add extension (.crx or .zip)",
+      title: nativeText("extension.fileTitle"),
+      buttonLabel: nativeText("open"),
       properties: ["openFile"],
-      filters: [{ name: "Chrome extension", extensions: ["crx", "zip"] }],
+      filters: [{ name: nativeText("extension.filter"), extensions: ["crx", "zip"] }],
     });
     if (r.canceled || !r.filePaths[0]) return extensionsService.list(profileId);
     await extensionsService.installFromFile(profileId, r.filePaths[0]);
     return extensionsService.list(profileId);
   });
-  ipcMain.handle("extensions:addFromFolder", async (_e, profileId: string) => {
+  uiHandle("extensions:addFromFolder", "EXTENSION_INSTALL_FAILED", async (_e, profileId: string) => {
     const r = await dialog.showOpenDialog(mainWindow!, {
-      title: "Add unpacked extension folder",
+      title: nativeText("extension.folderTitle"),
+      buttonLabel: nativeText("open"),
       properties: ["openDirectory"],
     });
     if (r.canceled || !r.filePaths[0]) return extensionsService.list(profileId);
     await extensionsService.installFromFile(profileId, r.filePaths[0]);
     return extensionsService.list(profileId);
   });
-  ipcMain.handle("extensions:addFromWebStore", async (_e, profileId: string, urlOrId: string) => {
+  uiHandle("extensions:addFromWebStore", "EXTENSION_INSTALL_FAILED", async (_e, profileId: string, urlOrId: string) => {
     try {
       await extensionsService.installFromWebStore(profileId, urlOrId);
     } catch (e) {
@@ -529,11 +786,11 @@ app.whenReady().then(async () => {
     }
     return extensionsService.list(profileId);
   });
-  ipcMain.handle("extensions:remove", async (_e, profileId: string, extId: string) => {
+  handle("extensions:remove", async (_e, profileId: string, extId: string) => {
     await extensionsService.remove(profileId, extId);
     return extensionsService.list(profileId);
   });
-  ipcMain.handle(
+  handle(
     "extensions:toggle",
     (_e, profileId: string, extId: string, enabled: boolean) => {
       extensionsService.setEnabled(profileId, extId, enabled);
@@ -558,12 +815,12 @@ app.whenReady().then(async () => {
     }
   };
 
-  ipcMain.handle("extensions:storeEntries", () => extensionsService.storeEntries());
+  handle("extensions:storeEntries", () => extensionsService.storeEntries());
   // Real icon from an extension's own manifest, as a data URI (or null → the
   // renderer shows the generic glyph). Lets non-catalog extensions show their
   // actual icon. Shared entries resolve from the store; profile-scoped ones
   // need the owning profile's dataDir.
-  ipcMain.handle(
+  handle(
     "extensions:icon",
     async (_e, ext: ExtensionConfig, profileId: string | null): Promise<string | null> => {
       const dataDir = profileId ? profileManager.get(profileId)?.dataDir : undefined;
@@ -578,7 +835,7 @@ app.whenReady().then(async () => {
       return readManifestIcon(abs);
     },
   );
-  ipcMain.handle("extensions:prepareFromWebStore", async (_e, urlOrId: string) => {
+  uiHandle("extensions:prepareFromWebStore", "EXTENSION_INSTALL_FAILED", async (_e, urlOrId: string) => {
     try {
       return await extensionsService.prepareFromWebStore(urlOrId);
     } catch (e) {
@@ -588,18 +845,20 @@ app.whenReady().then(async () => {
       throw e;
     }
   });
-  ipcMain.handle("extensions:prepareFromFile", async () => {
+  uiHandle("extensions:prepareFromFile", "EXTENSION_INSTALL_FAILED", async () => {
     const r = await dialog.showOpenDialog(mainWindow!, {
-      title: "Add extension (.crx or .zip)",
+      title: nativeText("extension.fileTitle"),
+      buttonLabel: nativeText("open"),
       properties: ["openFile"],
-      filters: [{ name: "Chrome extension", extensions: ["crx", "zip"] }],
+      filters: [{ name: nativeText("extension.filter"), extensions: ["crx", "zip"] }],
     });
     if (r.canceled || !r.filePaths[0]) return null;
     return prepareStaged(r.filePaths[0]);
   });
-  ipcMain.handle("extensions:prepareFromFolder", async () => {
+  uiHandle("extensions:prepareFromFolder", "EXTENSION_INSTALL_FAILED", async () => {
     const r = await dialog.showOpenDialog(mainWindow!, {
-      title: "Add unpacked extension folder",
+      title: nativeText("extension.folderTitle"),
+      buttonLabel: nativeText("open"),
       properties: ["openDirectory"],
     });
     if (r.canceled || !r.filePaths[0]) return null;
@@ -607,28 +866,33 @@ app.whenReady().then(async () => {
   });
 
   // App self-update IPC
-  ipcMain.handle("update:status", () => updater.getStatus());
-  ipcMain.handle("update:lastChecked", () => updater.getLastCheckedAt());
-  ipcMain.handle("update:check", () => updater.checkForUpdates({ manual: true }));
-  ipcMain.handle("update:install", () => updater.installAndRestart());
-  ipcMain.handle("update:download", (_e, version: string) =>
+  handle("update:status", () => updater.getStatus());
+  handle("update:lastChecked", () => updater.getLastCheckedAt());
+  handle("update:check", () => updater.checkForUpdates({ manual: true }));
+  // Do not count the quit request itself as work that must drain before quit.
+  ipcMain.handle("update:install", (event) => {
+    verifyStartupSender(event);
+    if (!lifecycle.isRunning || updater.getStatus().kind !== "ready") throw new Error("Update is not ready");
+    return lifecycle.requestQuit("install-update");
+  });
+  handle("update:download", (_e, version: string) =>
     shell.openExternal(updater.downloadUrlFor(version)),
   );
 
   // Browser-engine update IPC (distinct from the app self-update above).
-  ipcMain.handle("engine-update:status", () => engineUpdater.getStatus());
-  ipcMain.handle("engine-update:check", () => engineUpdater.checkOnly());
-  ipcMain.handle("engine-update:install", () => engineUpdater.updateNow());
+  handle("engine-update:status", () => engineUpdater.getStatus());
+  handle("engine-update:check", () => engineUpdater.checkOnly());
+  handle("engine-update:install", () => engineUpdater.updateNow());
 
   // Fingerprint generator IPC — called from create + edit forms when the
   // user hits Regen. Returns a fresh, internally-consistent preset.
-  ipcMain.handle("fingerprint:generate", () => generateFingerprint());
-  ipcMain.handle("fingerprint:devices", () => deviceCatalog());
-  ipcMain.handle("fingerprint:locales", () => localeCatalog());
-  ipcMain.handle("fingerprint:localeForCountry", (_e, cc: string) =>
+  handle("fingerprint:generate", () => generateFingerprint());
+  handle("fingerprint:devices", () => deviceCatalog());
+  handle("fingerprint:locales", () => localeCatalog());
+  handle("fingerprint:localeForCountry", (_e, cc: string) =>
     findLocaleIdByCountry(cc),
   );
-  ipcMain.handle(
+  handle(
     "fingerprint:reconcile",
     (
       _e,
@@ -657,13 +921,13 @@ app.whenReady().then(async () => {
   // Proxy geo-IP probe — verifies that the profile's locale + timezone are
   // coherent with the proxy IP's country. Detection vendors flag mismatches
   // like "Accept-Language: ru-RU + IP in US" as suspicious.
-  ipcMain.handle(
+  handle(
     "proxy:detectGeo",
     async (
       _e,
       proxy: ProxyConfig,
       profileId?: string,
-    ): Promise<{ ok: true; geo: ProxyGeoResult } | { ok: false; error: string }> => {
+    ): Promise<{ ok: true; geo: ProxyGeoResult } | ({ ok: false; error: string } & UiErrorDetails)> => {
       try {
         const geo = await probeProxyGeo(proxy);
         // Persist the resolved country onto the profile (if one was given)
@@ -674,21 +938,22 @@ app.whenReady().then(async () => {
         }
         return { ok: true, geo };
       } catch (e) {
-        return { ok: false, error: (e as Error).message };
+        return { ok: false, error: (e as Error).message, errorCode: (e as { errorCode?: string }).errorCode ?? "PROXY_TEST_FAILED" };
       }
     },
   );
 
   // Profile import / export
-  ipcMain.handle(
+  handle(
     "profiles:export",
-    async (_e, id: string, passphrase: string): Promise<{ ok: true; path: string } | { ok: false; reason: string }> => {
+    async (_e, id: string, passphrase: string): Promise<{ ok: true; path: string } | ({ ok: false; reason: string } & UiErrorDetails)> => {
       const profile = profileManager.get(id);
-      if (!profile) return { ok: false, reason: "not_found" };
+      if (!profile) return { ok: false, reason: "not_found", errorCode: "PROFILE_NOT_FOUND" };
       const result = await dialog.showSaveDialog(mainWindow ?? undefined!, {
-        title: "Export profile",
+        title: nativeText("archive.export"),
+        buttonLabel: nativeText("save"),
         defaultPath: `${profile.name.replace(/[^a-z0-9-_]+/gi, "_")}.mzar`,
-        filters: [{ name: "MultiZen archive", extensions: ["mzar"] }],
+        filters: [{ name: nativeText("archive.filter"), extensions: ["mzar"] }],
       });
       if (result.canceled || !result.filePath) return { ok: false, reason: "cancelled" };
       // Bundle the profile's shared-store extensions so importing on another
@@ -700,17 +965,22 @@ app.whenReady().then(async () => {
           version: e.version,
           dir: storeEntryDir(extensionStoreRoot, e.id, e.version),
         }));
-      await exportProfile(profile, passphrase, result.filePath, { extensions });
-      return { ok: true, path: result.filePath };
+      try {
+        await exportProfile(profile, passphrase, result.filePath, { extensions });
+        return { ok: true, path: result.filePath };
+      } catch (e) {
+        return { ok: false, reason: e instanceof Error ? e.message : String(e), errorCode: "ARCHIVE_EXPORT_FAILED" };
+      }
     },
   );
 
-  ipcMain.handle(
+  handle(
     "profiles:import",
-    async (_e, passphrase: string): Promise<{ ok: true; id: string } | { ok: false; reason: string }> => {
+    async (_e, passphrase: string): Promise<{ ok: true; id: string } | ({ ok: false; reason: string } & UiErrorDetails)> => {
       const result = await dialog.showOpenDialog(mainWindow ?? undefined!, {
-        title: "Import profile",
-        filters: [{ name: "MultiZen archive", extensions: ["mzar"] }],
+        title: nativeText("archive.import"),
+        buttonLabel: nativeText("open"),
+        filters: [{ name: nativeText("archive.filter"), extensions: ["mzar"] }],
         properties: ["openFile"],
       });
       if (result.canceled || result.filePaths.length === 0) {
@@ -739,8 +1009,9 @@ app.whenReady().then(async () => {
           restored.engine = undefined;
           void dialog.showMessageBox(mainWindow ?? undefined!, {
             type: "info",
-            message: "Engine not available",
-            detail: `This profile was exported with an engine this version of MultiZen doesn't have (${String(recordedEngine)}). It will run on your default engine instead.`,
+            message: nativeText("archive.engineUnavailable"),
+            buttons: [nativeText("ok")],
+            detail: nativeText("archive.engineFallback", { engine: String(recordedEngine) }),
           });
         }
         // Insert the row verbatim so the DB entry points at the restored files
@@ -749,13 +1020,13 @@ app.whenReady().then(async () => {
         const inserted = profileManager.insertImported(restored);
         return { ok: true, id: inserted.id };
       } catch (e) {
-        return { ok: false, reason: (e as Error).message };
+        return { ok: false, reason: (e as Error).message, errorCode: archiveErrorCode(e) };
       }
     },
   );
 
   // System info
-  ipcMain.handle("system:info", () => ({
+  handle("system:info", () => ({
     mcpHttpUrl: httpTransport ? `http://127.0.0.1:${cachedSettings?.mcpHttpPort}` : null,
     // Bearer token an MCP client must send as `Authorization: Bearer <token>`.
     // Surfaced so the in-app panel can show a ready-to-paste client config.
@@ -764,10 +1035,11 @@ app.whenReady().then(async () => {
     platform: process.platform,
   }));
 
-  createWindow();
+  initialized = true;
+  if (lifecycle.isRunning) createWindow();
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    showMainWindow();
   });
 }).catch((e: unknown) => {
   // A failure anywhere in the async startup would otherwise reject SILENTLY:
@@ -778,16 +1050,19 @@ app.whenReady().then(async () => {
   // cleanly instead of a mystery no-window.
   const detail = e instanceof Error ? (e.stack ?? e.message) : String(e);
   process.stderr.write(`[multizen] fatal startup error:\n${detail}\n`);
-  dialog.showErrorBox(
-    "MultiZen failed to start",
-    `A startup step failed:\n\n${e instanceof Error ? e.message : String(e)}\n\n` +
-      "Please report this on Discord/GitHub with this message.",
-  );
+  if (!cachedSettings) {
+    let systemLocale = "en";
+    try { systemLocale = app.getLocale(); } catch { /* early startup fallback */ }
+    setMainLanguage(resolveLanguage("system", systemLocale));
+  }
+  dialog.showErrorBox(nativeText("startup.title"), nativeText("startup.detail", {
+    message: e instanceof Error ? e.message : String(e),
+  }));
   app.quit();
-});
+}) : null;
 
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  if (process.platform !== "darwin") requestQuit();
 });
 
 /**
@@ -801,10 +1076,11 @@ async function backfillProxyCountries(): Promise<void> {
   if (!profileManager) return;
   const profiles = profileManager.list();
   for (const summary of profiles) {
+    if (!lifecycle.isRunning) break;
     if (!summary.proxy || summary.proxyCountry) continue;
     try {
       const geo = await probeProxyGeo(summary.proxy, { timeoutMs: 6000 });
-      if (geo.country) {
+      if (geo.country && lifecycle.isRunning) {
         profileManager.setProxyCountry(summary.id, geo.country.toLowerCase());
         // Nudge the renderer so it refetches the list and re-renders flags.
         sendToRenderer("profiles:proxy-country-updated", {
@@ -818,13 +1094,8 @@ async function backfillProxyCountries(): Promise<void> {
   }
 }
 
-app.on("before-quit", async (e) => {
+app.on("before-quit", (e) => {
+  if (!ownsInstance || lifecycle.canQuit) return;
   e.preventDefault();
-  try {
-    await browserDriver?.closeAll();
-    await httpTransport?.stop();
-    profileManager?.close();
-  } finally {
-    app.exit(0);
-  }
+  requestQuit();
 });

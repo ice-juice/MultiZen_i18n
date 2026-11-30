@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useTranslation } from "react-i18next";
+import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { init as initEmojiPicker } from "emoji-mart";
 import Picker from "@emoji-mart/react";
 import emojiData from "@emoji-mart/data";
 import { Avatar } from "../atoms";
@@ -27,8 +29,21 @@ export function EmojiField({
   /** Real profile id when editing; on create pass undefined (seeded from name). */
   id?: string;
 }): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const pickerMessages = useMemo(() => tr("profiles:emojiPicker", { returnObjects: true }), [tr, i18n.resolvedLanguage]);
+  const [, refreshPicker] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    // emoji-mart keeps its messages in a shared store; update that store before
+    // refreshing the existing picker. No remount, search reset, or CDN fetch.
+    void initEmojiPicker({ data: emojiData, i18n: pickerMessages }).then(() => {
+      if (active) refreshPicker((revision) => revision + 1);
+    });
+    return () => { active = false; };
+  }, [open, pickerMessages]);
 
   // On create there's no id yet — seed the default off the name so the preview
   // is stable while typing. The real card re-derives from the uuid post-create.
@@ -60,9 +75,9 @@ export function EmojiField({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title="Set an emoji avatar"
+        title={tr("profiles:emoji.set")}
         className="relative block rounded-[11px] transition-transform hover:scale-[1.03]"
-        aria-label="Choose emoji avatar"
+        aria-label={tr("profiles:emoji.choose")}
       >
         <Avatar emoji={shown} tint={tint} size={44} />
       </button>
@@ -80,7 +95,7 @@ export function EmojiField({
             }}
           >
             <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-500">
-              Emoji avatar
+              {tr("profiles:emoji.title")}
             </span>
             <button
               type="button"
@@ -93,13 +108,14 @@ export function EmojiField({
                   ? "text-[10px] font-semibold text-purple-300"
                   : "text-[10px] font-semibold text-slate-400 hover:text-slate-200 transition-colors"
               }
-              title={`Auto — classifier picks ${derived}`}
+              title={tr("profiles:emoji.autoTitle", { emoji: derived })}
             >
-              Auto {derived}
+              {tr("profiles:emoji.auto")} {derived}
             </button>
           </div>
           <Picker
             data={emojiData}
+            i18n={pickerMessages}
             onEmojiSelect={(emoji: { native?: string }) => {
               if (emoji.native) onChange(emoji.native);
               setOpen(false);

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, useState, type JSX } from "react";
 import { Check, Copy, Plug, Sparkles, Terminal } from "lucide-react";
 import type { ActivityEvent, ProfileSummary } from "../../types";
@@ -19,6 +20,7 @@ interface Props {
  * config); bottom half = the live feed of MCP tool calls.
  */
 export function McpPanel({ events, profiles, mcpUrl, mcpToken }: Props): JSX.Element {
+  const { t, i18n } = useTranslation("mcp");
   const profilesById = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
   const recent = useMemo(() => events.slice().reverse(), [events]);
 
@@ -27,20 +29,18 @@ export function McpPanel({ events, profiles, mcpUrl, mcpToken }: Props): JSX.Ele
       <div className="max-w-[960px] mx-auto">
         <div className="flex items-baseline gap-3 mb-1.5">
           <div className="text-lg font-bold tracking-tight text-slate-100">MCP</div>
-          <div className="mono text-[11px] text-slate-600">·  {events.length} calls</div>
+          <div className="mono text-[11px] text-slate-600">·  {t("activity.calls", { count: events.length })}</div>
         </div>
         <div className="text-[13px] text-slate-500 mb-5 leading-relaxed max-w-[68ch]">
-          Drive your profiles from an AI agent. Point any MCP client (Claude Desktop, Cursor,
-          Cline, …) at MultiZen, then launch a profile and let the agent open tabs, click, type,
-          and read pages through it — every tool call streams into the feed below.
+          {t("description")}
         </div>
 
         <ConnectCard baseUrl={mcpUrl} token={mcpToken} />
 
         {/* Live feed */}
         <div className="flex items-baseline gap-2.5 mt-7 mb-2.5">
-          <div className="text-[13px] font-semibold text-slate-200">Live tool calls</div>
-          <div className="mono text-[10px] text-slate-600">{events.length} total</div>
+          <div className="text-[13px] font-semibold text-slate-200">{t("liveCalls")}</div>
+          <div className="mono text-[10px] text-slate-600">{t("total", { count: events.length })}</div>
         </div>
 
         {recent.length === 0 ? (
@@ -53,10 +53,9 @@ export function McpPanel({ events, profiles, mcpUrl, mcpToken }: Props): JSX.Ele
               boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.05)",
             }}
           >
-            <div className="text-[13px] font-semibold text-slate-100">No agent calls yet</div>
+            <div className="text-[13px] font-semibold text-slate-100">{t("noCalls")}</div>
             <div className="text-[12px] text-slate-500 mt-1.5 leading-relaxed max-w-[46ch] mx-auto">
-              Connect a client above, launch a profile, and every MCP tool call the agent makes
-              shows up here — with sanitized arguments, outcome, and duration.
+              {t("noCallsDescription")}
             </div>
           </div>
         ) : (
@@ -83,6 +82,7 @@ function ConnectCard({
   baseUrl: string | null;
   token: string | null;
 }): JSX.Element {
+  const { t, i18n } = useTranslation("mcp");
   const off = baseUrl === null;
   const base = (baseUrl ?? "http://127.0.0.1:7777").replace(/\/$/, "");
   const httpUrl = `${base}/mcp`; // Streamable HTTP — the current MCP transport
@@ -130,24 +130,24 @@ function ConnectCard({
   const llmPrompt = useMemo(
     () =>
       [
-        "I'm using the MultiZen browser, which runs a local MCP server so an AI agent can drive its browser profiles (open tabs, click, type, read pages).",
+        t("prompt.intro"),
+        t("prompt.endpoint", { url: httpUrl }),
+        t("prompt.legacy", { url: sseUrl }),
+        t("prompt.auth"),
+        `Authorization: Bearer ${bearer}`,
         "",
-        `It exposes a Streamable HTTP MCP endpoint at: ${httpUrl}`,
-        `(A legacy HTTP+SSE endpoint is also available at ${sseUrl} for older clients.)`,
-        "",
-        `The server requires an auth token. Send this HTTP header on every request: Authorization: Bearer ${bearer}`,
-        "",
-        "Please connect this MCP server to my MCP client:",
-        "1. Detect which MCP client I'm using and where its config file lives.",
-        '2. Add a server named "multizen" using the shape that matches my client, INCLUDING the Authorization header:',
-        `   - Codex CLI (~/.codex/config.toml):  [mcp_servers.multizen] with  url = "${httpUrl}"  and  http_headers = { Authorization = "Bearer ${bearer}" }`,
-        `   - JSON URL clients (Cursor, Cline, Continue, VS Code):  {"mcpServers":{"multizen":{"url":"${httpUrl}","headers":{"Authorization":"Bearer ${bearer}"}}}}`,
-        `   - Stdio-only clients (Claude Desktop, no url field) bridge via mcp-remote (needs Node.js):  {"mcpServers":{"multizen":{"command":"npx","args":["mcp-remote","${httpUrl}","--header","Authorization: Bearer ${bearer}"]}}}`,
-        "3. Merge it into the existing config without overwriting other servers, then tell me to restart/reload the client.",
-        "",
-        'Once connected, every MultiZen tool is prefixed "multizen." — I\'ll launch a profile in MultiZen and you can drive it.',
+        t("prompt.detect"),
+        t("prompt.config"),
+        "Codex CLI (~/.codex/config.toml):",
+        codexConfig,
+        "Cursor / Cline / Continue / VS Code:",
+        jsonConfig,
+        "Claude Desktop (mcp-remote / Node.js):",
+        stdioConfig,
+        t("prompt.merge"),
+        t("prompt.done"),
       ].join("\n"),
-    [httpUrl, sseUrl, bearer],
+    [httpUrl, sseUrl, bearer, codexConfig, jsonConfig, stdioConfig, t],
   );
 
   return (
@@ -173,52 +173,47 @@ function ConnectCard({
         >
           <Plug size={15} strokeWidth={1.75} />
         </div>
-        <div className="text-[13px] font-semibold text-slate-100">Connect an agent</div>
+        <div className="text-[13px] font-semibold text-slate-100">{t("connect")}</div>
         <div className="ml-auto flex items-center gap-2">
           {!off && <CopyPromptButton prompt={llmPrompt} />}
           {off ? (
-            <Pill kind="idle">server off</Pill>
+            <Pill kind="idle">{t("serverOff")}</Pill>
           ) : (
-            <Pill kind="running" dot>listening</Pill>
+            <Pill kind="running" dot>{t("listening")}</Pill>
           )}
         </div>
       </div>
 
       {off ? (
         <div className="text-[12px] text-slate-400 leading-relaxed">
-          The MCP server is disabled. Turn on{" "}
-          <span className="text-slate-200 font-medium">Auto-start MCP HTTP transport</span> in{" "}
-          <span className="text-slate-200 font-medium">Settings</span> to get a connection
-          endpoint.
+          {t("disabledHint")}
         </div>
       ) : (
         <>
           {/* Endpoint — Streamable HTTP is the current transport */}
           <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-            Endpoint (Streamable HTTP)
+            {t("endpoint")}
           </div>
           <CopyRow value={httpUrl} mono />
           <div className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-            Legacy HTTP+SSE endpoint (older clients):{" "}
+            {t("legacyEndpoint")}{" "}
             <code className="mono text-slate-400">{sseUrl}</code>
           </div>
 
           {/* Auth token — every request needs it; each config below embeds it. */}
           <div className="mt-3 text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-            Auth token
+            {t("token")}
           </div>
           <CopyRow value={bearer} mono />
           <div className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-            Sent as <code className="mono text-slate-400">Authorization: Bearer …</code> — the
-            configs below already include it. Keep it secret; anyone with it can drive your
-            profiles.
+            {t("tokenHint")}
           </div>
 
           {/* Steps */}
           <ol className="mt-4 space-y-2">
-            <Step n={1}>Copy the config for your client below into its MCP config.</Step>
-            <Step n={2}>Reload / restart the client so it connects.</Step>
-            <Step n={3}>Launch a profile here, and let the agent drive it.</Step>
+            <Step n={1}>{t("step.copy")}</Step>
+            <Step n={2}>{t("step.reload")}</Step>
+            <Step n={3}>{t("step.launch")}</Step>
           </ol>
 
           {/* Config snippets — three shapes by client type */}
@@ -231,30 +226,25 @@ function ConnectCard({
               <div className="flex items-start gap-1.5 mt-2 text-[11px] text-slate-500 leading-relaxed">
                 <Terminal size={12} className="mt-[2px] flex-shrink-0 text-slate-600" />
                 <span>
-                  The <code className="text-slate-400">url</code> field needs a Codex build with
-                  streamable-HTTP MCP support. On older Codex (stdio only), use the{" "}
-                  <span className="text-slate-400">Stdio clients</span> config below instead.
+                  {t("codexHint")}
                 </span>
               </div>
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-                JSON URL clients — Cursor, Cline, Continue
+                {t("jsonClients")}
               </div>
               <CopyRow value={jsonConfig} mono block />
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-                Stdio clients — Claude Desktop
+                {t("stdioClients")}
               </div>
               <CopyRow value={stdioConfig} mono block />
               <div className="flex items-start gap-1.5 mt-2 text-[11px] text-slate-500 leading-relaxed">
                 <Terminal size={12} className="mt-[2px] flex-shrink-0 text-slate-600" />
                 <span>
-                  Claude Desktop&apos;s config has no <code className="text-slate-400">url</code>{" "}
-                  field, so it bridges the endpoint through{" "}
-                  <code className="text-slate-400">mcp-remote</code> (needs Node). Change the port
-                  in <span className="text-slate-400">Settings</span>.
+                  {t("stdioHint")}
                 </span>
               </div>
             </div>
@@ -296,6 +286,7 @@ function CopyRow({
   mono?: boolean;
   block?: boolean;
 }): JSX.Element {
+  const { t, i18n } = useTranslation("mcp");
   const [copied, setCopied] = useState(false);
   function copy(): void {
     navigator.clipboard
@@ -336,7 +327,7 @@ function CopyRow({
       <button
         type="button"
         onClick={copy}
-        title="Copy"
+        title={t("copy")}
         className="flex-shrink-0 flex items-center justify-center transition-colors"
         style={{
           width: 28,
@@ -356,11 +347,12 @@ function CopyRow({
 }
 
 /**
- * "Copy for LLM" — copies a ready-to-paste English instruction so the user can
+ * Copies an instruction in the current UI language so the user can
  * hand connection setup to a coding agent (Claude Code, Cursor, …) instead of
  * editing config files by hand.
  */
 function CopyPromptButton({ prompt }: { prompt: string }): JSX.Element {
+  const { t, i18n } = useTranslation("mcp");
   const [copied, setCopied] = useState(false);
   function copy(): void {
     navigator.clipboard
@@ -377,7 +369,7 @@ function CopyPromptButton({ prompt }: { prompt: string }): JSX.Element {
     <button
       type="button"
       onClick={copy}
-      title="Copy a prompt you can paste into Claude Code / Cursor to set up the connection"
+      title={t("copyPromptHint")}
       className="flex items-center gap-1.5 transition-colors"
       style={{
         height: 26,
@@ -393,7 +385,7 @@ function CopyPromptButton({ prompt }: { prompt: string }): JSX.Element {
       }}
     >
       {copied ? <Check size={12} /> : <Sparkles size={12} />}
-      {copied ? "Copied" : "Copy for LLM"}
+      {copied ? t("copied") : t("copyPrompt")}
     </button>
   );
 }
@@ -407,6 +399,7 @@ function PageRow({
   profile?: ProfileSummary;
   isLast: boolean;
 }): JSX.Element {
+  const { t, i18n } = useTranslation("mcp");
   const cc = profile
     ? ccFromTimezone(profile.tags.find((t) => t.startsWith("tz:"))?.slice(3))
     : undefined;
@@ -427,7 +420,7 @@ function PageRow({
             {event.tool}
           </code>
           <span className="ml-auto mono text-[10px] text-slate-500">
-            {formatTime(event.timestamp)}
+            {formatTime(event.timestamp, i18n.resolvedLanguage)}
             {event.durationMs !== undefined && ` · ${event.durationMs}ms`}
           </span>
         </div>
@@ -446,7 +439,8 @@ function PageRow({
 }
 
 function StatusPill({ status }: { status: ActivityEvent["status"] }): JSX.Element {
-  if (status === "ok") return <Pill kind="running">ok</Pill>;
-  if (status === "pending") return <Pill kind="ai" dot>live</Pill>;
-  return <Pill kind="error">error</Pill>;
+  const { t, i18n } = useTranslation("mcp");
+  if (status === "ok") return <Pill kind="running">{t("status.ok")}</Pill>;
+  if (status === "pending") return <Pill kind="ai" dot>{t("status.pending")}</Pill>;
+  return <Pill kind="error">{t("status.error")}</Pill>;
 }

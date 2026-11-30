@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { JSX } from "react";
 import type { BrowserEngine } from "../../types";
 
@@ -26,12 +27,12 @@ export const ENGINE_ROSTER: ReadonlyArray<{
   {
     value: "cloakbrowser",
     label: "CloakBrowser",
-    description: "Source-patched Chromium. Full anti-detect + agent tools.",
+    description: "profiles:browser.cloak",
   },
   {
     value: "camoufox",
     label: "Camoufox",
-    description: "Firefox-based anti-detect. A non-Chrome TLS/JS fingerprint.",
+    description: "profiles:browser.camoufox",
   },
 ];
 
@@ -52,9 +53,10 @@ export function BrowserSection({
   /** Shown under the picker to explain why it's locked. */
   engineDisabledReason?: string;
 }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   return (
     <div className="space-y-2.5">
-      <SectionField label="Engine">
+      <SectionField label={tr("profiles:browser.engine")}>
         <div className="grid gap-2 sm:grid-cols-2">
           {ENGINE_ROSTER.map((opt) => {
             const selected = engine === opt.value;
@@ -74,7 +76,7 @@ export function BrowserSection({
               >
                 <div className="text-[12px] font-medium text-slate-200">{opt.label}</div>
                 <div className="text-[10px] text-slate-500 leading-snug mt-0.5">
-                  {opt.description}
+                  {tr(opt.description)}
                 </div>
               </button>
             );
@@ -85,13 +87,12 @@ export function BrowserSection({
         ) : null}
         {engine === "camoufox" ? (
           <p className="text-[10px] text-amber-400/80 leading-relaxed">
-            Camoufox is Firefox-based, so Chrome extensions aren't supported — the
-            Extensions section is hidden for this engine.
+            {tr("profiles:browser.noExtensions")}
           </p>
         ) : null}
       </SectionField>
 
-      <SectionField label="Start page">
+      <SectionField label={tr("profiles:browser.startPage")}>
         <input
           type="text"
           value={startUrl}
@@ -104,10 +105,9 @@ export function BrowserSection({
 
       <p className="text-[10px] text-slate-600 leading-relaxed">
         {engine === "camoufox"
-          ? "Opens on each launch (Camoufox doesn't restore previous tabs)"
-          : "Opens on a profile's first launch (later launches restore your tabs)"}
-        . Leave the default or set your own — any http(s) URL, or{" "}
-        <code className="text-slate-500">about:blank</code>.
+          ? tr("profiles:browser.camoufoxStart")
+          : tr("profiles:browser.chromiumStart")}
+        {". "}{tr("profiles:browser.startHelp")}
       </p>
     </div>
   );

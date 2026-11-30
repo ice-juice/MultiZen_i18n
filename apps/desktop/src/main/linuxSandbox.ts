@@ -486,6 +486,7 @@ export class LinuxSandboxManager {
   private failureStatus(reason: SetupFailureReason, attachPath: string): SandboxStatus {
     return {
       state: "unsupported",
+      reasonCode: reason,
       reasonText: describeSandboxReason(reason),
       manualCommand: buildManualCommand(attachPath),
     };

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useState, type JSX } from "react";
 import { Cube } from "../atoms";
 
@@ -5,43 +6,25 @@ interface Props {
   onCreate: (name: string, tags: string[]) => Promise<void>;
 }
 
-const DEFAULT_NAME = "My first profile";
 
 /**
- * Three-step first-run: welcome → anonymous-usage consent → name a profile.
- * We omit the Anthropic-key step from the original Claude Design output because
- * MultiZen no longer calls any external API.
- *
- * The telemetry step is a deliberate opt-in ASK (Homebrew's rule: no ping
- * before the notice). The heartbeat stays OFF unless the user clicks Enable —
- * "Not now" leaves it off. The final step asks for one thing, a name; tags /
- * proxy / fingerprint are editable later from the profile panel.
+ * Two-step first-run: welcome → name a profile.
+ * Usage reporting stays under Settings, off by default. Onboarding never
+ * changes that preference. Tags, proxy and fingerprint are editable later.
  */
 export function FirstRun({ onCreate }: Props): JSX.Element {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const { t } = useTranslation("onboarding");
+  const [step, setStep] = useState<1 | 2>(1);
   // Pre-filled with the default. The input below auto-selects on focus,
   // so the user can hit Enter to accept or just start typing to replace.
-  const [name, setName] = useState(DEFAULT_NAME);
-  const [telemetry, setTelemetry] = useState(false);
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const name = editedName ?? t("defaultName");
   const [busy, setBusy] = useState(false);
-
-  // Record the telemetry choice, then advance to the final (name) step.
-  function chooseTelemetry(enabled: boolean): void {
-    setTelemetry(enabled);
-    setStep(3);
-  }
 
   async function submit(): Promise<void> {
     setBusy(true);
     try {
-      // Apply the consent choice before the first heartbeat could ever fire.
-      // Best-effort: a settings hiccup must not block getting into the app.
-      try {
-        await window.multizen.settings.update({ usageReporting: telemetry });
-      } catch {
-        /* leave the default (off) */
-      }
-      await onCreate(name.trim() || DEFAULT_NAME, []);
+      await onCreate(name.trim() || t("defaultName"), []);
     } finally {
       setBusy(false);
     }
@@ -101,11 +84,10 @@ export function FirstRun({ onCreate }: Props): JSX.Element {
                 className="font-bold tracking-tight text-slate-100"
                 style={{ fontSize: 30, lineHeight: 1.1, letterSpacing: "-0.02em" }}
               >
-                A library of isolated browsers.
+                {t("welcome")}
               </div>
               <div className="text-[14px] text-slate-400 mt-3 leading-relaxed">
-                Cookies, login, fingerprint, and proxy isolated per profile.
-                Drive them yourself or via any MCP agent.
+                {t("welcomeDescription")}
               </div>
             </div>
             <div className="flex items-center gap-3 mt-1.5 mono text-[11px] text-slate-500">
@@ -125,7 +107,7 @@ export function FirstRun({ onCreate }: Props): JSX.Element {
               className="btn-brand text-[13px] mt-2"
               style={{ padding: "10px 16px", borderRadius: 11 }}
             >
-              Continue
+              {t("continue")}
             </button>
           </>
         )}
@@ -137,60 +119,23 @@ export function FirstRun({ onCreate }: Props): JSX.Element {
                 className="font-bold tracking-tight text-slate-100"
                 style={{ fontSize: 26, lineHeight: 1.15, letterSpacing: "-0.01em" }}
               >
-                Help improve MultiZen?
+                {t("nameTitle")}
               </div>
               <div className="text-[13px] text-slate-400 mt-2.5 leading-relaxed">
-                Optionally send an anonymous daily heartbeat: just app version and
-                OS family. No account, no persistent ID, and your IP is never
-                stored. No profiles, proxies, or browsing — ever. Off unless you
-                enable it; change it anytime in Settings.
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 mt-1">
-              <button
-                type="button"
-                onClick={() => chooseTelemetry(true)}
-                className="btn-brand text-[13px]"
-                style={{ padding: "10px 16px", borderRadius: 11 }}
-              >
-                Enable
-              </button>
-              <button
-                type="button"
-                onClick={() => chooseTelemetry(false)}
-                className="btn-ghost text-[13px]"
-                style={{ padding: "10px 16px", borderRadius: 11 }}
-              >
-                Not now
-              </button>
-            </div>
-          </>
-        )}
-
-        {step === 3 && (
-          <>
-            <div>
-              <div
-                className="font-bold tracking-tight text-slate-100"
-                style={{ fontSize: 26, lineHeight: 1.15, letterSpacing: "-0.01em" }}
-              >
-                Name your first profile.
-              </div>
-              <div className="text-[13px] text-slate-400 mt-2.5 leading-relaxed">
-                Just a label to find it later. Tags, proxy, and fingerprint are
-                editable anytime from the profile panel.
+                {t("nameDescription")}
               </div>
             </div>
             <div className="w-full text-left">
               <input
                 autoFocus
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => setEditedName(e.target.value)}
                 onFocus={(e) => e.currentTarget.select()}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !busy) void submit();
                 }}
-                placeholder={DEFAULT_NAME}
+                placeholder={t("defaultName")}
+                aria-label={t("nameLabel")}
                 className="w-full px-4 py-3 rounded-xl bg-white/[0.03] text-[14px] text-slate-100 placeholder:text-slate-600 outline-none focus:bg-white/[0.05] transition-colors mono"
                 style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)" }}
               />
@@ -202,14 +147,14 @@ export function FirstRun({ onCreate }: Props): JSX.Element {
               className="btn-brand text-[13px] mt-2"
               style={{ padding: "10px 16px", borderRadius: 11 }}
             >
-              {busy ? "Creating…" : "Create profile"}
+              {busy ? t("creating") : t("create")}
             </button>
           </>
         )}
 
         {/* Step indicator */}
         <div className="flex gap-1.5 mt-2">
-          {[1, 2, 3].map((i) => (
+          {[1, 2].map((i) => (
             <span
               key={i}
               style={{

@@ -1,3 +1,6 @@
+import { formatUiError } from "../../i18n/errors";
+import { countryNameFromCc } from "../atoms/Flag";
+import { useTranslation } from "react-i18next";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 import { AlertTriangle, MapPin, RefreshCw } from "lucide-react";
 import type {
@@ -30,10 +33,11 @@ interface Props {
 }
 
 export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   const [devices, setDevices] = useState<ReadonlyArray<DeviceCatalogEntry>>([]);
   const [locales, setLocales] = useState<ReadonlyArray<LocaleCatalogEntry>>([]);
   const [detecting, setDetecting] = useState(false);
-  const [detectError, setDetectError] = useState<string | null>(null);
+  const [detectError, setDetectError] = useState<{ key: string; params?: Record<string, string> } | { error: unknown } | null>(null);
   const [detected, setDetected] = useState<ProxyGeoResult | null>(null);
 
   useEffect(() => {
@@ -70,7 +74,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
     try {
       const result = await window.multizen.proxy.detectGeo(proxy);
       if (!result.ok) {
-        setDetectError(result.error);
+        setDetectError({ error: result });
         return;
       }
       setDetected(result.geo);
@@ -82,14 +86,14 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
       );
       if (!localeId) {
         setDetectError(
-          `Proxy is in ${result.geo.countryName} (${result.geo.country}) — no locale preset matches. Pick a locale manually below.`,
+          { key: "fingerprint:noPreset", params: { country: result.geo.country } },
         );
         return;
       }
       const match = locales.find((l) => l.id === localeId);
       if (!match) {
         setDetectError(
-          `Locale ${localeId} not in catalog. Pick one manually.`,
+          { key: "fingerprint:missingLocale", params: { locale: localeId } },
         );
         return;
       }
@@ -100,7 +104,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
         : match.timezones[0];
       await reconcile({ localeId: match.id, timezone: tz });
     } catch (e) {
-      setDetectError((e as Error).message);
+      setDetectError({ error: e });
     } finally {
       setDetecting(false);
     }
@@ -127,10 +131,10 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
             boxShadow:
               "inset 0 0 0 1px rgba(168,85,247,0.35), 0 1px 0 rgba(255,255,255,0.05)",
           }}
-          title="Generate a new coherent device + locale + screen + UA"
+          title={tr("fingerprint:regenerateTitle")}
         >
           <RefreshCw size={12} strokeWidth={2.25} />
-          Regenerate fingerprint
+          {tr("fingerprint:regenerate")}
         </button>
         {proxy && proxy.host && (
           <button
@@ -142,31 +146,31 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
               background: "rgba(255,255,255,0.03)",
               boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)",
             }}
-            title="Probe the proxy and align locale/timezone with its geo"
+            title={tr("fingerprint:matchTitle")}
           >
             <MapPin size={12} strokeWidth={2} />
-            {detecting ? "Detecting…" : "Match proxy"}
+            {detecting ? tr("fingerprint:detecting") : tr("fingerprint:match")}
           </button>
         )}
       </div>
 
-      <Field label="Device">
+      <Field label={tr("fingerprint:field.device")}>
         <Select
           value={fingerprint.device}
           onChange={(v) => void reconcile({ device: v as never })}
-          options={devices.map((d) => ({ value: d.family, label: d.label }))}
+          options={devices.map((d) => ({ value: d.family, label: tr(`fingerprint:devices.${d.family}`, { defaultValue: d.label }) }))}
         />
       </Field>
 
-      <Field label="Locale">
+      <Field label={tr("fingerprint:field.locale")}>
         <Select
           value={currentLocale?.id ?? fingerprint.locale}
           onChange={(v) => void reconcile({ localeId: v })}
-          options={locales.map((l) => ({ value: l.id, label: l.label }))}
+          options={locales.map((l) => ({ value: l.id, label: localeDisplayName(l.locale, i18n.resolvedLanguage) }))}
         />
       </Field>
 
-      <Field label="Timezone">
+      <Field label={tr("fingerprint:field.timezone")}>
         <Select
           value={fingerprint.timezone}
           onChange={(v) => void reconcile({ timezone: v })}
@@ -176,7 +180,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
         />
       </Field>
 
-      <Field label="Screen size">
+      <Field label={tr("fingerprint:field.screen")}>
         <Select
           value={`${fingerprint.screen.width}×${fingerprint.screen.height}`}
           onChange={(v) => {
@@ -194,7 +198,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
             },
           ]).map((s) => ({
             value: `${s.width}×${s.height}`,
-            label: s.label,
+            label: screenDisplayName(s.label, (key) => tr(key)),
           }))}
         />
       </Field>
@@ -210,7 +214,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
         title={fingerprint.userAgent}
       >
         <span className="text-slate-600">UA · </span>
-        {shortUA(fingerprint.userAgent)}
+        {fingerprint.userAgent ? shortUA(fingerprint.userAgent) : tr("fingerprint:auto")}
       </div>
 
       {/* Proxy-coherence warnings */}
@@ -223,7 +227,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
           }}
         >
           <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
-          <span>{detectError}</span>
+          <span>{"key" in detectError ? tr(detectError.key, detectError.params) : formatUiError(detectError.error, tr)}</span>
         </div>
       )}
       {showProxyMismatch && (
@@ -236,11 +240,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
         >
           <AlertTriangle size={12} className="mt-0.5 flex-shrink-0" />
           <span>
-            Locale country is{" "}
-            <strong className="text-amber-200 uppercase">{fingerprint.country}</strong>{" "}
-            but proxy IP is in{" "}
-            <strong className="text-amber-200 uppercase">{detected.country}</strong>
-            {" — anti-bot systems flag this. Pick a matching locale or proxy."}
+            {tr("fingerprint:mismatch", { localeCountry: countryNameFromCc(fingerprint.country, i18n.resolvedLanguage) ?? fingerprint.country, proxyCountry: countryNameFromCc(detected.country, i18n.resolvedLanguage) ?? detected.country })}
           </span>
         </div>
       )}
@@ -254,12 +254,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
         >
           <MapPin size={12} className="mt-0.5 flex-shrink-0" />
           <span>
-            Coherent: proxy resolves to{" "}
-            <strong className="text-emerald-200">
-              {detected.city ? `${detected.city}, ` : ""}
-              {detected.countryName}
-            </strong>{" "}
-            ({detected.ip}) — matches locale.
+            {tr("fingerprint:coherent", { location: [detected.city, countryNameFromCc(detected.country, i18n.resolvedLanguage) ?? detected.countryName].filter(Boolean).join(", "), ip: detected.ip })}
           </span>
         </div>
       )}
@@ -337,4 +332,17 @@ function shortUA(ua?: string): string {
   if (!m) return ua.slice(0, 48);
   const platform = m[2]?.split(";")[0]?.trim() ?? "";
   return `Chrome ${m[1]} / ${platform}`;
+}
+
+/** Display-only names: option values and reconcile inputs remain the catalog IDs. */
+function localeDisplayName(locale: string, uiLocale = "en"): string {
+  try {
+    return `${new Intl.DisplayNames([uiLocale], { type: "language" }).of(locale)} (${locale})`;
+  } catch {
+    return locale;
+  }
+}
+
+function screenDisplayName(label: string, translate: (key: string) => string): string {
+  return label.replace(/\((default|external|scaled)\)/g, (_, kind: string) => `(${translate(`fingerprint:screen.${kind}`)})`);
 }

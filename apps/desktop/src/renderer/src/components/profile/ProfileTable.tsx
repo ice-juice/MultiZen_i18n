@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { JSX } from "react";
 import { ProfileRow } from "./ProfileRow";
 import type { TileData } from "./ProfileTile";
@@ -21,11 +22,11 @@ export const PROFILE_TABLE_GRID_TEMPLATE =
   "minmax(220px, 1.5fr) 110px minmax(140px, 1fr) 100px minmax(160px, 1fr) 120px";
 
 const COLUMNS: ReadonlyArray<{ label: string; align?: "left" | "right" }> = [
-  { label: "Name" },
-  { label: "Status" },
-  { label: "Tags" },
-  { label: "Last opened" },
-  { label: "Proxy" },
+  { label: "profiles:field.name" },
+  { label: "profiles:field.status" },
+  { label: "profiles:field.tags" },
+  { label: "profiles:field.lastOpened" },
+  { label: "profiles:field.proxy" },
   { label: "", align: "right" },
 ];
 
@@ -38,9 +39,10 @@ export function ProfileTable({
   onExport,
   onDelete,
 }: Props): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   return (
     <div
-      className="rounded-xl overflow-hidden"
+      className="rounded-xl overflow-hidden min-w-[950px]"
       style={{
         background: "rgba(255,255,255,0.02)",
         boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.05)",
@@ -63,7 +65,7 @@ export function ProfileTable({
             className="text-[10px] font-semibold tracking-wider uppercase text-slate-600"
             style={{ textAlign: c.align ?? "left" }}
           >
-            {c.label}
+            {c.label ? tr(c.label) : ""}
           </div>
         ))}
       </div>

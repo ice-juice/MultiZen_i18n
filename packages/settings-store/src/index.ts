@@ -1,8 +1,17 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, unlinkSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { BrowserEngine } from "@multizen/types";
+import { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy";
+export { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy";
 
 export type { BrowserEngine };
+
+export const UI_LANGUAGES = ["system", "en", "zh-CN", "zh-TW"] as const;
+export type UiLanguage = (typeof UI_LANGUAGES)[number];
+export function isUiLanguage(value: unknown): value is UiLanguage {
+  return typeof value === "string" && (UI_LANGUAGES as readonly string[]).includes(value);
+}
 
 /**
  * Linux sandbox secure-setup state.
@@ -16,6 +25,15 @@ export type { BrowserEngine };
 export type LinuxSandboxState = "unset" | "declined" | "unsupported";
 
 export interface AppSettings {
+  /** Network route for application updates and browser-engine downloads. */
+  appProxyMode: AppProxyMode;
+  appProxyUrl: string;
+  /** Application display language, independent of every browser fingerprint. */
+  uiLanguage: UiLanguage;
+  /** Hide the main window in the system tray when its close button is used. */
+  closeToTray: boolean;
+  /** One-time default-registration decision, not the current OS login-item state. */
+  startupInitialized: boolean;
   /** Theme — "dark" only for now, kept for forward compatibility */
   theme: "dark";
   /** Whether to spawn local MCP HTTP server on app start */
@@ -53,6 +71,11 @@ export interface AppSettings {
 }
 
 const DEFAULTS: AppSettings = {
+  appProxyMode: "system",
+  appProxyUrl: "",
+  uiLanguage: "system",
+  closeToTray: true,
+  startupInitialized: false,
   theme: "dark",
   mcpHttpEnabled: true,
   mcpHttpPort: 7777,
@@ -70,6 +93,7 @@ const DEFAULTS: AppSettings = {
 export class SettingsStore {
   private readonly jsonPath: string;
   private cache: AppSettings | null = null;
+  private writes: Promise<void> = Promise.resolve();
 
   constructor(jsonPath: string) {
     this.jsonPath = jsonPath;
@@ -77,19 +101,29 @@ export class SettingsStore {
   }
 
   async load(): Promise<AppSettings> {
-    if (this.cache) return this.cache;
+    if (this.cache) return { ...this.cache };
 
     let raw: Partial<AppSettings> = {};
     if (existsSync(this.jsonPath)) {
       try {
         const txt = readFileSync(this.jsonPath, "utf8");
-        raw = JSON.parse(txt) as Partial<AppSettings>;
+        const parsed: unknown = JSON.parse(txt);
+        raw = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? parsed as Partial<AppSettings> : {};
       } catch {
         raw = {};
       }
     }
 
     const merged: AppSettings = { ...DEFAULTS, ...raw };
+    if (!isAppProxyMode(merged.appProxyMode)) merged.appProxyMode = "system";
+    try { merged.appProxyUrl = normalizeAppProxyUrl(merged.appProxyUrl); }
+    catch { merged.appProxyUrl = ""; }
+    // Keep manual mode when its stored endpoint is corrupt. Networking will
+    // fail closed until repaired in Settings instead of silently going direct.
+    if (!isUiLanguage(merged.uiLanguage)) merged.uiLanguage = "system";
+    if (typeof merged.closeToTray !== "boolean") merged.closeToTray = DEFAULTS.closeToTray;
+    if (typeof merged.startupInitialized !== "boolean") merged.startupInitialized = false;
     if (merged.browserEngine !== "cloakbrowser" && merged.browserEngine !== "camoufox") {
       merged.browserEngine = DEFAULTS.browserEngine;
     }
@@ -110,15 +144,50 @@ export class SettingsStore {
       merged.linuxSandboxState = DEFAULTS.linuxSandboxState;
     }
     this.cache = merged;
-    return merged;
+    return { ...merged };
   }
 
   async update(patch: Partial<AppSettings>): Promise<AppSettings> {
-    const current = await this.load();
-    const next = { ...current, ...patch };
-    this.cache = next;
-    writeFileSync(this.jsonPath, JSON.stringify(next, null, 2), "utf8");
-    return next;
+    if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+      throw new Error("Invalid settings patch");
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "uiLanguage") && !isUiLanguage(patch.uiLanguage)) {
+      throw new Error("Invalid UI language");
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "closeToTray") && typeof patch.closeToTray !== "boolean") {
+      throw new Error("Invalid close-to-tray setting");
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, "startupInitialized") && typeof patch.startupInitialized !== "boolean") {
+      throw new Error("Invalid startup initialization flag");
+    }
+    // Snapshot the caller's patch before waiting; serialize read/merge/write so
+    // concurrent language and preference changes cannot overwrite each other.
+    const captured = { ...patch };
+    if (Object.hasOwn(captured, "appProxyMode") && !isAppProxyMode(captured.appProxyMode)) {
+      throw Object.assign(new Error("Invalid application proxy mode"), { errorCode: "APP_PROXY_INVALID" });
+    }
+    if (Object.hasOwn(captured, "appProxyUrl")) captured.appProxyUrl = normalizeAppProxyUrl(captured.appProxyUrl);
+    const result = this.writes.then(async () => {
+      const current = await this.load();
+      const next = { ...current, ...captured };
+      if ((Object.hasOwn(captured, "appProxyMode") || Object.hasOwn(captured, "appProxyUrl")) && next.appProxyMode === "manual" && !next.appProxyUrl) {
+        throw Object.assign(new Error("Application proxy endpoint required"), { errorCode: "APP_PROXY_INVALID" });
+      }
+      if (JSON.stringify(current) === JSON.stringify(next)) return current;
+      const temporary = `${this.jsonPath}.${randomUUID()}.tmp`;
+      try {
+        writeFileSync(temporary, JSON.stringify(next, null, 2), { encoding: "utf8", mode: 0o600, flag: "wx" });
+        // Same-directory rename replaces atomically. Never unlink the original
+        // on Windows rename/lock failure, and never commit the cache first.
+        renameSync(temporary, this.jsonPath);
+        this.cache = next;
+        return { ...next };
+      } finally {
+        try { unlinkSync(temporary); } catch { /* already renamed or never created */ }
+      }
+    });
+    this.writes = result.then(() => {}, () => {});
+    return result;
   }
 }
 

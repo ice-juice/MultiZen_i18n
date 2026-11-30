@@ -1,4 +1,5 @@
 import { app, net } from "electron";
+import { appFetch, appNetworkSession } from "./AppNetwork";
 import { EventEmitter } from "node:events";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -576,7 +577,7 @@ export class ChromiumBootstrap extends EventEmitter {
 
       // `net.request` follows redirects (GitHub → release-assets CDN) by
       // default and runs on Chromium's stack — see download()'s rationale.
-      const request = net.request({ method: "GET", url: manifest.url, redirect: "follow" });
+      const request = net.request({ method: "GET", url: manifest.url, redirect: "follow", session: appNetworkSession() });
       if (have > 0) request.setHeader("Range", `bytes=${have}-`);
 
       request.on("error", fail);
@@ -683,8 +684,9 @@ export class ChromiumBootstrap extends EventEmitter {
   // ─── CloakBrowser-specific resolvers ────────────────────────────────
 
   private async fetchCloakBrowserManifest(): Promise<BrowserDownloadManifest> {
-    const res = await fetch(CLOAKBROWSER_API, {
+    const res = await appFetch(CLOAKBROWSER_API, {
       headers: { accept: "application/vnd.github+json" },
+      signal: AbortSignal.timeout(30_000),
     });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status} fetching CloakBrowser releases`);
@@ -854,7 +856,7 @@ function cloakBrowserAssetName(): string {
 }
 
 async function fetchCloakBrowserSha256(sumsUrl: string, assetName: string): Promise<string> {
-  const res = await fetch(sumsUrl);
+  const res = await appFetch(sumsUrl, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} fetching CloakBrowser SHA256SUMS`);
   }

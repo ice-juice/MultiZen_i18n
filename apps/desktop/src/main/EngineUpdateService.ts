@@ -40,6 +40,8 @@ export class EngineUpdateService extends EventEmitter {
   private inFlight = false;
   private interval: NodeJS.Timeout | null = null;
   private started = false;
+  private disposed = false;
+  private initialTimer: NodeJS.Timeout | null = null;
   /** Last-seen engineAutoUpdate, so onSettingsChanged only reacts to a real
    *  off→on flip of the toggle — not to every unrelated settings write. */
   private lastAutoUpdate: boolean;
@@ -72,13 +74,23 @@ export class EngineUpdateService extends EventEmitter {
 
   /** Schedule background checks. Idempotent; no-op for a dev-system engine. */
   init(): void {
-    if (this.started) return; // never double-wire timers
+    if (this.started || this.disposed) return; // never double-wire timers
     this.started = true;
     // A dev-provided system binary has no managed download to refresh.
     if (this.bootstrap.isDevSystem()) return;
 
-    setTimeout(() => void this.maybeAutoCheck(), POST_LAUNCH_DELAY_MS);
+    this.initialTimer = setTimeout(() => { this.initialTimer = null; void this.maybeAutoCheck(); }, POST_LAUNCH_DELAY_MS);
     this.interval = setInterval(() => void this.maybeAutoCheck(), CHECK_INTERVAL_MS);
+  }
+
+  /** Stop scheduling; an already-started stage remains in flight until settled. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.initialTimer) clearTimeout(this.initialTimer);
+    if (this.interval) clearInterval(this.interval);
+    this.initialTimer = null;
+    this.interval = null;
   }
 
   /**
@@ -105,6 +117,7 @@ export class EngineUpdateService extends EventEmitter {
    * changes are no-ops here; the active engine only changes on app restart.
    */
   onSettingsChanged(): void {
+    if (this.disposed) return;
     const now = this.getSettings().engineAutoUpdate;
     const flippedOn = !this.lastAutoUpdate && now;
     this.lastAutoUpdate = now;
@@ -121,7 +134,7 @@ export class EngineUpdateService extends EventEmitter {
   }
 
   private async maybeAutoCheck(): Promise<void> {
-    if (!this.getSettings().engineAutoUpdate) return;
+    if (this.disposed || !this.getSettings().engineAutoUpdate) return;
     await this.check({ download: true });
   }
 
@@ -131,7 +144,7 @@ export class EngineUpdateService extends EventEmitter {
    * and surfaced as an `error` status — this never throws.
    */
   private async check({ download }: { download: boolean }): Promise<void> {
-    if (this.inFlight) return;
+    if (this.disposed || this.inFlight) return;
     // Never update a dev-provided system binary.
     if (this.bootstrap.isDevSystem()) return;
 
@@ -147,6 +160,8 @@ export class EngineUpdateService extends EventEmitter {
     try {
       this.set({ kind: "checking" });
       const { version, manifest } = await this.bootstrap.resolveLatestVersion();
+      // A discovery begun before disposal must not start a new download.
+      if (this.disposed) return;
       if (!isNewerVersion(version, current)) {
         this.set({ kind: "up-to-date", version: current });
         return;

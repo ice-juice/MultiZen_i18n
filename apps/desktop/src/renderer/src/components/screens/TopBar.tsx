@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { JSX } from "react";
 import { Search, Settings as SettingsIcon } from "lucide-react";
 import { Cube, Pill, Kbd } from "../atoms";
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function TopBar({ totalCount, runningCount, mcpUrl, onCmdK, onSettings }: Props): JSX.Element {
+  const { t } = useTranslation("shell");
   return (
     <div
       className="drag-region flex items-center gap-3.5 relative flex-shrink-0"
@@ -36,7 +38,7 @@ export function TopBar({ totalCount, runningCount, mcpUrl, onCmdK, onSettings }:
       <button
         type="button"
         onClick={onCmdK}
-        className="no-drag flex-1 flex items-center gap-2.5 cursor-pointer"
+        className="no-drag min-w-0 flex-1 flex items-center gap-2.5 cursor-pointer"
         style={{
           maxWidth: 540,
           margin: "0 auto",
@@ -47,8 +49,8 @@ export function TopBar({ totalCount, runningCount, mcpUrl, onCmdK, onSettings }:
         }}
       >
         <Search size={14} className="text-slate-500" />
-        <span className="flex-1 text-left text-[13px] text-slate-500">
-          Search profiles, tags, urls…
+        <span className="flex-1 truncate text-left text-[13px] text-slate-500">
+          {t("search")}
         </span>
         <Kbd>⌘ K</Kbd>
       </button>
@@ -57,19 +59,19 @@ export function TopBar({ totalCount, runningCount, mcpUrl, onCmdK, onSettings }:
       <div className="no-drag flex items-center gap-3">
         <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
           <span className="mono text-slate-300 text-[12px]">{runningCount}</span>
-          <span>running</span>
+          <span>{t("running")}</span>
           <span className="text-slate-600">·</span>
           <span className="mono text-slate-400 text-[12px]">{totalCount}</span>
-          <span>total</span>
+          <span>{t("total")}</span>
         </div>
         <Pill kind={mcpUrl ? "running" : "idle"} dot={!!mcpUrl}>
-          MCP {mcpUrl ? `· :${new URL(mcpUrl).port}` : "off"}
+          MCP {mcpUrl ? `· :${new URL(mcpUrl).port}` : t("off")}
         </Pill>
         <button
           type="button"
           onClick={onSettings}
           className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-white/5 hover:text-slate-200 transition-colors"
-          aria-label="Settings"
+          aria-label={t("settings")}
         >
           <SettingsIcon size={14} />
         </button>

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, useState, type JSX } from "react";
 import { Grid3x3, List, Plus } from "lucide-react";
 import type { ProfileSummary, ActivityEvent } from "../../types";
@@ -16,11 +17,11 @@ interface FilterChip {
 }
 
 const FILTERS: FilterChip[] = [
-  { id: "all", label: "All" },
-  { id: "running", label: "Running", kind: "running" },
-  { id: "ai", label: "AI-driven", kind: "ai" },
-  { id: "error", label: "Errors", kind: "error" },
-  { id: "idle", label: "Idle", kind: "idle" },
+  { id: "all", label: "profiles:filter.all" },
+  { id: "running", label: "profiles:filter.running", kind: "running" },
+  { id: "ai", label: "profiles:filter.ai", kind: "ai" },
+  { id: "error", label: "profiles:filter.error", kind: "error" },
+  { id: "idle", label: "profiles:filter.idle", kind: "idle" },
 ];
 
 const DOT_COLOR: Record<TileState, string> = {
@@ -54,6 +55,7 @@ export function Constellation({
   onExport,
   onDelete,
 }: Props): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   const [filter, setFilter] = useState<FilterChip["id"]>("all");
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [viewMode, setViewMode] = usePersistedState<ViewMode>("profilesView", "grid");
@@ -92,11 +94,11 @@ export function Constellation({
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0">
       {/* Title row */}
-      <div className="flex items-center gap-3.5 px-6 pt-4 pb-3">
-        <div className="text-lg font-bold tracking-tight text-slate-100">All profiles</div>
+      <div className="flex flex-wrap items-center gap-3.5 px-6 pt-4 pb-3">
+        <div className="text-lg font-bold tracking-tight text-slate-100">{tr("profiles:list.title")}</div>
         <div className="mono text-[11px] text-slate-600">
-          ·  {profiles.length} total · {counts.running + counts.ai} running
-          {aiCount > 0 && ` · ${aiCount} driven by Claude`}
+          {tr("profiles:list.counts", { total: profiles.length, running: counts.running + counts.ai })}
+          {aiCount > 0 && ` · ${tr("profiles:list.aiCount", { count: aiCount })}`}
         </div>
         <div className="flex-1" />
         <div
@@ -118,7 +120,7 @@ export function Constellation({
             style={{
               background: viewMode === "grid" ? "rgba(255,255,255,0.06)" : undefined,
             }}
-            title="Grid view"
+            title={tr("profiles:list.grid")}
           >
             <Grid3x3 size={13} strokeWidth={1.5} />
           </button>
@@ -134,7 +136,7 @@ export function Constellation({
             style={{
               background: viewMode === "list" ? "rgba(255,255,255,0.06)" : undefined,
             }}
-            title="List view"
+            title={tr("profiles:list.table")}
           >
             <List size={13} strokeWidth={1.5} />
           </button>
@@ -145,7 +147,7 @@ export function Constellation({
           className="btn-brand rounded-[9px] text-[12px] px-3 py-[7px]"
         >
           <Plus size={12} strokeWidth={2} />
-          New profile
+          {tr("profiles:action.new")}
           <Kbd variant="on-brand">⌘ N</Kbd>
         </button>
       </div>
@@ -174,7 +176,7 @@ export function Constellation({
                   style={{ background: DOT_COLOR[c.kind] }}
                 />
               )}
-              {c.label}
+              {tr(c.label)}
               <span className={cn("mono text-[10px]", isActive ? "text-slate-400" : "text-slate-600")}>
                 {counts[c.id]}
               </span>
@@ -217,7 +219,7 @@ export function Constellation({
       <div className="flex-1 overflow-auto px-6 pb-6 pt-3">
         {filtered.length === 0 ? (
           <div className="text-sm text-slate-500 py-12 text-center">
-            No profiles match the current filter.
+            {tr("profiles:list.noMatch")}
           </div>
         ) : viewMode === "list" ? (
           <ProfileTable

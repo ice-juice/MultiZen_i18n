@@ -2,6 +2,7 @@ import { defineConfig } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { resolve } from "node:path";
+import { syntaxSafeEsmShim } from "./build-plugins/syntax-safe-esm-shim";
 
 /**
  * Native modules and Electron itself cannot be bundled — they must be
@@ -36,6 +37,7 @@ const NATIVE_EXTERNALS = [
 
 export default defineConfig({
   main: {
+    plugins: [syntaxSafeEsmShim()],
     build: {
       rollupOptions: {
         external: NATIVE_EXTERNALS,
@@ -44,6 +46,7 @@ export default defineConfig({
     },
   },
   preload: {
+    plugins: [syntaxSafeEsmShim()],
     build: {
       rollupOptions: {
         external: ["electron"],

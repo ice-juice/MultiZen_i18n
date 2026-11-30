@@ -6,7 +6,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { app, net } from "electron";
+import { app } from "electron";
+import { appFetch } from "./AppNetwork";
 import extract from "extract-zip";
 import type { ChromiumStatus } from "@multizen/types";
 import type { EngineBootstrap } from "./engineRegistry.ts";
@@ -250,7 +251,7 @@ async function downloadAndVerify(
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       await rm(outPath, { force: true });
-      const res = await net.fetch(url);
+      const res = await appFetch(url);
       if (!res.ok || !res.body) {
         throw new Error(`HTTP ${res.status} fetching Camoufox archive`);
       }

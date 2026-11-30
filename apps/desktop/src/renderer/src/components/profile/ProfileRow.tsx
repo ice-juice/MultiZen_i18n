@@ -1,3 +1,5 @@
+import { formatUiError } from "../../i18n/errors";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, Loader2, MoreHorizontal, Play, RefreshCw, Square, Zap } from "lucide-react";
@@ -49,6 +51,7 @@ export function ProfileRow({
   onExport,
   onDelete,
 }: Props): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   const isRunning = profile.state !== "idle";
   // Emoji avatar (parity with the grid card): user's custom `icon` if set, else
   // a classifier-derived default from name/tags/id, on a deterministic tint.
@@ -165,7 +168,7 @@ export function ProfileRow({
 
       {/* Last opened */}
       <div className="mono text-[11px] text-slate-500 truncate">
-        {profile.lastOpenedAt ? relativeTime(profile.lastOpenedAt) : "never"}
+        {profile.lastOpenedAt ? relativeTime(profile.lastOpenedAt, i18n.resolvedLanguage) : tr("profiles:status.never")}
       </div>
 
       {/* Proxy — live health (parity with the grid card), compact for the row */}
@@ -183,10 +186,10 @@ export function ProfileRow({
             variant="secondary"
             size="sm"
             disabled
-            title="Terminating…"
+            title={tr("profiles:status.terminating")}
             leftIcon={<Loader2 size={9} className="animate-spin" />}
           >
-            Ending
+            {tr("profiles:status.ending")}
           </Button>
         ) : !isRunning ? (
           <Button
@@ -196,7 +199,7 @@ export function ProfileRow({
             onClick={handleLaunch}
             leftIcon={<Play size={10} fill="currentColor" strokeWidth={0} />}
           >
-            {pending ? "…" : "Launch"}
+            {pending ? "…" : tr("profiles:action.launch")}
           </Button>
         ) : (
           <Button
@@ -206,7 +209,7 @@ export function ProfileRow({
             onClick={handleStop}
             leftIcon={<Square size={9} fill="currentColor" strokeWidth={0} />}
           >
-            {pending ? "…" : "Stop"}
+            {pending ? "…" : tr("profiles:action.stop")}
           </Button>
         )}
         <RowMenu onEdit={onOpen} onExport={onExport} onDelete={onDelete} />
@@ -216,6 +219,7 @@ export function ProfileRow({
 }
 
 function PillForState({ profile }: { profile: TileData }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   if (profile.state === "ai") {
     return (
       <span
@@ -225,24 +229,24 @@ function PillForState({ profile }: { profile: TileData }): JSX.Element {
           color: "#c084fc",
           boxShadow: "inset 0 0 0 1px rgba(168,85,247,0.20)",
         }}
-        title={profile.lastTool ?? "ai-driven"}
+        title={profile.lastTool ?? tr("profiles:status.ai")}
       >
         <Zap size={10} className="flex-shrink-0" />
-        <span className="truncate">{profile.lastTool ?? "ai-driven"}</span>
+        <span className="truncate">{profile.lastTool ?? tr("profiles:status.ai")}</span>
       </span>
     );
   }
   if (profile.state === "running")
-    return <Pill kind="running" dot>running</Pill>;
+    return <Pill kind="running" dot>{tr("profiles:status.running")}</Pill>;
   if (profile.state === "error")
     // Dense row: surface the message as a hover tooltip (the grid card has room
     // for a full error line; here the status column does not).
     return (
       <span title={profile.errorMessage} className="inline-flex min-w-0">
-        <Pill kind="error">error</Pill>
+        <Pill kind="error">{tr("profiles:status.error")}</Pill>
       </span>
     );
-  return <Pill kind="idle">idle</Pill>;
+  return <Pill kind="idle">{tr("profiles:status.idle")}</Pill>;
 }
 
 /**
@@ -253,12 +257,13 @@ function PillForState({ profile }: { profile: TileData }): JSX.Element {
  * instead of opening the row's Edit.
  */
 function RowProxyHealth({ profile }: { profile: TileData }): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   const { health, recheck } = useProxyHealth(profile.id, profile.proxy, profile.proxyCountry);
 
   if (health.status === "direct") {
     return (
       <div className="flex items-center gap-1.5 mono text-[11px] text-slate-600 min-w-0">
-        <span className="truncate">direct</span>
+        <span className="truncate">{tr("proxy:direct")}</span>
       </div>
     );
   }
@@ -267,15 +272,15 @@ function RowProxyHealth({ profile }: { profile: TileData }): JSX.Element {
   const isError = health.status === "error";
   const label =
     health.status === "ok"
-      ? (health.country ?? countryNameFromCc(cc) ?? "connected")
+      ? (countryNameFromCc(cc, i18n.resolvedLanguage) ?? health.country ?? tr("proxy:connectedCompact"))
       : isError
-        ? "unreachable"
-        : (countryNameFromCc(cc) ?? "checking…");
+        ? tr("proxy:unreachableCompact")
+        : (countryNameFromCc(cc, i18n.resolvedLanguage) ?? tr("proxy:checkingCompact"));
   const title = isError
-    ? `${health.error} — click to retry`
+    ? tr("proxy:retryTitle", { error: formatUiError(health.error, tr) })
     : health.status === "ok"
-      ? `${label}${cc ? ` · ${cc.toUpperCase()}` : ""} — click to re-check`
-      : "checking proxy…";
+      ? tr("proxy:recheckTitle", { label: `${label}${cc ? ` · ${cc.toUpperCase()}` : ""}` })
+      : tr("proxy:checkingTitleCompact");
 
   return (
     <button
@@ -317,6 +322,7 @@ function RowMenu({
   onExport: () => void;
   onDelete: () => void;
 }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [coords, setCoords] = useState<{ top: number; right: number } | null>(null);
@@ -344,7 +350,7 @@ function RowMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        aria-label="More actions"
+        aria-label={tr("profiles:action.more")}
         style={{ width: 28, height: 28 }}
       >
         <MoreHorizontal size={13} strokeWidth={1.5} />
@@ -374,14 +380,14 @@ function RowMenu({
               }}
             >
               <MenuItem onClick={() => { setOpen(false); onEdit(); }}>
-                Edit profile
+                {tr("profiles:action.edit")}
               </MenuItem>
               <MenuItem onClick={() => { setOpen(false); onExport(); }}>
-                Export archive…
+                {tr("profiles:action.export")}
               </MenuItem>
               <div style={{ height: 1, margin: "4px 0", background: "rgba(255,255,255,0.06)" }} />
               <MenuItem onClick={() => { setOpen(false); onDelete(); }} tone="danger">
-                Delete profile
+                {tr("profiles:action.delete")}
               </MenuItem>
             </div>
           </>,

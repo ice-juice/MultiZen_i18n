@@ -226,6 +226,9 @@ export interface MultizenMcpServerOptions {
   browserDriver: BrowserDriver;
   /** Optional activity log; if not provided, a fresh one is created */
   activityLog?: ActivityLog;
+  /** Optional host lifecycle accounting. Tracks the actual asynchronous tool
+   * execution even if its caller cancels or disconnects before the reply. */
+  runOperation?: <T>(operation: () => Promise<T>) => Promise<T>;
 }
 
 export interface MultizenMcpServer {
@@ -405,7 +408,8 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
       : TOOL_DEFINITIONS.filter((t) => t.name !== "cdp_send"),
   }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  const runOperation = opts.runOperation ?? (<T>(operation: () => Promise<T>): Promise<T> => operation());
+  server.setRequestHandler(CallToolRequestSchema, (req) => runOperation(async () => {
     const name = req.params.name;
     const args = req.params.arguments ?? {};
     const event = activityLog.startCall(name, args);
@@ -426,7 +430,7 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
       activityLog.finish(event, "error", message, startedAt);
       return err(code, message);
     }
-  });
+  }));
 
   return { server, activityLog };
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { JSX } from "react";
 import { Boxes, Command, Plug, Settings } from "lucide-react";
 import { cn } from "../../lib/cn";
@@ -12,9 +13,9 @@ interface Item {
 }
 
 const ITEMS: Item[] = [
-  { id: "profiles", icon: Boxes, label: "Profiles", kbd: "1" },
-  { id: "mcp", icon: Plug, label: "MCP", kbd: "2" },
-  { id: "settings", icon: Settings, label: "Settings", kbd: "," },
+  { id: "profiles", icon: Boxes, label: "profiles", kbd: "1" },
+  { id: "mcp", icon: Plug, label: "mcp", kbd: "2" },
+  { id: "settings", icon: Settings, label: "settings", kbd: "," },
 ];
 
 interface Props {
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export function LeftRail({ active, onChange, onCmdK }: Props): JSX.Element {
+  const { t } = useTranslation("shell");
   return (
     <div
       className="flex flex-col items-center pt-3.5 gap-1.5 flex-shrink-0"
@@ -40,7 +42,7 @@ export function LeftRail({ active, onChange, onCmdK }: Props): JSX.Element {
           <button
             key={it.id}
             type="button"
-            title={`${it.label} · ⌘${it.kbd}`}
+            title={`${t(it.label)} · ⌘${it.kbd}`}
             onClick={() => onChange(it.id)}
             className={cn(
               "w-9 h-9 rounded-[10px] flex items-center justify-center transition-colors",
@@ -58,7 +60,7 @@ export function LeftRail({ active, onChange, onCmdK }: Props): JSX.Element {
       <div className="flex-1" />
       <button
         type="button"
-        title="Command palette · ⌘K"
+        title={t("commandPalette")}
         onClick={onCmdK}
         className="mb-3.5 w-9 h-9 rounded-[10px] flex items-center justify-center text-slate-600 hover:text-slate-300 hover:bg-white/5 transition-colors"
       >

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMemo, type JSX } from "react";
 import { Activity as ActivityIcon, ChevronUp, ChevronDown } from "lucide-react";
 import type { ActivityEvent, ProfileSummary } from "../../types";
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function ActivityDrawer({ open, events, profiles, onToggle }: Props): JSX.Element {
+  const { t, i18n } = useTranslation("mcp");
   const liveCount = useMemo(() => events.filter((e) => e.status === "pending").length, [events]);
   const profilesById = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
   const recent = useMemo(() => events.slice(-150).reverse(), [events]);
@@ -41,13 +43,13 @@ export function ActivityDrawer({ open, events, profiles, onToggle }: Props): JSX
         }}
       >
         <ActivityIcon size={13} className="text-purple-400" />
-        <span className="text-[12px] font-semibold text-slate-100">MCP activity</span>
+        <span className="text-[12px] font-semibold text-slate-100">{t("activity.title")}</span>
         {liveCount > 0 ? (
-          <Pill kind="ai" dot>{liveCount} live</Pill>
+          <Pill kind="ai" dot>{t("activity.live", { count: liveCount })}</Pill>
         ) : (
-          <Pill kind="idle">{events.length} calls</Pill>
+          <Pill kind="idle">{t("activity.calls", { count: events.length })}</Pill>
         )}
-        <span className="mono text-[10px] text-slate-500">last 5 min</span>
+        <span className="mono text-[10px] text-slate-500">{t("activity.recent")}</span>
         <div className="flex-1" />
         <Kbd>⌘ ⇧ A</Kbd>
         {open ? (
@@ -62,7 +64,7 @@ export function ActivityDrawer({ open, events, profiles, onToggle }: Props): JSX
         <div className="flex-1 overflow-auto">
           {recent.length === 0 ? (
             <div className="px-6 py-12 text-center text-[12px] text-slate-500">
-              No MCP calls yet. Connect an agent (see the MCP tab) and its tool calls stream here.
+              {t("activity.empty")}
             </div>
           ) : (
             <>
@@ -78,11 +80,11 @@ export function ActivityDrawer({ open, events, profiles, onToggle }: Props): JSX
                   background: "rgba(10,11,15,0.95)",
                 }}
               >
-                <div>Time</div>
-                <div>Tool</div>
-                <div>Summary</div>
-                <div>Dur</div>
-                <div className="text-right">Status</div>
+                <div>{t("activity.time")}</div>
+                <div>{t("activity.tool")}</div>
+                <div>{t("activity.summary")}</div>
+                <div>{t("activity.duration")}</div>
+                <div className="text-right">{t("activity.status")}</div>
               </div>
               {recent.map((e) => (
                 <Row key={e.id} event={e} profile={e.profileId ? profilesById.get(e.profileId) : undefined} />
@@ -96,6 +98,7 @@ export function ActivityDrawer({ open, events, profiles, onToggle }: Props): JSX
 }
 
 function Row({ event, profile }: { event: ActivityEvent; profile?: ProfileSummary }): JSX.Element {
+  const { t, i18n } = useTranslation("mcp");
   const cc = profile ? ccFromTimezone((profile as ProfileSummary).tags.find((t) => t.startsWith("tz:"))?.slice(3)) : undefined;
 
   const argsLine = useMemo(() => {
@@ -118,7 +121,7 @@ function Row({ event, profile }: { event: ActivityEvent; profile?: ProfileSummar
         background: event.status === "pending" ? "rgba(168,85,247,0.04)" : undefined,
       }}
     >
-      <div className="mono text-[11px] text-slate-500">{formatTime(event.timestamp)}</div>
+      <div className="mono text-[11px] text-slate-500">{formatTime(event.timestamp, i18n.resolvedLanguage)}</div>
       <div className="mono text-[12px] text-slate-300 truncate">
         <span className="text-purple-400">multizen.</span>
         {event.tool}
@@ -136,9 +139,9 @@ function Row({ event, profile }: { event: ActivityEvent; profile?: ProfileSummar
         {event.durationMs !== undefined ? `${event.durationMs}ms` : "—"}
       </div>
       <div className="text-right">
-        {event.status === "ok" && <Pill kind="running">ok</Pill>}
-        {event.status === "pending" && <Pill kind="ai" dot>live</Pill>}
-        {event.status === "error" && <Pill kind="error">error</Pill>}
+        {event.status === "ok" && <Pill kind="running">{t("status.ok")}</Pill>}
+        {event.status === "pending" && <Pill kind="ai" dot>{t("status.pending")}</Pill>}
+        {event.status === "error" && <Pill kind="error">{t("status.error")}</Pill>}
       </div>
     </div>
   );

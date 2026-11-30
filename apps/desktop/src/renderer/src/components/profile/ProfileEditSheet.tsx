@@ -1,3 +1,5 @@
+import { formatUiError } from "../../i18n/errors";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
 import type {
@@ -71,8 +73,8 @@ function toForm(p: Profile): FormState {
 
 /** null → cannot save (with reason); otherwise the field is fine. */
 function validate(f: FormState): string | null {
-  if (!f.name.trim()) return "Name is required";
-  if (f.proxyEnabled && !f.proxyHost.trim()) return "Proxy host is required";
+  if (!f.name.trim()) return "profiles:validation.nameRequired";
+  if (f.proxyEnabled && !f.proxyHost.trim()) return "profiles:validation.proxyRequired";
   return null;
 }
 
@@ -101,7 +103,7 @@ function toPatch(f: FormState): UpdateProfileInput {
 type SaveStatus =
   | { kind: "saved" }
   | { kind: "saving" }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: unknown; validationKey?: string };
 
 const AUTOSAVE_MS = 600;
 
@@ -115,6 +117,7 @@ interface Props {
 }
 
 export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   const [section, setSection] = useState<SectionId>("general");
   const [form, setForm] = useState<FormState>(() => toForm(profile));
   const [status, setStatus] = useState<SaveStatus>({ kind: "saved" });
@@ -154,7 +157,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
       setStatus({ kind: "saved" });
       onSavedRef.current?.();
     } catch (e) {
-      setStatus({ kind: "error", message: (e as Error).message });
+      setStatus({ kind: "error", message: e });
     }
   }
 
@@ -164,7 +167,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
     if (JSON.stringify(form) === savedRef.current) return; // nothing new
     const invalid = validate(form);
     if (invalid) {
-      setStatus({ kind: "error", message: invalid });
+      setStatus({ kind: "error", message: invalid, validationKey: invalid });
       return;
     }
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -232,7 +235,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
         {section === "general" && (
           <div className="space-y-3">
             <div className="flex gap-2.5 items-end">
-              <Field label="Icon">
+              <Field label={tr("profiles:field.icon")}>
                 <EmojiField
                   value={form.icon}
                   onChange={(v) => update("icon", v)}
@@ -242,19 +245,19 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
                 />
               </Field>
               <div className="grid grid-cols-2 gap-2.5 flex-1 min-w-0">
-                <Field label="Name">
+                <Field label={tr("profiles:field.name")}>
                   <Input autoFocusHint value={form.name} onChange={(v) => update("name", v)} />
                 </Field>
-                <Field label="Tags">
+                <Field label={tr("profiles:field.tags")}>
                   <Input
                     value={form.tagsRaw}
                     onChange={(v) => update("tagsRaw", v)}
-                    placeholder="comma-separated"
+                    placeholder={tr("profiles:placeholder.tags")}
                   />
                 </Field>
               </div>
             </div>
-            <Field label="Notes">
+            <Field label={tr("profiles:field.notes")}>
               <Textarea value={form.notes} onChange={(v) => update("notes", v)} rows={3} />
             </Field>
           </div>
@@ -267,7 +270,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
             engine={shownEngine}
             onEngine={(v) => update("engine", v)}
             engineDisabled={isRunning}
-            engineDisabledReason="Stop the profile to change its engine."
+            engineDisabledReason={tr("profiles:browser.locked")}
           />
         )}
 
@@ -280,12 +283,12 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
                 onChange={(e) => update("proxyEnabled", e.target.checked)}
                 className="w-3.5 h-3.5 rounded accent-purple-500"
               />
-              Use proxy
+              {tr("proxy:enable")}
             </label>
             {form.proxyEnabled && (
               <div className="space-y-2.5">
                 <div className="grid grid-cols-[110px_1fr_90px] gap-2.5">
-                  <Field label="Type">
+                  <Field label={tr("proxy:field.type")}>
                     <select
                       value={form.proxyType}
                       onChange={(e) => update("proxyType", e.target.value as "http" | "socks5")}
@@ -296,7 +299,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
                       <option value="socks5">SOCKS5</option>
                     </select>
                   </Field>
-                  <Field label="Host">
+                  <Field label={tr("proxy:field.host")}>
                     <Input
                       value={form.proxyHost}
                       onChange={(v) => update("proxyHost", v)}
@@ -313,11 +316,11 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
                         }));
                         return true;
                       }}
-                      placeholder="host or host:port:user:pass"
+                      placeholder={tr("proxy:placeholder.host")}
                       mono
                     />
                   </Field>
-                  <Field label="Port">
+                  <Field label={tr("proxy:field.port")}>
                     <Input
                       value={form.proxyPort}
                       onChange={(v) => update("proxyPort", v)}
@@ -327,14 +330,14 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
                   </Field>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Field label="Username">
+                  <Field label={tr("proxy:field.username")}>
                     <Input
                       value={form.proxyUsername}
                       onChange={(v) => update("proxyUsername", v)}
                       mono
                     />
                   </Field>
-                  <Field label="Password">
+                  <Field label={tr("proxy:field.password")}>
                     <Input
                       type="password"
                       value={form.proxyPassword}
@@ -347,7 +350,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
               </div>
             )}
             <p className="text-[10px] text-slate-600 leading-relaxed mt-2.5">
-              Need proxies? Our partner{" "}
+              {tr("proxy:partnerLead")}{" "}
               <a
                 href="https://dashboard.thordata.com/register?invitation_code=E8XWP3FP"
                 target="_blank"
@@ -356,7 +359,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
               >
                 Thordata
               </a>
-              : residential + ISP, 10% off with{" "}
+              {tr("proxy:partnerOffer")}{" "}
               <code className="text-slate-500">MULTIZEN10</code>.
             </p>
           </div>
@@ -379,10 +382,11 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
 }
 
 function StatusPill({ status }: { status: SaveStatus }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   if (status.kind === "saving") {
     return (
       <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-        <Loader2 size={11} className="animate-spin" /> Saving…
+        <Loader2 size={11} className="animate-spin" /> {tr("profiles:status.saving")}
       </div>
     );
   }
@@ -390,13 +394,13 @@ function StatusPill({ status }: { status: SaveStatus }): JSX.Element {
     return (
       <div className="flex items-start gap-1.5 text-[11px] text-amber-400/90 leading-snug">
         <TriangleAlert size={11} className="shrink-0 mt-[1px]" />
-        <span>{status.message}</span>
+        <span>{status.validationKey ? tr(status.validationKey) : formatUiError(status.message, tr)}</span>
       </div>
     );
   }
   return (
     <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-      <Check size={11} className="text-emerald-400/80" /> All changes saved
+      <Check size={11} className="text-emerald-400/80" /> {tr("profiles:status.saved")}
     </div>
   );
 }

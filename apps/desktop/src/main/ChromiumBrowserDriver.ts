@@ -864,7 +864,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
   async closeAll(): Promise<void> {
     const ids = [...this.running.keys()];
-    await Promise.all(ids.map((id) => this.close(id)));
+    const results = await Promise.allSettled(ids.map(async (id) => this.close(id)));
+    const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+    if (failures.length) throw new AggregateError(failures, "One or more browser profiles failed to close");
   }
 
   private requireSession(profileId: ProfileId): CdpSession {

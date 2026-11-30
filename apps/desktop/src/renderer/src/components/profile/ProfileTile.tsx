@@ -1,3 +1,5 @@
+import { formatUiError } from "../../i18n/errors";
+import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, MoreHorizontal, Pencil, Play, RefreshCw, Square, Zap } from "lucide-react";
@@ -71,6 +73,7 @@ export function ProfileTile({
   onExport,
   onDelete,
 }: Props): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   const isRunning = profile.state !== "idle";
   // Emoji avatar: user's custom `icon` if set, else a classifier-derived
   // default from name/tags/id, on a deterministic muted tile tint.
@@ -131,7 +134,7 @@ export function ProfileTile({
         className="group flex justify-between items-start gap-2.5 cursor-pointer text-left bg-transparent border-0 p-0"
       >
         <div className="flex gap-2.5 items-center min-w-0">
-          <div className="relative flex-shrink-0" title="Click to set an emoji">
+          <div className="relative flex-shrink-0" title={tr("profiles:emoji.click")}>
             <Avatar emoji={emoji} tint={avatarTint} accent={profile.state === "ai"} size={40} />
             <span
               className="absolute -right-1 -bottom-1 w-4 h-4 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
@@ -202,7 +205,7 @@ export function ProfileTile({
         )}
         <span className="text-slate-700">·</span>
         <span className="truncate">
-          {profile.lastOpenedAt ? relativeTime(profile.lastOpenedAt) : "never opened"}
+          {profile.lastOpenedAt ? relativeTime(profile.lastOpenedAt, i18n.resolvedLanguage) : tr("profiles:status.neverOpened")}
         </span>
       </div>
 
@@ -217,7 +220,7 @@ export function ProfileTile({
             disabled
             leftIcon={<Loader2 size={11} className="animate-spin" />}
           >
-            Terminating…
+            {tr("profiles:status.terminating")}
           </Button>
         ) : !isRunning ? (
           <Button
@@ -228,7 +231,7 @@ export function ProfileTile({
             onClick={handleLaunch}
             leftIcon={<Play size={11} fill="currentColor" strokeWidth={0} />}
           >
-            {pending ? "Launching…" : "Launch"}
+            {pending ? tr("profiles:status.launching") : tr("profiles:action.launch")}
           </Button>
         ) : (
           <Button
@@ -239,7 +242,7 @@ export function ProfileTile({
             onClick={handleStop}
             leftIcon={<Square size={10} fill="currentColor" strokeWidth={0} />}
           >
-            {pending ? "Stopping…" : "Stop"}
+            {pending ? tr("profiles:status.stopping") : tr("profiles:action.stop")}
           </Button>
         )}
         <ActionMenu onEdit={onOpen} onExport={onExport} onDelete={onDelete} />
@@ -254,6 +257,7 @@ export function ProfileTile({
  * re-check. Direct profiles show a muted "no proxy" line instead.
  */
 function ProxyHealthRow({ profile }: { profile: TileData }): JSX.Element {
+  const { t: tr, i18n } = useTranslation("profiles");
   const { health, recheck } = useProxyHealth(profile.id, profile.proxy, profile.proxyCountry);
 
   if (health.status === "direct") {
@@ -262,8 +266,8 @@ function ProxyHealthRow({ profile }: { profile: TileData }): JSX.Element {
         className="flex items-center gap-2 px-2.5 py-2 rounded-[11px]"
         style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.06)" }}
       >
-        <span className="text-[12px] font-semibold text-slate-400 truncate">Direct — no proxy</span>
-        <span className="ml-auto mono text-[10px] text-slate-600">host DNS</span>
+        <span className="text-[12px] font-semibold text-slate-400 truncate">{tr("proxy:directDetail")}</span>
+        <span className="ml-auto mono text-[10px] text-slate-600">{tr("proxy:hostDns")}</span>
       </div>
     );
   }
@@ -272,15 +276,15 @@ function ProxyHealthRow({ profile }: { profile: TileData }): JSX.Element {
   const isError = health.status === "error";
   const label =
     health.status === "ok"
-      ? (health.country ?? countryNameFromCc(cc) ?? "Connected")
+      ? (countryNameFromCc(cc, i18n.resolvedLanguage) ?? health.country ?? tr("proxy:connected"))
       : isError
-        ? "Proxy unreachable"
-        : (countryNameFromCc(cc) ?? "Checking…");
+        ? tr("proxy:unreachable")
+        : (countryNameFromCc(cc, i18n.resolvedLanguage) ?? tr("proxy:checking"));
   const title = isError
-    ? `${health.error} — click to retry`
+    ? tr("proxy:retryTitle", { error: formatUiError(health.error, tr) })
     : health.status === "ok"
-      ? `${label}${cc ? ` · ${cc.toUpperCase()}` : ""} — click to re-check`
-      : "Checking proxy…";
+      ? tr("proxy:recheckTitle", { label: `${label}${cc ? ` · ${cc.toUpperCase()}` : ""}` })
+      : tr("proxy:checkingTitle");
 
   return (
     <button
@@ -315,7 +319,7 @@ function ProxyHealthRow({ profile }: { profile: TileData }): JSX.Element {
       {health.status === "ok" && (
         <span className="ml-auto inline-flex items-center gap-1.5">
           {profile.proxy && (
-            <span className="mono text-[10px] text-slate-600">proxy</span>
+            <span className="mono text-[10px] text-slate-600">{tr("proxy:label")}</span>
           )}
           <span
             className="w-[7px] h-[7px] rounded-full bg-emerald-500"
@@ -329,13 +333,13 @@ function ProxyHealthRow({ profile }: { profile: TileData }): JSX.Element {
           style={{ color: "#f5b34a" }}
         >
           <Loader2 size={12} className="animate-spin" />
-          Checking…
+          {tr("proxy:checking")}
         </span>
       )}
       {isError && (
         <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-semibold text-red-300">
           <RefreshCw size={11} />
-          retry
+          {tr("proxy:retry")}
         </span>
       )}
     </button>
@@ -343,10 +347,11 @@ function ProxyHealthRow({ profile }: { profile: TileData }): JSX.Element {
 }
 
 function PillForState({ state }: { state: TileState }): JSX.Element {
-  if (state === "ai") return <Pill kind="ai" dot glow>ai-driven</Pill>;
-  if (state === "running") return <Pill kind="running" dot glow>running</Pill>;
-  if (state === "error") return <Pill kind="error">error</Pill>;
-  return <Pill kind="idle">idle</Pill>;
+  const { t: tr } = useTranslation("profiles");
+  if (state === "ai") return <Pill kind="ai" dot glow>{tr("profiles:status.ai")}</Pill>;
+  if (state === "running") return <Pill kind="running" dot glow>{tr("profiles:status.running")}</Pill>;
+  if (state === "error") return <Pill kind="error">{tr("profiles:status.error")}</Pill>;
+  return <Pill kind="idle">{tr("profiles:status.idle")}</Pill>;
 }
 
 function ContextLine({ profile }: { profile: TileData }): JSX.Element | null {
@@ -394,6 +399,7 @@ function ActionMenu({
   onExport: () => void;
   onDelete: () => void;
 }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [coords, setCoords] = useState<{ top: number; right: number } | null>(null);
@@ -426,7 +432,7 @@ function ActionMenu({
         variant="secondary"
         size="icon"
         onClick={() => setOpen((v) => !v)}
-        aria-label="More actions"
+        aria-label={tr("profiles:action.more")}
       >
         <MoreHorizontal size={14} strokeWidth={1.5} />
       </Button>
@@ -449,14 +455,14 @@ function ActionMenu({
               }}
             >
               <MenuItem onClick={() => { setOpen(false); onEdit(); }}>
-                Edit profile
+                {tr("profiles:action.edit")}
               </MenuItem>
               <MenuItem onClick={() => { setOpen(false); onExport(); }}>
-                Export archive…
+                {tr("profiles:action.export")}
               </MenuItem>
               <div style={{ height: 1, margin: "4px 0", background: "rgba(255,255,255,0.06)" }} />
               <MenuItem onClick={() => { setOpen(false); onDelete(); }} tone="danger">
-                Delete profile
+                {tr("profiles:action.delete")}
               </MenuItem>
             </div>
           </>,

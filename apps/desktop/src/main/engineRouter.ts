@@ -43,6 +43,10 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private readonly getDefaultEngine: () => BrowserEngine;
   private readonly chromiumDriver: ChromiumBrowserDriver;
   private firefoxDriver: FirefoxBrowserDriver | null = null;
+  private firefoxCreation: Promise<FirefoxBrowserDriver> | null = null;
+  private shuttingDown = false;
+  private readonly launches = new Map<ProfileId, Promise<LaunchedProfile>>();
+  private closing: Promise<void> | null = null;
   /** profileId → the driver it launched on (bound at launch, cleared on close). */
   private readonly bindings = new Map<ProfileId, BrowserDriver>();
 
@@ -79,19 +83,25 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
 
   /** Lazily construct the Firefox driver on first Camoufox launch. */
   private async firefox(): Promise<BrowserDriver> {
-    if (!this.firefoxDriver) {
-      const { FirefoxBrowserDriver } = await import("./FirefoxBrowserDriver.ts");
-      // The camoufox binary is downloaded + located by CamoufoxBootstrap
-      // (via CAMOUFOX_INSTALL_DIR); the driver lets camoufox-js resolve it, so
-      // no executable path is threaded here.
-      this.firefoxDriver = new FirefoxBrowserDriver({
-        profileManager: this.profileManager,
-        browserDataDir: (profile) => browserDataDirForEngine(profile.dataDir, "camoufox"),
-        buildFingerprintConfig: (profile) => camoufoxConfigForProfile(profile),
+    if (this.firefoxDriver) return this.firefoxDriver;
+    // Concurrent profiles share the import/construction, so no driver can be
+    // overwritten and orphaned while another accepted launch is in flight.
+    if (!this.firefoxCreation) {
+      this.firefoxCreation = import("./FirefoxBrowserDriver.ts").then(({ FirefoxBrowserDriver }) => {
+        const driver = new FirefoxBrowserDriver({
+          profileManager: this.profileManager,
+          browserDataDir: (profile) => browserDataDirForEngine(profile.dataDir, "camoufox"),
+          buildFingerprintConfig: (profile) => camoufoxConfigForProfile(profile),
+        });
+        driver.on("running-changed", (c) => this.onSubEvent(c));
+        this.firefoxDriver = driver;
+        return driver;
+      }).catch((error: unknown) => {
+        this.firefoxCreation = null;
+        throw error;
       });
-      this.firefoxDriver.on("running-changed", (c) => this.onSubEvent(c));
     }
-    return this.firefoxDriver;
+    return this.firefoxCreation;
   }
 
   private async driverForEngine(engine: BrowserEngine): Promise<BrowserDriver> {
@@ -107,16 +117,34 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     return driver;
   }
 
-  async launch(profileId: ProfileId): Promise<LaunchedProfile> {
+  /** Seal the launch boundary synchronously before asynchronous teardown. */
+  beginShutdown(): void {
+    this.shuttingDown = true;
+  }
+
+  launch(profileId: ProfileId): Promise<LaunchedProfile> {
+    if (this.shuttingDown) return Promise.reject(new Error("Application is shutting down"));
+    const existing = this.launches.get(profileId);
+    if (existing) return existing;
+    const pending = this.launchAccepted(profileId);
+    this.launches.set(profileId, pending);
+    void pending.then(
+      () => this.launches.delete(profileId),
+      () => this.launches.delete(profileId),
+    );
+    return pending;
+  }
+
+  private async launchAccepted(profileId: ProfileId): Promise<LaunchedProfile> {
     const bound = this.bindings.get(profileId);
-    if (bound) return bound.launch(profileId); // idempotent — already running
-
+    if (bound) return bound.launch(profileId);
     const engine = this.engineFor(profileId);
-    // Binary-gate the launch on this engine (idempotent; the Chromium driver
-    // also self-gates, the Firefox driver relies on this).
     await this.engineRegistry.get(engine).ensure();
-
+    if (this.shuttingDown) throw new Error("Application is shutting down");
     const driver = await this.driverForEngine(engine);
+    if (this.shuttingDown) throw new Error("Application is shutting down");
+    // If shutdown starts inside driver.launch, closeAll waits for this exact
+    // promise before closing both drivers, including the newly started browser.
     const result = await driver.launch(profileId);
     this.bindings.set(profileId, driver);
     return result;
@@ -182,9 +210,21 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     return this.require(profileId).closeTab(profileId, targetId, sessionId);
   }
 
-  async closeAll(): Promise<void> {
-    await this.chromiumDriver.closeAll();
-    if (this.firefoxDriver) await this.firefoxDriver.closeAll();
-    this.bindings.clear();
+  closeAll(): Promise<void> {
+    this.beginShutdown();
+    if (this.closing) return this.closing;
+    this.closing = this.closeAcceptedLaunches();
+    return this.closing;
+  }
+
+  private async closeAcceptedLaunches(): Promise<void> {
+    await Promise.allSettled([...this.launches.values()]);
+    const drivers = [this.chromiumDriver, ...(this.firefoxDriver ? [this.firefoxDriver] : [])];
+    const results = await Promise.allSettled(drivers.map(async (driver) => {
+      await driver.closeAll();
+      for (const [id, bound] of this.bindings) if (bound === driver) this.bindings.delete(id);
+    }));
+    const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+    if (failures.length) throw new AggregateError(failures, "Browser shutdown failed");
   }
 }
