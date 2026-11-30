@@ -1,0 +1,302 @@
+import { formatUiError } from "../../i18n/errors";
+import { useTranslation } from "react-i18next";
+import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
+import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
+import { useEffect, useRef, useState, type JSX } from "react";
+import { Check, Loader2, TriangleAlert } from "lucide-react";
+import type {
+  BrowserEngine,
+  FingerprintConfig,
+  Profile,
+  ProxyConfig,
+  UpdateProfileInput,
+} from "../../types";
+import { FingerprintForm } from "./FingerprintForm";
+import { ExtensionsSection } from "./ExtensionsSection";
+import { EmojiField } from "./EmojiField";
+import { BrowserSection } from "./BrowserSection";
+import {
+  Field,
+  Input,
+  SHEET_HEIGHT,
+  SectionRail,
+  Textarea,
+  type SectionId,
+} from "./profileSheetKit";
+
+/**
+ * Edit an existing profile. Discord-settings-style: a left rail switches
+ * sections, only the content pane scrolls, and edits AUTOSAVE (debounced) so
+ * there is no Save button and no discard prompt. A pending save is flushed on
+ * close so the last keystroke is never lost. Extensions save themselves live
+ * (their own IPC), so they sit outside the form's autosave.
+ */
+
+interface FormState {
+  network?: ProfileNetwork;
+  name: string;
+  notes: string;
+  tagsRaw: string;
+  /** Custom emoji avatar; undefined = auto (classifier-derived default). */
+  icon: string | undefined;
+  /** Start page ("" = app default). */
+  startUrl: string;
+  /** Engine that runs this profile. `undefined` = not pinned (inherits the app
+   *  default); kept undefined so an unrelated edit doesn't silently pin it. */
+  engine: BrowserEngine | undefined;
+  proxyEnabled: boolean;
+  proxyType: "http" | "socks5";
+  proxyHost: string;
+  proxyPort: string;
+  proxyUsername: string;
+  proxyPassword: string;
+  fingerprint: FingerprintConfig;
+}
+
+function toForm(p: Profile): FormState {
+  return {
+    network: p.network,
+    name: p.name,
+    notes: p.notes ?? "",
+    tagsRaw: p.tags.join(", "),
+    icon: p.icon,
+    startUrl: p.startUrl ?? "",
+    engine: p.engine, // undefined stays undefined → patch omits it → keeps unset
+
+    proxyEnabled: !!p.proxy,
+    proxyType: p.proxy?.type ?? "http",
+    proxyHost: p.proxy?.host ?? "",
+    proxyPort: p.proxy?.port ? String(p.proxy.port) : "",
+    proxyUsername: p.proxy?.username ?? "",
+    proxyPassword: "",
+    fingerprint: p.fingerprint,
+  };
+}
+
+/** null → cannot save (with reason); otherwise the field is fine. */
+function validate(f: FormState): string | null {
+  if (f.network) { try { normalizeProfileNetwork(f.network); } catch { return "proxy:manager.missingProxy"; } }
+  if (!f.name.trim()) return "profiles:validation.nameRequired";
+  if (f.proxyEnabled && !f.proxyHost.trim()) return "profiles:validation.proxyRequired";
+  return null;
+}
+
+function toPatch(f: FormState): UpdateProfileInput {
+  return {
+    name: f.name.trim(),
+    notes: f.notes || undefined,
+    tags: f.tagsRaw.split(",").map((s) => s.trim()).filter(Boolean),
+    icon: f.icon ?? null, // null clears a custom icon (revert to derived default)
+    startUrl: f.startUrl.trim() || null, // null → app default start page
+    engine: f.engine,
+    proxy: f.network ? null : undefined,
+    network: f.network,
+    fingerprint: f.fingerprint,
+  };
+}
+
+type SaveStatus =
+  | { kind: "saved" }
+  | { kind: "saving" }
+  | { kind: "error"; message: unknown; validationKey?: string };
+
+const AUTOSAVE_MS = 600;
+
+interface Props {
+  profile: Profile;
+  /** Whether the profile is currently running — locks the engine picker,
+   *  since the engine can't change under a live browser. */
+  isRunning?: boolean;
+  /** Fired after each successful autosave so the host can refresh the list. */
+  onSaved?: () => void;
+}
+
+export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
+  const [section, setSection] = useState<SectionId>("general");
+  const [form, setForm] = useState<FormState>(() => toForm(profile));
+  const [status, setStatus] = useState<SaveStatus>({ kind: "saved" });
+  // The app-wide default engine, for DISPLAY only: an unpinned profile
+  // (form.engine === undefined) shows the default as selected but is never
+  // persisted to it unless the user actually picks an engine.
+  const [defaultEngine, setDefaultEngine] = useState<BrowserEngine>("cloakbrowser");
+  useEffect(() => {
+    if (!window.multizen) return;
+    void window.multizen.settings.get().then((s) => setDefaultEngine(s.browserEngine));
+  }, []);
+  const shownEngine: BrowserEngine = form.engine ?? defaultEngine;
+
+  // JSON of the last-persisted form; edits that match it don't trigger a save.
+  const savedRef = useRef<string>(JSON.stringify(toForm(profile)));
+  // Always-current form + profile id for the flush-on-unmount cleanup.
+  const latestRef = useRef<{ form: FormState; id: string }>({ form, id: profile.id });
+  latestRef.current = { form, id: profile.id };
+  const timerRef = useRef<number | null>(null);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+
+  // Re-initialize when a different profile is opened.
+  useEffect(() => {
+    const f = toForm(profile);
+    setForm(f);
+    savedRef.current = JSON.stringify(f);
+    setStatus({ kind: "saved" });
+    setSection("general");
+  }, [profile]);
+
+  async function persist(f: FormState): Promise<void> {
+    setStatus({ kind: "saving" });
+    try {
+      await window.multizen.profiles.update(profile.id, toPatch(f));
+      savedRef.current = JSON.stringify(f);
+      setStatus({ kind: "saved" });
+      onSavedRef.current?.();
+    } catch (e) {
+      setStatus({ kind: "error", message: e });
+    }
+  }
+
+  // Debounced autosave: fire AUTOSAVE_MS after the last change, only when the
+  // form actually changed and is valid.
+  useEffect(() => {
+    if (JSON.stringify(form) === savedRef.current) return; // nothing new
+    const invalid = validate(form);
+    if (invalid) {
+      setStatus({ kind: "error", message: invalid, validationKey: invalid });
+      return;
+    }
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => void persist(form), AUTOSAVE_MS);
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    };
+    // persist is stable enough; we intentionally depend only on `form`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form]);
+
+  // Flush a pending, valid change on unmount so closing never drops the last
+  // edit. Chain onSaved so the profile list re-reads AFTER the write lands —
+  // otherwise a close-within-debounce leaves the card showing the stale value.
+  useEffect(() => {
+    return () => {
+      const { form: f, id } = latestRef.current;
+      if (JSON.stringify(f) !== savedRef.current && !validate(f)) {
+        void window.multizen.profiles
+          .update(id, toPatch(f))
+          .then(() => onSavedRef.current?.())
+          .catch(() => {
+            // Component is gone; nothing to surface. Swallow to avoid an
+            // unhandled rejection warning.
+          });
+      }
+    };
+  }, []);
+
+  function update<K extends keyof FormState>(key: K, value: FormState[K]): void {
+    setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  // Camoufox is Firefox — Chrome extensions don't apply, so the section is
+  // hidden for it. If the user switches to Camoufox while viewing Extensions,
+  // fall back to the Browser section so they don't sit on a hidden pane.
+  const extensionsHidden = shownEngine === "camoufox";
+  useEffect(() => {
+    if (extensionsHidden && section === "extensions") setSection("browser");
+  }, [extensionsHidden, section]);
+
+  return (
+    <div className="flex" style={{ height: SHEET_HEIGHT }}>
+      <SectionRail
+        section={section}
+        onSelect={setSection}
+        badges={{ general: !form.name.trim() }}
+        hidden={{ extensions: extensionsHidden }}
+        footer={<StatusPill status={status} />}
+      />
+
+      {/* Content pane — only this scrolls */}
+      <div className="flex-1 min-w-0 overflow-y-auto px-5 py-4">
+        {section === "general" && (
+          <div className="space-y-3">
+            <div className="flex gap-2.5 items-end">
+              <Field label={tr("profiles:field.icon")}>
+                <EmojiField
+                  value={form.icon}
+                  onChange={(v) => update("icon", v)}
+                  name={form.name}
+                  tags={form.tagsRaw.split(",").map((s) => s.trim()).filter(Boolean)}
+                  id={profile.id}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-2.5 flex-1 min-w-0">
+                <Field label={tr("profiles:field.name")}>
+                  <Input autoFocusHint value={form.name} onChange={(v) => update("name", v)} />
+                </Field>
+                <Field label={tr("profiles:field.tags")}>
+                  <Input
+                    value={form.tagsRaw}
+                    onChange={(v) => update("tagsRaw", v)}
+                    placeholder={tr("profiles:placeholder.tags")}
+                  />
+                </Field>
+              </div>
+            </div>
+            <Field label={tr("profiles:field.notes")}>
+              <Textarea value={form.notes} onChange={(v) => update("notes", v)} rows={3} />
+            </Field>
+          </div>
+        )}
+
+        {section === "browser" && (
+          <BrowserSection
+            startUrl={form.startUrl}
+            onStartUrl={(v) => update("startUrl", v)}
+            engine={shownEngine}
+            onEngine={(v) => update("engine", v)}
+            engineDisabled={isRunning}
+            engineDisabledReason={tr("profiles:browser.locked")}
+          />
+        )}
+
+        {section === "proxy" && <ProfileNetworkSection value={form.network} onChange={value => update("network", value)} profileId={profile.id} legacyProxy={profile.proxy} />}
+
+        {section === "extensions" && !extensionsHidden && (
+          <ExtensionsSection profileId={profile.id} />
+        )}
+
+        {section === "fingerprint" && (
+          <FingerprintForm
+            fingerprint={form.fingerprint}
+            onChange={(fp) => update("fingerprint", fp)}
+            proxy={form.network ? undefined : profile.proxy}
+            network={form.network}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatusPill({ status }: { status: SaveStatus }): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
+  if (status.kind === "saving") {
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+        <Loader2 size={11} className="animate-spin" /> {tr("profiles:status.saving")}
+      </div>
+    );
+  }
+  if (status.kind === "error") {
+    return (
+      <div className="flex items-start gap-1.5 text-[11px] text-amber-400/90 leading-snug">
+        <TriangleAlert size={11} className="shrink-0 mt-[1px]" />
+        <span>{status.validationKey ? tr(status.validationKey) : formatUiError(status.message, tr)}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+      <Check size={11} className="text-emerald-400/80" /> {tr("profiles:status.saved")}
+    </div>
+  );
+}

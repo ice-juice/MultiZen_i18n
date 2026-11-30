@@ -1,0 +1,259 @@
+import { formatUiError } from "../../i18n/errors";
+import { useTranslation } from "react-i18next";
+import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
+import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
+import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
+import { Kbd } from "../atoms";
+import { FingerprintForm } from "./FingerprintForm";
+import { ExtensionsSection } from "./ExtensionsSection";
+import { EmojiField } from "./EmojiField";
+import { BrowserSection, DEFAULT_START_URL } from "./BrowserSection";
+import type { BrowserEngine, ExtensionConfig, FingerprintConfig } from "../../types";
+import {
+  Field,
+  Input,
+  SHEET_HEIGHT,
+  SectionRail,
+  type SectionId,
+} from "./profileSheetKit";
+
+interface Props {
+  onCancel: () => void;
+  onCreated: (id: string, autoLaunch: boolean) => void;
+  /**
+   * Reports whether the user has modified anything that would be lost on
+   * close. The parent uses this to decide whether to prompt before
+   * dismissing.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+/**
+ * Create-profile sheet. Wears the same Discord-settings layout as the edit
+ * sheet (shared rail + controls via profileSheetKit) so create and edit feel
+ * identical. Unlike edit there's nothing to autosave yet, so a bottom action
+ * bar commits the whole draft with Create / Create & launch.
+ */
+export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): JSX.Element {
+  const { t: tr } = useTranslation("profiles");
+  const [section, setSection] = useState<SectionId>("general");
+  const [name, setName] = useState("");
+  const [tagsRaw, setTagsRaw] = useState("");
+  const [icon, setIcon] = useState<string | undefined>(undefined);
+  const [startUrl, setStartUrl] = useState(DEFAULT_START_URL);
+  // New profiles default to CloakBrowser (the app's default engine this phase);
+  // the create IPC also falls back to the default when this is unset.
+  const [engine, setEngine] = useState<BrowserEngine>("cloakbrowser");
+  const [network, setNetwork] = useState<ProfileNetwork>({ version: 1, mode: "direct" });
+  const [notes, setNotes] = useState("");
+  const [extensions, setExtensions] = useState<ExtensionConfig[]>([]);
+  const [fingerprint, setFingerprint] = useState<FingerprintConfig | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ key: string } | { cause: unknown } | null>(null);
+
+  // Parsed tags, used both for the create call and to feed the emoji classifier.
+  const tagList = tagsRaw.split(",").map((s) => s.trim()).filter(Boolean);
+
+  // Auto-generate a fingerprint preset on mount so the create call always
+  // has one and the regen button has something to replace.
+  useEffect(() => {
+    if (!window.multizen) return;
+    void window.multizen.fingerprint.generate().then(setFingerprint);
+  }, []);
+
+  // Track "dirty" — anything the user typed that's not the default. The
+  // freshly-generated fingerprint isn't user input so we ignore it.
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    const dirty =
+      name.trim() !== "" ||
+      tagsRaw.trim() !== "" ||
+      icon !== undefined ||
+      notes.trim() !== "" ||
+      startUrl.trim() !== DEFAULT_START_URL ||
+      extensions.length > 0;
+    const networkDirty = network.mode !== "direct";
+    if ((dirty || networkDirty) !== dirtyRef.current) {
+      dirtyRef.current = dirty || networkDirty;
+      onDirtyChange?.(dirty || networkDirty);
+    }
+  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, onDirtyChange]);
+
+  // Camoufox is Firefox — Chrome extensions don't apply, so the section is
+  // hidden for it (and any staged extensions are not passed to create). Switch
+  // off the Extensions pane if the user picks Camoufox while viewing it.
+  const extensionsHidden = engine === "camoufox";
+  useEffect(() => {
+    if (extensionsHidden && section === "extensions") setSection("browser");
+  }, [extensionsHidden, section]);
+
+  const canSubmit = name.trim() !== "" && !busy;
+
+  async function submit(autoLaunch: boolean): Promise<void> {
+    if (!name.trim()) {
+      setError({ key: "profiles:validation.nameRequired" });
+      setSection("general");
+      return;
+    }
+    try {
+      normalizeProfileNetwork(network);
+    } catch {
+      setError({ key: "proxy:manager.missingProxy" });
+      setSection("proxy");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await window.multizen.profiles.create({
+        name: name.trim(),
+        tags: tagList,
+        icon,
+        notes: notes.trim() || undefined,
+        startUrl: startUrl.trim() || undefined,
+        engine,
+        network,
+        fingerprint: fingerprint ?? undefined,
+        extensions: !extensionsHidden && extensions.length > 0 ? extensions : undefined,
+      });
+      onCreated(created.id, autoLaunch);
+    } catch (e) {
+      setError({ cause: e });
+      setBusy(false);
+    }
+  }
+
+  // ⌘⏎ / Ctrl+⏎ anywhere in the sheet → Create & launch (matches the hint on
+  // the primary button).
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && canSubmit) {
+      e.preventDefault();
+      void submit(true);
+    }
+  }
+
+  return (
+    <div className="flex flex-col" style={{ height: SHEET_HEIGHT }} onKeyDown={onKeyDown}>
+      <div className="flex flex-1 min-h-0">
+        <SectionRail
+          section={section}
+          onSelect={setSection}
+          badges={{ general: name.trim() === "" }}
+          hidden={{ extensions: extensionsHidden }}
+        />
+
+        {/* Content pane — only this scrolls */}
+        <div className="flex-1 min-w-0 overflow-y-auto px-5 py-4">
+          {section === "general" && (
+            <div className="space-y-3">
+              <div className="flex gap-2.5 items-end">
+                <Field label={tr("profiles:field.icon")}>
+                  <EmojiField value={icon} onChange={setIcon} name={name} tags={tagList} />
+                </Field>
+                <div className="grid grid-cols-2 gap-2.5 flex-1 min-w-0">
+                  <Field label={tr("profiles:field.name")}>
+                    <Input
+                      autoFocusHint
+                      value={name}
+                      onChange={(v) => {
+                        setName(v);
+                        setError(null); // clear a stale "…required" as they fix it
+                      }}
+                      placeholder={tr("profiles:placeholder.name")}
+                    />
+                  </Field>
+                  <Field label={tr("profiles:field.tags")}>
+                    <Input
+                      value={tagsRaw}
+                      onChange={setTagsRaw}
+                      placeholder={tr("profiles:placeholder.tagsOptional")}
+                    />
+                  </Field>
+                </div>
+              </div>
+              <Field label={tr("profiles:field.notes")}>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={tr("profiles:placeholder.notes")}
+                  rows={3}
+                  className="w-full px-2.5 py-2 rounded-lg bg-white/[0.03] text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:bg-white/[0.05] transition-colors resize-none"
+                  style={{
+                    boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)",
+                    fontFamily: "var(--font-sans)",
+                  }}
+                />
+              </Field>
+            </div>
+          )}
+
+          {section === "browser" && (
+            <BrowserSection
+              startUrl={startUrl}
+              onStartUrl={setStartUrl}
+              engine={engine}
+              onEngine={setEngine}
+            />
+          )}
+
+          {section === "proxy" && <ProfileNetworkSection value={network} onChange={setNetwork} />}
+
+          {/* Extensions — staged into the shared store and passed to create. */}
+          {section === "extensions" && !extensionsHidden && (
+            <ExtensionsSection
+              profileId={null}
+              staged={extensions}
+              onStagedChange={setExtensions}
+            />
+          )}
+
+          {section === "fingerprint" &&
+            (fingerprint ? (
+              <FingerprintForm
+                fingerprint={fingerprint}
+                onChange={setFingerprint}
+                network={network}
+              />
+            ) : (
+              <div className="text-[11px] text-slate-600">{tr("profiles:status.loadingPreset")}</div>
+            ))}
+        </div>
+      </div>
+
+      {/* Action bar — always visible below the rail + content. */}
+      <div
+        className="shrink-0 flex items-center gap-3 px-5 py-3"
+        style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}
+      >
+        <div className="flex-1 min-w-0 text-[11px] leading-snug text-red-400">
+          {error && ("key" in error ? tr(error.key) : formatUiError(error.cause, tr))}
+        </div>
+        <button
+          type="button"
+          className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px]"
+          onClick={onCancel}
+          disabled={busy}
+        >
+          {tr("profiles:action.cancel")}
+        </button>
+        <button
+          type="button"
+          disabled={!canSubmit}
+          onClick={() => void submit(false)}
+          className="btn-secondary px-3 py-[7px] text-[12px] rounded-[9px]"
+        >
+          {tr("profiles:action.create")}
+        </button>
+        <button
+          type="button"
+          disabled={!canSubmit}
+          onClick={() => void submit(true)}
+          className="btn-brand px-3 py-[7px] text-[12px] rounded-[9px]"
+        >
+          {busy ? "…" : tr("profiles:action.createLaunch")}
+          <Kbd variant="on-brand">⌘ ⏎</Kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
