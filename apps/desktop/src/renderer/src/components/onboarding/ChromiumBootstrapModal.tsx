@@ -6,7 +6,7 @@ import { Cube } from "../atoms/Cube";
 import type { TFunction } from "i18next";
 import type { ChromiumStatus } from "../../types";
 import { formatUiError } from "../../i18n/errors";
-import { AppProxySettings } from "../screens/AppProxySettings";
+import { ProxyManagement } from "../screens/ProxyManagement";
 
 /**
  * Blocks the UI until the patched Chromium binary is present. Shown:
@@ -37,7 +37,7 @@ export function ChromiumBootstrapModal(): JSX.Element | null {
       style={{ background: "rgba(5,6,10,0.7)", backdropFilter: "blur(12px)" }}
     >
       <div
-        className="rounded-2xl p-6 w-full max-w-md mx-6 max-h-[90vh] overflow-y-auto"
+        className={`rounded-2xl p-6 w-full ${proxyOpen ? "max-w-2xl" : "max-w-md"} mx-6 max-h-[90vh] overflow-y-auto`}
         style={{
           background: "rgba(15,16,22,0.95)",
           boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.10), 0 30px 80px rgba(0,0,0,0.6)",
@@ -54,7 +54,7 @@ export function ChromiumBootstrapModal(): JSX.Element | null {
         <Body status={status} />
         <details className="mt-4" onToggle={(event) => setProxyOpen(event.currentTarget.open)}>
           <summary className="text-[12px] text-purple-300 cursor-pointer mb-3">{t("settings:network.title")}</summary>
-          {proxyOpen && <AppProxySettings />}
+          {proxyOpen && <ProxyManagement compact initialTab="program" />}
         </details>
       </div>
     </div>

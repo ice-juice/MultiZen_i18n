@@ -11,7 +11,7 @@ export type CommandAction =
   | { kind: "import" }
   | { kind: "export" }
   | { kind: "settings" }
-  | { kind: "section"; id: "profiles" | "mcp" | "settings" };
+  | { kind: "section"; id: "profiles" | "proxies" | "mcp" | "settings" };
 
 interface Props {
   open: boolean;
@@ -61,6 +61,7 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
     });
 
     const actionRows: Row[] = [
+      { id: "section:proxies", icon: <Plug size={14} strokeWidth={1.5} />, title: t("proxies"), kbd: <Kbd>⌘ 3</Kbd>, group: "navigate", action: { kind: "section", id: "proxies" } },
       {
         id: "create",
         icon: <Plus size={14} strokeWidth={1.5} />,

@@ -12,6 +12,7 @@ import type { ActivityEvent } from "@multizen/mcp-server";
 import type { AppSettings } from "@multizen/settings-store";
 import type { LanguageSnapshot, UiLanguage, UiErrorDetails, UiErrorEnvelope } from "../shared/i18n/types";
 import { UI_ERROR_MESSAGE_PREFIX } from "../shared/i18n/types";
+import type { CatalogProxyInput, CatalogProxySummary, ProxyUsage, ProfileNetwork, NetworkRouteSummary, ProfileNetworkState } from "@multizen/types";
 import type { StartupStatus } from "../shared/startup";
 import type {
   BrowserEngine,
@@ -102,7 +103,7 @@ const api = {
     list: (): Promise<ProfileSummary[]> => ipcRenderer.invoke("profiles:list"),
     get: (id: ProfileId): Promise<Profile | null> => ipcRenderer.invoke("profiles:get", id),
     create: (input: CreateProfileInput): Promise<Profile> =>
-      ipcRenderer.invoke("profiles:create", input),
+      invokeUi("profiles:create", input),
     update: (id: ProfileId, patch: UpdateProfileInput): Promise<Profile> =>
       invokeUi("profiles:update", id, patch),
     delete: (id: ProfileId): Promise<void> => ipcRenderer.invoke("profiles:delete", id),
@@ -139,6 +140,25 @@ const api = {
     get: (): Promise<AppSettings> => ipcRenderer.invoke("settings:get"),
     update: (patch: Partial<AppSettings>): Promise<AppSettings> =>
       invokeUi("settings:update", patch),
+  },
+  network: {
+    list: (): Promise<Array<CatalogProxySummary & { usage: ProxyUsage[] }>> => invokeUi("network:list"),
+    create: (input: CatalogProxyInput): Promise<CatalogProxySummary> => invokeUi("network:create", input),
+    update: (id: string, revision: number, input: CatalogProxyInput): Promise<CatalogProxySummary> => invokeUi("network:update", id, revision, input),
+    delete: (id: string, revision: number): Promise<void> => invokeUi("network:delete", id, revision),
+    adoptProfile: (id: string, name: string): Promise<Profile> => invokeUi("network:adoptProfile", id, name),
+    adoptApplication: (name: string): Promise<AppSettings> => invokeUi("network:adoptApplication", name),
+    testEndpoint: (input: CatalogProxyInput, id?: string): Promise<{ geo: ProxyGeoResult }> => invokeUi("network:testEndpoint", input, id),
+    testCatalog: (id: string): Promise<{ geo: ProxyGeoResult; revision: number; stale: boolean }> => invokeUi("network:testCatalog", id),
+    preview: (network?: ProfileNetwork): Promise<NetworkRouteSummary> => invokeUi("network:preview", network),
+    testDraft: (network?: ProfileNetwork): Promise<{ route: NetworkRouteSummary; geo: ProxyGeoResult }> => invokeUi("network:testDraft", network),
+    testSaved: (id: string): Promise<{ route: NetworkRouteSummary; geo: ProxyGeoResult; stale: boolean }> => invokeUi("network:testSaved", id),
+    testRunning: (id: string): Promise<{ route: NetworkRouteSummary; geo: ProxyGeoResult }> => invokeUi("network:testRunning", id),
+    state: (id: string): Promise<ProfileNetworkState> => invokeUi("network:state", id),
+    onChanged: (callback: () => void): (() => void) => {
+      const listener = (): void => callback(); ipcRenderer.on("network:changed", listener);
+      return () => ipcRenderer.off("network:changed", listener);
+    },
   },
   activity: {
     recent: (): Promise<ActivityEvent[]> => ipcRenderer.invoke("activity:recent"),

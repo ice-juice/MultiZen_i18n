@@ -436,16 +436,27 @@ export class CdpSession {
     const { Page } = client;
     const timeoutMs = opts.timeoutMs ?? 30000;
 
-    const navigated = Page.loadEventFired();
-    await Page.navigate({ url });
-    await withTimeout(navigated, timeoutMs, `Navigation to ${url} timed out after ${timeoutMs}ms`);
-
-    const result = await client.Runtime.evaluate({
-      expression: "JSON.stringify({ url: location.href, title: document.title })",
-      returnByValue: true,
-    });
-    const value = result.result.value as string;
-    return JSON.parse(value) as { url: string; title: string };
+    let loaded!: () => void;
+    const navigated = new Promise<void>(resolve => { loaded = resolve; });
+    const unsubscribe = Page.loadEventFired(loaded);
+    try {
+      // A failed proxy can stall Page.navigate itself. Bound the whole operation,
+      // including metadata, instead of starting a timer only after it responds.
+      return await withTimeout((async () => {
+        const navigation = await Page.navigate({ url });
+        if (navigation.errorText) throw new Error(`Navigation failed: ${navigation.errorText}`);
+        await navigated;
+        const result = await client.Runtime.evaluate({
+          expression: "JSON.stringify({ url: location.href, title: document.title })",
+          returnByValue: true,
+        });
+        return JSON.parse(result.result.value as string) as { url: string; title: string };
+      })(), timeoutMs, `Navigation timed out after ${timeoutMs}ms`);
+    } catch (error) {
+      // Best effort: never let a stalled stop command extend the operation budget.
+      void Page.stopLoading().catch(() => {});
+      throw error;
+    } finally { unsubscribe(); }
   }
 
   /**

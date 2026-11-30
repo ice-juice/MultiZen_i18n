@@ -1,5 +1,7 @@
 import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
+import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
+import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
 import type {
@@ -10,11 +12,9 @@ import type {
   UpdateProfileInput,
 } from "../../types";
 import { FingerprintForm } from "./FingerprintForm";
-import { ProxyTester } from "./ProxyTester";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { EmojiField } from "./EmojiField";
 import { BrowserSection } from "./BrowserSection";
-import { parseProxyString } from "../../lib/parseProxy";
 import {
   Field,
   Input,
@@ -33,6 +33,7 @@ import {
  */
 
 interface FormState {
+  network?: ProfileNetwork;
   name: string;
   notes: string;
   tagsRaw: string;
@@ -54,6 +55,7 @@ interface FormState {
 
 function toForm(p: Profile): FormState {
   return {
+    network: p.network,
     name: p.name,
     notes: p.notes ?? "",
     tagsRaw: p.tags.join(", "),
@@ -66,28 +68,20 @@ function toForm(p: Profile): FormState {
     proxyHost: p.proxy?.host ?? "",
     proxyPort: p.proxy?.port ? String(p.proxy.port) : "",
     proxyUsername: p.proxy?.username ?? "",
-    proxyPassword: p.proxy?.password ?? "",
+    proxyPassword: "",
     fingerprint: p.fingerprint,
   };
 }
 
 /** null → cannot save (with reason); otherwise the field is fine. */
 function validate(f: FormState): string | null {
+  if (f.network) { try { normalizeProfileNetwork(f.network); } catch { return "proxy:manager.missingProxy"; } }
   if (!f.name.trim()) return "profiles:validation.nameRequired";
   if (f.proxyEnabled && !f.proxyHost.trim()) return "profiles:validation.proxyRequired";
   return null;
 }
 
 function toPatch(f: FormState): UpdateProfileInput {
-  const proxy: ProxyConfig | null = f.proxyEnabled
-    ? {
-        type: f.proxyType,
-        host: f.proxyHost.trim(),
-        port: Number(f.proxyPort) || (f.proxyType === "http" ? 8080 : 1080),
-        username: f.proxyUsername || undefined,
-        password: f.proxyPassword || undefined,
-      }
-    : null;
   return {
     name: f.name.trim(),
     notes: f.notes || undefined,
@@ -95,7 +89,8 @@ function toPatch(f: FormState): UpdateProfileInput {
     icon: f.icon ?? null, // null clears a custom icon (revert to derived default)
     startUrl: f.startUrl.trim() || null, // null → app default start page
     engine: f.engine,
-    proxy,
+    proxy: f.network ? null : undefined,
+    network: f.network,
     fingerprint: f.fingerprint,
   };
 }
@@ -209,17 +204,6 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
     if (extensionsHidden && section === "extensions") setSection("browser");
   }, [extensionsHidden, section]);
 
-  const proxyForForm: ProxyConfig | undefined =
-    form.proxyEnabled && form.proxyHost
-      ? {
-          type: form.proxyType,
-          host: form.proxyHost,
-          port: Number(form.proxyPort) || (form.proxyType === "http" ? 8080 : 1080),
-          username: form.proxyUsername || undefined,
-          password: form.proxyPassword || undefined,
-        }
-      : undefined;
-
   return (
     <div className="flex" style={{ height: SHEET_HEIGHT }}>
       <SectionRail
@@ -274,96 +258,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
           />
         )}
 
-        {section === "proxy" && (
-          <div>
-            <label className="flex items-center gap-2 text-[12px] text-slate-300 cursor-pointer mb-2.5">
-              <input
-                type="checkbox"
-                checked={form.proxyEnabled}
-                onChange={(e) => update("proxyEnabled", e.target.checked)}
-                className="w-3.5 h-3.5 rounded accent-purple-500"
-              />
-              {tr("proxy:enable")}
-            </label>
-            {form.proxyEnabled && (
-              <div className="space-y-2.5">
-                <div className="grid grid-cols-[110px_1fr_90px] gap-2.5">
-                  <Field label={tr("proxy:field.type")}>
-                    <select
-                      value={form.proxyType}
-                      onChange={(e) => update("proxyType", e.target.value as "http" | "socks5")}
-                      className="w-full px-2.5 h-9 rounded-lg bg-white/[0.03] text-[12px] text-slate-200 outline-none"
-                      style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)" }}
-                    >
-                      <option value="http">HTTP</option>
-                      <option value="socks5">SOCKS5</option>
-                    </select>
-                  </Field>
-                  <Field label={tr("proxy:field.host")}>
-                    <Input
-                      value={form.proxyHost}
-                      onChange={(v) => update("proxyHost", v)}
-                      onPaste={(text) => {
-                        const parsed = parseProxyString(text);
-                        if (!parsed) return false;
-                        setForm((f) => ({
-                          ...f,
-                          proxyType: parsed.type ?? f.proxyType,
-                          proxyHost: parsed.host,
-                          proxyPort: String(parsed.port),
-                          proxyUsername: parsed.username ?? "",
-                          proxyPassword: parsed.password ?? "",
-                        }));
-                        return true;
-                      }}
-                      placeholder={tr("proxy:placeholder.host")}
-                      mono
-                    />
-                  </Field>
-                  <Field label={tr("proxy:field.port")}>
-                    <Input
-                      value={form.proxyPort}
-                      onChange={(v) => update("proxyPort", v)}
-                      placeholder="8080"
-                      mono
-                    />
-                  </Field>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <Field label={tr("proxy:field.username")}>
-                    <Input
-                      value={form.proxyUsername}
-                      onChange={(v) => update("proxyUsername", v)}
-                      mono
-                    />
-                  </Field>
-                  <Field label={tr("proxy:field.password")}>
-                    <Input
-                      type="password"
-                      value={form.proxyPassword}
-                      onChange={(v) => update("proxyPassword", v)}
-                      mono
-                    />
-                  </Field>
-                </div>
-                <ProxyTester proxy={proxyForForm} profileId={profile.id} />
-              </div>
-            )}
-            <p className="text-[10px] text-slate-600 leading-relaxed mt-2.5">
-              {tr("proxy:partnerLead")}{" "}
-              <a
-                href="https://dashboard.thordata.com/register?invitation_code=E8XWP3FP"
-                target="_blank"
-                rel="noreferrer"
-                className="text-purple-400 hover:text-purple-300"
-              >
-                Thordata
-              </a>
-              {tr("proxy:partnerOffer")}{" "}
-              <code className="text-slate-500">MULTIZEN10</code>.
-            </p>
-          </div>
-        )}
+        {section === "proxy" && <ProfileNetworkSection value={form.network} onChange={value => update("network", value)} profileId={profile.id} legacyProxy={profile.proxy} />}
 
         {section === "extensions" && !extensionsHidden && (
           <ExtensionsSection profileId={profile.id} />
@@ -373,7 +268,8 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
           <FingerprintForm
             fingerprint={form.fingerprint}
             onChange={(fp) => update("fingerprint", fp)}
-            proxy={proxyForForm}
+            proxy={form.network ? undefined : profile.proxy}
+            network={form.network}
           />
         )}
       </div>

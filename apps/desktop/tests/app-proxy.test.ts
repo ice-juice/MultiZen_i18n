@@ -6,7 +6,7 @@ import { SettingsStore, normalizeAppProxyUrl, type AppSettings } from "../../../
 
 const network = vi.hoisted(() => ({ setProxy: vi.fn().mockResolvedValue(undefined), fetch: vi.fn() }));
 vi.mock("electron-updater", () => ({ default: { autoUpdater: { netSession: network } } }));
-import { applyAppProxy, appFetch, appProxyConfig, initializeAppProxy, testAppProxy } from "../src/main/AppNetwork";
+import { applyAppProxy, appFetch, appProxyConfig, initializeAppProxy, testAppProxy, setAppProxyCatalogResolver, applicationProxyEndpoint } from "../src/main/AppNetwork";
 
 const roots: string[] = [];
 function fixture(raw: unknown = {}) {
@@ -62,6 +62,17 @@ describe("application proxy persistence and validation", () => {
 });
 
 describe("application update transport", () => {
+  it("resolves catalog references without putting credentials into Electron's proxy rules", async () => {
+    setAppProxyCatalogResolver(id => {
+      if (id === "missing") throw Object.assign(new Error("missing"), { errorCode: "PROXY_NOT_FOUND" });
+      return { type: "https", host: "::1", port: 8443, ...(id === "auth" ? { username: "u", password: "secret" } : {}) };
+    });
+    expect(appProxyConfig({ appProxyMode: "catalog", appProxyUrl: "", appProxyId: "plain" })).toEqual({ mode: "fixed_servers", proxyRules: "https://[::1]:8443", proxyBypassRules: "<-loopback>" });
+    expect(() => applicationProxyEndpoint({ appProxyMode: "catalog", appProxyUrl: "", appProxyId: "auth" })).toThrow("PROXY_UPSTREAM_AUTH_UNSUPPORTED");
+    await initializeAppProxy({ appProxyMode: "catalog", appProxyUrl: "", appProxyId: "missing" });
+    expect(network.setProxy).toHaveBeenLastCalledWith({ mode: "fixed_servers", proxyRules: "http://127.0.0.1:1", proxyBypassRules: "<-loopback>" });
+    expect(() => applicationProxyEndpoint({ appProxyMode: "system", appProxyUrl: "" })).toThrow("NETWORK_SYSTEM_UNSUPPORTED");
+  });
   it("sets all modes on the updater session and does not add a direct fallback", async () => {
     for (const mode of ["system", "direct"] as const) {
       await applyAppProxy({ appProxyMode: mode, appProxyUrl: "" });

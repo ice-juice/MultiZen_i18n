@@ -1,14 +1,14 @@
 import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
+import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
+import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import { Kbd } from "../atoms";
 import { FingerprintForm } from "./FingerprintForm";
-import { ProxyTester } from "./ProxyTester";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { EmojiField } from "./EmojiField";
 import { BrowserSection, DEFAULT_START_URL } from "./BrowserSection";
-import type { BrowserEngine, ExtensionConfig, FingerprintConfig, ProxyConfig } from "../../types";
-import { parseProxyString } from "../../lib/parseProxy";
+import type { BrowserEngine, ExtensionConfig, FingerprintConfig } from "../../types";
 import {
   Field,
   Input,
@@ -28,24 +28,6 @@ interface Props {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-interface DraftProxy {
-  enabled: boolean;
-  type: "http" | "socks5";
-  host: string;
-  port: string;
-  username: string;
-  password: string;
-}
-
-const EMPTY_PROXY: DraftProxy = {
-  enabled: false,
-  type: "http",
-  host: "",
-  port: "",
-  username: "",
-  password: "",
-};
-
 /**
  * Create-profile sheet. Wears the same Discord-settings layout as the edit
  * sheet (shared rail + controls via profileSheetKit) so create and edit feel
@@ -62,7 +44,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
   // New profiles default to CloakBrowser (the app's default engine this phase);
   // the create IPC also falls back to the default when this is unset.
   const [engine, setEngine] = useState<BrowserEngine>("cloakbrowser");
-  const [proxy, setProxy] = useState<DraftProxy>(EMPTY_PROXY);
+  const [network, setNetwork] = useState<ProfileNetwork>({ version: 1, mode: "direct" });
   const [notes, setNotes] = useState("");
   const [extensions, setExtensions] = useState<ExtensionConfig[]>([]);
   const [fingerprint, setFingerprint] = useState<FingerprintConfig | null>(null);
@@ -89,41 +71,13 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
       icon !== undefined ||
       notes.trim() !== "" ||
       startUrl.trim() !== DEFAULT_START_URL ||
-      proxy.enabled ||
-      proxy.host !== "" ||
-      proxy.username !== "" ||
-      proxy.password !== "" ||
       extensions.length > 0;
-    if (dirty !== dirtyRef.current) {
-      dirtyRef.current = dirty;
-      onDirtyChange?.(dirty);
+    const networkDirty = network.mode !== "direct";
+    if ((dirty || networkDirty) !== dirtyRef.current) {
+      dirtyRef.current = dirty || networkDirty;
+      onDirtyChange?.(dirty || networkDirty);
     }
-  }, [name, tagsRaw, icon, notes, startUrl, proxy, extensions, onDirtyChange]);
-
-  function buildProxy(): ProxyConfig | undefined {
-    if (!proxy.enabled) return undefined;
-    if (!proxy.host.trim()) {
-      throw new Error("profiles:validation.proxyRequired");
-    }
-    return {
-      type: proxy.type,
-      host: proxy.host.trim(),
-      port: Number(proxy.port) || (proxy.type === "http" ? 8080 : 1080),
-      username: proxy.username || undefined,
-      password: proxy.password || undefined,
-    };
-  }
-
-  // Derive a ProxyConfig snapshot for the FingerprintForm so it can probe geo.
-  const proxyForForm: ProxyConfig | undefined = proxy.enabled && proxy.host
-    ? {
-        type: proxy.type,
-        host: proxy.host,
-        port: Number(proxy.port) || (proxy.type === "http" ? 8080 : 1080),
-        username: proxy.username || undefined,
-        password: proxy.password || undefined,
-      }
-    : undefined;
+  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, onDirtyChange]);
 
   // Camoufox is Firefox — Chrome extensions don't apply, so the section is
   // hidden for it (and any staged extensions are not passed to create). Switch
@@ -141,11 +95,10 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
       setSection("general");
       return;
     }
-    let built: ProxyConfig | undefined;
     try {
-      built = buildProxy();
+      normalizeProfileNetwork(network);
     } catch {
-      setError({ key: "profiles:validation.proxyRequired" });
+      setError({ key: "proxy:manager.missingProxy" });
       setSection("proxy");
       return;
     }
@@ -159,7 +112,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
         notes: notes.trim() || undefined,
         startUrl: startUrl.trim() || undefined,
         engine,
-        proxy: built,
+        network,
         fingerprint: fingerprint ?? undefined,
         extensions: !extensionsHidden && extensions.length > 0 ? extensions : undefined,
       });
@@ -243,101 +196,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
             />
           )}
 
-          {section === "proxy" && (
-            <div>
-              <label className="flex items-center gap-2 text-[12px] text-slate-300 cursor-pointer mb-2.5">
-                <input
-                  type="checkbox"
-                  checked={proxy.enabled}
-                  onChange={(e) => setProxy((p) => ({ ...p, enabled: e.target.checked }))}
-                  className="w-3.5 h-3.5 rounded accent-purple-500"
-                />
-                {tr("proxy:enable")}
-              </label>
-              {proxy.enabled && (
-                <div className="space-y-2.5">
-                  <div className="grid grid-cols-[110px_1fr_90px] gap-2.5">
-                    <Field label={tr("proxy:field.type")}>
-                      <select
-                        value={proxy.type}
-                        onChange={(e) =>
-                          setProxy((p) => ({ ...p, type: e.target.value as "http" | "socks5" }))
-                        }
-                        className="w-full px-2.5 h-9 rounded-lg bg-white/[0.03] text-[12px] text-slate-200 outline-none"
-                        style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)" }}
-                      >
-                        <option value="http">HTTP</option>
-                        <option value="socks5">SOCKS5</option>
-                      </select>
-                    </Field>
-                    <Field label={tr("proxy:field.host")}>
-                      <Input
-                        value={proxy.host}
-                        onChange={(v) => {
-                          setProxy((p) => ({ ...p, host: v }));
-                          setError(null);
-                        }}
-                        onPaste={(text) => {
-                          const parsed = parseProxyString(text);
-                          if (!parsed) return false; // let the default paste fill host
-                          setProxy((p) => ({
-                            ...p,
-                            type: parsed.type ?? p.type,
-                            host: parsed.host,
-                            port: String(parsed.port),
-                            username: parsed.username ?? "",
-                            password: parsed.password ?? "",
-                          }));
-                          return true;
-                        }}
-                        placeholder={tr("proxy:placeholder.host")}
-                        mono
-                      />
-                    </Field>
-                    <Field label={tr("proxy:field.port")}>
-                      <Input
-                        value={proxy.port}
-                        onChange={(v) => setProxy((p) => ({ ...p, port: v }))}
-                        placeholder="8080"
-                        mono
-                      />
-                    </Field>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Field label={tr("proxy:field.username")}>
-                      <Input
-                        value={proxy.username}
-                        onChange={(v) => setProxy((p) => ({ ...p, username: v }))}
-                        mono
-                      />
-                    </Field>
-                    <Field label={tr("proxy:field.password")}>
-                      <Input
-                        type="password"
-                        value={proxy.password}
-                        onChange={(v) => setProxy((p) => ({ ...p, password: v }))}
-                        mono
-                      />
-                    </Field>
-                  </div>
-                  <ProxyTester proxy={proxyForForm} />
-                </div>
-              )}
-              <p className="text-[10px] text-slate-600 leading-relaxed mt-2.5">
-                {tr("proxy:partnerLead")}{" "}
-                <a
-                  href="https://dashboard.thordata.com/register?invitation_code=E8XWP3FP"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-purple-400 hover:text-purple-300"
-                >
-                  Thordata
-                </a>
-                {tr("proxy:partnerOffer")}{" "}
-                <code className="text-slate-500">MULTIZEN10</code>.
-              </p>
-            </div>
-          )}
+          {section === "proxy" && <ProfileNetworkSection value={network} onChange={setNetwork} />}
 
           {/* Extensions — staged into the shared store and passed to create. */}
           {section === "extensions" && !extensionsHidden && (
@@ -353,7 +212,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
               <FingerprintForm
                 fingerprint={fingerprint}
                 onChange={setFingerprint}
-                proxy={proxyForForm}
+                network={network}
               />
             ) : (
               <div className="text-[11px] text-slate-600">{tr("profiles:status.loadingPreset")}</div>

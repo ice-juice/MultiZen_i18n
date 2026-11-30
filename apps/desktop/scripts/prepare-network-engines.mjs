@@ -1,0 +1,17 @@
+import { build } from 'esbuild';
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { resolve, join } from 'node:path';
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const owned = resolve(root, 'release/network-acceptance/engines');
+await mkdir(owned, { recursive: true });
+const entry = join(owned, 'prepare.cjs');
+await build({ entryPoints: [resolve(root, 'scripts/fixtures/network-engines-electron.ts')], outfile: entry, bundle: true, platform: 'node', format: 'cjs', external: ['electron', 'electron-updater', 'extract-zip', 'camoufox-js', 'camoufox-js/*'], logLevel: 'warning' });
+const require = createRequire(import.meta.url);
+const env = { ...process.env, MULTIZEN_TEST_ENGINES_ROOT: owned };
+delete env.ELECTRON_RUN_AS_NODE;
+const child = spawn(require('electron'), [entry], { cwd: root, env, windowsHide: true, stdio: 'inherit' });
+child.once('error', error => { console.error(error); process.exitCode = 1; });
+child.once('exit', code => { process.exitCode = code ?? 1; });

@@ -1,7 +1,8 @@
 import { formatUiError } from "../../i18n/errors";
 import { countryNameFromCc } from "../atoms/Flag";
 import { useTranslation } from "react-i18next";
-import { useEffect, useState, type JSX, type ReactNode } from "react";
+import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import type { ProfileNetwork } from "@multizen/types";
 import { AlertTriangle, MapPin, RefreshCw } from "lucide-react";
 import type {
   DeviceCatalogEntry,
@@ -26,19 +27,22 @@ import type {
  */
 
 interface Props {
+  network?: ProfileNetwork;
   fingerprint: FingerprintConfig;
   onChange: (next: FingerprintConfig) => void;
   /** When set, enables the "Detect from proxy" button + coherence warning. */
   proxy?: ProxyConfig | undefined;
 }
 
-export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.Element {
+export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props): JSX.Element {
   const { t: tr, i18n } = useTranslation("profiles");
   const [devices, setDevices] = useState<ReadonlyArray<DeviceCatalogEntry>>([]);
   const [locales, setLocales] = useState<ReadonlyArray<LocaleCatalogEntry>>([]);
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<{ key: string; params?: Record<string, string> } | { error: unknown } | null>(null);
   const [detected, setDetected] = useState<ProxyGeoResult | null>(null);
+  const detectionVersion = useRef(0);
+  const networkKey = JSON.stringify(network);
 
   useEffect(() => {
     if (!window.multizen) return;
@@ -48,9 +52,12 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
 
   // Reset detection state when proxy changes
   useEffect(() => {
+    detectionVersion.current++;
     setDetected(null);
     setDetectError(null);
-  }, [proxy?.host, proxy?.port, proxy?.username]);
+    const off = window.multizen?.network?.onChanged(() => { detectionVersion.current++; setDetected(null); setDetectError(null); });
+    return () => { detectionVersion.current++; off?.(); };
+  }, [proxy?.type, proxy?.host, proxy?.port, proxy?.username, proxy?.password, networkKey]);
 
   const currentDevice = devices.find((d) => d.family === fingerprint.device);
   const currentLocale = locales.find((l) => l.locale === fingerprint.locale);
@@ -68,11 +75,13 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
   }
 
   async function detectFromProxy(): Promise<void> {
-    if (!proxy || !proxy.host) return;
+    if (!network && (!proxy || !proxy.host)) return;
+    const captured = detectionVersion.current;
     setDetecting(true);
     setDetectError(null);
     try {
-      const result = await window.multizen.proxy.detectGeo(proxy);
+      const result = network ? { ok: true as const, ...(await window.multizen.network.testDraft(network)) } : await window.multizen.proxy.detectGeo(proxy!);
+      if (captured !== detectionVersion.current) return;
       if (!result.ok) {
         setDetectError({ error: result });
         return;
@@ -84,6 +93,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
       const localeId = await window.multizen.fingerprint.localeForCountry(
         result.geo.country,
       );
+      if (captured !== detectionVersion.current) return;
       if (!localeId) {
         setDetectError(
           { key: "fingerprint:noPreset", params: { country: result.geo.country } },
@@ -102,9 +112,10 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
       const tz = match.timezones.includes(result.geo.timezone)
         ? result.geo.timezone
         : match.timezones[0];
-      await reconcile({ localeId: match.id, timezone: tz });
+      const next = await window.multizen.fingerprint.reconcile(fingerprint, { localeId: match.id, timezone: tz });
+      if (captured === detectionVersion.current) onChange(next);
     } catch (e) {
-      setDetectError({ error: e });
+      if (captured === detectionVersion.current) setDetectError({ error: e });
     } finally {
       setDetecting(false);
     }
@@ -136,7 +147,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy }: Props): JSX.El
           <RefreshCw size={12} strokeWidth={2.25} />
           {tr("fingerprint:regenerate")}
         </button>
-        {proxy && proxy.host && (
+        {(network ? network.mode !== "direct" : proxy && proxy.host) && (
           <button
             type="button"
             onClick={() => void detectFromProxy()}

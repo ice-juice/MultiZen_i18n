@@ -1,4 +1,6 @@
 export type ProfileId = string;
+export * from "./network.js";
+import type { ProfileNetwork, ProfileNetworkState } from "./network.js";
 
 /**
  * Browser engine that runs a profile.
@@ -181,6 +183,7 @@ export interface ExtensionConfig {
 }
 
 export interface Profile {
+  network?: ProfileNetwork;
   id: ProfileId;
   name: string;
   notes?: string;
@@ -216,6 +219,8 @@ export interface Profile {
 }
 
 export interface ProfileSummary {
+  networkState?: ProfileNetworkState;
+  network?: ProfileNetwork;
   id: ProfileId;
   name: string;
   tags: string[];
@@ -239,6 +244,7 @@ export interface ProfileSummary {
 }
 
 export interface CreateProfileInput {
+  network?: ProfileNetwork;
   name: string;
   notes?: string;
   tags?: string[];
@@ -253,6 +259,7 @@ export interface CreateProfileInput {
 }
 
 export interface UpdateProfileInput {
+  network?: ProfileNetwork;
   name?: string;
   notes?: string;
   tags?: string[];

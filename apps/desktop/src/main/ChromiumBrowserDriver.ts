@@ -21,6 +21,7 @@ import { probeProxyGeo } from "./proxyGeo";
 import { companionDir } from "./extensions/companion";
 import { resolveLoadDir } from "./extensions/extensionStore.ts";
 import { sanitizeStartUrl } from "./startPage";
+import type { ProfileNetworkService } from "./ProfileNetworkService";
 
 function readSysctl(path: string): string | null {
   try {
@@ -79,6 +80,7 @@ interface RunningProcess {
 }
 
 export interface ChromiumBrowserDriverOptions {
+  networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   /** Registry that owns the per-engine bootstraps. The driver resolves each
    *  profile's engine at launch and pulls that engine's binary from here. */
@@ -137,6 +139,7 @@ interface DriverEvents {
  * calls any external API.
  */
 export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver {
+  private readonly networkService?: ProfileNetworkService;
   private readonly running = new Map<ProfileId, RunningProcess>();
   private nextPort = 9222;
   private readonly profileManager: ProfileManager;
@@ -153,6 +156,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
   constructor(opts: ChromiumBrowserDriverOptions) {
     super();
     this.profileManager = opts.profileManager;
+    this.networkService = opts.networkService;
     this.engineRegistry = opts.engineRegistry;
     this.getDefaultEngine = opts.getDefaultEngine;
     this.onCompanionInstall = opts.onCompanionInstall;
@@ -185,6 +189,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
     const profile = this.profileManager.get(profileId);
     if (!profile) throw new Error(`Profile ${profileId} not found`);
+    const network = this.networkService?.current(profileId);
+    if (this.networkService && !network) throw new Error("NETWORK_NOT_RUNNING");
+    const hasProxy = network ? network.hops.length > 0 : !!profile.proxy;
 
     // Update `last_opened_at` for every launch, regardless of trigger
     // (UI button, MCP tool, command palette). Done early so even a
@@ -244,16 +251,16 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // user choice on both paths) needs a "user-set" flag on FingerprintConfig
     // and is out of scope for #13.
     let geoCoords: { latitude: number; longitude: number } | null = null;
-    if (profile.proxy) {
+    if (hasProxy) {
       try {
-        const geo = await probeProxyGeo(profile.proxy, { timeoutMs: 4000 });
+        const geo = this.networkService ? await this.networkService.probeRunning(profileId, 4000) : await probeProxyGeo(profile.proxy!, { timeoutMs: 4000 });
         if (typeof geo.latitude === "number" && typeof geo.longitude === "number") {
           geoCoords = { latitude: geo.latitude, longitude: geo.longitude };
         }
         // Cache the resolved country on the profile so the GUI flag chip
         // matches the proxy's egress (Luxembourg proxy → LU flag, not the
         // fingerprint's timezone-derived country).
-        if (geo.country) {
+        if (geo.country && !this.networkService) {
           this.profileManager.setProxyCountry(profileId, geo.country.toLowerCase());
         }
         if (geo.timezone && geo.timezone !== fp.timezone) {
@@ -367,7 +374,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // flags and avoid CDP/JS overrides later; those are exactly the
     // automation surfaces it hardens against.
     args.push(...buildCloakBrowserFingerprintArgs(profileId, fp));
-    if (profile.proxy) {
+    if (hasProxy) {
       args.push("--fingerprint-webrtc-ip=auto");
     }
     if (geoCoords) {
@@ -376,7 +383,8 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       // Geo API" warning when the location grant is exercised.
       args.push(`--fingerprint-location=${geoCoords.latitude},${geoCoords.longitude}`);
     }
-    if (profile.proxy) {
+    if (network?.direct) args.push("--no-proxy-server");
+    if (hasProxy) {
       // Chromium's --proxy-server= does NOT accept embedded credentials,
       // and an HTTP-CONNECT relay leaks DNS (Chromium prefetch / DoH /
       // background networking all hit the OS resolver before any proxy
@@ -385,8 +393,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       // chained). Chromium with --proxy-server=socks5://… does *remote*
       // DNS by spec, so the egress IP becomes the only resolver test
       // sites observe.
-      const localProxyUrl = await startBridgeForProfile(profileId, profile.proxy);
+      const localProxyUrl = network?.bridge?.url ?? await startBridgeForProfile(profileId, profile.proxy!);
       args.push(`--proxy-server=${localProxyUrl}`);
+      args.push("--proxy-bypass-list=<-loopback>", "--disable-quic");
       // WebRTC leaks the *real* public IP via STUN even when HTTP traffic
       // is proxied — STUN uses UDP and bypasses HTTP proxies by default.
       // `disable_non_proxied_udp` forces WebRTC to either go through a

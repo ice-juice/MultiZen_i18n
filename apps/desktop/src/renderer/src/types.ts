@@ -1,4 +1,5 @@
 import type {
+  CatalogProxyInput, CatalogProxySummary, ProxyUsage, ProfileNetwork, NetworkRouteSummary, ProfileNetworkState,
   CreateProfileInput,
   ProfileId,
   ProfileSummary,
@@ -97,6 +98,22 @@ export interface MultizenApi {
     testProxy: () => Promise<{ latencyMs: number }>;
     get: () => Promise<AppSettings>;
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
+  };
+  network: {
+    list(): Promise<Array<CatalogProxySummary & { usage: ProxyUsage[] }>>;
+    create(input: CatalogProxyInput): Promise<CatalogProxySummary>;
+    update(id: string, revision: number, input: CatalogProxyInput): Promise<CatalogProxySummary>;
+    delete(id: string, revision: number): Promise<void>;
+    adoptProfile(id: string, name: string): Promise<Profile>;
+    adoptApplication(name: string): Promise<AppSettings>;
+    testEndpoint(input: CatalogProxyInput, id?: string): Promise<{ geo: ProxyGeoResult }>;
+    testCatalog(id: string): Promise<{ geo: ProxyGeoResult; revision: number; stale: boolean }>;
+    preview(network?: ProfileNetwork): Promise<NetworkRouteSummary>;
+    testDraft(network?: ProfileNetwork): Promise<{ route: NetworkRouteSummary; geo: ProxyGeoResult }>;
+    testSaved(id: string): Promise<{ route: NetworkRouteSummary; geo: ProxyGeoResult; stale: boolean }>;
+    testRunning(id: string): Promise<{ route: NetworkRouteSummary; geo: ProxyGeoResult }>;
+    state(id: string): Promise<ProfileNetworkState>;
+    onChanged(callback: () => void): () => void;
   };
   activity: {
     recent: () => Promise<ActivityEvent[]>;

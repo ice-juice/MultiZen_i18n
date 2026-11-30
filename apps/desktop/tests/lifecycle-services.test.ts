@@ -52,6 +52,32 @@ function routerFixture(engine = "cloakbrowser") {
 
 describe("EngineRouter shutdown boundary", () => {
   beforeEach(() => { shared.firefox.length = 0; });
+  it("holds a restart until the previous close and route release finish", async () => {
+    const { router, chromium } = routerFixture();
+    const stopping = deferred();
+    await router.launch("same");
+    chromium.close.mockImplementationOnce(async () => {
+      chromium.emit("running-changed", { kind: "closed", profileId: "same" });
+      await stopping.promise;
+    });
+    const closed = router.close("same"); await tick();
+    const restarted = router.launch("same");
+    expect(router.close("same")).toBe(closed);
+    expect(chromium.launch).toHaveBeenCalledTimes(1);
+    stopping.resolve(); await closed; await restarted;
+    expect(chromium.launch).toHaveBeenCalledTimes(2);
+    expect(router.isRunning("same")).toBe(true);
+  });
+  it("a close accepted during launch waits for and closes that exact launch", async () => {
+    const { router, chromium } = routerFixture(); const starting = deferred<any>();
+    chromium.launch.mockReturnValueOnce(starting.promise);
+    const launch = router.launch("same"); await tick();
+    const close = router.close("same"); await tick();
+    expect(chromium.close).not.toHaveBeenCalled();
+    starting.resolve({ id: "same" }); await launch; await close;
+    expect(chromium.close).toHaveBeenCalledExactlyOnceWith("same");
+    expect(router.isRunning("same")).toBe(false);
+  });
   it("waits for an already-running launch before driver cleanup and blocks any later launch", async () => {
     const { router, chromium } = routerFixture();
     const started = deferred();

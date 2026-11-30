@@ -14,12 +14,14 @@ import { camoufoxConfigForProfile } from "./firefoxFingerprint.ts";
 // Type-only: the concrete module (which statically imports camoufox-js +
 // playwright-core) is loaded lazily, so Chromium-only sessions never pull it in.
 import type { FirefoxBrowserDriver } from "./FirefoxBrowserDriver.ts";
+import type { ProfileNetworkService } from "./ProfileNetworkService";
 
 interface EngineRouterEvents {
   "running-changed": (change: RunningStateChange) => void;
 }
 
 export interface EngineRouterOptions {
+  networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   engineRegistry: EngineRegistry;
   /** The app-wide default engine for profiles that haven't pinned one. */
@@ -42,10 +44,12 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private readonly engineRegistry: EngineRegistry;
   private readonly getDefaultEngine: () => BrowserEngine;
   private readonly chromiumDriver: ChromiumBrowserDriver;
+  private readonly networkService?: ProfileNetworkService;
   private firefoxDriver: FirefoxBrowserDriver | null = null;
   private firefoxCreation: Promise<FirefoxBrowserDriver> | null = null;
   private shuttingDown = false;
   private readonly launches = new Map<ProfileId, Promise<LaunchedProfile>>();
+  private readonly closes = new Map<ProfileId, Promise<void>>();
   private closing: Promise<void> | null = null;
   /** profileId → the driver it launched on (bound at launch, cleared on close). */
   private readonly bindings = new Map<ProfileId, BrowserDriver>();
@@ -56,6 +60,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     this.engineRegistry = opts.engineRegistry;
     this.getDefaultEngine = opts.getDefaultEngine;
     this.chromiumDriver = opts.chromiumDriver;
+    this.networkService = opts.networkService;
     this.chromiumDriver.on("running-changed", (c) => this.onSubEvent(c));
   }
 
@@ -71,7 +76,10 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   }
 
   private onSubEvent(change: RunningStateChange): void {
-    if (change.kind === "closed") this.bindings.delete(change.profileId);
+    if (change.kind === "closed") {
+      this.bindings.delete(change.profileId);
+      void this.networkService?.release(change.profileId).catch(() => {});
+    }
     this.emit("running-changed", change);
   }
 
@@ -90,6 +98,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
       this.firefoxCreation = import("./FirefoxBrowserDriver.ts").then(({ FirefoxBrowserDriver }) => {
         const driver = new FirefoxBrowserDriver({
           profileManager: this.profileManager,
+          networkService: this.networkService,
           browserDataDir: (profile) => browserDataDirForEngine(profile.dataDir, "camoufox"),
           buildFingerprintConfig: (profile) => camoufoxConfigForProfile(profile),
         });
@@ -124,6 +133,8 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
 
   launch(profileId: ProfileId): Promise<LaunchedProfile> {
     if (this.shuttingDown) return Promise.reject(new Error("Application is shutting down"));
+    const closing = this.closes.get(profileId);
+    if (closing) return closing.then(() => this.launch(profileId));
     const existing = this.launches.get(profileId);
     if (existing) return existing;
     const pending = this.launchAccepted(profileId);
@@ -138,6 +149,10 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private async launchAccepted(profileId: ProfileId): Promise<LaunchedProfile> {
     const bound = this.bindings.get(profileId);
     if (bound) return bound.launch(profileId);
+    const profile = this.profileManager.get(profileId);
+    if (this.networkService && !profile) throw new Error("Profile not found");
+    try {
+    if (this.networkService) await this.networkService.prepare(profile!);
     const engine = this.engineFor(profileId);
     await this.engineRegistry.get(engine).ensure();
     if (this.shuttingDown) throw new Error("Application is shutting down");
@@ -148,13 +163,27 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     const result = await driver.launch(profileId);
     this.bindings.set(profileId, driver);
     return result;
+    } catch (error) {
+      await this.networkService?.release(profileId);
+      throw error;
+    }
   }
 
-  async close(profileId: ProfileId): Promise<void> {
-    const driver = this.bindings.get(profileId);
-    if (!driver) return;
-    await driver.close(profileId);
-    this.bindings.delete(profileId);
+  close(profileId: ProfileId): Promise<void> {
+    const existing = this.closes.get(profileId); if (existing) return existing;
+    // Register before invoking the driver: its closed event may fire before
+    // close() completes. A new launch must wait until old bridge cleanup ends.
+    const pending = Promise.resolve().then(async () => {
+      await this.launches.get(profileId)?.catch(() => {});
+      const driver = this.bindings.get(profileId);
+      if (!driver) return;
+      await driver.close(profileId);
+      await this.networkService?.release(profileId);
+      this.bindings.delete(profileId);
+    });
+    this.closes.set(profileId, pending);
+    void pending.finally(() => { if (this.closes.get(profileId) === pending) this.closes.delete(profileId); }).catch(() => {});
+    return pending;
   }
 
   isRunning(profileId: ProfileId): boolean {
@@ -219,6 +248,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
 
   private async closeAcceptedLaunches(): Promise<void> {
     await Promise.allSettled([...this.launches.values()]);
+    await Promise.allSettled([...this.closes.values()]);
     const drivers = [this.chromiumDriver, ...(this.firefoxDriver ? [this.firefoxDriver] : [])];
     const results = await Promise.allSettled(drivers.map(async (driver) => {
       await driver.closeAll();

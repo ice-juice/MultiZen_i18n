@@ -12,6 +12,7 @@ import type { Profile } from "@multizen/types";
 import { ActivityDrawer } from "./components/activity/ActivityDrawer";
 import { McpPanel } from "./components/mcp/McpPanel";
 import { Settings } from "./components/screens/Settings";
+import { ProxyManagement } from "./components/screens/ProxyManagement";
 import { Confirm, Prompt } from "./components/screens/Confirm";
 import { CommandPalette, type CommandAction } from "./components/palette/CommandPalette";
 import { FirstRun } from "./components/onboarding/FirstRun";
@@ -124,11 +125,12 @@ export function App(): JSX.Element {
       if (
         e.tool === "launch_profile" ||
         e.tool === "close_profile" ||
-        e.tool === "create_profile"
+        e.tool === "create_profile" || e.tool === "update_profile"
       ) {
         void refresh();
       }
     });
+    const offNetwork = window.multizen.network?.onChanged(() => void refresh());
 
     // Refetch on ANY running-state change, including the "user closed
     // Chromium window directly" case which doesn't go through MCP at all.
@@ -178,6 +180,7 @@ export function App(): JSX.Element {
 
     return () => {
       offEvents();
+      offNetwork?.();
       offRunning();
       offProxyCountry();
       closingTimers.current.forEach((t) => window.clearTimeout(t));
@@ -215,6 +218,7 @@ export function App(): JSX.Element {
         setSection("mcp");
         return;
       }
+      if (meta && e.key === "3") { e.preventDefault(); setSection("proxies"); return; }
       if (meta && e.key === ",") {
         e.preventDefault();
         setSection("settings");
@@ -419,7 +423,8 @@ export function App(): JSX.Element {
             />
           )}
 
-          {section === "settings" && <Settings onImport={() => setModal({ kind: "import-passphrase" })} />}
+          {section === "proxies" && <ProxyManagement />}
+          {section === "settings" && <Settings onImport={() => setModal({ kind: "import-passphrase" })} onOpenProxy={() => setSection("proxies")} />}
         </div>
 
       </div>

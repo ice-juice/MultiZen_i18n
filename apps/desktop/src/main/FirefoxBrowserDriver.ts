@@ -5,6 +5,7 @@ import type { BrowserDriver } from "@multizen/mcp-server";
 import type { LaunchedProfile, Profile, ProfileId } from "@multizen/types";
 import type { ProfileManager } from "@multizen/profile-manager";
 import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
+import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { sanitizeStartUrl } from "./startPage";
 import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
 
@@ -48,6 +49,7 @@ interface FirefoxDriverEvents {
 }
 
 export interface FirefoxBrowserDriverOptions {
+  networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   /** The persistent user-data-dir for a profile on this engine
    *  (e.g. `<profile.dataDir>/engines/camoufox`). */
@@ -106,6 +108,7 @@ function minimalChildEnv(): Record<string, string> {
 }
 
 export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver {
+  private readonly networkService?: ProfileNetworkService;
   private readonly running = new Map<ProfileId, RunningFirefox>();
   private readonly profileManager: ProfileManager;
   private readonly browserDataDir: (profile: Profile) => string;
@@ -114,6 +117,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
   constructor(opts: FirefoxBrowserDriverOptions) {
     super();
     this.profileManager = opts.profileManager;
+    this.networkService = opts.networkService;
     this.browserDataDir = opts.browserDataDir;
     this.buildFingerprintConfig = opts.buildFingerprintConfig;
   }
@@ -137,6 +141,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
 
     const profile = this.profileManager.get(profileId);
     if (!profile) throw new Error(`Profile ${profileId} not found`);
+    const network = this.networkService?.current(profileId);
+    if (this.networkService && !network) throw new Error("NETWORK_NOT_RUNNING");
     this.profileManager.markOpened(profileId);
 
     const userDataDir = this.browserDataDir(profile);
@@ -146,8 +152,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     // then talks to a credential-free localhost endpoint.
     let proxy: { server: string } | undefined;
     let hasProxyBridge = false;
-    if (profile.proxy) {
-      const localProxyUrl = await startBridgeForProfile(profileId, profile.proxy);
+    if (network ? network.hops.length > 0 : profile.proxy) {
+      const localProxyUrl = network?.bridge?.url ?? await startBridgeForProfile(profileId, profile.proxy!);
       proxy = { server: localProxyUrl };
       hasProxyBridge = true;
     }
@@ -192,6 +198,11 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       // Hand the credential-free bridge URL straight to Playwright, overriding
       // whatever camoufox produced. Keeps the socks5 scheme intact end-to-end.
       if (proxy) opts.proxy = proxy;
+      if (proxy) opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs,
+        "network.proxy.socks_remote_dns": true, "network.proxy.no_proxies_on": "",
+        "network.proxy.allow_hijacking_localhost": true, "network.trr.mode": 5,
+        "network.http.http3.enable": false, "media.peerconnection.enabled": false };
+      if (network?.direct) { delete opts.proxy; opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, "network.proxy.type": 0 }; }
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
       if (hasProxyBridge) stopBridgeForProfile(profileId);

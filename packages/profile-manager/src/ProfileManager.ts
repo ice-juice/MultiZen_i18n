@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { v4 as uuidv4 } from "uuid";
-import { mkdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type {
   Profile,
   ProfileId,
@@ -14,8 +14,12 @@ import type {
   BrowserEngine,
 } from "@multizen/types";
 import { defaultFingerprint } from "./fingerprint.js";
+import { ProxyCatalogStore, type ProxySecretCodec } from "./ProxyCatalogStore.js";
+import { networkError, normalizeProfileNetwork, networkProxyIds } from "@multizen/types";
+import type { ArchivedProxy, ProfileNetwork } from "@multizen/types";
 
 interface ProfileRow {
+  network_config: string | null;
   id: string;
   name: string;
   notes: string | null;
@@ -35,11 +39,14 @@ interface ProfileRow {
 }
 
 export interface ProfileManagerOptions {
+  migrationSettingsPath?: string;
+  proxySecrets?: ProxySecretCodec;
   dbPath: string;
   profilesRoot: string;
 }
 
 export class ProfileManager {
+  readonly proxies: ProxyCatalogStore;
   private readonly db: Database.Database;
   private readonly profilesRoot: string;
 
@@ -49,7 +56,22 @@ export class ProfileManager {
     this.db = new Database(opts.dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
-    this.migrate();
+    try {
+      // VACUUM INTO includes committed WAL data; copying only profiles.db does not.
+      const columns = this.db.prepare("PRAGMA table_info(profiles)").all() as { name: string }[];
+      if (columns.length && !columns.some(column => column.name === "network_config")) {
+        const backup = join(dirname(opts.dbPath), "backups", `before-network-${uuidv4()}`);
+        mkdirSync(backup, { recursive: true });
+        const snapshot = join(backup, "profiles.db");
+        this.db.prepare("VACUUM INTO ?").run(snapshot);
+        const verified = new Database(snapshot, { readonly: true });
+        try { if (verified.pragma("quick_check", { simple: true }) !== "ok") throw new Error("Network migration backup validation failed"); }
+        finally { verified.close(); }
+        if (opts.migrationSettingsPath && existsSync(opts.migrationSettingsPath)) copyFileSync(opts.migrationSettingsPath, join(backup, "settings.json"));
+      }
+      this.migrate();
+    } catch (error) { this.db.close(); throw error; }
+    this.proxies = new ProxyCatalogStore(this.db, opts.proxySecrets);
   }
 
   private migrate(): void {
@@ -70,6 +92,7 @@ export class ProfileManager {
     `);
     // Idempotent column add — existing DBs predate proxy_country.
     const cols = this.db.prepare(`PRAGMA table_info(profiles)`).all() as Array<{ name: string }>;
+    if (!cols.some(c => c.name === "network_config")) this.db.exec("ALTER TABLE profiles ADD COLUMN network_config TEXT");
     if (!cols.some((c) => c.name === "proxy_country")) {
       this.db.exec(`ALTER TABLE profiles ADD COLUMN proxy_country TEXT`);
     }
@@ -93,7 +116,7 @@ export class ProfileManager {
   list(): ProfileSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine
+        `SELECT id, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config
          FROM profiles ORDER BY updated_at DESC`,
       )
       .all() as Pick<
@@ -107,6 +130,7 @@ export class ProfileManager {
       | "proxy_country"
       | "icon"
       | "engine"
+      | "network_config"
     >[];
     return rows.map((r) => {
       const fingerprint = JSON.parse(r.fingerprint) as FingerprintConfig;
@@ -118,6 +142,7 @@ export class ProfileManager {
         isRunning: false,
         icon: r.icon ?? undefined,
         proxy: r.proxy ? (JSON.parse(r.proxy) as ProxyConfig) : undefined,
+        network: r.network_config ? normalizeProfileNetwork(JSON.parse(r.network_config)) : undefined,
         timezone: fingerprint.timezone,
         proxyCountry: r.proxy_country ?? undefined,
         device: fingerprint.device,
@@ -137,6 +162,8 @@ export class ProfileManager {
   }
 
   create(input: CreateProfileInput): Profile {
+    const network = input.network === undefined ? undefined : this.validNetwork(input.network);
+    if (network && input.proxy) throw networkError("NETWORK_LEGACY_CONFLICT");
     const id = uuidv4();
     const now = new Date().toISOString();
     const dataDir = join(this.profilesRoot, id);
@@ -153,6 +180,7 @@ export class ProfileManager {
       notes: input.notes,
       tags: input.tags ?? [],
       proxy: input.proxy,
+      network,
       fingerprint,
       extensions: input.extensions ?? [],
       icon: input.icon,
@@ -167,8 +195,8 @@ export class ProfileManager {
     this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -185,6 +213,7 @@ export class ProfileManager {
         profile.dataDir,
         profile.createdAt,
         profile.updatedAt,
+        network ? JSON.stringify(network) : null,
       );
 
     return profile;
@@ -200,6 +229,7 @@ export class ProfileManager {
    * before extracting files.
    */
   insertImported(profile: Profile): Profile {
+    if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network) };
     if (this.get(profile.id)) {
       throw new Error(`Profile ${profile.id} already exists`);
     }
@@ -207,8 +237,8 @@ export class ProfileManager {
     this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -225,6 +255,7 @@ export class ProfileManager {
         profile.dataDir,
         profile.createdAt,
         profile.updatedAt,
+        profile.network ? JSON.stringify(profile.network) : null,
       );
     return profile;
   }
@@ -233,10 +264,13 @@ export class ProfileManager {
     const existing = this.get(id);
     if (!existing) throw new Error(`Profile ${id} not found`);
 
+    const network = patch.network === undefined ? existing.network : this.validNetwork(patch.network);
+    if (network && patch.proxy && JSON.stringify(patch.proxy) !== JSON.stringify(existing.proxy)) throw networkError("NETWORK_LEGACY_CONFLICT");
+
     const now = new Date().toISOString();
     const proxyChanged =
-      patch.proxy !== undefined &&
-      JSON.stringify(patch.proxy ?? null) !== JSON.stringify(existing.proxy ?? null);
+      (patch.proxy !== undefined && JSON.stringify(patch.proxy ?? null) !== JSON.stringify(existing.proxy ?? null)) ||
+      JSON.stringify(network) !== JSON.stringify(existing.network);
 
     const merged: Profile = {
       ...existing,
@@ -244,6 +278,7 @@ export class ProfileManager {
       notes: patch.notes ?? existing.notes,
       tags: patch.tags ?? existing.tags,
       proxy: patch.proxy === null ? undefined : (patch.proxy ?? existing.proxy),
+      network,
       fingerprint: { ...existing.fingerprint, ...patch.fingerprint },
       extensions: patch.extensions ?? existing.extensions,
       // null clears a custom icon (revert to the derived default); undefined keeps it.
@@ -266,7 +301,7 @@ export class ProfileManager {
       .prepare(
         `UPDATE profiles SET
            name = ?, notes = ?, tags = ?, proxy = ?, fingerprint = ?, extensions = ?,
-           icon = ?, start_url = ?, search_provider = ?, engine = ?, updated_at = ?, proxy_country = ?
+           icon = ?, start_url = ?, search_provider = ?, engine = ?, updated_at = ?, proxy_country = ?, network_config = ?
          WHERE id = ?`,
       )
       .run(
@@ -282,6 +317,7 @@ export class ProfileManager {
         merged.engine ?? null,
         merged.updatedAt,
         merged.proxyCountry ?? null,
+        network ? JSON.stringify(network) : null,
         id,
       );
 
@@ -289,6 +325,40 @@ export class ProfileManager {
   }
 
   /** Persist the country code resolved from the proxy's egress IP. */
+  private validNetwork(value: unknown): ProfileNetwork {
+    const network = normalizeProfileNetwork(value);
+    this.proxies.validateNetwork(network);
+    return network;
+  }
+
+  /** All-or-nothing adoption: encrypted credential write and reference switch use one DB. */
+  adoptLegacyProxy(id: string, name: string): Profile {
+    return this.db.transaction(() => {
+      const profile = this.get(id);
+      if (!profile?.proxy || profile.network) throw networkError("NETWORK_LEGACY_CONFLICT");
+      const proxy = this.proxies.create({ ...profile.proxy, name });
+      return this.update(id, { proxy: null, network: { version: 1, mode: "profile", proxyId: proxy.id } });
+    })();
+  }
+
+  /** Archive records are already authenticated by archive GCM before reaching here. */
+  insertImportedNetwork(profile: Profile, proxies: ArchivedProxy[]): Profile {
+    return this.db.transaction(() => {
+      const network = profile.network ? normalizeProfileNetwork(profile.network) : undefined;
+      const ids = networkProxyIds(network);
+      if (proxies.length !== ids.length || new Set(proxies.map(p => p.id)).size !== ids.length || ids.some(id => !proxies.some(p => p.id === id))) throw networkError("NETWORK_ARCHIVE_INVALID");
+      const mapped = new Map(proxies.map(p => [p.id, this.proxies.create({ name: p.name, ...p.endpoint }).id]));
+      if (network?.mode === "profile") network.proxyId = mapped.get(network.proxyId)!;
+      if (network?.mode === "chain") {
+        network.exitProxyId = mapped.get(network.exitProxyId)!;
+        if (network.upstream.source === "catalog") network.upstream.proxyId = mapped.get(network.upstream.proxyId)!;
+      }
+      const clean = { ...profile, network, proxy: network ? undefined : profile.proxy };
+      delete (clean as Profile & { proxyArchive?: unknown }).proxyArchive;
+      return this.insertImported(clean);
+    })();
+  }
+
   setProxyCountry(id: ProfileId, country: string | null): void {
     this.db
       .prepare(`UPDATE profiles SET proxy_country = ? WHERE id = ?`)
@@ -345,6 +415,7 @@ export class ProfileManager {
       notes: row.notes ?? undefined,
       tags: JSON.parse(row.tags) as string[],
       proxy: row.proxy ? (JSON.parse(row.proxy) as ProxyConfig) : undefined,
+      network: row.network_config ? normalizeProfileNetwork(JSON.parse(row.network_config)) : undefined,
       fingerprint: JSON.parse(row.fingerprint) as FingerprintConfig,
       extensions: normalizeExtensions(row.extensions),
       icon: row.icon ?? undefined,

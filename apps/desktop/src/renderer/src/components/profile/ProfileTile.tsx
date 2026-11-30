@@ -21,6 +21,7 @@ import { cn } from "../../lib/cn";
 import { profileEmoji } from "../../lib/profileEmoji";
 import { emojiTint } from "../../lib/emojiTint";
 import { useProxyHealth } from "../../lib/proxyHealth";
+import { NetworkStatusBadge } from "../network/NetworkStatusBadge";
 import type { ActivityEvent } from "../../types";
 
 export type TileState = "idle" | "running" | "ai" | "error";
@@ -258,7 +259,8 @@ export function ProfileTile({
  */
 function ProxyHealthRow({ profile }: { profile: TileData }): JSX.Element {
   const { t: tr, i18n } = useTranslation("profiles");
-  const { health, recheck } = useProxyHealth(profile.id, profile.proxy, profile.proxyCountry);
+  const { health, recheck } = useProxyHealth(profile.id, profile.network ? undefined : profile.proxy, profile.proxyCountry);
+  if (profile.network) return <NetworkStatusBadge profile={profile} />;
 
   if (health.status === "direct") {
     return (

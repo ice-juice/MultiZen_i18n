@@ -11,15 +11,17 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import type { Profile } from "@multizen/types";
+import { networkError, networkProxyIds, normalizeProfileNetwork, normalizeProxyEndpoint } from "@multizen/types";
+import type { ArchivedProxy } from "@multizen/types";
 
 const scrypt = promisify(scryptCb);
 
 const MAGIC = "MZAR";
 /** v1 = profile user-data-dir only. v2 = also bundles shared-store extension
  *  code so a fresh machine gets working extensions, not dangling references. */
-const VERSION = 2;
+const VERSION = 3;
 /** Archive versions this build can read. */
-const SUPPORTED_VERSIONS = new Set([1, 2]);
+const SUPPORTED_VERSIONS = new Set([1, 2, 3]);
 /** AES-256-GCM */
 const ALGO = "aes-256-gcm";
 const KEY_LEN = 32;
@@ -39,6 +41,7 @@ interface BundledExtension {
 }
 
 interface ArchiveManifest {
+  proxies?: ArchivedProxy[];
   magic: typeof MAGIC;
   version: number;
   profile: Profile;
@@ -49,6 +52,8 @@ interface ArchiveManifest {
 }
 
 export interface ExportOptions {
+  /** Decrypted snapshots are only serialized into the passphrase-encrypted payload. */
+  proxies?: ArchivedProxy[];
   /**
    * Shared-store extension directories to bundle into the archive so importing
    * on another machine restores the extension code too (not just a reference
@@ -77,6 +82,8 @@ export async function exportProfile(
   outPath: string,
   opts: ExportOptions = {},
 ): Promise<void> {
+  const network = profile.network === undefined ? undefined : normalizeProfileNetwork(profile.network);
+  const proxies = validateArchiveProxies(networkProxyIds(network), opts.proxies ?? []);
   const files = await collectFiles(profile.dataDir);
 
   // Collect bundled extensions (v2). Each extension's files are appended after
@@ -101,9 +108,10 @@ export async function exportProfile(
   }
 
   const manifest: ArchiveManifest = {
+    proxies,
     magic: MAGIC,
     version: VERSION,
-    profile,
+    profile: network ? { ...profile, network, proxy: undefined } : profile,
     files: files.map((f) => ({ path: f.relPath, size: f.size, sha256: f.sha256 })),
     extensions: bundled.length > 0 ? bundled : undefined,
   };
@@ -155,12 +163,14 @@ export interface ImportOptions {
   extensionStoreRoot?: string;
 }
 
+export interface ImportedProfile extends Profile { proxyArchive?: ArchivedProxy[]; }
+
 export async function importProfile(
   archivePath: string,
   passphrase: string,
   destProfilesRoot: string,
   opts: ImportOptions = {},
-): Promise<Profile> {
+): Promise<ImportedProfile> {
   const buf = await readFile(archivePath);
   if (buf.subarray(0, 4).toString("ascii") !== MAGIC) {
     throw new Error("Not a MultiZen archive");
@@ -193,6 +203,10 @@ export async function importProfile(
     plaintext.subarray(cursor, cursor + manifestLen).toString("utf8"),
   ) as ArchiveManifest;
   cursor += manifestLen;
+  if (manifest.version !== version || manifest.magic !== MAGIC) throw new Error("Not a MultiZen archive");
+  if (version < 3 && (manifest.profile.network !== undefined || manifest.proxies !== undefined)) throw networkError("NETWORK_ARCHIVE_INVALID");
+  const network = manifest.profile.network === undefined ? undefined : normalizeProfileNetwork(manifest.profile.network);
+  const proxies = validateArchiveProxies(networkProxyIds(network), manifest.proxies ?? []);
 
   // Preserve the original id when free (faithful move to another machine); mint
   // a fresh one if it's already taken here (duplicate import), OR if the
@@ -240,7 +254,16 @@ export async function importProfile(
     }
   }
 
-  return restored;
+  return { ...restored, network, ...(version === 3 ? { proxyArchive: proxies } : {}) };
+}
+
+function validateArchiveProxies(ids: string[], value: unknown): ArchivedProxy[] {
+  if (!Array.isArray(value) || value.length !== ids.length || new Set(value.map(p => p?.id)).size !== ids.length) throw networkError("NETWORK_ARCHIVE_INVALID");
+  return ids.map(id => {
+    const raw = value.find(p => p?.id === id);
+    if (!raw || typeof raw.name !== "string" || !raw.name.trim() || raw.name.length > 120) throw networkError("NETWORK_ARCHIVE_INVALID");
+    return { id, name: raw.name, endpoint: normalizeProxyEndpoint(raw.endpoint) };
+  });
 }
 
 /** Throw if the content's SHA-256 doesn't match the manifest entry. */

@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
 import type { JSX } from "react";
-import { Boxes, Command, Plug, Settings } from "lucide-react";
+import { Boxes, Command, Plug, Settings, Network } from "lucide-react";
 import { cn } from "../../lib/cn";
 
-export type Section = "profiles" | "mcp" | "settings";
+export type Section = "profiles" | "proxies" | "mcp" | "settings";
 
 interface Item {
   id: Section;
@@ -14,6 +14,7 @@ interface Item {
 
 const ITEMS: Item[] = [
   { id: "profiles", icon: Boxes, label: "profiles", kbd: "1" },
+  { id: "proxies", icon: Network, label: "proxies", kbd: "3" },
   { id: "mcp", icon: Plug, label: "mcp", kbd: "2" },
   { id: "settings", icon: Settings, label: "settings", kbd: "," },
 ];

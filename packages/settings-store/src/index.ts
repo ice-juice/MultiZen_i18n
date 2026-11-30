@@ -2,8 +2,8 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, unlinkS
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { BrowserEngine } from "@multizen/types";
-import { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy";
-export { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy";
+import { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy.js";
+export { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy.js";
 
 export type { BrowserEngine };
 
@@ -28,6 +28,7 @@ export interface AppSettings {
   /** Network route for application updates and browser-engine downloads. */
   appProxyMode: AppProxyMode;
   appProxyUrl: string;
+  appProxyId: string;
   /** Application display language, independent of every browser fingerprint. */
   uiLanguage: UiLanguage;
   /** Hide the main window in the system tray when its close button is used. */
@@ -73,6 +74,7 @@ export interface AppSettings {
 const DEFAULTS: AppSettings = {
   appProxyMode: "system",
   appProxyUrl: "",
+  appProxyId: "",
   uiLanguage: "system",
   closeToTray: true,
   startupInitialized: false,
@@ -116,6 +118,7 @@ export class SettingsStore {
     }
 
     const merged: AppSettings = { ...DEFAULTS, ...raw };
+    if (typeof merged.appProxyId !== "string" || !/^[a-zA-Z0-9_-]{0,128}$/.test(merged.appProxyId)) merged.appProxyId = "";
     if (!isAppProxyMode(merged.appProxyMode)) merged.appProxyMode = "system";
     try { merged.appProxyUrl = normalizeAppProxyUrl(merged.appProxyUrl); }
     catch { merged.appProxyUrl = ""; }
@@ -167,9 +170,15 @@ export class SettingsStore {
       throw Object.assign(new Error("Invalid application proxy mode"), { errorCode: "APP_PROXY_INVALID" });
     }
     if (Object.hasOwn(captured, "appProxyUrl")) captured.appProxyUrl = normalizeAppProxyUrl(captured.appProxyUrl);
+    if (Object.hasOwn(captured, "appProxyId") && (typeof captured.appProxyId !== "string" || !/^[a-zA-Z0-9_-]{0,128}$/.test(captured.appProxyId))) {
+      throw Object.assign(new Error("Invalid application proxy reference"), { errorCode: "APP_PROXY_INVALID" });
+    }
     const result = this.writes.then(async () => {
       const current = await this.load();
       const next = { ...current, ...captured };
+      if ((Object.hasOwn(captured, "appProxyMode") || Object.hasOwn(captured, "appProxyId")) && next.appProxyMode === "catalog" && !next.appProxyId) {
+        throw Object.assign(new Error("Application proxy reference required"), { errorCode: "APP_PROXY_INVALID" });
+      }
       if ((Object.hasOwn(captured, "appProxyMode") || Object.hasOwn(captured, "appProxyUrl")) && next.appProxyMode === "manual" && !next.appProxyUrl) {
         throw Object.assign(new Error("Application proxy endpoint required"), { errorCode: "APP_PROXY_INVALID" });
       }

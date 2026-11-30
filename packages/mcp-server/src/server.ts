@@ -21,6 +21,8 @@ import type {
   ProxyConfig,
 } from "@multizen/types";
 import { ActivityLog } from "./ActivityLog.js";
+import { normalizeProfileNetwork } from "@multizen/types";
+import type { ProfileNetworkState } from "@multizen/types";
 
 // ── Security gates (engine-independent, enforced in the MCP dispatch layer) ──
 
@@ -222,6 +224,7 @@ export interface BrowserDriver {
 }
 
 export interface MultizenMcpServerOptions {
+  network?: { state(id: string): ProfileNetworkState; testSaved(id: string): Promise<unknown> };
   profileManager: ProfileManager;
   browserDriver: BrowserDriver;
   /** Optional activity log; if not provided, a fresh one is created */
@@ -318,6 +321,7 @@ const ProxySchema = z.object({
   username: z.string().optional(),
   password: z.string().optional(),
 });
+const NetworkSchema = z.unknown().transform(value => normalizeProfileNetwork(value));
 
 /**
  * User-facing fingerprint knobs. We deliberately do NOT accept the raw
@@ -344,6 +348,7 @@ const FingerprintInputSchema = z
   .strict();
 
 const CreateProfileSchema = z.object({
+  network: NetworkSchema.optional(),
   name: z.string().min(1),
   notes: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -354,6 +359,7 @@ const CreateProfileSchema = z.object({
 });
 
 const UpdateProfileSchema = ProfileIdSchema.extend({
+  network: NetworkSchema.optional(),
   name: z.string().min(1).optional(),
   notes: z.string().optional(),
   tags: z.array(z.string()).optional(),
@@ -416,7 +422,7 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
     const startedAt = Date.now();
 
     try {
-      const result = await dispatch(name, args, { profileManager, browserDriver });
+      const result = await dispatch(name, args, { profileManager, browserDriver, network: opts.network });
       activityLog.finish(event, "ok", summarize(result), startedAt);
       return ok(result);
     } catch (e) {
@@ -436,6 +442,7 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
 }
 
 interface DispatchDeps {
+  network?: MultizenMcpServerOptions["network"];
   profileManager: ProfileManager;
   browserDriver: BrowserDriver;
 }
@@ -447,6 +454,17 @@ async function dispatch(
 ): Promise<unknown> {
   const { profileManager, browserDriver } = deps;
   switch (name) {
+    case "list_proxies": return { proxies: profileManager.proxies.list() };
+    case "get_profile_network": {
+      const input = ProfileIdSchema.parse(args); assertProfileExists(profileManager, input.profile_id);
+      if (!deps.network) throw new Error("NETWORK_UNAVAILABLE");
+      return deps.network.state(input.profile_id);
+    }
+    case "test_profile_network": {
+      const input = ProfileIdSchema.parse(args); assertProfileExists(profileManager, input.profile_id);
+      if (!deps.network) throw new Error("NETWORK_UNAVAILABLE");
+      return deps.network.testSaved(input.profile_id);
+    }
     case "list_profiles": {
       const profiles = profileManager.list().map((p) => ({
         ...p,
@@ -459,6 +477,7 @@ async function dispatch(
     case "create_profile": {
       const input = CreateProfileSchema.parse(args);
       const createInput: CreateProfileInput = {
+        network: input.network,
         name: input.name,
         notes: input.notes,
         tags: input.tags,
@@ -477,6 +496,7 @@ async function dispatch(
         id: created.id,
         name: created.name,
         proxy: redactedProxy(created.proxy),
+        network: created.network,
         fingerprint: fingerprintSummary(created.fingerprint),
       };
     }
@@ -486,6 +506,7 @@ async function dispatch(
       if (!existing) throw new Error(`Profile ${input.profile_id} not found`);
 
       const patch: UpdateProfileInput = {};
+      if (input.network !== undefined) patch.network = input.network;
       if (input.name !== undefined) patch.name = input.name;
       if (input.notes !== undefined) patch.notes = input.notes;
       if (input.tags !== undefined) patch.tags = input.tags;
@@ -501,6 +522,7 @@ async function dispatch(
         name: updated.name,
         tags: updated.tags,
         proxy: redactedProxy(updated.proxy),
+        network: updated.network,
         fingerprint: fingerprintSummary(updated.fingerprint),
         // Surface the caveat: a live browser keeps the old proxy/fingerprint.
         appliesOnNextLaunch: browserDriver.isRunning(input.profile_id),
@@ -703,7 +725,24 @@ const FINGERPRINT_JSON_SCHEMA = {
   },
 } as const;
 
+const NETWORK_JSON_SCHEMA = {
+  description: "Explicit network route. Proxy IDs come from list_proxies. Ordinary HTTP/SOCKS5 exit; anonymous HTTP/HTTPS/SOCKS5 upstream. Changes apply next launch. System/PAC inheritance is unsupported for environments.",
+  anyOf: [
+    { type: "object", required: ["version", "mode"], additionalProperties: false, properties: { version: { const: 1 }, mode: { enum: ["direct", "app"] } } },
+    { type: "object", required: ["version", "mode", "proxyId"], additionalProperties: false, properties: { version: { const: 1 }, mode: { const: "profile" }, proxyId: { type: "string" } } },
+    { type: "object", required: ["version", "mode", "upstream", "exitProxyId"], additionalProperties: false, properties: {
+      version: { const: 1 }, mode: { const: "chain" }, exitProxyId: { type: "string" }, upstream: { anyOf: [
+        { type: "object", required: ["source"], additionalProperties: false, properties: { source: { const: "app" } } },
+        { type: "object", required: ["source", "proxyId"], additionalProperties: false, properties: { source: { const: "catalog" }, proxyId: { type: "string" } } },
+      ] },
+    } },
+  ],
+} as const;
+
 const TOOL_DEFINITIONS = [
+  { name: "list_proxies", description: "List saved ordinary proxy IDs, protocols, addresses and authentication presence. Credentials are never returned. Manage proxy records in the desktop Proxy Management page.", inputSchema: { type: "object", properties: {} } },
+  { name: "get_profile_network", description: "Read saved and running route summaries and whether a restart is needed. No credentials.", inputSchema: { type: "object", required: ["profile_id"], properties: { profile_id: { type: "string" } } } },
+  { name: "test_profile_network", description: "Test the saved complete route against fixed public geo endpoints. Does not launch a browser or change routing. A stale result is not committed.", inputSchema: { type: "object", required: ["profile_id"], properties: { profile_id: { type: "string" } } } },
   {
     name: "list_profiles",
     description:
@@ -722,6 +761,7 @@ const TOOL_DEFINITIONS = [
         notes: { type: "string" },
         tags: { type: "array", items: { type: "string" } },
         proxy: PROXY_JSON_SCHEMA,
+        network: NETWORK_JSON_SCHEMA,
         fingerprint: FINGERPRINT_JSON_SCHEMA,
         seed: { type: "string", description: "Optional entropy seed for the native fingerprint noise." },
       },
@@ -824,6 +864,7 @@ const TOOL_DEFINITIONS = [
           description: "Proxy object to set, or null to clear. Omit to leave unchanged.",
           anyOf: [PROXY_JSON_SCHEMA, { type: "null" }],
         },
+        network: NETWORK_JSON_SCHEMA,
         fingerprint: FINGERPRINT_JSON_SCHEMA,
       },
     },

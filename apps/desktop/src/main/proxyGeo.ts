@@ -1,4 +1,5 @@
 import { request } from "node:https";
+import type { Agent } from "node:https";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import type { ProxyConfig } from "@multizen/types";
@@ -62,11 +63,11 @@ const PROVIDERS: readonly GeoProvider[] = [
  */
 export async function probeProxyGeo(
   proxy: ProxyConfig,
-  opts: { timeoutMs?: number } = {},
+  opts: { timeoutMs?: number; agent?: Agent } = {},
 ): Promise<ProxyGeoResult> {
   const proxyUrl = buildProxyUrl(proxy);
-  const agent =
-    proxy.type === "socks5" ? new SocksProxyAgent(proxyUrl) : new HttpsProxyAgent(proxyUrl);
+  const agent = opts.agent ?? (
+    proxy.type === "socks5" ? new SocksProxyAgent(proxyUrl) : new HttpsProxyAgent(proxyUrl));
   const timeoutMs = opts.timeoutMs ?? 10000;
   // `timeoutMs` bounds the WHOLE probe, not each provider. Each provider gets
   // only the remaining budget, so a dead/black-holing proxy can't stall the
@@ -76,6 +77,7 @@ export async function probeProxyGeo(
   const deadline = Date.now() + timeoutMs;
 
   const errors: string[] = [];
+  let transportError: Error | undefined;
   for (const provider of PROVIDERS) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
@@ -90,14 +92,17 @@ export async function probeProxyGeo(
         // Round-trip through the proxy for the request that actually landed —
         // no extra request, just timing the probe we already run.
         result.latencyMs = Date.now() - started;
+        if (!opts.agent) agent.destroy();
         return result;
       }
       errors.push(`${provider.name}: unexpected payload`);
     } catch (e) {
+      if (typeof (e as { errorCode?: string }).errorCode === "string") transportError = e as Error;
       errors.push(`${provider.name}: ${(e as Error).message}`);
     }
   }
-  throw classifyProxyError(errors);
+  if (!opts.agent) agent.destroy();
+  throw transportError ?? classifyProxyError(errors);
 }
 
 export class ProxyProbeError extends Error {
@@ -154,7 +159,7 @@ export function classifyProxyError(errors: string[]): ProxyProbeError {
 }
 
 /** GET a URL through the proxy agent and parse the JSON body. */
-function fetchJson(url: string, agent: HttpsProxyAgent<string> | SocksProxyAgent, timeoutMs: number): Promise<unknown> {
+function fetchJson(url: string, agent: Agent | HttpsProxyAgent<string> | SocksProxyAgent, timeoutMs: number): Promise<unknown> {
   return new Promise<unknown>((resolve, reject) => {
     const req = request(
       url,
@@ -293,6 +298,7 @@ function buildProxyUrl(p: ProxyConfig): string {
       : p.username
         ? `${encodeURIComponent(p.username)}@`
         : "";
-  const scheme = p.type === "socks5" ? "socks5" : "http";
-  return `${scheme}://${auth}${p.host}:${p.port}`;
+  const scheme = p.type === "socks5" ? "socks5h" : "http";
+  const host = p.host.includes(":") && !p.host.startsWith("[") ? `[${p.host}]` : p.host;
+  return `${scheme}://${auth}${host}:${p.port}`;
 }

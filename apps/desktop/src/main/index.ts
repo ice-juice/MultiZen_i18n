@@ -51,7 +51,10 @@ import type { UiLanguage, UiErrorDetails, UiErrorEnvelope } from "../shared/i18n
 import { AppLifecycle } from "./AppLifecycle";
 import { TrayService } from "./TrayService";
 import { StartupService } from "./StartupService";
-import { applyAppProxy, initializeAppProxy, testAppProxy } from "./AppNetwork";
+import { applyAppProxy, initializeAppProxy, testAppProxy, setAppProxyCatalogResolver, applicationProxyEndpoint } from "./AppNetwork";
+import { ProfileNetworkService } from "./ProfileNetworkService";
+import { proxySecrets } from "./proxySecrets";
+import { networkProxyIds, type CatalogProxyInput, type ProfileNetwork } from "@multizen/types";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -129,6 +132,7 @@ function sendToRenderer(channel: string, ...args: unknown[]): void {
 }
 
 let profileManager: ProfileManager;
+let profileNetwork: ProfileNetworkService;
 let browserDriver: EngineRouter;
 let engineRegistry: EngineRegistry;
 let updater: UpdaterService;
@@ -181,7 +185,7 @@ const lifecycle = new AppLifecycle({
     await httpTransport?.drain();
     await languageService?.get();
   },
-  closeBrowsers: async () => { await browserDriver?.closeAll(); },
+  closeBrowsers: async () => { try { await browserDriver?.closeAll(); } finally { await profileNetwork?.closeAll(); } },
   stopTransport: async () => { await httpTransport?.stop(); },
   closeStore: () => profileManager?.close(),
   destroyTray: () => trayService?.destroy(),
@@ -223,6 +227,12 @@ function handle(channel: string, listener: Parameters<typeof ipcMain.handle>[1])
 
 function requestQuit(): void { void lifecycle.requestQuit(); }
 
+function notifyNetworkChanged(): void {
+  // Inherited routes depend on settings/catalog revisions as well as profile JSON.
+  for (const profile of profileManager.list()) if (profile.network?.mode === "app" || (profile.network?.mode === "chain" && profile.network.upstream.source === "app")) profileManager.setProxyCountry(profile.id, null);
+  sendToRenderer("network:changed");
+}
+
 let settingUpdates: Promise<unknown> = Promise.resolve();
 function updateAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
   const update = settingUpdates.then(async () => {
@@ -231,10 +241,12 @@ function updateAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
       throw Object.assign(new Error("Tray unavailable"), { errorCode: "TRAY_UNAVAILABLE" });
     }
     const previousNetwork = cachedSettings!;
-    const changesNetwork = patch && (Object.hasOwn(patch, "appProxyMode") || Object.hasOwn(patch, "appProxyUrl"));
+    const changesNetwork = patch && (Object.hasOwn(patch, "appProxyMode") || Object.hasOwn(patch, "appProxyUrl") || Object.hasOwn(patch, "appProxyId"));
     try {
       if (changesNetwork) await applyAppProxy({ ...previousNetwork, ...patch });
-      return await languageService.updateSettings(patch);
+      const saved = await languageService.updateSettings(patch);
+      if (changesNetwork) notifyNetworkChanged();
+      return saved;
     }
     catch (error) {
       if (changesNetwork) await initializeAppProxy(previousNetwork);
@@ -340,6 +352,20 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   const extensionStoreRoot = join(dataRoot, "extension-store");
 
   settingsStore = new SettingsStore(defaultSettingsPath(userData));
+  profileManager = new ProfileManager({ dbPath: join(dataRoot, "profiles.db"), profilesRoot: join(dataRoot, "profiles"), proxySecrets, migrationSettingsPath: defaultSettingsPath(userData) });
+  setAppProxyCatalogResolver(id => profileManager.proxies.resolve(id));
+  profileNetwork = new ProfileNetworkService({ profiles: profileManager, getApplicationRoute: () => {
+    const settings = cachedSettings!;
+    if (settings.appProxyMode === "system" || settings.appProxyMode === "direct") return { mode: settings.appProxyMode };
+    return { mode: "proxy", endpoint: applicationProxyEndpoint(settings)!,
+      ...(settings.appProxyMode === "catalog" ? { id: settings.appProxyId, revision: profileManager.proxies.get(settings.appProxyId).revision } : {}) };
+  } });
+  profileManager.proxies.setExternalUsageProvider(id => [
+    ...(cachedSettings?.appProxyMode === "catalog" && cachedSettings.appProxyId === id
+      ? [{ kind: "application" as const, id: "application", name: "MultiZen", role: "upstream" as const }] : []),
+    ...profileNetwork.usage(id),
+  ]);
+  profileManager.proxies.onChanged(() => notifyNetworkChanged());
   languageService = new LanguageService({
     store: settingsStore,
     getSystemLocale: () => app.getLocale(),
@@ -391,11 +417,6 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   if (cachedSettings?.closeToTray && !trayService.enable()) {
     dialog.showErrorBox(nativeText("tray.tooltip"), nativeText("tray.unavailable"));
   }
-
-  profileManager = new ProfileManager({
-    dbPath: join(dataRoot, "profiles.db"),
-    profilesRoot: join(dataRoot, "profiles"),
-  });
 
   // Reclaim shared store entries no profile references any more (e.g. left by a
   // crash mid-delete) plus stale staging dirs. Best-effort; never blocks startup.
@@ -515,6 +536,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
 
   const chromiumDriver = new ChromiumBrowserDriver({
     profileManager,
+    networkService: profileNetwork,
     engineRegistry,
     getDefaultEngine: () => cachedSettings?.browserEngine ?? "cloakbrowser",
     extensionStoreRoot,
@@ -577,12 +599,17 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   // lazily on the first Camoufox launch, keeping camoufox-js out of startup.
   browserDriver = new EngineRouter({
     profileManager,
+    networkService: profileNetwork,
     engineRegistry,
     getDefaultEngine: () => cachedSettings?.browserEngine ?? "cloakbrowser",
     chromiumDriver,
   });
 
-  const mcp = createMultizenMcpServer({ profileManager, browserDriver, runOperation: operation => lifecycle.run(operation) });
+  const mcpNetwork = {
+    state: (id: string) => { const profile = profileManager.get(id); if (!profile) throw new Error("PROFILE_NOT_FOUND"); return profileNetwork.state(profile); },
+    testSaved: (id: string) => profileNetwork.testSaved(id),
+  };
+  const mcp = createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, runOperation: operation => lifecycle.run(operation) });
   activityLog = mcp.activityLog;
 
   // Forward activity events to renderer
@@ -620,7 +647,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
       // that reuses the same profileManager/browserDriver AND the shared
       // activityLog, so every transport's tool calls land in the one live feed.
       await httpTransport.start(
-        () => createMultizenMcpServer({ profileManager, browserDriver, activityLog, runOperation: operation => lifecycle.run(operation) }).server,
+        () => createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, activityLog, runOperation: operation => lifecycle.run(operation) }).server,
       );
     } catch (e) {
       // Port collision is non-fatal — log and continue
@@ -634,11 +661,12 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     profileManager.list().map((p) => ({
       ...p,
       isRunning: browserDriver.isRunning(p.id),
+      networkState: p.network ? profileNetwork.state(profileManager.get(p.id)!) : undefined,
       engine: resolveEngine(p.engine, cachedSettings?.browserEngine ?? "cloakbrowser"),
     })),
   );
   handle("profiles:get", (_e, id: string) => profileManager.get(id));
-  handle("profiles:create", (_e, input: Parameters<ProfileManager["create"]>[0]) =>
+  uiHandle("profiles:create", "PROFILE_UPDATE_FAILED", (_e, input: Parameters<ProfileManager["create"]>[0]) =>
     profileManager.create({
       ...input,
       // New profiles inherit the app-wide default engine unless one was picked.
@@ -659,7 +687,10 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
           throw Object.assign(new Error("Stop the profile before changing its engine."), { errorCode: "PROFILE_RUNNING_ENGINE_CHANGE" });
         }
       }
-      return profileManager.update(id, patch);
+      const before = profileManager.get(id);
+      const updated = profileManager.update(id, patch);
+      if (JSON.stringify(before?.network) !== JSON.stringify(updated.network) || JSON.stringify(before?.proxy) !== JSON.stringify(updated.proxy)) sendToRenderer("network:changed");
+      return updated;
     },
   );
   handle("profiles:delete", async (_e, id: string) => {
@@ -681,6 +712,57 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   uiHandle("settings:testProxy", "APP_PROXY_TEST_FAILED", async () => {
     await settingUpdates;
     return testAppProxy();
+  });
+
+  // Catalog mutations share the settings queue so a referenced proxy cannot be
+  // deleted or changed concurrently with the application binding transaction.
+  const catalogWrite = <T>(operation: () => T | Promise<T>): Promise<T> => {
+    const pending = settingUpdates.then(operation);
+    settingUpdates = pending.then(() => {}, () => {});
+    return pending;
+  };
+  uiHandle("network:list", "NETWORK_INVALID", () => profileManager.proxies.list().map(proxy => ({ ...proxy, usage: profileManager.proxies.usage(proxy.id) })));
+  uiHandle("network:create", "PROXY_CONFIG_INVALID", (_event, input: CatalogProxyInput) => catalogWrite(() => {
+    const created = profileManager.proxies.create(input); sendToRenderer("network:changed"); return created;
+  }));
+  uiHandle("network:update", "PROXY_CONFIG_INVALID", (_event, id: string, revision: number, input: CatalogProxyInput) => catalogWrite(async () => {
+    const selected = cachedSettings?.appProxyMode === "catalog" && cachedSettings.appProxyId === id;
+    try {
+      if (selected) {
+        const draft = profileManager.proxies.preview(input, id);
+        if (draft.username || draft.password) throw Object.assign(new Error("PROXY_UPSTREAM_AUTH_UNSUPPORTED"), { errorCode: "PROXY_UPSTREAM_AUTH_UNSUPPORTED" });
+        const host = draft.host.includes(":") ? `[${draft.host}]` : draft.host;
+        await applyAppProxy({ appProxyMode: "manual", appProxyUrl: `${draft.type}://${host}:${draft.port}` });
+      }
+      return profileManager.proxies.update(id, revision, input);
+    } catch (error) { if (selected) await initializeAppProxy(cachedSettings!); throw error; }
+  }));
+  uiHandle("network:delete", "PROXY_IN_USE", (_event, id: string, revision: number) => catalogWrite(() => profileManager.proxies.delete(id, revision)));
+  uiHandle("network:adoptProfile", "PROXY_CONFIG_INVALID", (_event, id: string, name: string) => catalogWrite(() => {
+    const updated = profileManager.adoptLegacyProxy(id, name); sendToRenderer("network:changed"); return updated;
+  }));
+  uiHandle("network:adoptApplication", "PROXY_CONFIG_INVALID", (_event, name: string) => catalogWrite(async () => {
+    if (cachedSettings?.appProxyMode !== "manual") throw Object.assign(new Error("NETWORK_LEGACY_CONFLICT"), { errorCode: "NETWORK_LEGACY_CONFLICT" });
+    const endpoint = applicationProxyEndpoint(cachedSettings)!;
+    const created = profileManager.proxies.create({ name, ...endpoint });
+    try {
+      const saved = await languageService.updateSettings({ appProxyMode: "catalog", appProxyId: created.id });
+      notifyNetworkChanged(); return saved;
+    } catch (error) { profileManager.proxies.delete(created.id, created.revision); throw error; }
+  }));
+  uiHandle("network:testEndpoint", "PROXY_TEST_FAILED", (_event, input: CatalogProxyInput, id?: string) => profileNetwork.testEndpoint(profileManager.proxies.preview(input, id), id));
+  uiHandle("network:testCatalog", "PROXY_TEST_FAILED", async (_event, id: string) => {
+    const before = profileManager.proxies.get(id);
+    const result = await profileNetwork.testEndpoint(profileManager.proxies.resolve(id), id);
+    return { ...result, revision: before.revision, stale: profileManager.proxies.get(id).revision !== before.revision };
+  });
+  uiHandle("network:preview", "NETWORK_INVALID", (_event, network?: ProfileNetwork) => profileNetwork.resolve({ network }).summary);
+  uiHandle("network:testDraft", "PROXY_TEST_FAILED", (_event, network?: ProfileNetwork) => profileNetwork.testDraft(network));
+  uiHandle("network:testSaved", "PROXY_TEST_FAILED", (_event, id: string) => profileNetwork.testSaved(id));
+  uiHandle("network:testRunning", "PROXY_TEST_FAILED", (_event, id: string) => profileNetwork.testRunning(id));
+  uiHandle("network:state", "NETWORK_INVALID", (_event, id: string) => {
+    const profile = profileManager.get(id); if (!profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { errorCode: "PROFILE_NOT_FOUND" });
+    return profileNetwork.state(profile);
   });
   const verifyStartupSender = (event: Electron.IpcMainInvokeEvent): void => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
@@ -929,13 +1011,9 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
       profileId?: string,
     ): Promise<{ ok: true; geo: ProxyGeoResult } | ({ ok: false; error: string } & UiErrorDetails)> => {
       try {
-        const geo = await probeProxyGeo(proxy);
-        // Persist the resolved country onto the profile (if one was given)
-        // so the GUI flag chip can render it without waiting for next
-        // launch. Lower-cased for the flag-icons CSS class.
-        if (profileId && geo.country) {
-          profileManager.setProxyCountry(profileId, geo.country.toLowerCase());
-        }
+        // Legacy form calls are draft tests. Never commit their results onto a
+        // saved profile, even when the old caller supplied a profileId.
+        const { geo } = await profileNetwork.testDraft(undefined, proxy);
         return { ok: true, geo };
       } catch (e) {
         return { ok: false, error: (e as Error).message, errorCode: (e as { errorCode?: string }).errorCode ?? "PROXY_TEST_FAILED" };
@@ -966,7 +1044,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
           dir: storeEntryDir(extensionStoreRoot, e.id, e.version),
         }));
       try {
-        await exportProfile(profile, passphrase, result.filePath, { extensions });
+        await exportProfile(profile, passphrase, result.filePath, { extensions, proxies: profileManager.proxies.archive(networkProxyIds(profile.network)) });
         return { ok: true, path: result.filePath };
       } catch (e) {
         return { ok: false, reason: e instanceof Error ? e.message : String(e), errorCode: "ARCHIVE_EXPORT_FAILED" };
@@ -1017,7 +1095,9 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
         // Insert the row verbatim so the DB entry points at the restored files
         // (the old create()-based path minted a new id/dataDir and orphaned the
         // cookies/logins that were just restored).
-        const inserted = profileManager.insertImported(restored);
+        const inserted = restored.proxyArchive
+          ? profileManager.insertImportedNetwork(restored, restored.proxyArchive)
+          : profileManager.insertImported(restored);
         return { ok: true, id: inserted.id };
       } catch (e) {
         return { ok: false, reason: (e as Error).message, errorCode: archiveErrorCode(e) };
@@ -1077,11 +1157,10 @@ async function backfillProxyCountries(): Promise<void> {
   const profiles = profileManager.list();
   for (const summary of profiles) {
     if (!lifecycle.isRunning) break;
-    if (!summary.proxy || summary.proxyCountry) continue;
+    if ((!summary.proxy && !summary.network) || summary.proxyCountry || summary.network?.mode === "direct") continue;
     try {
-      const geo = await probeProxyGeo(summary.proxy, { timeoutMs: 6000 });
-      if (geo.country && lifecycle.isRunning) {
-        profileManager.setProxyCountry(summary.id, geo.country.toLowerCase());
+      const { geo, stale } = await profileNetwork.testSaved(summary.id);
+      if (!stale && geo.country && lifecycle.isRunning) {
         // Nudge the renderer so it refetches the list and re-renders flags.
         sendToRenderer("profiles:proxy-country-updated", {
           id: summary.id,

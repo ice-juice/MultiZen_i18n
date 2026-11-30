@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { Pill } from "../atoms";
 import { LanguageSwitcher } from "./LanguageSwitcher";
-import { AppProxySettings } from "./AppProxySettings";
 import type { TFunction } from "i18next";
 import { relativeTime } from "../../lib/relativeTime";
 import { formatUiError } from "../../i18n/errors";
@@ -30,12 +29,14 @@ import type {
 } from "../../types";
 
 interface Props {
+  onOpenProxy?: () => void;
   onImport: () => void;
 }
 
-export function Settings({ onImport }: Props): JSX.Element {
+export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
   const { t, i18n } = useTranslation("settings");
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [proxyNames, setProxyNames] = useState<Record<string, string>>({});
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [copied, setCopied] = useState(false);
   const [tokenCopied, setTokenCopied] = useState(false);
@@ -51,6 +52,7 @@ export function Settings({ onImport }: Props): JSX.Element {
   useEffect(() => {
     if (!window.multizen) return;
     void window.multizen.settings.get().then(setSettings);
+    void window.multizen.network?.list().then(items => setProxyNames(Object.fromEntries(items.map(p => [p.id, p.name])))).catch(() => {});
     void window.multizen.system.info().then(setInfo);
     void window.multizen.update.status().then(setUpdateStatus);
     void window.multizen.update.lastChecked().then(setLastChecked);
@@ -128,7 +130,12 @@ export function Settings({ onImport }: Props): JSX.Element {
         </div>
 
         <div className="mb-4"><LanguageSwitcher /></div>
-        <AppProxySettings initialSettings={settings} />
+        <section className="rounded-xl border border-white/10 p-4 mb-4 text-xs text-slate-400">
+          <p className="font-medium text-slate-200 mb-1">{t("network.title")}</p>
+          <p>{t("network.description")}</p>
+          <p className="mt-2 break-all">{settings.appProxyMode === "catalog" ? `${t("proxy:manager.programCatalog")} · ${proxyNames[settings.appProxyId] ?? t("proxy:manager.missingProxy")}` : settings.appProxyMode === "manual" ? settings.appProxyUrl : settings.appProxyMode === "direct" ? t("proxy:manager.direct") : t("network.system")}</p>
+          <button type="button" onClick={onOpenProxy} className="mt-3 rounded-lg bg-purple-500/20 px-3 py-2 text-purple-200">{t("proxy:manager.openManager")}</button>
+        </section>
 
         <LifecycleSettings
           closeToTray={settings.closeToTray}
