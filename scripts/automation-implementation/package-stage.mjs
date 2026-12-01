@@ -61,7 +61,10 @@ const config = {
   ...(installer ? { nsis: { include: join(desktop, 'packaging/windows/x64.nsh'),
     installerLanguages: ['en_US', 'zh_CN', 'zh_TW'], displayLanguageSelector: true,
     runAfterFinish: false, deleteAppDataOnUninstall: false } } : {}),
-  extraResources: ['xray', 'tray', 'companion', 'linux'].map(name => ({ from: join(appDir, 'resources', name), to: name === 'linux' ? 'linux-sandbox' : name })),
+  extraResources: [
+    ...['xray', 'tray', 'companion', 'linux'].map(name => ({ from: join(appDir, 'resources', name), to: name === 'linux' ? 'linux-sandbox' : name })),
+    { from: join(repo, 'LICENSE'), to: 'LICENSE' },
+  ],
 };
 const configPath = join(stage, 'packager.json');
 await writeFile(configPath, JSON.stringify(config, null, 2));
