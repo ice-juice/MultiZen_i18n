@@ -1,13 +1,14 @@
-import type { JSHandle } from "playwright-core";
+import type { Frame, JSHandle } from "playwright-core";
 import { SnapshotRegistry } from "./SnapshotRegistry.js";
 import { readDom } from "./dom.js";
 import { AutomationExecutionError, type ActionResult, type AutomationPageProvider, type BatchResult,
   type BorrowedAutomationPage, type BrowserAction, type ExecutionOptions, type PageAssertion,
-  type PageScope, type ResolvedElement, type SnapshotOptions } from "./types.js";
+  type NavigationTimingTelemetry, type PageScope, type ResolvedElement, type SnapshotOptions } from "./types.js";
 
 export class PlaywrightExecutor {
   readonly snapshots: SnapshotRegistry;
-  constructor(private readonly options: { pages: AutomationPageProvider; snapshots?: SnapshotRegistry }) {
+  constructor(private readonly options: { pages: AutomationPageProvider; snapshots?: SnapshotRegistry;
+    now?: () => number; monotonicNow?: () => number }) {
     this.snapshots = options.snapshots ?? new SnapshotRegistry();
   }
   async snapshot(scope: PageScope, options: SnapshotOptions = {}) {
@@ -48,13 +49,37 @@ export class PlaywrightExecutor {
   async assert(scope: PageScope, assertion: PageAssertion): Promise<ActionResult> {
     return this.execute(scope, { op: "assert", assertion });
   }
+  /** Read-only timing observation, also usable after a host-owned navigation. */
+  async navigationTiming(scope: PageScope): Promise<NavigationTimingTelemetry> {
+    let lease: BorrowedAutomationPage | undefined;
+    try {
+      lease = await this.options.pages.borrow(scope);
+      return await readNavigationTiming(lease);
+    } catch { return missingNavigation("missing", "ENVIRONMENT_CHANGED"); }
+    finally { await lease?.release().catch(() => {}); }
+  }
   async execute(scope: PageScope, action: BrowserAction, options: ExecutionOptions = {}): Promise<ActionResult> {
     let lease: BorrowedAutomationPage | undefined, target: ResolvedElement | undefined, documentHandle: JSHandle<Document> | undefined;
     let dispatched = false;
+    const monotonicNow = this.options.monotonicNow ?? (() => performance.now());
+    const startedAt = (this.options.now ?? Date.now)(), startedMonoMs = monotonicNow();
+    let dispatchStartedMonoMs: number | undefined, outcome: ActionResult | undefined;
+    let navigationObserved = false, navigationTrackingAvailable = true, navigationListener: ((frame: Frame) => void) | undefined;
+    const result = (value: ActionResult) => { outcome = value; return value; };
     try {
       const timeout = Math.min(30000, Math.max(1, options.timeoutMs ?? 5000));
       lease = await this.options.pages.borrow(scope);
       this.check(lease, options.signal);
+      if (options.onTelemetry && options.collectNavigationTiming) {
+        // Existing Playwright events identify when a diagnostic read is useful.
+        // Ordinary fill/check/assert steps must not pay another browser round trip.
+        navigationListener = frame => {
+          try { if (lease && frame === lease.page.mainFrame()) navigationObserved = true; }
+          catch { navigationTrackingAvailable = false; }
+        };
+        try { lease.page.on("framenavigated", navigationListener); }
+        catch { navigationTrackingAvailable = false; }
+      }
       if (action.op === "assert" || action.op === "wait_for") {
         const duration = action.op === "wait_for" ? action.timeoutMs ?? timeout : 0;
         if (!Number.isFinite(duration) || duration < 0 || duration > 30000) throw new AutomationExecutionError("INVALID_INPUT");
@@ -69,9 +94,9 @@ export class PlaywrightExecutor {
             if (action.op !== "wait_for" || !(error instanceof AutomationExecutionError) || error.code !== "TARGET_NOT_FOUND") throw error;
             passed = false;
           }
-          if (passed) return { status: "completed", dispatched: false, assertion: { passed: true } };
-          if (action.op === "assert") return { status: "completed", dispatched: false, code: "ASSERTION_FAILED", assertion: { passed: false } };
-          if (Date.now() >= deadline) return { status: "not_dispatched", dispatched: false, code: "WAIT_TIMEOUT", assertion: { passed: false } };
+          if (passed) return result({ status: "completed", dispatched: false, assertion: { passed: true } });
+          if (action.op === "assert") return result({ status: "completed", dispatched: false, code: "ASSERTION_FAILED", assertion: { passed: false } });
+          if (Date.now() >= deadline) return result({ status: "not_dispatched", dispatched: false, code: "WAIT_TIMEOUT", assertion: { passed: false } });
           await new Promise<void>((resolve) => setTimeout(resolve, Math.min(50, Math.max(1, deadline - Date.now()))));
         }
       }
@@ -88,7 +113,7 @@ export class PlaywrightExecutor {
         mutate = () => target!.handle.fill(action.text, { timeout });
       } else if (action.op === "set_checked") {
         if (!target || typeof action.checked !== "boolean" || !["checkbox", "radio", "switch"].includes(target.expected.role)) throw new AutomationExecutionError("INVALID_INPUT");
-        if (target.expected.checked === action.checked) return { status: "completed", dispatched: false, result: { changed: false } };
+        if (target.expected.checked === action.checked) return result({ status: "completed", dispatched: false, result: { changed: false } });
         mutate = () => target!.handle.setChecked(action.checked, { timeout });
       } else if (action.op === "select_option") {
         if (!target || (action.value === undefined) === (action.label === undefined)) throw new AutomationExecutionError("INVALID_INPUT");
@@ -111,6 +136,7 @@ export class PlaywrightExecutor {
       // No await or browser read may be added between admission and dispatch.
       options.beforeDispatch?.({ scope, action, frameId: target?.frameId, snapshotId: target?.snapshotId, ref: target?.ref });
       dispatched = true;
+      dispatchStartedMonoMs = monotonicNow();
       // A headful background tab may suspend rAF and stall Playwright's
       // stability checks. Activate only this explicitly scoped task tab;
       // do not emulate focus, override its fingerprint, or choose a new tab.
@@ -125,12 +151,33 @@ export class PlaywrightExecutor {
       await mutate();
       // Never race this promise against cancellation: the caller must keep its
       // environment lock until the actual browser invocation settles.
-      return { status: "completed", dispatched: true, result: { url: lease.page.url() } };
+      return result({ status: "completed", dispatched: true, result: { url: lease.page.url() } });
     } catch (error) {
-      if (dispatched) return { status: "outcome_unknown", dispatched: true, code: "OUTCOME_UNKNOWN" };
-      return { status: "not_dispatched", dispatched: false,
-        code: error instanceof AutomationExecutionError ? error.code : typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "EXECUTION_ERROR" };
+      if (dispatched) return result({ status: "outcome_unknown", dispatched: true, code: "OUTCOME_UNKNOWN" });
+      return result({ status: "not_dispatched", dispatched: false,
+        code: error instanceof AutomationExecutionError ? error.code : typeof (error as { code?: unknown })?.code === "string" ? (error as { code: string }).code : "EXECUTION_ERROR" });
     } finally {
+      const settledMonoMs = monotonicNow();
+      if (lease && navigationListener) {
+        try { lease.page.off("framenavigated", navigationListener); }
+        catch { navigationTrackingAvailable = false; }
+      }
+      if (options.onTelemetry) {
+        // Read only after the browser action has settled. Failure or navigation
+        // during this optional observation must never reclassify that action.
+        const diagnosticStarted = monotonicNow();
+        const navigation = options.collectNavigationTiming
+          ? !lease ? missingNavigation("missing", "ENVIRONMENT_CHANGED")
+            : !navigationTrackingAvailable ? missingNavigation("missing", "TIMING_UNAVAILABLE")
+              : navigationObserved ? await readNavigationTiming(lease) : missingNavigation("not_observed", "NO_NEW_NAVIGATION")
+          : missingNavigation("not_requested");
+        try { options.onTelemetry({ startedAt, startedMonoMs, clockDomain: "node_performance",
+          durationMs: elapsed(startedMonoMs, settledMonoMs),
+          dispatchDurationMs: dispatchStartedMonoMs === undefined ? null : elapsed(dispatchStartedMonoMs, settledMonoMs),
+          diagnosticDurationMs: elapsed(diagnosticStarted, monotonicNow()),
+          status: outcome?.status ?? (dispatched ? "outcome_unknown" : "not_dispatched"), dispatched, navigation }); }
+        catch { /* Observation cannot affect side effects or their settlement. */ }
+      }
       await documentHandle?.dispose().catch(() => {});
       await target?.release().catch(() => {});
       await lease?.release();
@@ -150,4 +197,43 @@ export class PlaywrightExecutor {
     return { status: "completed", actions: results, completed, nextIndex: actions.length, unattempted: 0 };
   }
   dispose() { this.snapshots.dispose(); }
+}
+
+function elapsed(start: number, end: number): number | null {
+  return Number.isFinite(start) && Number.isFinite(end) && end >= start ? end - start : null;
+}
+
+function missingNavigation(availability: NavigationTimingTelemetry["availability"], reason?: NavigationTimingTelemetry["reason"]): NavigationTimingTelemetry {
+  return { availability, source: "performance_navigation", scope: "main_frame_current_document", navigationId: null,
+    timeOriginMs: null, startTimeMs: null, domContentLoadedMs: null, loadMs: null, responseMs: null, ...(reason ? { reason } : {}) };
+}
+
+async function readNavigationTiming(lease: BorrowedAutomationPage): Promise<NavigationTimingTelemetry> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = Symbol("timing_timeout");
+  try {
+    lease.assertCurrent();
+    // No URL, document text, script source, headers or frame content crosses
+    // this boundary. Main-frame observation is intentionally narrow.
+    const read = lease.page.evaluate(() => {
+      if (typeof performance.getEntriesByType !== "function") return { supported: false as const };
+      const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+      if (!navigation) return { supported: true as const, present: false as const };
+      return { supported: true as const, present: true as const, timeOrigin: performance.timeOrigin,
+        startTime: navigation.startTime, domContentLoaded: navigation.domContentLoadedEventEnd,
+        load: navigation.loadEventEnd, response: navigation.responseEnd };
+    });
+    const data = await Promise.race([read, new Promise<typeof timedOut>(resolve => { timeout = setTimeout(() => resolve(timedOut), 250); })]);
+    if (data === timedOut) return missingNavigation("missing", "TIMING_TIMEOUT");
+    lease.assertCurrent();
+    if (!data?.supported) return missingNavigation("unsupported", "TIMING_UNAVAILABLE");
+    if (!data.present) return missingNavigation("missing", "NO_NAVIGATION_ENTRY");
+    if (!Number.isFinite(data.timeOrigin) || data.timeOrigin < 0 || !Number.isFinite(data.startTime) || data.startTime < 0)
+      return missingNavigation("missing", "TIMING_UNAVAILABLE");
+    const milestone = (value: number) => Number.isFinite(value) && value > 0 && value >= data.startTime ? value - data.startTime : null;
+    return { availability: "available", source: "performance_navigation", scope: "main_frame_current_document",
+      navigationId: `${data.timeOrigin}:${data.startTime}`, timeOriginMs: data.timeOrigin, startTimeMs: data.startTime,
+      domContentLoadedMs: milestone(data.domContentLoaded), loadMs: milestone(data.load), responseMs: milestone(data.response) };
+  } catch { return missingNavigation("missing", "TIMING_UNAVAILABLE"); }
+  finally { if (timeout !== undefined) clearTimeout(timeout); }
 }

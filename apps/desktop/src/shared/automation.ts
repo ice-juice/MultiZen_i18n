@@ -4,6 +4,10 @@ import type { JevRulesReadResult } from "../main/automation/JevRuleStore";
 import type { RuleEditorMethod, RuleEditorResult } from "../main/automation/ExternalRuleEditor";
 
 export type { RuleEditorMethod, RuleEditorResult };
+export type { GetAutomationReportInput, AutomationListTasksInput, AutomationTraceInput } from "../main/automation/AutomationReportTypes";
+export type AutomationReport = ReturnType<import("../main/automation/AutomationReportStore").AutomationReportStore["getReport"]>;
+export type AutomationReportTasks = ReturnType<import("../main/automation/AutomationReportStore").AutomationReportStore["listTasks"]>;
+export type AutomationReportTrace = ReturnType<import("../main/automation/AutomationReportStore").AutomationReportStore["trace"]>;
 export type AutomationProfileStatus = ProfileAutomationState & {
   effectiveMode: "standard" | "jev";
   reason?: string;

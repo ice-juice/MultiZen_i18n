@@ -15,7 +15,8 @@ import { UI_ERROR_MESSAGE_PREFIX } from "../shared/i18n/types";
 import type {VlessInput,VlessSummary,XrayInstance,XrayState} from "@multizen/types";
 import type { CatalogProxyInput, CatalogProxySummary, ProxyUsage, ProfileNetwork, NetworkRouteSummary, ProfileNetworkState } from "@multizen/types";
 import type { StartupStatus } from "../shared/startup";
-import type { AutomationProfileStatus, JevUiStatus, RuleEditorMethod, RuleEditorResult } from "../shared/automation";
+import type { AutomationProfileStatus, JevUiStatus, RuleEditorMethod, RuleEditorResult,
+  GetAutomationReportInput, AutomationListTasksInput, AutomationTraceInput, AutomationReport, AutomationReportTasks, AutomationReportTrace } from "../shared/automation";
 import type {
   BrowserEngine,
   ChromiumStatus,
@@ -93,6 +94,9 @@ const api = {
     profileSet: (id: string, revision: number, enabled: boolean): Promise<AutomationProfileStatus> => invokeUi("automation:profile:set", id, revision, enabled),
     jobs: (): Promise<unknown[]> => invokeUi("automation:jobs:list"),
     cancel: (profileId: string, jobId: string): Promise<unknown> => invokeUi("automation:jobs:cancel", profileId, jobId),
+    getReport: (input: GetAutomationReportInput): Promise<AutomationReport> => invokeUi("automation:reports:get", input),
+    listTasks: (input: AutomationListTasksInput = {}): Promise<AutomationReportTasks> => invokeUi("automation:reports:list", input),
+    trace: (input: AutomationTraceInput): Promise<AutomationReportTrace> => invokeUi("automation:reports:trace", input),
   },
   jev: {
     status: (): Promise<JevUiStatus> => invokeUi("jev:status"),

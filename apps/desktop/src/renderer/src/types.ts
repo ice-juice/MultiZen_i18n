@@ -74,6 +74,9 @@ export interface MultizenApi {
     profileSet(id: string, revision: number, enabled: boolean): Promise<import("../../shared/automation").AutomationProfileStatus>;
     jobs(): Promise<unknown[]>;
     cancel(profileId: string, jobId: string): Promise<unknown>;
+    getReport(input: import("../../shared/automation").GetAutomationReportInput): Promise<import("../../shared/automation").AutomationReport>;
+    listTasks(input?: import("../../shared/automation").AutomationListTasksInput): Promise<import("../../shared/automation").AutomationReportTasks>;
+    trace(input: import("../../shared/automation").AutomationTraceInput): Promise<import("../../shared/automation").AutomationReportTrace>;
   };
   jev: {
     status(): Promise<import("../../shared/automation").JevUiStatus>;

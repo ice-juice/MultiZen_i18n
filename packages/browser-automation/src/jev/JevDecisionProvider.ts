@@ -12,6 +12,20 @@ export interface DecisionInput {
   expectedVerified?: false;
 }
 export type DecisionResult = { kind: "action"; action: BrowserAction } | { kind: "done" } | { kind: "handoff"; reason: string };
+/** Actual, schema-validated probabilities. Candidate labels and input values are never included. */
+export interface JevDecisionEvidence {
+  question: string;
+  probabilityType: "choice_probability" | "noul_probability";
+  probability: number;
+  runnerUpProbability?: number;
+  candidateCount?: number;
+  selectedIndex?: number;
+  thresholdPassed: boolean;
+}
+export type JevDecisionContext = JevRequestContext & {
+  rules: JevRuleSnapshot;
+  onDecisionEvidence?(evidence: JevDecisionEvidence): void;
+};
 type Question = { type: "choice"; instructions: string; criteria: Record<string, string | null> } | { type: "noul"; instructions: string; criteria?: { true: string; false: string } };
 const prefix = `${RULE_QUESTION_INSTRUCTION} `;
 const actionDescriptions = {
@@ -33,7 +47,17 @@ const applicability: Record<keyof typeof actionDescriptions, string> = {
 
 export class JevDecisionProvider {
   constructor(private readonly transport: Pick<JevTransport, "request">, private readonly threshold = { probability: 0.90, margin: 0.20 }) {}
-  async decide(input: DecisionInput, context: JevRequestContext & { rules: JevRuleSnapshot }): Promise<DecisionResult> {
+  async decide(input: DecisionInput, context: JevDecisionContext): Promise<DecisionResult> {
+    const emit = (evidence: JevDecisionEvidence) => {
+      try { context.onDecisionEvidence?.(evidence); } catch { /* Optional recording cannot affect the decision. */ }
+    };
+    const choose = (question: string, answer: unknown, criteria: Record<string, unknown>) => select(answer, criteria, this.threshold,
+      evidence => emit({ question, probabilityType: "choice_probability", ...evidence }));
+    const probability = (question: string, answer: unknown) => {
+      const value = score(answer);
+      emit({ question, probabilityType: "noul_probability", probability: value, thresholdPassed: value >= this.threshold.probability });
+      return value;
+    };
     if (input.snapshot.coverage.truncated) return { kind: "handoff", reason: "SNAPSHOT_TRUNCATED" };
     const elements = input.snapshot.elements;
     const redact = (text: string): string => {
@@ -54,7 +78,7 @@ export class JevDecisionProvider {
         group: { type: "choice", instructions: prefix + "Choose the group containing the control needed for the next task step. Groups cover the complete observed candidate list; do not assume missing groups are absent.", criteria },
       }, context);
       let groupId: string;
-      try { groupId = select(response.answers.group, criteria, this.threshold); } catch (error) { return handoff(error); }
+      try { groupId = choose("group", response.answers.group, criteria); } catch (error) { return handoff(error); }
       const chosen = groups.find(g => g.id === groupId)!;
       return this.decide({ ...input, snapshot: { ...input.snapshot, elements: chosen.elements,
         coverage: { ...input.snapshot.coverage, returnedElements: chosen.elements.length } } }, context);
@@ -114,10 +138,10 @@ export class JevDecisionProvider {
     const state = buildJevRuleState(context.rules, task, page);
     const response = await this.transport.request(state, questions, context);
     let chosen: string;
-    try { chosen = select(response.answers.action, possibleActions, this.threshold); }
+    try { chosen = choose("action", response.answers.action, possibleActions); }
     catch (error) { return handoff(error); }
     let canAct: number, done: number;
-    try { canAct = score(response.answers[`can_act_${chosen}`]); done = questions.done ? score(response.answers.done) : 0; }
+    try { canAct = probability(`can_act_${chosen}`, response.answers[`can_act_${chosen}`]); done = questions.done ? probability("done", response.answers.done) : 0; }
     catch (error) { return handoff(error); }
     if (done >= this.threshold.probability) return canAct >= this.threshold.probability
       ? { kind: "handoff", reason: "CONTRADICTORY_DECISION" } : { kind: "done" };
@@ -126,18 +150,18 @@ export class JevDecisionProvider {
     const targetQuestion = questions[`target_${chosen}`];
     if (!targetQuestion || targetQuestion.type !== "choice") return { kind: "handoff", reason: "UNSUPPORTED_CAPABILITY" };
     let ref: string;
-    try { ref = select(response.answers[`target_${chosen}`], targetQuestion.criteria, this.threshold); }
+    try { ref = choose(`target_${chosen}`, response.answers[`target_${chosen}`], targetQuestion.criteria); }
     catch (error) { return handoff(error); }
     const target = { ref, snapshotId: input.snapshot.snapshotId };
     if (chosen === "click") return { kind: "action", action: { op: "click", target } };
     if (chosen === "press_enter") return { kind: "action", action: { op: "press_key", target, key: "Enter" } };
     if (chosen === "set_checked") {
-      try { return { kind: "action", action: { op: "set_checked", target, checked: select(response.answers.checked, { true: "checked", false: "unchecked" }, this.threshold) === "true" } }; }
+      try { return { kind: "action", action: { op: "set_checked", target, checked: choose("checked", response.answers.checked, { true: "checked", false: "unchecked" }) === "true" } }; }
       catch (error) { return handoff(error); }
     }
     if (!questions.value || questions.value.type !== "choice") return { kind: "handoff", reason: "INPUT_REQUIRED" };
     let value: string;
-    try { value = input.values[select(response.answers.value, questions.value.criteria, this.threshold)]!.value; }
+    try { value = input.values[choose("value", response.answers.value, questions.value.criteria)]!.value; }
     catch (error) { return handoff(error); }
     if (chosen === "fill") return { kind: "action", action: { op: "fill", target, text: value } };
     const element = elements.find(e => e.ref === ref)!;
@@ -154,7 +178,8 @@ function score(answer: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) throw new JevError("INVALID_DECISION");
   return value;
 }
-function select(answer: unknown, criteria: Record<string, unknown>, threshold: { probability: number; margin: number }): string {
+function select(answer: unknown, criteria: Record<string, unknown>, threshold: { probability: number; margin: number },
+  observed?: (value: Omit<JevDecisionEvidence, "question" | "probabilityType">) => void): string {
   if (!answer || typeof answer !== "object" || Array.isArray(answer)) throw new JevError("INVALID_DECISION");
   if ("type" in answer && answer.type !== "choice") throw new JevError("INVALID_DECISION");
   const { choice, probabilities } = answer as { choice?: unknown; probabilities?: unknown };
@@ -166,6 +191,9 @@ function select(answer: unknown, criteria: Record<string, unknown>, threshold: {
   if (Math.abs(sum - 1) > 0.02) throw new JevError("INVALID_DECISION");
   const p = values[choice]!;
   const runnerUp = Math.max(0, ...entries.filter(([key]) => key !== choice).map(([, value]) => value as number));
-  if (p < threshold.probability || p - runnerUp < threshold.margin) throw new JevError("AMBIGUOUS_TARGET");
+  const passed = p >= threshold.probability && p - runnerUp >= threshold.margin;
+  observed?.({ probability: p, runnerUpProbability: runnerUp, candidateCount: entries.length,
+    selectedIndex: Object.keys(criteria).indexOf(choice), thresholdPassed: passed });
+  if (!passed) throw new JevError("AMBIGUOUS_TARGET");
   return choice;
 }
