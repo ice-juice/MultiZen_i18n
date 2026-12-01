@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const desktop = join(repo, 'apps/desktop');
+const installer = process.argv.includes('--installer');
 const reuseIndex = process.argv.indexOf('--reuse-stage');
 const stage = reuseIndex >= 0 ? resolve(process.argv[reuseIndex + 1]) : join(desktop, 'release/automation-staging', randomUUID());
 if (!stage.startsWith(join(desktop, 'release/automation-staging') + '\\') && !stage.startsWith(join(desktop, 'release/automation-staging') + '/')) throw Error('Stage must belong to this worktree');
@@ -55,19 +56,36 @@ const config = {
   // workspace discovery rebuild modules outside this staged application.
   npmRebuild: false,
   directories: { app: appDir, output, buildResources: join(repo, 'build') },
-  win: { icon: join(repo, 'build/icon.png'), signAndEditExecutable: false },
+  win: { icon: join(repo, 'build/icon.png'), signAndEditExecutable: false,
+    ...(installer ? { target: [{ target: 'nsis', arch: ['x64'] }], artifactName: '${productName}-${version}-windows-x64-setup.${ext}' } : {}) },
+  ...(installer ? { nsis: { include: join(desktop, 'packaging/windows/x64.nsh'),
+    installerLanguages: ['en_US', 'zh_CN', 'zh_TW'], displayLanguageSelector: true,
+    runAfterFinish: false, deleteAppDataOnUninstall: false } } : {}),
   extraResources: ['xray', 'tray', 'companion', 'linux'].map(name => ({ from: join(appDir, 'resources', name), to: name === 'linux' ? 'linux-sandbox' : name })),
 };
 const configPath = join(stage, 'packager.json');
 await writeFile(configPath, JSON.stringify(config, null, 2));
-await run(process.execPath, [join(desktop, 'node_modules/electron-builder/cli.js'), '--config', configPath, '--win', '--x64', '--dir', '--publish', 'never'], desktop);
+// A normal NSIS pack runs afterPack and generates app-update.yml. Wrapping a
+// --dir build with --prepackaged would skip that updater metadata step.
+await run(process.execPath, [join(desktop, 'node_modules/electron-builder/cli.js'), '--config', configPath, '--win', '--x64',
+  ...(installer ? [] : ['--dir']), '--publish', 'never'], desktop);
 if (createHash('sha256').update(await readFile(sourceBinding)).digest('hex') !== sourceBindingHash) throw Error('Packaging changed a workspace native binding');
 const executable = join(output, 'win-unpacked/MultiZen.exe');
 const manifest = { createdAt: new Date().toISOString(), stage, appDir, output, executable, electronVersion,
+  version: metadata.version,
   nativeModules,
   executableSha256: createHash('sha256').update(await readFile(executable)).digest('hex'),
   sourceSha256: createHash('sha256').update(await readFile(join(desktop, 'out/main/index.js'))).digest('hex'),
-  boundary: 'Isolated unpacked Windows build; no installation or publishing. Native preparation runs only in staged copies, including reused stages; workspace Node test binaries remain unchanged.' };
+  boundary: 'Isolated Windows build; no installation or publishing. Native preparation runs only in staged copies, including reused stages; workspace Node test binaries remain unchanged.' };
+if (installer) {
+  const path = join(output, `MultiZen-${metadata.version}-windows-x64-setup.exe`);
+  const bytes = await readFile(path);
+  const updateConfig = await readFile(join(output, 'win-unpacked/resources/app-update.yml'), 'utf8');
+  if (!/^provider: github\s*$/m.test(updateConfig) || !/^owner: ice-juice\s*$/m.test(updateConfig) || !/^repo: MultiZen_i18n\s*$/m.test(updateConfig))
+    throw Error('Installer updater metadata does not point to the intended repository');
+  manifest.installer = { path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), architecture: 'x64' };
+  manifest.updateRepository = 'ice-juice/MultiZen_i18n';
+}
 await writeFile(join(desktop, 'release/automation-staging/latest.json'), JSON.stringify(manifest, null, 2));
 console.log(JSON.stringify(manifest));
 

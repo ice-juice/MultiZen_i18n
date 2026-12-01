@@ -58,6 +58,8 @@ node node_modules/electron-vite/bin/electron-vite.js build
 
 在项目根目录运行 `yarn typecheck`；测试包使用 `node scripts/automation-implementation/package-stage.mjs`。可传 `--reuse-stage <本工作区已有测试stage>` 复用复制目录，原生模块仍只在该副本内准备。运行 `node scripts/automation-implementation/ui-acceptance.mjs --previous-executable <已安装基线程序>` 进行独立数据回退验证。
 
+需要 Windows x64 安装包时，构建后运行 `node scripts/automation-implementation/package-stage.mjs --installer`。它在独立复制目录中正常生成 NSIS 安装包和 `app-update.yml`，校验更新源为 `ice-juice/MultiZen_i18n`，始终使用 `--publish never`。生成安装包不会自动安装或启动应用。
+
 真实模型运行必须使用 live-integration 说明中的固定候选、显式凭据路径、硬请求账本和 fake 前置检查。不能重置已用额度或把失败/普通接管算作 Jev 内部成功。
 
 ## 发布边界
