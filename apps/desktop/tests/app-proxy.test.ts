@@ -91,7 +91,7 @@ describe("application update transport", () => {
     const cancel = vi.fn().mockResolvedValue(undefined);
     network.fetch.mockResolvedValueOnce({ ok: true, body: { cancel } });
     expect((await testAppProxy()).latencyMs).toBeGreaterThanOrEqual(0);
-    expect(network.fetch).toHaveBeenCalledWith("https://api.github.com/repos/multizenteam/multizen-browser/releases/latest", expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }));
+    expect(network.fetch).toHaveBeenCalledWith("https://api.github.com/repos/ice-juice/MultiZen_i18n/releases/latest", expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }));
     expect(cancel).toHaveBeenCalledOnce();
   });
   it.each([403, 407, 502])("does not report HTTP %s as a successful test", async (status) => {

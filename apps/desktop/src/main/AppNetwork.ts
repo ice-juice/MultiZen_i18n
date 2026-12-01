@@ -280,7 +280,7 @@ export async function testAppProxy(): Promise<{ latencyMs: number }> {
   const started = Date.now();
   try {
     const response = await appFetch(
-      "https://api.github.com/repos/multizenteam/multizen-browser/releases/latest",
+      "https://api.github.com/repos/ice-juice/MultiZen_i18n/releases/latest",
       {
         headers: { accept: "application/vnd.github+json" },
         cache: "no-store",

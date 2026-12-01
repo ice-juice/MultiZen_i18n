@@ -82,7 +82,7 @@ async function main() {
   assert.ok(hits.some(hit => hit.url.includes("latest.yml")));
   checks.push("real electron-updater version check traverses the configured proxy");
 
-  appNetworkSession().webRequest.onBeforeRequest({ urls: ["https://api.github.com/repos/multizenteam/multizen-browser/releases/latest"] }, (_details, callback) => callback({ redirectURL: "http://updates.invalid/probe" }));
+  appNetworkSession().webRequest.onBeforeRequest({ urls: ["https://api.github.com/repos/ice-juice/MultiZen_i18n/releases/latest"] }, (_details, callback) => callback({ redirectURL: "http://updates.invalid/probe" }));
   assert.ok((await testAppProxy()).latencyMs >= 0);
   probeStatus = 503;
   await assert.rejects(testAppProxy(), (error: any) => error.errorCode === "APP_PROXY_TEST_FAILED");
