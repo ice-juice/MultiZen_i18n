@@ -73,11 +73,40 @@ export type BrowserAction =
   | { op: "wait_for"; assertion: PageAssertion; timeoutMs?: number }
   | { op: "assert"; assertion: PageAssertion };
 export interface DispatchInfo { scope: PageScope; action: BrowserAction; frameId?: string; snapshotId?: string; ref?: string; }
+export interface NavigationTimingTelemetry {
+  availability: "available" | "not_requested" | "not_observed" | "unsupported" | "missing";
+  /** Observes the current main document; it does not prove this action caused a navigation. */
+  source: "performance_navigation";
+  scope: "main_frame_current_document";
+  navigationId: string | null;
+  timeOriginMs: number | null;
+  startTimeMs: number | null;
+  domContentLoadedMs: number | null;
+  loadMs: number | null;
+  responseMs: number | null;
+  reason?: "NO_NEW_NAVIGATION" | "NO_NAVIGATION_ENTRY" | "TIMING_UNAVAILABLE" | "TIMING_TIMEOUT" | "ENVIRONMENT_CHANGED";
+}
+export interface ExecutionTelemetry {
+  startedAt: number;
+  startedMonoMs: number;
+  clockDomain: "node_performance";
+  /** Executor work through outcome settlement, excluding optional diagnostic reads. */
+  durationMs: number | null;
+  dispatchDurationMs: number | null;
+  diagnosticDurationMs: number | null;
+  status: ActionResult["status"];
+  dispatched: boolean;
+  navigation: NavigationTimingTelemetry;
+}
 export interface ExecutionOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   /** Synchronous admission + durable journal boundary; throwing means not dispatched. */
   beforeDispatch?: (info: DispatchInfo) => void;
+  /** Metadata-only, best effort callback. Never changes the execution result. */
+  onTelemetry?: (event: ExecutionTelemetry) => void;
+  /** Off by default. Uses the existing DOM evaluation channel, not a new CDP domain. */
+  collectNavigationTiming?: boolean;
 }
 export interface ActionResult {
   status: "not_dispatched" | "completed" | "outcome_unknown";

@@ -22,6 +22,7 @@ import { profileEmoji } from "../../lib/profileEmoji";
 import { emojiTint } from "../../lib/emojiTint";
 import { useProxyHealth } from "../../lib/proxyHealth";
 import { NetworkStatusBadge } from "../network/NetworkStatusBadge";
+import { ProfileNumberBadge } from "./ProfileNumberBadge";
 import type { ActivityEvent } from "../../types";
 
 export type TileState = "idle" | "running" | "ai" | "error";
@@ -153,7 +154,8 @@ export function ProfileTile({
               {profile.name}
             </div>
             <div className="mono text-[10px] text-slate-600 mt-[3px] truncate">
-              {profile.id.slice(0, 12)}
+              <ProfileNumberBadge number={profile.profileNumber} profileId={profile.id} />
+              {profile.profileNumber === undefined && profile.id.slice(0, 12)}
             </div>
           </div>
         </div>

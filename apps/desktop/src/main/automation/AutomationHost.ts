@@ -12,12 +12,14 @@ import { AutomationService, type AutomationDecisionSession } from "./AutomationS
 import { JevCredentialStore } from "./JevCredentialStore";
 import { JevRuleStore } from "./JevRuleStore";
 import { ExternalRuleEditor } from "./ExternalRuleEditor";
+import { AutomationReportStore } from "./AutomationReportStore";
 import { resolveAutomationPolicy } from "./AutomationPolicyResolver";
 
 export class AutomationHost {
   readonly sessions: AutomationSessionRegistry;
   readonly executor: PlaywrightExecutor;
   readonly journal: AutomationJournal;
+  readonly reports?: AutomationReportStore;
   readonly service: AutomationService;
   readonly credentials: JevCredentialStore;
   readonly rules: JevRuleStore;
@@ -36,13 +38,17 @@ export class AutomationHost {
     this.sessions = new AutomationSessionRegistry(options.driver);
     this.executor = new PlaywrightExecutor({ pages: this.sessions });
     this.journal = new AutomationJournal(this.sessions.serviceGeneration, join(options.userDataDir, "automation-journal.db"));
+    // Analytics has its own storage and retention; an analytics fault must not
+    // disable ordinary automation or weaken the durable action journal.
+    try { this.reports = new AutomationReportStore(this.sessions.serviceGeneration, join(options.userDataDir, "automation-reports.db"), { journal: this.journal }); }
+    catch { /* Query endpoints report unavailable, ordinary tools stay usable. */ }
     this.credentials = new JevCredentialStore(join(options.userDataDir, "automation", "jev", "credential.json"), {
       isEncryptionAvailable: () => safeStorage.isEncryptionAvailable() && !(process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text"),
       encrypt: value => safeStorage.encryptString(value), decrypt: value => safeStorage.decryptString(value),
     });
     this.rules = new JevRuleStore({ userDataDir: options.userDataDir });
     this.editor = new ExternalRuleEditor(this.rules, { shell });
-    this.service = new AutomationService({ pages: this.sessions, executor: this.executor, journal: this.journal,
+    this.service = new AutomationService({ pages: this.sessions, executor: this.executor, journal: this.journal, reports: this.reports,
       policy: (id, mode) => this.policy(id, mode), prepareDecision: id => this.prepare(id), track: options.track, changed: options.changed });
     this.unsubscribers.push(options.profiles.onAutomationPolicyChanged(id => {
       this.policySignals.get(id)?.abort(); this.policySignals.delete(id);
@@ -79,6 +85,9 @@ export class AutomationHost {
       cooldown: unavailable === "JEV_COOLDOWN", providerAvailable: unavailable !== "JEV_AUTH_FAILED" });
   }
   profileGet(profileId: string) { return { ...this.options.profiles.getAutomationPolicy(profileId), ...this.policy(profileId), runtime: this.service.profileRuntime(profileId) }; }
+  assertReportProfile(profileId: string): void {
+    if (!this.options.profiles.get(profileId)) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { code: "PROFILE_NOT_FOUND" });
+  }
   profileSet(profileId: string, revision: number, enabled: boolean) {
     this.options.profiles.setAutomationPolicy(profileId, revision, { jevEnabled: enabled });
     return this.profileGet(profileId);
@@ -147,5 +156,5 @@ export class AutomationHost {
   }
   beginShutdown(): void { this.service.beginShutdown(); this.credentialSignal.abort(); }
   async drain(): Promise<void> { await this.service.drain(); this.executor.dispose(); this.rules.dispose(); }
-  close(): void { for (const unsubscribe of this.unsubscribers) unsubscribe(); this.journal.close(); }
+  close(): void { for (const unsubscribe of this.unsubscribers) unsubscribe(); this.reports?.close(); this.journal.close(); }
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 export { z } from "zod";
 import { zodToJsonSchema, type JsonSchema7Type } from "zod-to-json-schema";
+import { withProfileNumber } from "./ProfileSelector.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 
 export interface AutomationMcpGateway {
@@ -8,7 +9,13 @@ export interface AutomationMcpGateway {
   legacy(name: string, args: Record<string, unknown>, fallback: () => Promise<unknown>): Promise<unknown>;
 }
 export const AUTOMATION_TOOL_NAMES = new Set(["get_automation_status", "browser_snapshot", "browser_action", "browser_batch",
-  "browser_run", "browser_job_status", "browser_job_cancel", "browser_reconcile"]);
+  "browser_run", "browser_job_status", "browser_job_cancel", "browser_reconcile", "automation_get_report", "automation_list_tasks",
+  "automation_trace", "automation_task"]);
+/** Report queries never renew a browser job lease or execute browser/model work. */
+export const AUTOMATION_REPORT_TOOL_NAMES = new Set(["automation_get_report", "automation_list_tasks", "automation_trace"]);
+export const LEGACY_TASK_CONTEXT_TOOL_NAMES = new Set(["navigate", "click", "type", "extract", "evaluate_js", "set_cookies",
+  "activate_tab", "close_tab", "new_tab", "cdp_send"]);
+export const MAX_REPORT_RESPONSE_BYTES = 128 * 1024;
 const MAX_VALUE_KEYS = 100;
 const MAX_EXPECTED_LEAVES = 20;
 const EXPECTED_DEPTH = 3;
@@ -28,6 +35,12 @@ function exactlyOne<T extends z.AnyZodObject>(schema: T, keys: readonly string[]
 
 export const ScopeSchema = z.object({ service_generation: z.string().min(1), profile_id: z.string().min(1),
   launch_generation: z.string().min(1), tab_id: z.string().min(1) }).strict();
+const reportId = z.string().min(1).max(128);
+export const TaskContextSchema = z.object({ task_id: reportId, case_attempt_id: reportId.optional() }).strict();
+export const TASK_CONTEXT_INPUT_SCHEMA = (() => {
+  const { $schema: _dialect, ...schema } = zodToJsonSchema(TaskContextSchema, { $refStrategy: "none", target: "jsonSchema7" });
+  return { ...schema, description: "Explicit reporting task returned by automation_task begin; the profile must match. Does not change execution permissions." };
+})();
 const locator = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("role"), role: z.string().min(1), name: z.string() }).strict(),
   z.object({ kind: z.literal("label"), value: z.string().min(1) }).strict(),
@@ -54,11 +67,13 @@ export const ActionSchema = z.union([
   z.object({ op: z.literal("assert"), assertion }).strict(),
 ]);
 const request = z.object({ page_scope: ScopeSchema, request_id: z.string().min(1).max(128)
-  .describe("Generate once before sending. Reuse the same ID after a lost reply; never replay using a new ID.") });
+  .describe("Generate once before sending. Reuse the same ID after a lost reply; never replay using a new ID."),
+  task_context: TaskContextSchema.optional().describe("Optional explicit task association returned by automation_task begin. Never guess a task from profile or time.") });
 export const GetAutomationStatusSchema = z.object({ profile_id: z.string().min(1) }).strict();
 export const SnapshotSchema = z.object({ profile_id: z.string().min(1), tab_id: z.string().optional(), page_scope: ScopeSchema.optional(),
   frame_id: z.string().optional(), query: z.string().max(2048).optional(), scope: z.string().max(2048).optional(),
-  cursor: z.string().optional(), max_elements: z.number().int().min(1).max(1000).optional(), max_chars: z.number().int().min(MIN_SNAPSHOT_CHARS).max(MAX_SNAPSHOT_CHARS).optional() }).strict();
+  cursor: z.string().optional(), max_elements: z.number().int().min(1).max(1000).optional(), max_chars: z.number().int().min(MIN_SNAPSHOT_CHARS).max(MAX_SNAPSHOT_CHARS).optional(),
+  task_context: TaskContextSchema.optional() }).strict();
 export const SingleActionSchema = request.extend({ action: ActionSchema }).strict();
 export const BatchSchema = request.extend({ actions: z.array(ActionSchema).min(1).max(20) }).strict();
 const expectedFrame = { frame_id: z.string().min(1).optional(), exact: z.literal(true).optional() };
@@ -118,6 +133,47 @@ export const JobCancelSchema = z.object({ profile_id: z.string().min(1), job_id:
 export const ReconcileSchema = z.object({ page_scope: ScopeSchema, action_id: z.string().min(1), snapshot_id: z.string().min(1),
   conclusion: z.enum(["confirmed_applied", "confirmed_not_applied", "continue_from_current"]), evidence: z.string().min(1).max(2048) }).strict();
 
+export const ReportSectionSchema = z.enum(["summary", "timings", "analysis", "decisions", "actions", "feedback", "usage"]);
+export const GetReportSchema = exactlyOne(z.object({
+  task_id: reportId.optional(), operation_id: reportId.optional(), job_id: reportId.optional(), report_id: reportId.optional(),
+  profile_id: reportId.optional().describe("Optional consistency filter. Does not create a new authorization scope."),
+  include: z.array(ReportSectionSchema).min(1).max(7).default(["summary", "timings", "analysis", "decisions"]),
+  detail_limit: z.number().int().min(1).max(200).default(50),
+}).strict(), ["task_id", "operation_id", "job_id", "report_id"]);
+
+export const ReportEventTypeSchema = z.enum(["span", "decision", "request", "action", "verification", "feedback"]);
+export const ReportTraceSchema = exactlyOne(z.object({
+  snapshot_id: reportId.optional(), report_id: reportId.optional(), task_id: reportId.optional(), operation_id: reportId.optional(),
+  profile_id: reportId.optional(), event_types: z.array(ReportEventTypeSchema).min(1).max(6).optional(),
+  decision_id: reportId.optional(), cursor: z.string().min(1).max(4096).optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+}).strict(), ["snapshot_id", "report_id", "task_id", "operation_id"]);
+
+export const ListAutomationTasksSchema = z.object({
+  profile_id: reportId.optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional(),
+  state: z.enum(["running", "cancelling", "succeeded", "needs_host", "outcome_unknown", "cancelled", "failed", "interrupted", "aborted"]).optional(),
+  mode: z.enum(["standard", "jev", "mixed"]).optional(), cursor: z.string().min(1).max(4096).optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+}).strict();
+
+export const AutomationTaskSchema = z.object({
+  action: z.enum(["begin", "finish", "abort"]), profile_id: reportId,
+  request_id: z.string().min(1).max(128), task_id: reportId.optional(),
+  client_timing: z.object({ duration_ms: z.number().finite().nonnegative().max(31_536_000_000), scope: z.literal("client_end_to_end") }).strict().optional(),
+  declared_result: z.enum(["succeeded", "failed", "cancelled"]).optional(),
+}).strict().superRefine((input, ctx) => {
+  if ((input.action === "begin") !== (input.task_id === undefined))
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["task_id"], message: "Begin omits task_id; finish and abort require task_id" });
+  if (input.action !== "finish" && (input.client_timing !== undefined || input.declared_result !== undefined))
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Client timing and declared result belong only to finish" });
+});
+jsonConstraints.set(AutomationTaskSchema._def, {
+  allOf: [
+    { if: { properties: { action: { const: "begin" } } }, then: { not: { required: ["task_id"] } }, else: { required: ["task_id"] } },
+    { if: { properties: { action: { enum: ["begin", "abort"] } } }, then: { not: { anyOf: [{ required: ["client_timing"] }, { required: ["declared_result"] }] } } },
+  ],
+});
+
 /** Same source of truth as gateway parsing. Inline finite schemas are accepted
  * by older MCP clients without resolving external definitions or references. */
 export const AUTOMATION_SCHEMAS = {
@@ -129,6 +185,10 @@ export const AUTOMATION_SCHEMAS = {
   browser_job_status: JobStatusSchema,
   browser_job_cancel: JobCancelSchema,
   browser_reconcile: ReconcileSchema,
+  automation_get_report: GetReportSchema,
+  automation_list_tasks: ListAutomationTasksSchema,
+  automation_trace: ReportTraceSchema,
+  automation_task: AutomationTaskSchema,
 };
 type AutomationToolName = keyof typeof AUTOMATION_SCHEMAS;
 
@@ -173,9 +233,12 @@ function inputSchema(name: AutomationToolName): Tool["inputSchema"] {
     properties.values!.maxProperties = MAX_VALUE_KEYS;
   }
   if (name === "browser_job_status") Object.assign(schema, { anyOf: [{ required: ["job_id"] }, { required: ["request_id"] }] });
-  return schema as Tool["inputSchema"];
+  return withProfileNumber(schema as Tool["inputSchema"]);
 }
-const makeTool = (name: AutomationToolName, description: string): Tool => ({ name, description, inputSchema: inputSchema(name) });
+const makeTool = (name: AutomationToolName, description: string): Tool => ({ name, description, inputSchema: inputSchema(name),
+  ...(AUTOMATION_REPORT_TOOL_NAMES.has(name) ? { annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } }
+    : name === "automation_task" ? { annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } } : {}),
+});
 export const AUTOMATION_TOOLS: Tool[] = [
   makeTool("get_automation_status", "Read saved/effective per-profile automation status and current pages. No model request. Ordinary tools always work without Jev."),
   makeTool("browser_snapshot", "Read compact semantic controls with exact node refs; includes iframe/shadow coverage and truncation. Never calls Jev. Use returned page_scope and refs for actions."),
@@ -185,6 +248,10 @@ export const AUTOMATION_TOOLS: Tool[] = [
   makeTool("browser_job_status", "Query or long-poll a host-owned job; supply job_id or original request_id. Renews a 30s client lease. Prefer wait_ms=10000; normal HTTP response close does not cancel jobs. Unknown effects require fresh observation and reconciliation."),
   makeTool("browser_job_cancel", "Stop accepting further actions. An already dispatched action must settle before the job releases its writer. Never closes the browser."),
   makeTool("browser_reconcile", "After outcome_unknown, inspect a NEW snapshot acquired after that action. Attest what was independently observed to clear the writer block. This never replays an action or resumes a finished job."),
+  makeTool("automation_get_report", "Read one automation's timing, analysis, decisions and optional action/usage/feedback records. Supply exactly one task, operation, job or report ID. A report ID pins its snapshot. Works without Jev or a running browser. Missing data is explicit; does not replay actions, call a model or renew job leases."),
+  makeTool("automation_list_tasks", "Find recorded automations by profile, time, state or actual mode. Use returned IDs with automation_get_report. Read-only and paginated; never guesses which concurrent task the user meant."),
+  makeTool("automation_trace", "Read more events or a decision from a recorded report snapshot. Follow the returned continuation arguments exactly for stable pagination. No live page access, browser execution, model request or job-lease renewal."),
+  makeTool("automation_task", "Begin or finish an explicitly correlated automation task. Pass returned task_id in task_context of browser tools. Finish records the caller's declared result/timing separately from independent verification. Abort only closes the reporting context, never cancels or replays browser actions. Reuse request_id on retry."),
 ];
 
 /** Protocol-only renaming. Values and rule text are not parsed or interpolated. */

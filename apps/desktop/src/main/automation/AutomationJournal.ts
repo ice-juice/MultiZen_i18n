@@ -31,7 +31,7 @@ export interface OperationMetrics {
   modelInputTokens?: number;
   modelOutputTokens?: number;
 }
-export interface ActionContext { executionMode: "standard" | "jev"; frameId?: string; snapshotId?: string; ref?: string }
+export interface ActionContext { executionMode: "standard" | "jev"; frameId?: string; snapshotId?: string; ref?: string; decisionId?: string }
 export interface ActionRecord {
   id: string;
   operationId: string;
@@ -179,7 +179,8 @@ export class AutomationJournal {
         .run(result.id, operationId, sequence, op, result.dispatchedAt);
       this.db.prepare("UPDATE automation_operations SET sequence=?,updated_at=? WHERE id=?").run(sequence, this.now(), operationId);
       if (context) {
-        const safe = { executionMode: context.executionMode, frameId: context.frameId, snapshotId: context.snapshotId, ref: context.ref };
+        const safe = { executionMode: context.executionMode, frameId: context.frameId, snapshotId: context.snapshotId, ref: context.ref,
+          decisionId: context.decisionId };
         this.db.prepare("UPDATE automation_actions SET context=? WHERE id=?").run(JSON.stringify(safe), result.id);
         result.context = safe;
       }

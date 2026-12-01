@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z, ActionSchema, BatchSchema, JobCancelSchema, JobStatusSchema, ReconcileSchema, RunSchema, ScopeSchema, SingleActionSchema, SnapshotSchema,
+  GetReportSchema, ListAutomationTasksSchema, ReportTraceSchema, AutomationTaskSchema, TaskContextSchema, LEGACY_TASK_CONTEXT_TOOL_NAMES,
   fromAutomationWire, toAutomationWire, type AutomationMcpGateway } from "@multizen/mcp-server/automation";
 import type { BrowserAction, PageScope } from "@multizen/browser-automation/execution";
 import type { AutomationHost } from "./AutomationHost";
@@ -8,6 +9,10 @@ import type { ExpectedCondition } from "./AutomationService";
 
 export function createAutomationGateway(host: AutomationHost): AutomationMcpGateway {
   const service = host.service;
+  function reports() {
+    if (!host.reports) throw new AutomationError("AUTOMATION_REPORTS_UNAVAILABLE");
+    return host.reports;
+  }
   async function suppliedScope(value: unknown): Promise<PageScope> {
     const scope = fromAutomationWire(ScopeSchema.parse(value)) as PageScope;
     return service.scope(scope.profileId, scope.tabId, scope);
@@ -15,7 +20,18 @@ export function createAutomationGateway(host: AutomationHost): AutomationMcpGate
   return {
     async call(name, args) {
       let value: unknown;
-      if (name === "get_automation_status") {
+      if (name === "automation_get_report") {
+        return reports().getReport(GetReportSchema.parse(args));
+      } else if (name === "automation_list_tasks") {
+        return reports().listTasks(ListAutomationTasksSchema.parse(args));
+      } else if (name === "automation_trace") {
+        return reports().trace(ReportTraceSchema.parse(args));
+      } else if (name === "automation_task") {
+        const input = AutomationTaskSchema.parse(args);
+        const store = reports();
+        if (input.action === "begin") host.assertReportProfile(input.profile_id);
+        return store.task(input);
+      } else if (name === "get_automation_status") {
         const input = z.object({ profile_id: z.string().min(1) }).strict().parse(args);
         let pages: unknown[] = [];
         try { pages = await host.sessions.listPages(input.profile_id); } catch { /* stopped profile is still configurable */ }
@@ -24,17 +40,20 @@ export function createAutomationGateway(host: AutomationHost): AutomationMcpGate
         const input = SnapshotSchema.parse(args);
         const scope = input.page_scope ? await suppliedScope(input.page_scope) : await service.scope(input.profile_id, input.tab_id);
         if (scope.profileId !== input.profile_id || (input.tab_id && scope.tabId !== input.tab_id)) throw new AutomationError("ENVIRONMENT_CHANGED");
-        value = await service.snapshot(scope, { frameId: input.frame_id, query: input.query, scope: input.scope, cursor: input.cursor, maxElements: input.max_elements, maxChars: input.max_chars });
+        value = await service.snapshot(scope, { frameId: input.frame_id, query: input.query, scope: input.scope, cursor: input.cursor, maxElements: input.max_elements, maxChars: input.max_chars },
+          input.task_context ? fromAutomationWire(input.task_context) : undefined);
       } else if (name === "browser_action") {
         const input = SingleActionSchema.parse(args);
-        value = await service.actions(await suppliedScope(input.page_scope), input.request_id, [fromAutomationWire(input.action) as BrowserAction], "browser_action");
+        value = await service.actions(await suppliedScope(input.page_scope), input.request_id, [fromAutomationWire(input.action) as BrowserAction], "browser_action",
+          input.task_context ? fromAutomationWire(input.task_context) : undefined);
       } else if (name === "browser_batch") {
         const input = BatchSchema.parse(args);
-        value = await service.actions(await suppliedScope(input.page_scope), input.request_id, input.actions.map(a => fromAutomationWire(a) as BrowserAction));
+        value = await service.actions(await suppliedScope(input.page_scope), input.request_id, input.actions.map(a => fromAutomationWire(a) as BrowserAction), "browser_batch",
+          input.task_context ? fromAutomationWire(input.task_context) : undefined);
       } else if (name === "browser_run") {
         const input = RunSchema.parse(args);
         value = await service.run({ scope: await suppliedScope(input.page_scope), requestId: input.request_id, goal: input.goal, values: input.values,
-          expected: input.expected as ExpectedCondition | undefined, mode: input.mode,
+          expected: input.expected as ExpectedCondition | undefined, mode: input.mode, taskContext: input.task_context ? fromAutomationWire(input.task_context) : undefined,
           budget: { maxActions: input.budget.max_actions, maxSeconds: input.budget.max_seconds, maxModelCalls: input.budget.max_model_calls } });
       } else if (name === "browser_job_status") {
         const input = JobStatusSchema.parse(args);
@@ -49,6 +68,8 @@ export function createAutomationGateway(host: AutomationHost): AutomationMcpGate
     },
     async legacy(name, args, fallback) {
       const id = z.string().min(1).parse(args.profile_id);
+      if (args.task_context !== undefined && !LEGACY_TASK_CONTEXT_TOOL_NAMES.has(name)) throw new AutomationError("INVALID_INPUT");
+      const taskContext = args.task_context === undefined ? undefined : fromAutomationWire(TaskContextSchema.parse(args.task_context));
       if (name === "launch_profile") return fallback();
       if (["close_profile", "delete_profile"].includes(name)) return service.closeEnvironment(id, fallback);
       if (name === "list_tabs") {
@@ -62,7 +83,7 @@ export function createAutomationGateway(host: AutomationHost): AutomationMcpGate
       const tab = typeof args.tab_id === "string" ? args.tab_id : typeof args.target_id === "string" ? args.target_id : explicit?.tabId;
       const scope = await service.scope(id, tab, explicit);
       if (name === "extract") {
-        const snapshot = await service.snapshot(scope); return { result: toAutomationWire(snapshot) };
+        const snapshot = await service.snapshot(scope, {}, taskContext); return { result: toAutomationWire(snapshot) };
       }
       if (name === "screenshot") return { pngBase64: (await host.executor.screenshot(scope)).toString("base64") };
       const withPage = async (use: (lease: Awaited<ReturnType<typeof host.sessions.borrow>>) => Promise<unknown>): Promise<unknown> => {
@@ -78,8 +99,8 @@ export function createAutomationGateway(host: AutomationHost): AutomationMcpGate
       if (name === "get_cookies") return withPage(async lease => ({ cookies: await lease.page.context().cookies(args.urls as string[]) }));
       const requestId = args.request_id === undefined ? undefined : z.string().min(1).max(128).parse(args.request_id);
       if (name === "click") {
-        const result = await service.actions(scope, requestId ?? randomUUID(), [{ op: "click", target: { locator: { kind: "css", value: String(args.selector) } } }], "click") as Record<string, unknown>;
-        return result.state === "succeeded" ? { ok: true } : toAutomationWire(result);
+        const result = await service.actions(scope, requestId ?? randomUUID(), [{ op: "click", target: { locator: { kind: "css", value: String(args.selector) } } }], "click", taskContext) as Record<string, unknown>;
+        return result.state === "succeeded" ? { ok: true, ...(result.report_ref ? { report_ref: result.report_ref } : {}) } : toAutomationWire(result);
       }
       if (name === "cdp_send" && (args.sessionId || String(args.method).startsWith("Target."))) throw new AutomationError("RAW_CDP_UNSCOPED");
       if (name === "cdp_send" && String(args.method).endsWith(".enable") && args.method !== "Page.enable")
@@ -112,7 +133,7 @@ export function createAutomationGateway(host: AutomationHost): AutomationMcpGate
           }
           default: return fallback();
         }
-      })).then(result => result && typeof result === "object" && "protocol_version" in result ? toAutomationWire(result) : result);
+      }), taskContext).then(result => result && typeof result === "object" && "protocol_version" in result ? toAutomationWire(result) : result);
     },
   };
 }

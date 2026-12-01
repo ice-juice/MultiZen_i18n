@@ -185,6 +185,8 @@ export interface ExtensionConfig {
 }
 
 export interface Profile {
+  /** Stable installation-local number. Assigned by ProfileManager; absent in legacy archives. */
+  profileNumber?: number;
   /** Always populated by ProfileManager; optional for legacy import/test DTOs. */
   automation?: ProfileAutomationConfig;
   automationRevision?: number;
@@ -225,6 +227,8 @@ export interface Profile {
 }
 
 export interface ProfileSummary {
+  /** Stable installation-local number, independent of list order and name. */
+  profileNumber?: number;
   automation?: ProfileAutomationConfig;
   automationRevision?: number;
   automationDiagnostic?: AutomationConfigDiagnostic;

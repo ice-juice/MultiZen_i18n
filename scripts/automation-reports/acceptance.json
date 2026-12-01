@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "feature": "automation_get_report and single automation report query interfaces",
+  "branch": "feat/automation-reports",
+  "baseCommit": "ebde4cd650504133f27c29d34fb0cae30fc5b77e",
+  "status": "verified",
+  "verifiedAt": "2026-12-02T06:18:54.5099493+08:00",
+  "scope": [
+    "MCP report/list/trace/task tools",
+    "Desktop IPC and preload queries",
+    "Actual operation/model request/decision/navigation collection",
+    "Persistent SQLite and fixed snapshot pagination"
+  ],
+  "tests": {
+    "existing": 238,
+    "files": [
+      {
+        "file": "apps/desktop/tests/automation-audit.test.ts",
+        "status": "passed",
+        "tests": 5,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-configuration.test.ts",
+        "status": "passed",
+        "tests": 21,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-execution.test.ts",
+        "status": "passed",
+        "tests": 20,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-grouping.test.ts",
+        "status": "passed",
+        "tests": 8,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-jev.test.ts",
+        "status": "passed",
+        "tests": 24,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-jobs.test.ts",
+        "status": "passed",
+        "tests": 40,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-journal.test.ts",
+        "status": "passed",
+        "tests": 6,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-mcp.test.ts",
+        "status": "passed",
+        "tests": 17,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-network.test.ts",
+        "status": "passed",
+        "tests": 18,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-report-browser.test.ts",
+        "status": "passed",
+        "tests": 2,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-report-integration.test.ts",
+        "status": "passed",
+        "tests": 6,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-report-preload.test.ts",
+        "status": "passed",
+        "tests": 3,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-report-protocol.test.ts",
+        "status": "passed",
+        "tests": 12,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-report-queries.test.ts",
+        "status": "passed",
+        "tests": 4,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-report-store.test.ts",
+        "status": "passed",
+        "tests": 23,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-report-telemetry.test.ts",
+        "status": "passed",
+        "tests": 24,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-rules.test.ts",
+        "status": "passed",
+        "tests": 29,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-schema.test.ts",
+        "status": "passed",
+        "tests": 36,
+        "failed": 0
+      },
+      {
+        "file": "apps/desktop/tests/automation-ui.test.tsx",
+        "status": "passed",
+        "tests": 14,
+        "failed": 0
+      }
+    ],
+    "total": 312,
+    "passed": 312,
+    "new": 74,
+    "pending": 0,
+    "failed": 0
+  },
+  "checks": {
+    "monotonicRequestTimingExcludesObservers": "passed",
+    "unknownActionReconciliationWithoutReplay": "passed",
+    "diffWhitespace": "passed",
+    "browserAutomationTypecheck": "passed",
+    "credentialEchoRedaction": "passed",
+    "realChromiumMcp": "passed",
+    "reportNoBrowserModelOrLeaseSideEffects": "passed",
+    "legacyAndRestartTiming": "passed",
+    "ipcSafeErrorMapping": "passed",
+    "desktopProductionBuild": "passed",
+    "desktopTypecheck": "passed",
+    "mcpServerTypecheck": "passed"
+  },
+  "validationBoundaries": [
+    "Model responses were synthetic; no paid Jev call or real credential was used.",
+    "No DSH main-model end-to-end or new Camoufox acceptance.",
+    "One initial concurrent browser run returned outcome_unknown after the page effect occurred; final acceptance independently verifies one server-side submission and exercises explicit reconciliation without replay. Original unknown is preserved.",
+    "An initial UI worker startup timeout was resolved by bounded test workers; final 19 test files all completed.",
+    "No installer, merge, push or deployment performed."
+  ],
+  "sourceSha256": {
+    "apps/desktop/vitest.automation.config.ts": "b404e1505d0a186ec7d0e06276997b5d832e9862ed76ebe3d3bf50235ffc6844",
+    "apps/desktop/tests/automation-report-integration.test.ts": "c63793c07ba8b304816ef1731f202727b670001f09a94850679d10de7b153141",
+    "apps/desktop/tests/automation-report-protocol.test.ts": "2415ec70197b94c6f8dee4de9a9760f70709528176a95c2249cd1d7676ea1b36",
+    "apps/desktop/tests/automation-report-preload.test.ts": "cad74d740e7866e03a49431f9b27c54511970c18e1fcd6b69e710478e88d5db9",
+    "packages/mcp-server/src/automation.ts": "8766076a686541c75099095376bc1b53693612cf1ede5acd5466e3d0dbb4387d",
+    "apps/desktop/src/main/index.ts": "e0b51cee118fe5774c841912a0c90be1c4954bcea476e961203c96ae41f6474a",
+    "apps/desktop/src/main/automation/AutomationJournal.ts": "0732264be354bd516bc621915b717d7460d8a834f9e902dc73c847678f8e2c11",
+    "packages/browser-automation/src/execution/PlaywrightExecutor.ts": "3ebd76e8ec18ee3894e91986f6c863cb77b3e36f5130ed7b074dd06f6ce5536c",
+    "packages/mcp-server/src/server.ts": "2d1e141ad632e7466d4dce6b7d349dfdc40467484a7a07bcd2f096c8f72c768b",
+    "apps/desktop/tests/automation-report-store.test.ts": "b7ab668ea071f7a18d7bc7684dbecde60a2da1399880b0ec0d7883ab847b19cc",
+    "apps/desktop/tests/automation-report-queries.test.ts": "79d29350783e9dfe6f27ff84a5edecfeb46a07847cae4732ae96d794a0b04b8f",
+    "apps/desktop/src/main/automation/AutomationHost.ts": "e7e0ca958bec294228d636f7a6ff076266ec21670b046142073ffaf8b59f6cdd",
+    "apps/desktop/src/preload/index.ts": "926e5eb79bf41ceb614103e48cc7381de79c0c370e31f5371251ab3923546c28",
+    "apps/desktop/src/main/automation/AutomationService.ts": "a167ed297a3e9a8df85ce5f3de751472414884a43c3f38803e1b8f8d6ab7f40a",
+    "apps/desktop/src/shared/automation.ts": "8255a01eea49c1737a1b7910eb0f345d815e47a7392b978dc93840d27ec2a7cc",
+    "apps/desktop/src/renderer/src/types.ts": "133d8d977561635af861c9722e9229f69c8cac879a24595a4b6b2f21b6f9b2cf",
+    "apps/desktop/src/main/automation/AutomationMcpGateway.ts": "9e1caae5e4eeb9f504f36659d9bc07000fcfe5be1f132640def50fe4a67c37a7",
+    "apps/desktop/tests/automation-report-browser.test.ts": "da017587534a86006968565af7425085ded066e3a491d2129e708ba4728f4a3f",
+    "packages/browser-automation/src/jev/JevTransport.ts": "34efabbe272036e038a7c0081c2c3261d2506ac9c0c48799f5dc212a545743ab",
+    "packages/browser-automation/src/execution/types.ts": "8308df365c6554eb3354b003f9ea976c782368724d40f32dcd6f78f9d230f54f",
+    "apps/desktop/src/main/automation/AutomationReportQueries.ts": "445e897fb9388d9ab4bf192942267f84782637217382a9a5cb202d56b099eacd",
+    "apps/desktop/tests/automation-report-telemetry.test.ts": "11c9196135d5a969720c8c66fc23c6638c25245065318e84bcacb287365dacfb",
+    "apps/desktop/src/main/automation/AutomationReportStore.ts": "9ecec77ccc999bb2fab819f41dcb988ceb259a8f04f2ae1419a55d9eb5ac4275",
+    "packages/browser-automation/src/jev/JevDecisionProvider.ts": "216107a19ff0c4aa1a328574f4578db73373504d07f7a7b9286673ce740f12b6",
+    "apps/desktop/src/main/automation/AutomationReportTypes.ts": "215b4731adc54ba8f8dc97c3ad657a491142555a12b2519592049f8eb1d0109d"
+  }
+}
