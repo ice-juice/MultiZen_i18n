@@ -1,6 +1,8 @@
 export type ProfileId = string;
 export * from "./network.js";
+export * from "./automation.js";
 import type { ProfileNetwork, ProfileNetworkState } from "./network.js";
+import type { ProfileAutomationConfig, AutomationConfigDiagnostic } from "./automation.js";
 
 /**
  * Browser engine that runs a profile.
@@ -183,6 +185,10 @@ export interface ExtensionConfig {
 }
 
 export interface Profile {
+  /** Always populated by ProfileManager; optional for legacy import/test DTOs. */
+  automation?: ProfileAutomationConfig;
+  automationRevision?: number;
+  automationDiagnostic?: AutomationConfigDiagnostic;
   network?: ProfileNetwork;
   id: ProfileId;
   name: string;
@@ -219,6 +225,9 @@ export interface Profile {
 }
 
 export interface ProfileSummary {
+  automation?: ProfileAutomationConfig;
+  automationRevision?: number;
+  automationDiagnostic?: AutomationConfigDiagnostic;
   networkState?: ProfileNetworkState;
   network?: ProfileNetwork;
   id: ProfileId;

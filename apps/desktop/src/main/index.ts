@@ -58,6 +58,8 @@ import type { VlessInput } from "@multizen/types";
 import { ProfileNetworkService } from "./ProfileNetworkService";
 import { proxySecrets } from "./proxySecrets";
 import { networkProxyIds, type CatalogProxyInput, type ProfileNetwork } from "@multizen/types";
+import { AutomationHost } from "./automation/AutomationHost";
+import { createAutomationGateway } from "./automation/AutomationMcpGateway";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -147,6 +149,7 @@ let extensionsService: ExtensionsService;
 const recentCompanionInstalls = new Set<string>();
 let activityLog: ActivityLog;
 let settingsStore: SettingsStore;
+let automationHost: AutomationHost | undefined;
 let languageService: LanguageService;
 let httpTransport: HttpTransport | null = null;
 let mcpAuthToken: string | null = null;
@@ -174,6 +177,7 @@ function showMainWindow(): void {
 
 const lifecycle = new AppLifecycle({
   beginShutdown: () => {
+    automationHost?.beginShutdown();
     browserDriver?.beginShutdown();
     httpTransport?.beginShutdown();
     updater?.dispose();
@@ -182,6 +186,8 @@ const lifecycle = new AppLifecycle({
   },
   drainServices: async () => {
     await startupTask?.catch(() => {});
+    automationHost?.beginShutdown();
+    await automationHost?.drain();
     // Startup may have completed after an early OS/application quit request.
     browserDriver?.beginShutdown();
     httpTransport?.beginShutdown();
@@ -191,7 +197,7 @@ const lifecycle = new AppLifecycle({
   },
   closeBrowsers: async () => { try { await browserDriver?.closeAll(); } finally { await profileNetwork?.closeAll(); } },
   stopTransport: async () => { await httpTransport?.stop();await closeAppNetwork();await xrayRuntime?.closeAll(); },
-  closeStore: () => profileManager?.close(),
+  closeStore: () => { automationHost?.close(); profileManager?.close(); },
   destroyTray: () => trayService?.destroy(),
   finish: (reason) => {
     if (reason !== "install-update") { app.quit(); return; }
@@ -620,7 +626,11 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     state: (id: string) => { const profile = profileManager.get(id); if (!profile) throw new Error("PROFILE_NOT_FOUND"); return profileNetwork.state(profile); },
     testSaved: (id: string) => profileNetwork.testSaved(id),
   };
-  const mcp = createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, runOperation: operation => lifecycle.run(operation) });
+  automationHost = new AutomationHost({ userDataDir: userData, profiles: profileManager, driver: browserDriver,
+    track: operation => lifecycle.run(operation), changed: () => sendToRenderer("automation:changed") });
+  await automationHost.initialize();
+  const automation = createAutomationGateway(automationHost);
+  const mcp = createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, automation, runOperation: operation => lifecycle.run(operation) });
   activityLog = mcp.activityLog;
 
   // Forward activity events to renderer
@@ -632,6 +642,10 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   // and — most importantly — external Chromium close where the user quits
   // the browser window directly).
   browserDriver.on("running-changed", (change) => {
+    if (change.kind === "closed") {
+      automationHost?.service.cancelProfile(change.profileId, "ENVIRONMENT_CLOSING");
+      automationHost?.executor.snapshots.invalidateProfile(change.profileId);
+    }
     sendToRenderer("profiles:running-changed", change);
   });
 
@@ -658,7 +672,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
       // that reuses the same profileManager/browserDriver AND the shared
       // activityLog, so every transport's tool calls land in the one live feed.
       await httpTransport.start(
-        () => createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, activityLog, runOperation: operation => lifecycle.run(operation) }).server,
+        () => createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, activityLog, automation, runOperation: operation => lifecycle.run(operation) }).server,
       );
     } catch (e) {
       // Port collision is non-fatal — log and continue
@@ -677,13 +691,16 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     })),
   );
   handle("profiles:get", (_e, id: string) => profileManager.get(id));
-  uiHandle("profiles:create", "PROFILE_UPDATE_FAILED", (_e, input: Parameters<ProfileManager["create"]>[0]) =>
+  uiHandle("profiles:create", "PROFILE_UPDATE_FAILED", (event, input: Parameters<ProfileManager["create"]>[0], automation?: { jevEnabled: boolean }) => {
+    if (automation && (event.sender !== mainWindow?.webContents || typeof automation.jevEnabled !== "boolean")) throw new Error("INVALID_AUTOMATION_POLICY");
+    return (
     profileManager.create({
       ...input,
       // New profiles inherit the app-wide default engine unless one was picked.
       engine: input.engine ?? cachedSettings?.browserEngine ?? "cloakbrowser",
-    }),
-  );
+    }, automation ? { automation: { schemaVersion: 1, jevEnabled: automation.jevEnabled } } : undefined)
+    );
+  });
   uiHandle(
     "profiles:update", "PROFILE_UPDATE_FAILED",
     (_e, id: string, patch: Parameters<ProfileManager["update"]>[1]) => {
@@ -705,7 +722,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     },
   );
   handle("profiles:delete", async (_e, id: string) => {
-    await browserDriver.close(id).catch(() => {});
+    await automationHost!.service.closeEnvironment(id, () => browserDriver.close(id)).catch(() => {});
     profileManager.delete(id);
     // Reclaim shared store entries this profile referenced that no other profile
     // still uses (delete() only removed the profile's own dataDir). Best-effort.
@@ -715,7 +732,37 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     ).catch(() => {});
   });
   uiHandle("profiles:launch", "PROFILE_LAUNCH_FAILED", (_e, id: string) => browserDriver.launch(id));
-  handle("profiles:close", (_e, id: string) => browserDriver.close(id));
+  handle("profiles:close", (_e, id: string) => automationHost!.service.closeEnvironment(id, () => browserDriver.close(id)));
+
+  const automationUi = (channel: string, listener: (host: AutomationHost, ...args: any[]) => unknown): void => {
+    uiHandle(channel, "AUTOMATION_FAILED", (event, ...args) => {
+      if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow?.webContents.mainFrame)
+        throw Object.assign(new Error("FORBIDDEN"), { errorCode: "FORBIDDEN" });
+      if (!automationHost) throw new Error("AUTOMATION_UNAVAILABLE");
+      return listener(automationHost, ...args);
+    });
+  };
+  const profileId = (id: unknown): string => {
+    if (typeof id !== "string" || !id || id.length > 128) throw new Error("INVALID_PROFILE_ID");
+    return id;
+  };
+  automationUi("automation:profile:get", (host, id) => host.profileGet(profileId(id)));
+  automationUi("automation:profile:set", (host, id, revision, enabled) => {
+    if (!Number.isInteger(revision) || revision < 0 || typeof enabled !== "boolean") throw new Error("INVALID_AUTOMATION_POLICY");
+    return host.profileSet(profileId(id), revision, enabled);
+  });
+  automationUi("automation:jobs:list", host => host.service.list());
+  automationUi("automation:jobs:cancel", (host, id, jobId) => host.service.cancel(profileId(id), profileId(jobId)));
+  automationUi("jev:status", host => host.status());
+  automationUi("jev:credential:save", (host, value) => {
+    if (typeof value !== "string") throw new Error("INVALID_CREDENTIAL");
+    return host.saveKey(value);
+  });
+  automationUi("jev:credential:delete", host => host.deleteKey());
+  automationUi("jev:test", host => host.test());
+  automationUi("jev:rules:open", (host, method) => host.editor.open({ method }));
+  automationUi("jev:rules:reveal", host => host.editor.reveal());
+  automationUi("jev:rules:reload", async host => { await host.rules.reload(); return host.status(); });
 
   // Settings IPC
   handle("settings:get", () => settingsStore.load());

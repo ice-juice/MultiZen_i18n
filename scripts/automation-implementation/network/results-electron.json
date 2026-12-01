@@ -1,0 +1,36 @@
+{
+  "result": "PASS",
+  "capturedUtc": "2026-12-01T15:45:43.216Z",
+  "electron": "33.4.11",
+  "node": "20.18.3",
+  "checks": [
+    "real JevTransport POST uses the exact updater session through local HTTPS CONNECT, with pinned fixture certificate",
+    "catalog route is reused by real JevTransport without a separate proxy field",
+    "HTTP 401 blocks the credential across a network revision; a new credential revision restores requests",
+    "changing the application route cancels the Jev request while an existing unrelated download completes; direct mode reaches only the local fixture",
+    "real route bridge and isolated Xray session carry the HTTPS request and release its body lease (runtime generation is a test double)",
+    "real streamed response-body deadline cancels I/O and releases the Xray session lease",
+    "revoking the selected generation fails closed without direct fallback",
+    "system mode restores the application's updater session without modifying OS proxy configuration; no external system-route request is made"
+  ],
+  "requestCount": 7,
+  "acceptedDestinations": [
+    "api.typesafe.ai:443"
+  ],
+  "blockedDestinations": [
+    "redirector.gvt1.com:443"
+  ],
+  "boundaries": [
+    "the proxy only accepts api.typesafe.ai:443 and terminates it at the loopback HTTPS fixture; all other CONNECT destinations are denied",
+    "only the exact fixture certificate is trusted in the isolated Electron session",
+    "no real Jev inference, paid request, user profile or installed application is used",
+    "real bridge/session I/O; Xray daemon generation and leases use a test double",
+    "system mode configuration only; manual/catalog/Xray HTTPS requests and direct localhost fetch are exercised"
+  ],
+  "sourceHashes": {
+    "apps/desktop/src/main/AppNetwork.ts": "48cf861631a58a2da227312c0c2ca5137f8c00d7686dbcd4f2893f3c48a2d5f2",
+    "packages/browser-automation/src/jev/JevTransport.ts": "f75df5ed058afe47ec9261ac3753b299cdf91cc5dba6fcf8db4216a9000b6bff",
+    "scripts/automation-implementation/network/electron-fixture.ts": "1b75fb7cebf21fd64f063571d64da52617afd734fbbe689ec5996918a9a34824"
+  },
+  "sourceUnchangedDuringRun": true
+}

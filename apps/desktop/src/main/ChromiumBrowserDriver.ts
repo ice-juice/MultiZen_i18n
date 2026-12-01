@@ -1,6 +1,6 @@
 import { app } from "electron";
 import { spawn, execFile, type ChildProcess } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { promises as fsp } from "node:fs";
@@ -22,6 +22,9 @@ import { companionDir } from "./extensions/companion";
 import { resolveLoadDir } from "./extensions/extensionStore.ts";
 import { sanitizeStartUrl } from "./startPage";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
+import type { AutomationContextBinding } from "@multizen/browser-automation/execution";
+import { AutomationExecutionError } from "@multizen/browser-automation/execution";
+import type { Browser, Page } from "playwright-core";
 
 function readSysctl(path: string): string | null {
   try {
@@ -66,6 +69,10 @@ function fallbackNeedsNoSandbox(): boolean {
 }
 
 interface RunningProcess {
+  launchGeneration: string;
+  automationAbort: AbortController;
+  automationBrowser?: Promise<Browser>;
+  automationTabIds: WeakMap<Page, string>;
   child: ChildProcess;
   cdpEndpoint: string;
   port: number;
@@ -346,6 +353,10 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       // across stop/launch even after a crash.
       "--restore-last-session",
       "--disable-features=Translate,MediaRouter",
+      // Playwright supplies this when launching Chromium. We launch first and
+      // attach via CDP, so retain animation frames for a tab whose Windows
+      // window is occluded; otherwise normal actionability checks can stall.
+      ...(process.platform === "win32" ? ["--disable-backgrounding-occluded-windows"] : []),
       // Don't back Chromium's "Safe Storage" key with the OS keychain/keyring.
       // Two reasons: (1) our engine bundle is ad-hoc signed, so on macOS the
       // keychain ACL never matches and every launch pops a "Chromium wants to
@@ -721,6 +732,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     const windowWatcher = createWindowWatcher(port, startedAt, () => {
       if (signalledClose) return;
       signalledClose = true;
+      r.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
       // Window closed but the process lingers (mac app lifecycle) — tell the GUI
       // we're terminating so the card stops showing "Stop" while it winds down.
       this.emit("running-changed", { kind: "closing", profileId });
@@ -729,6 +741,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     });
 
     const record: RunningProcess = {
+      launchGeneration: randomUUID(),
+      automationAbort: new AbortController(),
+      automationTabIds: new WeakMap(),
       child,
       cdpEndpoint,
       port,
@@ -742,6 +757,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     this.running.set(profileId, record);
 
     child.on("exit", () => {
+      record.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
       const wasTracked = this.running.has(profileId);
       clearInterval(record.windowWatcher);
       void session.close().catch(() => {});
@@ -762,6 +778,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
   async close(profileId: ProfileId): Promise<void> {
     const r = this.running.get(profileId);
     if (!r) return;
+    r.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
     console.log(`[multizen] close() profile=${profileId} pid=${r.pid}`);
     // Signal the terminating phase up front (covers MCP/external callers that
     // don't drive the button's local "Stopping…" state).
@@ -794,6 +811,43 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
   isRunning(profileId: ProfileId): boolean {
     return this.running.has(profileId);
+  }
+
+  /** Borrow the already running persistent context without changing fingerprint settings. */
+  async getAutomationContext(profileId: ProfileId): Promise<AutomationContextBinding> {
+    const record = this.running.get(profileId);
+    if (!record || record.automationAbort.signal.aborted) throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    const assertCurrent = () => {
+      if (this.running.get(profileId) !== record || record.automationAbort.signal.aborted)
+        throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    };
+    record.automationBrowser ??= import("playwright-core").then(async ({ chromium }) => {
+      const connected = await chromium.connectOverCDP(record.cdpEndpoint, { timeout: 10000, noDefaults: true });
+      assertCurrent();
+      connected.once("disconnected", () => record.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED")));
+      return connected;
+    });
+    const browser = await record.automationBrowser;
+    assertCurrent();
+    const context = browser.contexts()[0];
+    if (!context) throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    return {
+      profileId, launchGeneration: record.launchGeneration, context,
+      signal: record.automationAbort.signal, assertCurrent,
+      tabId: async (page) => {
+        assertCurrent();
+        if (page.context() !== context || page.isClosed()) throw new AutomationExecutionError("TAB_NOT_FOUND");
+        const cached = record.automationTabIds.get(page);
+        if (cached) return cached;
+        const session = await context.newCDPSession(page);
+        try {
+          const { targetInfo } = await session.send("Target.getTargetInfo");
+          assertCurrent();
+          record.automationTabIds.set(page, targetInfo.targetId);
+          return targetInfo.targetId;
+        } finally { await session.detach().catch(() => {}); }
+      },
+    };
   }
 
   async navigate(profileId: ProfileId, url: string): Promise<{ url: string }> {

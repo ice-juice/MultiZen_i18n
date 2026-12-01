@@ -31,6 +31,13 @@ beforeEach(async () => {
   startupGet = vi.fn().mockResolvedValue({ supported: true, enabled: false });
   startupSet = vi.fn(async (enabled) => ({ supported: true, enabled }));
   Object.defineProperty(window, "multizen", { configurable: true, value: {
+    jev: {
+      status: vi.fn().mockResolvedValue({ model: "jev-1.14.0", network: { available: true },
+        credential: { configured: false, readable: false, credentialRevision: "missing", lastTest: null },
+        rules: { factory_version: "test", source_revision: null, accepted_user_revision: null, validation_status: "missing",
+          effective_for: "new_jobs", using_last_valid: false, jev_available: true, user_rules_bytes: 0, error: null, factory_document: "Factory rules", factory_readonly: true } }),
+      onChanged: vi.fn().mockReturnValue(vi.fn()),
+    },
     settings: { get: settingsGet, update: settingsUpdate },
     startup: { get: startupGet, set: startupSet },
     system: { info: vi.fn().mockResolvedValue({ platform: "win32", appVersion: "1" }) },

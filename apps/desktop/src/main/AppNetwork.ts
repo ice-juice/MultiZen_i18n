@@ -16,6 +16,25 @@ export type AppNetworkSettings = Pick<AppSettings, "appProxyMode" | "appProxyUrl
 let runtime: VlessRuntimeService | undefined;
 let selected: { session: Electron.Session; id: string; generation: string } | undefined;
 let unavailable = false;
+let networkRevision = randomUUID();
+let networkChange = new AbortController();
+let networkChanging = false;
+const networkListeners = new Set<() => void>();
+
+/** Read-only consumer contract. Jev borrows this route; it never has proxy settings. */
+export function applicationNetworkState(): { revision: string; available: boolean; signal: AbortSignal } {
+  return { revision: networkRevision, available: !unavailable && !networkChanging, signal: networkChange.signal };
+}
+export function onApplicationNetworkChanged(listener: () => void): () => void {
+  networkListeners.add(listener);
+  return () => networkListeners.delete(listener);
+}
+function changedApplicationNetwork(): void {
+  networkChange.abort();
+  networkChange = new AbortController();
+  networkRevision = randomUUID();
+  for (const listener of networkListeners) { try { listener(); } catch { /* consumer cannot break routing */ } }
+}
 const routes = new Map<string, { session: Electron.Session; bridge: BridgeHandle }>();
 let updating: ReturnType<typeof beginApplicationOperation> | undefined;
 export function setAppXrayRuntime(value: VlessRuntimeService): void {
@@ -103,6 +122,8 @@ export function appRequest(
   }
 }
 export async function closeAppNetwork(): Promise<void> {
+  unavailable = true;
+  changedApplicationNetwork();
   for (const r of routes.values()) {
     await r.session.closeAllConnections();
     await r.bridge.close();
@@ -161,6 +182,17 @@ export function appProxyConfig(settings: AppNetworkSettings): ProxyConfig {
 }
 
 export async function applyAppProxy(settings: AppNetworkSettings): Promise<void> {
+  networkChanging = true;
+  changedApplicationNetwork();
+  try { await applyAppProxyRoute(settings); }
+  catch (error) { unavailable = true; throw error; }
+  finally {
+    networkChanging = false;
+    changedApplicationNetwork();
+  }
+}
+
+async function applyAppProxyRoute(settings: AppNetworkSettings): Promise<void> {
   if (settings.appProxyMode === "xray") {
     if (!runtime || !settings.appXrayInstanceId) throw networkError("XRAY_NOT_READY");
     const info = runtime.inspect(settings.appXrayInstanceId);
@@ -186,7 +218,10 @@ export async function applyAppProxy(settings: AppNetworkSettings): Promise<void>
         "abort",
         () => {
           void isolated.closeAllConnections();
-          if (selected?.generation === info.generation) unavailable = true;
+          if (selected?.generation === info.generation) {
+            unavailable = true;
+            changedApplicationNetwork();
+          }
         },
         { once: true },
       );
@@ -207,6 +242,7 @@ export async function initializeAppProxy(settings: AppNetworkSettings): Promise<
   } catch (error) {
     if (settings.appProxyMode === "xray") {
       unavailable = true;
+      changedApplicationNetwork();
       return;
     }
     if (
@@ -226,6 +262,8 @@ export async function initializeAppProxy(settings: AppNetworkSettings): Promise<
       proxyRules: "http://127.0.0.1:1",
       proxyBypassRules: "<-loopback>",
     });
+    unavailable = true;
+    changedApplicationNetwork();
   }
 }
 
@@ -280,7 +318,7 @@ export async function testAppProxy(): Promise<{ latencyMs: number }> {
   const started = Date.now();
   try {
     const response = await appFetch(
-      "https://api.github.com/repos/multizenteam/multizen-browser/releases/latest",
+      "https://api.github.com/repos/ice-juice/MultiZen_i18n/releases/latest",
       {
         headers: { accept: "application/vnd.github+json" },
         cache: "no-store",

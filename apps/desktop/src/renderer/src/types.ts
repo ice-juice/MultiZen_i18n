@@ -69,6 +69,22 @@ export type RunningStateChange =
   | { kind: "closed"; profileId: ProfileId; reason: "user-close" | "external-exit" };
 
 export interface MultizenApi {
+  automation: {
+    profileGet(id: string): Promise<import("../../shared/automation").AutomationProfileStatus>;
+    profileSet(id: string, revision: number, enabled: boolean): Promise<import("../../shared/automation").AutomationProfileStatus>;
+    jobs(): Promise<unknown[]>;
+    cancel(profileId: string, jobId: string): Promise<unknown>;
+  };
+  jev: {
+    status(): Promise<import("../../shared/automation").JevUiStatus>;
+    saveKey(value: string): Promise<import("../../shared/automation").JevUiStatus>;
+    deleteKey(): Promise<import("../../shared/automation").JevUiStatus>;
+    test(): Promise<import("../../shared/automation").JevUiStatus>;
+    rulesOpen(method: import("../../shared/automation").RuleEditorMethod): Promise<import("../../shared/automation").RuleEditorResult>;
+    rulesReveal(): Promise<{ status: "revealed" | "failed"; message: string }>;
+    rulesReload(): Promise<import("../../shared/automation").JevUiStatus>;
+    onChanged(callback: () => void): () => void;
+  };
   startup: {
     get: () => Promise<StartupStatus>;
     set: (enabled: boolean) => Promise<StartupStatus>;
@@ -77,7 +93,7 @@ export interface MultizenApi {
   profiles: {
     list: () => Promise<ProfileSummary[]>;
     get: (id: ProfileId) => Promise<Profile | null>;
-    create: (input: CreateProfileInput) => Promise<Profile>;
+    create: (input: CreateProfileInput, automation?: { jevEnabled: boolean }) => Promise<Profile>;
     update: (id: ProfileId, patch: UpdateProfileInput) => Promise<Profile>;
     delete: (id: ProfileId) => Promise<void>;
     launch: (id: ProfileId) => Promise<LaunchedProfile>;

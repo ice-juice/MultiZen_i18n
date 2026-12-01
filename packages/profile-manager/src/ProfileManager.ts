@@ -19,8 +19,12 @@ import { XrayInstanceStore } from "./XrayInstanceStore.js";
 import { networkInstanceId } from "@multizen/types";
 import { networkError, normalizeProfileNetwork, networkProxyIds } from "@multizen/types";
 import type { ArchivedProxy, ProfileNetwork,ArchivedXray } from "@multizen/types";
+import { defaultAutomationConfig, parseAutomationConfig } from "@multizen/types";
+import type { ProfileAutomationConfig, ProfileAutomationState } from "@multizen/types";
 
 interface ProfileRow {
+  automation_config: string | null;
+  automation_revision: number;
   network_config: string | null;
   id: string;
   name: string;
@@ -48,6 +52,7 @@ export interface ProfileManagerOptions {
 }
 
 export class ProfileManager {
+  private readonly automationListeners = new Set<(profileId: ProfileId, state: ProfileAutomationState) => void>();
   readonly xrayInstances: XrayInstanceStore;
   validateInstanceReady?: (id:string)=>void;
   readonly proxies: ProxyCatalogStore;
@@ -118,12 +123,14 @@ export class ProfileManager {
     if (!cols.some((c) => c.name === "engine")) {
       this.db.exec(`ALTER TABLE profiles ADD COLUMN engine TEXT`);
     }
+    if (!cols.some(c => c.name === "automation_config")) this.db.exec("ALTER TABLE profiles ADD COLUMN automation_config TEXT NULL");
+    if (!cols.some(c => c.name === "automation_revision")) this.db.exec("ALTER TABLE profiles ADD COLUMN automation_revision INTEGER NOT NULL DEFAULT 0");
   }
 
   list(): ProfileSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config
+        `SELECT id, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config, automation_config, automation_revision
          FROM profiles ORDER BY updated_at DESC`,
       )
       .all() as Pick<
@@ -138,10 +145,16 @@ export class ProfileManager {
       | "icon"
       | "engine"
       | "network_config"
+      | "automation_config"
+      | "automation_revision"
     >[];
     return rows.map((r) => {
       const fingerprint = JSON.parse(r.fingerprint) as FingerprintConfig;
+      const automation = automationState(r);
       return {
+        automation: automation.config,
+        automationRevision: automation.revision,
+        automationDiagnostic: automation.diagnostic,
         id: r.id,
         name: r.name,
         tags: JSON.parse(r.tags) as string[],
@@ -168,7 +181,10 @@ export class ProfileManager {
     return this.rowToProfile(row);
   }
 
-  create(input: CreateProfileInput): Profile {
+  create(input: CreateProfileInput, trusted?: { automation?: ProfileAutomationConfig }): Profile {
+    rejectAutomationMetadata(input);
+    const parsedAutomation = parseAutomationConfig(trusted?.automation);
+    if (parsedAutomation.diagnostic) throw automationError("AUTOMATION_INVALID_INPUT");
     const network = input.network === undefined ? undefined : this.validNetwork(input.network);
     if (network && input.proxy) throw networkError("NETWORK_LEGACY_CONFLICT");
     const id = uuidv4();
@@ -182,6 +198,8 @@ export class ProfileManager {
     };
 
     const profile: Profile = {
+      automation: parsedAutomation.config,
+      automationRevision: parsedAutomation.config.jevEnabled ? 1 : 0,
       id,
       name: input.name,
       notes: input.notes,
@@ -202,8 +220,8 @@ export class ProfileManager {
     this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -221,9 +239,11 @@ export class ProfileManager {
         profile.createdAt,
         profile.updatedAt,
         network ? JSON.stringify(network) : null,
+        JSON.stringify(profile.automation),
+        profile.automationRevision,
       );
 
-    return profile;
+    return this.get(profile.id)!;
   }
 
   /**
@@ -236,6 +256,7 @@ export class ProfileManager {
    * before extracting files.
    */
   insertImported(profile: Profile): Profile {
+    profile = { ...profile, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
     if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network,false) };
     if (this.get(profile.id)) {
       throw new Error(`Profile ${profile.id} already exists`);
@@ -244,8 +265,8 @@ export class ProfileManager {
     this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -263,11 +284,14 @@ export class ProfileManager {
         profile.createdAt,
         profile.updatedAt,
         profile.network ? JSON.stringify(profile.network) : null,
+        JSON.stringify(profile.automation),
+        0,
       );
-    return profile;
+    return this.get(profile.id)!;
   }
 
   update(id: ProfileId, patch: UpdateProfileInput): Profile {
+    rejectAutomationMetadata(patch);
     const existing = this.get(id);
     if (!existing) throw new Error(`Profile ${id} not found`);
 
@@ -329,6 +353,42 @@ export class ProfileManager {
       );
 
     return merged;
+  }
+
+  getAutomationPolicy(id: ProfileId): ProfileAutomationState {
+    const row = this.db.prepare("SELECT automation_config, automation_revision FROM profiles WHERE id = ?").get(id) as
+      Pick<ProfileRow, "automation_config" | "automation_revision"> | undefined;
+    if (!row) throw automationError("PROFILE_NOT_FOUND");
+    return automationState(row);
+  }
+
+  /** Trusted UI only. Ordinary metadata and MCP paths must never call this setter. */
+  setAutomationPolicy(id: ProfileId, expectedRevision: number, patch: { jevEnabled: boolean }): ProfileAutomationState {
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !patch || typeof patch !== "object"
+      || Array.isArray(patch) || typeof patch.jevEnabled !== "boolean" || Object.keys(patch).some(key => key !== "jevEnabled")) {
+      throw automationError("AUTOMATION_INVALID_INPUT");
+    }
+    let changed = false;
+    const next = this.db.transaction(() => {
+      const current = this.getAutomationPolicy(id);
+      if (current.revision !== expectedRevision) throw Object.assign(automationError("AUTOMATION_CONFLICT"), { current });
+      if (!current.diagnostic && current.config.jevEnabled === patch.jevEnabled) return current;
+      if (current.revision >= Number.MAX_SAFE_INTEGER) throw automationError("AUTOMATION_REVISION_EXHAUSTED");
+      const state: ProfileAutomationState = { config: { schemaVersion: 1, jevEnabled: patch.jevEnabled }, revision: current.revision + 1 };
+      this.db.prepare("UPDATE profiles SET automation_config = ?, automation_revision = ?, updated_at = ? WHERE id = ?")
+        .run(JSON.stringify(state.config), state.revision, new Date().toISOString(), id);
+      changed = true;
+      return state;
+    })();
+    if (changed) for (const listener of this.automationListeners) {
+      try { listener(id, { ...next, config: { ...next.config } }); } catch { /* state is already persisted */ }
+    }
+    return next;
+  }
+
+  onAutomationPolicyChanged(listener: (profileId: ProfileId, state: ProfileAutomationState) => void): () => void {
+    this.automationListeners.add(listener);
+    return () => this.automationListeners.delete(listener);
   }
 
   /** Persist the country code resolved from the proxy's egress IP. */
@@ -404,6 +464,7 @@ export class ProfileManager {
   }
 
   close(): void {
+    this.automationListeners.clear();
     this.db.close();
   }
 
@@ -426,7 +487,11 @@ export class ProfileManager {
   }
 
   private rowToProfile(row: ProfileRow): Profile {
+    const automation = automationState(row);
     return {
+      automation: automation.config,
+      automationRevision: automation.revision,
+      automationDiagnostic: automation.diagnostic,
       id: row.id,
       name: row.name,
       notes: row.notes ?? undefined,
@@ -446,6 +511,25 @@ export class ProfileManager {
       proxyCountry: row.proxy_country ?? undefined,
     };
   }
+}
+
+function normalizeRevision(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+function automationState(row: Pick<ProfileRow, "automation_config" | "automation_revision">): ProfileAutomationState {
+  const revision = normalizeRevision(row.automation_revision);
+  if (row.automation_revision !== revision) return { config: defaultAutomationConfig(), revision, diagnostic: "AUTOMATION_CONFIG_INVALID" };
+  return { ...parseAutomationConfig(row.automation_config), revision };
+}
+
+function automationError(code: string): Error & { code: string; errorCode: string } {
+  return Object.assign(new Error(code), { code, errorCode: code });
+}
+
+function rejectAutomationMetadata(value: object): void {
+  const keys = ["automation", "automationRevision", "automationDiagnostic", "automation_config", "automation_revision", "jevEnabled", "jev_enabled"];
+  if (keys.some(key => Object.hasOwn(value, key))) throw automationError("AUTOMATION_DEDICATED_SETTER_REQUIRED");
 }
 
 /**

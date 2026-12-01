@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Pill } from "../atoms";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { JevSettingsPanel } from "../automation/JevSettingsPanel";
 import type { TFunction } from "i18next";
 import { relativeTime } from "../../lib/relativeTime";
 import { formatUiError } from "../../i18n/errors";
@@ -225,6 +226,8 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
           </label>
         </Row>
 
+        <JevSettingsPanel />
+
         <Row
           icon={<Chrome size={16} strokeWidth={1.5} />}
           title={t("engine.title")}
@@ -384,7 +387,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
               {t("archives.import")}
             </button>
             <a
-              href="https://github.com/multizenteam/multizen-browser#archives"
+              href="https://github.com/ice-juice/MultiZen_i18n#archives"
               target="_blank"
               rel="noopener"
               className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px]"

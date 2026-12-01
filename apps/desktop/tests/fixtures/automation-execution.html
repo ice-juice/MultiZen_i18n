@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>普通自动化测试</title></head>
+<body><h1>订单查询</h1><main>
+<label for="order">订单编号</label><input id="order" name="order" value="草稿">
+<label for="password">密码</label><input id="password" type="password" value="fixture-only">
+<button id="search" data-clicks="0" onclick="window.clicks++;this.dataset.clicks=String(Number(this.dataset.clicks)+1);document.querySelector('#result').textContent='找到订单'">查询</button>
+<label><input id="checked" type="checkbox">仅看有效订单</label>
+<label for="select">状态</label><select id="select"><option value="all">全部</option><option value="done">完成</option><option value="disabled" disabled>不可选</option></select>
+<p id="result">未查询</p><button class="duplicate">重复</button><button class="duplicate">重复</button>
+<div id="shadow"></div><div id="closed"></div><canvas id="canvas" width="10" height="10"></canvas>
+<iframe id="frame" title="子页面"></iframe><div id="many"></div>
+</main><script>
+window.clicks=0;window.replacements=0;window.batchClicks=0;
+document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<label>影子输入<input id="shadow-input"></label><button id="shadow-button" onclick="window.batchClicks++">影子按钮</button>';
+document.querySelector('#closed').attachShadow({mode:'closed'}).innerHTML='<button>隐藏内部按钮</button>';
+document.querySelector('#frame').src=location.protocol+'//localhost:'+location.port+'/frame';
+for(let i=0;i<320;i++){const b=document.createElement('button');b.textContent='第'+i+'个';b.dataset.testid='item-'+i;document.querySelector('#many').append(b);}
+</script></body></html>

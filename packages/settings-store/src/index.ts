@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, unlinkS
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { BrowserEngine } from "@multizen/types";
+import { defaultJevSettings, isJevSettings, type JevSettings } from "@multizen/types";
 import { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy.js";
 export { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy.js";
 
@@ -25,6 +26,8 @@ export function isUiLanguage(value: unknown): value is UiLanguage {
 export type LinuxSandboxState = "unset" | "declined" | "unsupported";
 
 export interface AppSettings {
+  /** Non-sensitive model selection only. Jev always uses application networking. */
+  jevSettings?: JevSettings;
   /** Network route for application updates and browser-engine downloads. */
   appProxyMode: AppProxyMode;
   appProxyUrl: string;
@@ -73,6 +76,7 @@ export interface AppSettings {
 }
 
 const DEFAULTS: AppSettings = {
+  jevSettings: defaultJevSettings(),
   appProxyMode: "system",
   appProxyUrl: "",
   appProxyId: "",
@@ -105,7 +109,7 @@ export class SettingsStore {
   }
 
   async load(): Promise<AppSettings> {
-    if (this.cache) return { ...this.cache };
+    if (this.cache) return cloneSettings(this.cache);
 
     let raw: Partial<AppSettings> = {};
     if (existsSync(this.jsonPath)) {
@@ -120,6 +124,10 @@ export class SettingsStore {
     }
 
     const merged: AppSettings = { ...DEFAULTS, ...raw };
+    for (const key of Object.keys(merged)) {
+      if (/^jev/i.test(key) && key !== "jevSettings") delete (merged as unknown as Record<string, unknown>)[key];
+    }
+    merged.jevSettings = isJevSettings(merged.jevSettings) ? { ...merged.jevSettings } : defaultJevSettings();
     if (typeof merged.appProxyId !== "string" || !/^[a-zA-Z0-9_-]{0,128}$/.test(merged.appProxyId)) merged.appProxyId = "";
     if (typeof merged.appXrayInstanceId !== "string" || !/^[a-zA-Z0-9_-]{0,128}$/.test(merged.appXrayInstanceId)) merged.appXrayInstanceId = "";
     if (!isAppProxyMode(merged.appProxyMode)) merged.appProxyMode = "system";
@@ -150,12 +158,16 @@ export class SettingsStore {
       merged.linuxSandboxState = DEFAULTS.linuxSandboxState;
     }
     this.cache = merged;
-    return { ...merged };
+    return cloneSettings(merged);
   }
 
   async update(patch: Partial<AppSettings>): Promise<AppSettings> {
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
       throw new Error("Invalid settings patch");
+    }
+    if (Object.keys(patch).some(key => /^jev/i.test(key) && key !== "jevSettings")
+      || (Object.hasOwn(patch, "jevSettings") && !isJevSettings(patch.jevSettings))) {
+      throw Object.assign(new Error("JEV_SETTINGS_INVALID"), { code: "JEV_SETTINGS_INVALID", errorCode: "JEV_SETTINGS_INVALID" });
     }
     if (Object.prototype.hasOwnProperty.call(patch, "uiLanguage") && !isUiLanguage(patch.uiLanguage)) {
       throw new Error("Invalid UI language");
@@ -168,7 +180,7 @@ export class SettingsStore {
     }
     // Snapshot the caller's patch before waiting; serialize read/merge/write so
     // concurrent language and preference changes cannot overwrite each other.
-    const captured = { ...patch };
+    const captured = { ...patch, ...(patch.jevSettings ? { jevSettings: { ...patch.jevSettings } } : {}) };
     if (Object.hasOwn(captured, "appProxyMode") && !isAppProxyMode(captured.appProxyMode)) {
       throw Object.assign(new Error("Invalid application proxy mode"), { errorCode: "APP_PROXY_INVALID" });
     }
@@ -195,7 +207,7 @@ export class SettingsStore {
         // on Windows rename/lock failure, and never commit the cache first.
         renameSync(temporary, this.jsonPath);
         this.cache = next;
-        return { ...next };
+        return cloneSettings(next);
       } finally {
         try { unlinkSync(temporary); } catch { /* already renamed or never created */ }
       }
@@ -207,4 +219,8 @@ export class SettingsStore {
 
 export function defaultSettingsPath(userDataDir: string): string {
   return join(userDataDir, "settings.json");
+}
+
+function cloneSettings(settings: AppSettings): AppSettings {
+  return { ...settings, jevSettings: settings.jevSettings ? { ...settings.jevSettings } : defaultJevSettings() };
 }

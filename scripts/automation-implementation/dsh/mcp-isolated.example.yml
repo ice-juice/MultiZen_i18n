@@ -1,0 +1,17 @@
+# Composition example only. Use a fresh DSH_HOME and workspace.
+# Do not apply this overlay to the user's existing Desktop profile.
+- id: session-title-llm
+  disabled: true
+- insert:
+    - id: mcp-multizen-validation
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: multizen_validation
+        transport: streamable-http
+        url: !!js process.env.MULTIZEN_TEST_MCP_URL
+        headers:
+          Authorization: !!js '`Bearer ${process.env.MULTIZEN_TEST_MCP_TOKEN}`'
+        toolCallTimeoutMs: 15000
+        failOnStartupError: true
+        reconnect:
+          enabled: false

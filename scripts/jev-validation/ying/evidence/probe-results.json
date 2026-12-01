@@ -1,0 +1,474 @@
+{
+  "upstream": "Ying-Kai-Liao/jev-browser",
+  "commit": "b407745d1c670e6738118c5e11726916f02bfa5a",
+  "node": "v24.14.0",
+  "environment": "Windows, selected playwright-core and isolated headless Chromium",
+  "boundary": "Original upstream source, import alias only. Jev is a deterministic loopback HTTP fixture, not a real model.",
+  "checks": [
+    {
+      "name": "ordinary snapshot and direct actions require no Jev key",
+      "classification": "adopt",
+      "verified": true,
+      "elapsedMs": 1325,
+      "details": {
+        "result": "完成 中文-42",
+        "providerRequests": 0
+      }
+    },
+    {
+      "name": "browser_do without key rejects instead of automatic standard handoff",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 677,
+      "details": {
+        "rejectsWith": "No API key",
+        "providerRequests": 0,
+        "ordinaryStillWorks": true
+      }
+    },
+    {
+      "name": "one browser_do performs multiple actions with one HTTP request per ordinary decision round",
+      "classification": "adopt",
+      "verified": true,
+      "elapsedMs": 1302,
+      "details": {
+        "status": "done",
+        "actions": 2,
+        "requests": 3,
+        "questionIds": [
+          "done",
+          "done_change",
+          "blocked",
+          "error",
+          "login",
+          "irreversible",
+          "tool",
+          "value",
+          "target"
+        ]
+      }
+    },
+    {
+      "name": "explicit browser sharing creates a separate context with no existing login cookie",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 425,
+      "details": {
+        "createdNewContext": true,
+        "inheritedCookie": false,
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "externalBrowserKept": true,
+        "externalDraftKept": true
+      }
+    },
+    {
+      "name": "directly injecting a context into constructor still closes that external context",
+      "classification": "reject-as-is",
+      "verified": true,
+      "elapsedMs": 186,
+      "details": {
+        "externalContextClosed": true,
+        "browserStillConnected": true
+      }
+    },
+    {
+      "name": "same-context unrelated new page silently becomes active",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 693,
+      "details": {
+        "activePageSwitched": true
+      }
+    },
+    {
+      "name": "503 retries are bounded but impose about 2400 ms backoff and throw",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 3053,
+      "details": {
+        "attempts": 3,
+        "elapsedMs": 2437,
+        "browserMutations": 0,
+        "handoffStatusReturned": false
+      }
+    },
+    {
+      "name": "401 and malformed replies do not execute a browser action",
+      "classification": "adopt-with-handoff",
+      "verified": true,
+      "elapsedMs": 1231,
+      "details": [
+        {
+          "mode": "401",
+          "requests": 1,
+          "clicks": 0
+        },
+        {
+          "mode": "malformed",
+          "requests": 1,
+          "clicks": 0
+        }
+      ]
+    },
+    {
+      "name": "external AbortSignal option is ignored by original do loop",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 1341,
+      "details": {
+        "signalInitiallyAborted": true,
+        "result": "done",
+        "clickExecutedAfterAbort": true
+      }
+    },
+    {
+      "name": "same session does not serialize concurrent do calls",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 1083,
+      "details": {
+        "maxConcurrentModelRequests": 2,
+        "finalFieldValue": "alpha"
+      }
+    },
+    {
+      "name": "low target confidence returns ambiguous without a click",
+      "classification": "adopt",
+      "verified": true,
+      "elapsedMs": 1057,
+      "details": {
+        "status": "ambiguous",
+        "actions": 0
+      }
+    },
+    {
+      "name": "model done status can disagree with independently checked page outcome",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 647,
+      "details": {
+        "reportedStatus": "done",
+        "actualOutcome": "尚未查询",
+        "fixtureProviderIntentionallyWrong": true
+      }
+    },
+    {
+      "name": "default quiet wait and highlight add measurable execution delays",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 2840,
+      "details": {
+        "defaultQuietWaitMs": [
+          440,
+          427,
+          427
+        ],
+        "highlightMs": 960,
+        "liveJevLatencyIncluded": false
+      }
+    },
+    {
+      "name": "credential cache ignores key rotation within process",
+      "classification": "adapt",
+      "verified": true,
+      "elapsedMs": 0,
+      "details": {
+        "newEnvironmentKeyApplied": false,
+        "keysAreFixtureValuesOnly": true
+      }
+    },
+    {
+      "name": "ordinary actions with a configured key still make zero provider requests",
+      "classification": "adopt",
+      "verified": true,
+      "elapsedMs": 897,
+      "details": {
+        "credentialConfigured": true,
+        "providerRequests": 0,
+        "hostProfileSwitchNotImplementedUpstream": true
+      }
+    }
+  ],
+  "browser": "157.0.8103.79",
+  "requests": [
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询指定订单"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询指定订单"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询指定订单"
+    },
+    {
+      "mode": "503",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "503",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "503",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "401",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "malformed",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "并发 A"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "并发 B"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "并发 B"
+    },
+    {
+      "mode": "workflow",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "并发 A"
+    },
+    {
+      "mode": "ambiguous",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "false-done",
+      "questionIds": [
+        "done",
+        "done_change",
+        "blocked",
+        "error",
+        "login",
+        "irreversible",
+        "tool",
+        "value",
+        "target"
+      ],
+      "goal": "查询订单"
+    },
+    {
+      "mode": "false-done",
+      "questionIds": [
+        "complete"
+      ],
+      "goal": "查询订单"
+    }
+  ],
+  "summary": {
+    "verified": 15,
+    "failed": 0,
+    "liveModelRequests": 0,
+    "loopbackRequests": 18
+  },
+  "sourceHashes": {
+    "src/session.mjs": "9a90c05c498e73e47d4f754958288569a2ec0e83c89311d73e800105110b9de6",
+    "src/jev.mjs": "37ee16943d03db18fdeb2f2c5f076da5bbf2fb8823575f8c073c15f8a51642ef",
+    "src/page-script.mjs": "09b32fe884c001b17518363c394004017d96c146589ae86e6d55e109fbe6ef46",
+    "src/page-model.mjs": "f19d3257fd8b64cecc00cb527db7709793dce0735fff8df31e0230e973a657c0",
+    "src/prune.mjs": "d96bd0d170ede92de2f3bf871fab2dec0cd57a2cd674a0fae534ba3bf9aa1f3e",
+    "src/webmcp.mjs": "5cc7c98ffec78a80264e891ae11e00802c4611d1d44ce9b363ab6116afb74fed"
+  }
+}
