@@ -1,0 +1,280 @@
+{
+  "upstream": {
+    "repo": "jkudish/jev-browser",
+    "commit": "cd425fac72927ac0ca762b8d63b2a1f9b1c236a7",
+    "sourceHashes": {
+      "library.ts": "5077780bffc65bfffbbb01b7db50ab7771c07cdf936e0d97d710d1a262c9e774",
+      "navigate.ts": "801208992b2a3705fd92c2666098e1f4f9fd6132baf6977d232bdadb5c9644b4",
+      "lib.ts": "0b8c1431475628ff916187c0515d7178213ba0b13399ae1a009243eae115fcf2",
+      "password.ts": "4ca8bb35088f99797befb89bb36498538f782d19e9ec9e573362015ca3334bf5",
+      "provider.ts": "f951373b3a4909acebe6c50e3bf9d44880e2cf98c73a894df6d336ba0e6d2059",
+      "questions.ts": "4e36ca77ee2dcee7acf8510f756a7bd5d616bdc36366b0919401899226661dc7"
+    }
+  },
+  "environment": {
+    "node": "v24.14.0",
+    "platform": "win32",
+    "browser": "157.0.8103.79",
+    "supplied_page_playwright": "1.60.0",
+    "upstream_playwright": "1.65.1",
+    "upstream_transport": "0.2.1"
+  },
+  "started_at": "2026-12-01T11:04:30.448Z",
+  "finished_at": "2026-12-01T11:04:38.204Z",
+  "boundaries": [
+    "Real Chrome and real Playwright with synthetic localhost fixture",
+    "Original fixed upstream loop transpiled with esbuild; no loop rewrite or transport shim",
+    "Fake Jev transport with real upstream answer validation",
+    "No API keys inspected or used, no real Jev accuracy or latency measured",
+    "This does not establish CloakBrowser, Camoufox or packaged Electron compatibility"
+  ],
+  "forbidden_fetch_attempts": 0,
+  "totals": {
+    "checks": 13,
+    "passed": 13,
+    "failed": 0
+  },
+  "checks": [
+    {
+      "id": "J01",
+      "title": "Ordinary Playwright works with no model credentials",
+      "classification": "adopt",
+      "assertion": "passed",
+      "duration_ms": 550,
+      "evidence": {
+        "model_calls": 0,
+        "remote_http_attempts": 0,
+        "result": "filled and clicked"
+      }
+    },
+    {
+      "id": "J02",
+      "title": "Injected page preserves context, fixture login state, viewport and lifecycle",
+      "classification": "adopt",
+      "assertion": "passed",
+      "duration_ms": 569,
+      "evidence": {
+        "status": "done",
+        "calls": 2,
+        "state": {
+          "clicks": 1,
+          "noops": 0,
+          "alternates": 0,
+          "replacements": 0,
+          "text": "Target opened"
+        },
+        "context_preserved": true,
+        "viewport_preserved": true,
+        "fixture_login_preserved": true
+      }
+    },
+    {
+      "id": "J03",
+      "title": "Missing Jev key rejects natural-language navigation but leaves ordinary tools usable",
+      "classification": "needs_adaptation",
+      "assertion": "passed",
+      "duration_ms": 279,
+      "evidence": {
+        "rejected": true,
+        "error": "Error: No TYPESAFE_API_KEY, OPENROUTER_API_KEY (sk-or-), Cloudflare token (CLOUDFLARE_API_TOKEN or JEV_CLOUDFLARE_API_TOKEN) + CLOUDFLARE_ACCOUNT_ID, or AI_GATEWAY_API_KEY found. Set one, or JEV_PROVIDER to choose explicitly.",
+        "ordinary_page_still_usable": true
+      }
+    },
+    {
+      "id": "J04",
+      "title": "Model done is accepted without independent task verification",
+      "classification": "do_not_adopt_unchanged",
+      "assertion": "passed",
+      "duration_ms": 216,
+      "evidence": {
+        "reported_status": "done",
+        "actual_task_completed": false,
+        "state": {
+          "clicks": 0,
+          "noops": 0,
+          "alternates": 0,
+          "replacements": 0,
+          "text": "Task not completed"
+        }
+      }
+    },
+    {
+      "id": "J05",
+      "title": "Low-confidence valid choice can execute a click",
+      "classification": "do_not_adopt_unchanged",
+      "assertion": "passed",
+      "duration_ms": 536,
+      "evidence": {
+        "first_action_confidence": 0.01,
+        "executed_action": "click_e3",
+        "clicked": true
+      }
+    },
+    {
+      "id": "J06",
+      "title": "No-op recovery can execute a low-probability unrequested alternate",
+      "classification": "do_not_adopt_unchanged",
+      "assertion": "passed",
+      "duration_ms": 876,
+      "evidence": {
+        "state": {
+          "clicks": 0,
+          "noops": 1,
+          "alternates": 1,
+          "replacements": 0,
+          "text": "Task not completed"
+        },
+        "recovery": {
+          "step": 2,
+          "t_ms": 350,
+          "proposed_action": "click_e4",
+          "confidence": 1,
+          "top_probability": 0.99,
+          "goal_done": 0,
+          "stuck": 0,
+          "executed_action": "click_e5",
+          "detail": "button \"Unrequested alternate\"",
+          "recovery_reason": "repeated action had no further effect; switched to next-best option",
+          "outcome": "no visible change"
+        },
+        "alternate_probability": 0.01
+      }
+    },
+    {
+      "id": "J07",
+      "title": "Malformed out-of-candidate answer produces no mutation",
+      "classification": "adopt",
+      "assertion": "passed",
+      "duration_ms": 224,
+      "evidence": {
+        "status": "error",
+        "error": "Jev provider fixture question action: choice is outside criteria",
+        "actions": 0
+      }
+    },
+    {
+      "id": "J08",
+      "title": "Provider outage after a click keeps completed action and page",
+      "classification": "needs_adaptation",
+      "assertion": "passed",
+      "duration_ms": 594,
+      "evidence": {
+        "status": "error",
+        "error": "Jev provider fixture: unavailable (HTTP 503)",
+        "completed_actions": 1,
+        "replayed": false,
+        "ordinary_continuation": true
+      }
+    },
+    {
+      "id": "J09",
+      "title": "External cancellation aborts an in-flight transport and preserves page",
+      "classification": "adopt",
+      "assertion": "passed",
+      "duration_ms": 265,
+      "evidence": {
+        "observedAbort": true,
+        "status": "error",
+        "error": "aborted: cancelled-by-caller"
+      }
+    },
+    {
+      "id": "J10",
+      "title": "Deadline aborts stalled judgment and does not close borrowed page",
+      "classification": "adopt",
+      "assertion": "passed",
+      "duration_ms": 827,
+      "evidence": {
+        "status": "timeout",
+        "transport_observed_abort": true,
+        "error": "aborted: deadline-exceeded"
+      }
+    },
+    {
+      "id": "J11",
+      "title": "An unrelated new tab in the borrowed context can become task page",
+      "classification": "do_not_adopt_unchanged",
+      "assertion": "passed",
+      "duration_ms": 904,
+      "evidence": {
+        "final_path": "/unrelated-tab",
+        "observed_paths": [
+          "/intended-tab",
+          "/unrelated-tab"
+        ],
+        "original_page_open": true
+      }
+    },
+    {
+      "id": "J12",
+      "title": "Replacement node that inherits stamped selector can receive stale decision",
+      "classification": "do_not_adopt_unchanged",
+      "assertion": "passed",
+      "duration_ms": 590,
+      "evidence": {
+        "state": {
+          "clicks": 0,
+          "noops": 0,
+          "alternates": 0,
+          "replacements": 1,
+          "text": "Task not completed"
+        },
+        "first_action": {
+          "step": 1,
+          "t_ms": 64,
+          "proposed_action": "click_e3",
+          "confidence": 1,
+          "top_probability": 1,
+          "goal_done": 0,
+          "stuck": 0,
+          "executed_action": "click_e3",
+          "detail": "button \"Open details\"",
+          "outcome": "page content changed"
+        },
+        "semantic_target_rechecked": false
+      }
+    },
+    {
+      "id": "J13",
+      "title": "Action-result-unknown does not stop the upstream loop",
+      "classification": "do_not_adopt_unchanged",
+      "assertion": "passed",
+      "duration_ms": 843,
+      "evidence": {
+        "state": {
+          "clicks": 2,
+          "noops": 0,
+          "alternates": 0,
+          "replacements": 0,
+          "text": "Target opened"
+        },
+        "first_action": {
+          "step": 1,
+          "t_ms": 17,
+          "proposed_action": "click_e3",
+          "confidence": 1,
+          "top_probability": 1,
+          "goal_done": 0,
+          "stuck": 0,
+          "executed_action": "click_e3",
+          "detail": "click_e3",
+          "action_error": "Controlled transport loss after click dispatch; outcome unknown",
+          "outcome": "action failed"
+        },
+        "subsequent_action": {
+          "step": 2,
+          "t_ms": 351,
+          "proposed_action": "click_e3",
+          "confidence": 1,
+          "top_probability": 1,
+          "goal_done": 0,
+          "stuck": 0,
+          "executed_action": "click_e3",
+          "detail": "button \"Open details\"",
+          "outcome": "no visible change"
+        },
+        "fault_injection": "Real page.click completes; wrapper then throws once to model missing reply. All other code unchanged."
+      }
+    }
+  ]
+}
