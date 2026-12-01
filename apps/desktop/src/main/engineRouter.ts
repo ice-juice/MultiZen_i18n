@@ -15,6 +15,7 @@ import { camoufoxConfigForProfile } from "./firefoxFingerprint.ts";
 // playwright-core) is loaded lazily, so Chromium-only sessions never pull it in.
 import type { FirefoxBrowserDriver } from "./FirefoxBrowserDriver.ts";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
+import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
 
 interface EngineRouterEvents {
   "running-changed": (change: RunningStateChange) => void;
@@ -189,6 +190,14 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   isRunning(profileId: ProfileId): boolean {
     const driver = this.bindings.get(profileId);
     return driver ? driver.isRunning(profileId) : false;
+  }
+
+  async getAutomationContext(profileId: ProfileId): Promise<AutomationContextBinding> {
+    if (this.shuttingDown || this.closes.has(profileId)) throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    const driver = this.require(profileId);
+    if (driver === this.chromiumDriver) return this.chromiumDriver.getAutomationContext(profileId);
+    if (driver === this.firefoxDriver && this.firefoxDriver) return this.firefoxDriver.getAutomationContext(profileId);
+    throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
   }
 
   navigate(profileId: ProfileId, url: string): Promise<{ url: string }> {

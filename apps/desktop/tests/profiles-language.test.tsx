@@ -81,7 +81,7 @@ describe("profile language isolation", () => {
     expect(api.profiles.update).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "建立", exact: true }));
     await act(async () => {});
-    expect(api.profiles.create).toHaveBeenCalledWith(expect.objectContaining({ name: "自定义 Alpha", tags: ["a", "b"], notes: "用户备注 stays", fingerprint }));
+    expect(api.profiles.create).toHaveBeenCalledWith(expect.objectContaining({ name: "自定义 Alpha", tags: ["a", "b"], notes: "用户备注 stays", fingerprint }), { jevEnabled: false });
   });
 
   it("does not save on language changes and does not restart a pending edit autosave", async () => {

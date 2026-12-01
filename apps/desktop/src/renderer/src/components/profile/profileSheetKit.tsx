@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Blocks, Fingerprint, Globe, IdCard, Network, type LucideIcon } from "lucide-react";
+import { Blocks, Fingerprint, Globe, IdCard, Network, Sparkles, type LucideIcon } from "lucide-react";
 import type { JSX, ReactNode } from "react";
 
 /**
@@ -8,11 +8,12 @@ import type { JSX, ReactNode } from "react";
  * Keeping them here means create/edit never drift apart visually.
  */
 
-export type SectionId = "general" | "browser" | "proxy" | "extensions" | "fingerprint";
+export type SectionId = "general" | "browser" | "proxy" | "extensions" | "fingerprint" | "automation";
 
 export const SECTIONS: Array<{ id: SectionId; label: string; icon: LucideIcon }> = [
   { id: "general", label: "profiles:section.general", icon: IdCard },
   { id: "browser", label: "profiles:section.browser", icon: Globe },
+  { id: "automation", label: "profiles:section.automation", icon: Sparkles },
   { id: "proxy", label: "profiles:field.proxy", icon: Network },
   { id: "extensions", label: "profiles:section.extensions", icon: Blocks },
   { id: "fingerprint", label: "profiles:section.fingerprint", icon: Fingerprint },

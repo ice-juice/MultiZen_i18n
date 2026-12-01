@@ -1,0 +1,369 @@
+{
+  "schemaVersion": 1,
+  "branch": "feat/optional-jev-automation",
+  "baseline": "cfd942b9db11c8631885c1c8c9ac4941703a4aba",
+  "validationCommit": "fb012ca12bbfd55727e7667e175cc5e603a767cd",
+  "tasks": [
+    {
+      "id": "D00",
+      "name": "Contracts, fixtures and test infrastructure",
+      "status": "passed",
+      "owner": "root",
+      "checks": [
+        {
+          "scope": "isolated worktree, reproducible fixtures, runtime schemas and progress ledger",
+          "result": "passed",
+          "evidence": "scripts/automation-implementation/README.md"
+        }
+      ]
+    },
+    {
+      "id": "D01",
+      "name": "Formal page borrowing and scope",
+      "status": "passed",
+      "owner": "execution",
+      "checks": [
+        {
+          "scope": "current production drivers/executor in Electron33/Node20, CloakBrowser and Camoufox",
+          "result": "passed",
+          "tests": 16,
+          "evidence": "scripts/automation-implementation/execution-evidence/formal-adapters.json",
+          "runtimeBoundary": "bundled current worktree source; external read-only Electron-compatible dependencies; isolated synthetic profiles"
+        }
+      ]
+    },
+    {
+      "id": "D02",
+      "name": "Snapshots and node identity",
+      "status": "passed",
+      "owner": "execution",
+      "checks": [
+        {
+          "scope": "real Chrome snapshot/node identity/frame/shadow tests combined with ordinary execution",
+          "result": "passed",
+          "tests": 12,
+          "remaining": "formal dual-engine adapters and full product/MCP integration"
+        },
+        {
+          "scope": "current production drivers/executor in Electron33/Node20, CloakBrowser and Camoufox",
+          "result": "passed",
+          "tests": 16,
+          "evidence": "scripts/automation-implementation/execution-evidence/formal-adapters.json",
+          "runtimeBoundary": "bundled current worktree source; external read-only Electron-compatible dependencies; isolated synthetic profiles"
+        }
+      ]
+    },
+    {
+      "id": "D03",
+      "name": "Ordinary actions and MCP compatibility",
+      "status": "passed",
+      "owner": "execution/root",
+      "checks": [
+        {
+          "scope": "real Chrome ordinary executor/form/conditions/batch",
+          "result": "passed",
+          "tests": 12,
+          "remaining": "MCP compatibility and full integration"
+        },
+        {
+          "scope": "ordinary executor and MCP compatibility",
+          "result": "passed",
+          "tests": {
+            "realChromeExecutor": 20,
+            "httpMcp": 15
+          },
+          "remaining": "actual DSH and packaged full-chain acceptance are tracked by D09/D10"
+        }
+      ]
+    },
+    {
+      "id": "D04",
+      "name": "Locks, action journal and reconciliation",
+      "status": "passed",
+      "owner": "root",
+      "checks": [
+        {
+          "scope": "durable journal and profile writer lock modules",
+          "result": "passed",
+          "tests": 5,
+          "command": "node apps/desktop/node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts tests/automation-journal.test.ts (cwd apps/desktop)",
+          "runtime": "Node 22.23.5; better-sqlite3 11.10.0",
+          "covers": [
+            "request deduplication",
+            "changed payload rejection",
+            "unknown action persistence across restart",
+            "no request text on disk",
+            "cancel and in-flight separation",
+            "capacity refusal",
+            "per-profile writer serialization"
+          ],
+          "remaining": "executor dispatch integration, MCP legacy lock coverage, fresh-snapshot reconciliation and lifecycle fault tests"
+        },
+        {
+          "scope": "lock/journal persistence, unknown reconciliation, restart/cancel/TTL and no-progress behavior",
+          "result": "passed",
+          "tests": {
+            "journal": 5,
+            "jobs": 36,
+            "audit": 5
+          },
+          "remaining": "packaged main lifecycle boundary reviewed under D10"
+        },
+        {
+          "scope": "Unknown-action observation identity and cursor age",
+          "result": "passed",
+          "tests": 40,
+          "command": "node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts tests/automation-jobs.test.ts (cwd apps/desktop)",
+          "covers": [
+            "Old cursor cannot turn pre-action data into new reconciliation evidence",
+            "Untracked cursor cannot establish freshness",
+            "Cursor cannot renew or resurrect expired evidence",
+            "Observation age begins before collection"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D05",
+      "name": "Configuration, migration and credentials",
+      "status": "passed",
+      "owner": "configuration",
+      "checks": [
+        {
+          "scope": "profile migration/CAS/archive normalization, credential file store, pure policy resolver",
+          "result": "passed",
+          "tests": 21,
+          "command": "node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts tests/automation-configuration.test.ts (cwd apps/desktop)",
+          "regression": "63 existing settings/application-proxy tests passed; types package tsc passed",
+          "remaining": "host/UI and packaged migration acceptance tracked by D06/D08/D10"
+        }
+      ]
+    },
+    {
+      "id": "D06",
+      "name": "Profile and settings user interface",
+      "status": "passed",
+      "owner": "configuration/root",
+      "checks": [
+        {
+          "scope": "settings/profile UI components",
+          "result": "passed",
+          "tests": 11,
+          "regression": "56 language tests; 796 keys across 3 languages; desktop tsc",
+          "remaining": "real Electron UI/IPC and external chooser verification tracked by D10"
+        },
+        {
+          "scope": "Runtime busy/cancelling/unknown UI and queued refresh",
+          "result": "passed",
+          "tests": 14,
+          "regression": "799 keys across three languages"
+        }
+      ]
+    },
+    {
+      "id": "D07",
+      "name": "Optional Jev provider and application networking",
+      "status": "passed",
+      "owner": "root",
+      "checks": [
+        {
+          "scope": "injected Jev transport and typed decision provider",
+          "result": "passed",
+          "tests": 9,
+          "command": "node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts tests/automation-jev.test.ts (cwd apps/desktop)",
+          "remaining": "AppNetwork runtime integration, host jobs, calibration, real model and dual-engine acceptance"
+        },
+        {
+          "scope": "application route and credential lifecycle",
+          "result": "passed",
+          "tests": {
+            "networkIntegration": 18,
+            "realElectronNetwork": 8
+          },
+          "evidence": "scripts/automation-implementation/network/results-electron.json",
+          "remaining": "live Jev action decision protocol requires further evidence; conservative handoffs retained"
+        },
+        {
+          "scope": "Transport and typed model decisions",
+          "result": "passed",
+          "tests": 24,
+          "remaining": "Current-candidate live dual-engine completion is in progress"
+        },
+        {
+          "scope": "Current AppNetwork and transport in Electron HTTPS fixture",
+          "result": "passed",
+          "tests": 8,
+          "evidence": "scripts/automation-implementation/network/results-electron.json",
+          "remaining": "Real OS system-proxy I/O and actual Xray daemon are outside this fixture"
+        },
+        {
+          "scope": "One frozen production candidate, actual Jev through AppNetwork program proxy and two real engines",
+          "result": "passed",
+          "tests": 12,
+          "evidence": [
+            "scripts/automation-implementation/live-integration/evidence/checkbox-completion-results.json",
+            "scripts/automation-implementation/live-integration/evidence/final-candidate-results.json"
+          ],
+          "covers": [
+            "Fill, checkbox, native select and cross-origin iframe on both engines",
+            "Factory default versus appended user preference on both engines",
+            "Independent DOM assertions for every completed task",
+            "All non-fixture source hashes match the current worktree"
+          ],
+          "boundaries": [
+            "Synthetic localhost pages and one decision call per target",
+            "External read-only Electron-compatible dependencies; production sources bundled from this worktree",
+            "Not a packaged-engine, DSH or general website speed acceptance"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D08",
+      "name": "Host-owned jobs and lifecycle integration",
+      "status": "passed",
+      "owner": "root/rules",
+      "checks": [
+        {
+          "scope": "host job state/lifecycle and stateless HTTP integration",
+          "result": "passed",
+          "tests": {
+            "jobs": 30,
+            "httpMcp": 15
+          },
+          "remaining": "full host + real model/browser, package/DSH integration"
+        },
+        {
+          "scope": "stateless HTTP MCP and jobs with current concrete schemas",
+          "result": "passed",
+          "tests": {
+            "jobs": 36,
+            "mcp": 17,
+            "schema": 36
+          },
+          "remaining": "live model application matching and packaged chain"
+        },
+        {
+          "scope": "One frozen production candidate, actual Jev through AppNetwork program proxy and two real engines",
+          "result": "passed",
+          "tests": 12,
+          "evidence": [
+            "scripts/automation-implementation/live-integration/evidence/checkbox-completion-results.json",
+            "scripts/automation-implementation/live-integration/evidence/final-candidate-results.json"
+          ],
+          "covers": [
+            "Fill, checkbox, native select and cross-origin iframe on both engines",
+            "Factory default versus appended user preference on both engines",
+            "Independent DOM assertions for every completed task",
+            "All non-fixture source hashes match the current worktree"
+          ],
+          "boundaries": [
+            "Synthetic localhost pages and one decision call per target",
+            "External read-only Electron-compatible dependencies; production sources bundled from this worktree",
+            "Not a packaged-engine, DSH or general website speed acceptance"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D09",
+      "name": "DSH end-to-end integration",
+      "status": "user_skipped",
+      "owner": "root",
+      "checks": [
+        {
+          "scope": "actual DSH main-model agent loop and dependent A/B/C end-to-end speed comparison",
+          "result": "user_skipped",
+          "reason": "User explicitly replied skip when asked for isolated DSH model credentials",
+          "evidence": "scripts/automation-implementation/dsh/installation-evidence.json",
+          "availableEvidence": "Bundled DSH CLI version/help/config isolation verified; MCP transport integration is separate D08 evidence"
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "name": "Packaging, regressions and performance",
+      "status": "partial_validation",
+      "owner": "root",
+      "checks": [
+        {
+          "scope": "existing application/network/i18n/lifecycle regressions",
+          "result": "passed",
+          "tests": 277,
+          "command": "node scripts/test-network.mjs (cwd apps/desktop)",
+          "note": "Fixture CA is scoped by this existing runner; direct Vitest invocation without it is not the supported TLS fixture setup"
+        },
+        {
+          "scope": "Existing regressions after the cursor fix and Windows occlusion argument",
+          "result": "passed",
+          "tests": 277,
+          "command": "node scripts/test-network.mjs (cwd apps/desktop)"
+        },
+        {
+          "scope": "Current unpacked Windows package and actual previous 0.4.2 binary in isolated user data",
+          "result": "passed",
+          "tests": 8,
+          "evidence": "scripts/automation-implementation/ui-evidence/results.json",
+          "covers": [
+            "Real renderer/preload/main settings and per-profile policy",
+            "Encrypted synthetic credential with UI field clearing",
+            "Fixed external rule file reload and immutable factory rules",
+            "Restart and actual previous-version catalog read/update",
+            "Rollback/re-upgrade retains rule text, opt-in and unresolved interrupted action"
+          ],
+          "boundaries": [
+            "No installer execution or packaged browser-engine launch",
+            "External editor shell is observed through injected adapter",
+            "Unresolved dispatch is seeded with production journal; not a forced real-browser crash"
+          ]
+        }
+      ],
+      "implementationStatus": "complete",
+      "remaining": [
+        "Full Windows installer and packaged real-engine acceptance",
+        "Native Open With interaction",
+        "Additional real-system proxy/daemon and process-crash release scenarios",
+        "Rule-length overhead comparison; DSH-dependent speed comparison is user_skipped"
+      ]
+    },
+    {
+      "id": "D11",
+      "name": "Protected rules and external user-rule editing",
+      "status": "passed",
+      "owner": "rules",
+      "checks": [
+        {
+          "scope": "rule composer/store and external-editor adapters",
+          "result": "passed",
+          "tests": 29,
+          "command": "node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts tests/automation-rules.test.ts (cwd apps/desktop)",
+          "additional": "Windows native chooser P/Invoke compiled without opening UI",
+          "remaining": "settings UI, real chooser interaction, product upgrade and provider integration"
+        },
+        {
+          "scope": "factory rule protection, user-file lifecycle, external editor adapter",
+          "result": "passed",
+          "tests": 29,
+          "remaining": "native Open With manual interaction and packaged UI recorded separately in D10"
+        }
+      ]
+    }
+  ],
+  "updatedAt": "2026-12-01T15:50:15.970Z",
+  "latestSuite": {
+    "command": "node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts (cwd apps/desktop)",
+    "result": "passed",
+    "files": 12,
+    "tests": 238,
+    "durationSeconds": 16.68
+  },
+  "delivery": {
+    "implementation": "complete",
+    "candidate": "ready_for_review",
+    "releaseAcceptance": "partial",
+    "installed": false,
+    "published": false,
+    "dsh": "user_skipped",
+    "speedupClaim": false
+  }
+}

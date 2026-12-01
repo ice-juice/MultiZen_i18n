@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { randomUUID } from "node:crypto";
+import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
 import { launchOptions } from "camoufox-js";
 import type { BrowserDriver } from "@multizen/mcp-server";
@@ -30,6 +32,8 @@ import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
  */
 
 interface RunningFirefox {
+  launchGeneration: string;
+  automationAbort: AbortController;
   context: BrowserContext;
   startedAt: string;
   pid: number;
@@ -232,6 +236,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     }
 
     const record: RunningFirefox = {
+      launchGeneration: randomUUID(),
+      automationAbort: new AbortController(),
       context,
       startedAt,
       // Firefox/Playwright exposes no stable child pid for a persistent context;
@@ -250,6 +256,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       if (r && !r.pageIds.has(p)) r.pageIds.set(p, String(r.nextPageId++));
     });
     context.on("close", () => {
+      record.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
       if (record.windowWatcher) clearInterval(record.windowWatcher);
       if (hasProxyBridge) stopBridgeForProfile(profileId);
       const wasByRequest = record.closingByRequest;
@@ -277,6 +284,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
         if (zeroSinceMs === null) zeroSinceMs = Date.now();
         else if (Date.now() - zeroSinceMs > 1500) {
           if (r.windowWatcher) clearInterval(r.windowWatcher);
+          r.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
           // Show the "terminating" phase while Firefox winds down, like Chromium.
           this.emit("running-changed", { kind: "closing", profileId });
           void r.context.close().catch(() => {});
@@ -293,6 +301,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
   async close(profileId: ProfileId): Promise<void> {
     const r = this.running.get(profileId);
     if (!r) return;
+    r.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
     r.closingByRequest = true;
     // The "close" handler clears the map entry, stops the bridge, and emits the
     // running-changed "closed" event.
@@ -301,6 +310,27 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
 
   isRunning(profileId: ProfileId): boolean {
     return this.running.has(profileId);
+  }
+
+  /** Public borrowing seam: consumers never inspect this driver's running map. */
+  async getAutomationContext(profileId: ProfileId): Promise<AutomationContextBinding> {
+    const record = this.running.get(profileId);
+    if (!record || record.automationAbort.signal.aborted) throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    const assertCurrent = () => {
+      if (this.running.get(profileId) !== record || record.automationAbort.signal.aborted)
+        throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    };
+    return {
+      profileId, launchGeneration: record.launchGeneration, context: record.context,
+      signal: record.automationAbort.signal, assertCurrent,
+      tabId: async (page) => {
+        assertCurrent();
+        if (page.context() !== record.context || page.isClosed()) throw new AutomationExecutionError("TAB_NOT_FOUND");
+        const id = record.pageIds.get(page);
+        if (!id) throw new AutomationExecutionError("TAB_NOT_FOUND");
+        return id;
+      },
+    };
   }
 
   private require(profileId: ProfileId): RunningFirefox {

@@ -75,8 +75,15 @@ export class ActivityLog extends EventEmitter {
 function sanitize(args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(args)) {
-    if (k === "text" && typeof v === "string" && v.length > 80) {
-      out[k] = `${v.slice(0, 60)}…[${v.length} chars]`;
+    if (["text", "goal", "value", "values", "expression", "evidence", "key", "apiKey", "api_key", "password", "headers", "authorization", "rules", "expected", "selector", "query", "params"].includes(k)) {
+      out[k] = "[redacted]";
+    } else if (k === "action" && v && typeof v === "object") {
+      const a = v as Record<string, unknown>;
+      out[k] = { op: a.op, target: a.target && typeof a.target === "object" && "ref" in a.target ? { ref: a.target.ref } : "[locator]" };
+    } else if (k === "actions" && Array.isArray(v)) {
+      out[k] = { count: v.length, operations: v.map(a => a && typeof a === "object" ? (a as Record<string, unknown>).op : "invalid") };
+    } else if (k === "url" && typeof v === "string") {
+      try { const url = new URL(v); out[k] = `${url.protocol}//${url.host}${url.pathname}`; } catch { out[k] = "[url]"; }
     } else if (k === "proxy" && v && typeof v === "object") {
       // create_profile / update_profile args carry proxy username/password in
       // cleartext. NEVER log them — the activity feed is rendered in the desktop
@@ -92,9 +99,9 @@ function sanitize(args: Record<string, unknown>): Record<string, unknown> {
     } else if (k === "cookies" && Array.isArray(v)) {
       // set_cookies args carry cookie values (session tokens) in cleartext.
       // Redact each value in the audit trail; keep name/domain/etc. for context.
-      out[k] = v.map((c) =>
-        c && typeof c === "object" ? { ...(c as Record<string, unknown>), value: "***" } : c,
-      );
+      out[k] = v.map(c => c && typeof c === "object" ? { name: (c as Record<string, unknown>).name, domain: (c as Record<string, unknown>).domain, value: "***" } : "invalid");
+    } else if (v && typeof v === "object") {
+      out[k] = Array.isArray(v) ? { count: v.length } : sanitize(v as Record<string, unknown>);
     } else {
       out[k] = v;
     }

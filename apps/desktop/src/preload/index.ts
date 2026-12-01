@@ -15,6 +15,7 @@ import { UI_ERROR_MESSAGE_PREFIX } from "../shared/i18n/types";
 import type {VlessInput,VlessSummary,XrayInstance,XrayState} from "@multizen/types";
 import type { CatalogProxyInput, CatalogProxySummary, ProxyUsage, ProfileNetwork, NetworkRouteSummary, ProfileNetworkState } from "@multizen/types";
 import type { StartupStatus } from "../shared/startup";
+import type { AutomationProfileStatus, JevUiStatus, RuleEditorMethod, RuleEditorResult } from "../shared/automation";
 import type {
   BrowserEngine,
   ChromiumStatus,
@@ -87,6 +88,25 @@ async function invokeUi<T>(channel: string, ...args: unknown[]): Promise<T> {
 }
 
 const api = {
+  automation: {
+    profileGet: (id: string): Promise<AutomationProfileStatus> => invokeUi("automation:profile:get", id),
+    profileSet: (id: string, revision: number, enabled: boolean): Promise<AutomationProfileStatus> => invokeUi("automation:profile:set", id, revision, enabled),
+    jobs: (): Promise<unknown[]> => invokeUi("automation:jobs:list"),
+    cancel: (profileId: string, jobId: string): Promise<unknown> => invokeUi("automation:jobs:cancel", profileId, jobId),
+  },
+  jev: {
+    status: (): Promise<JevUiStatus> => invokeUi("jev:status"),
+    saveKey: (value: string): Promise<JevUiStatus> => invokeUi("jev:credential:save", value),
+    deleteKey: (): Promise<JevUiStatus> => invokeUi("jev:credential:delete"),
+    test: (): Promise<JevUiStatus> => invokeUi("jev:test"),
+    rulesOpen: (method: RuleEditorMethod): Promise<RuleEditorResult> => invokeUi("jev:rules:open", method),
+    rulesReveal: (): Promise<{ status: "revealed" | "failed"; message: string }> => invokeUi("jev:rules:reveal"),
+    rulesReload: (): Promise<JevUiStatus> => invokeUi("jev:rules:reload"),
+    onChanged: (callback: () => void): (() => void) => {
+      const listener = () => callback(); ipcRenderer.on("automation:changed", listener);
+      return () => ipcRenderer.off("automation:changed", listener);
+    },
+  },
   startup: {
     get: (): Promise<StartupStatus> => ipcRenderer.invoke("startup:get"),
     set: (enabled: boolean): Promise<StartupStatus> => ipcRenderer.invoke("startup:set", enabled),
@@ -103,8 +123,8 @@ const api = {
   profiles: {
     list: (): Promise<ProfileSummary[]> => ipcRenderer.invoke("profiles:list"),
     get: (id: ProfileId): Promise<Profile | null> => ipcRenderer.invoke("profiles:get", id),
-    create: (input: CreateProfileInput): Promise<Profile> =>
-      invokeUi("profiles:create", input),
+    create: (input: CreateProfileInput, automation?: { jevEnabled: boolean }): Promise<Profile> =>
+      invokeUi("profiles:create", input, automation),
     update: (id: ProfileId, patch: UpdateProfileInput): Promise<Profile> =>
       invokeUi("profiles:update", id, patch),
     delete: (id: ProfileId): Promise<void> => ipcRenderer.invoke("profiles:delete", id),

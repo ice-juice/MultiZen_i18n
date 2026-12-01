@@ -2,6 +2,7 @@ import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
 import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
 import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
+import { ProfileAutomationSection } from "../automation/ProfileAutomationSection";
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import { Kbd } from "../atoms";
 import { FingerprintForm } from "./FingerprintForm";
@@ -44,6 +45,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
   // New profiles default to CloakBrowser (the app's default engine this phase);
   // the create IPC also falls back to the default when this is unset.
   const [engine, setEngine] = useState<BrowserEngine>("cloakbrowser");
+  const [jevEnabled, setJevEnabled] = useState(false);
   const [network, setNetwork] = useState<ProfileNetwork>({ version: 1, mode: "direct" });
   const [notes, setNotes] = useState("");
   const [extensions, setExtensions] = useState<ExtensionConfig[]>([]);
@@ -71,13 +73,13 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
       icon !== undefined ||
       notes.trim() !== "" ||
       startUrl.trim() !== DEFAULT_START_URL ||
-      extensions.length > 0;
+      extensions.length > 0 || jevEnabled;
     const networkDirty = network.mode !== "direct";
     if ((dirty || networkDirty) !== dirtyRef.current) {
       dirtyRef.current = dirty || networkDirty;
       onDirtyChange?.(dirty || networkDirty);
     }
-  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, onDirtyChange]);
+  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, jevEnabled, onDirtyChange]);
 
   // Camoufox is Firefox — Chrome extensions don't apply, so the section is
   // hidden for it (and any staged extensions are not passed to create). Switch
@@ -115,7 +117,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
         network,
         fingerprint: fingerprint ?? undefined,
         extensions: !extensionsHidden && extensions.length > 0 ? extensions : undefined,
-      });
+      }, { jevEnabled });
       onCreated(created.id, autoLaunch);
     } catch (e) {
       setError({ cause: e });
@@ -197,6 +199,8 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
           )}
 
           {section === "proxy" && <ProfileNetworkSection value={network} onChange={setNetwork} />}
+
+          {section === "automation" && <ProfileAutomationSection mode="draft" enabled={jevEnabled} disabled={busy} onChange={setJevEnabled} />}
 
           {/* Extensions — staged into the shared store and passed to create. */}
           {section === "extensions" && !extensionsHidden && (

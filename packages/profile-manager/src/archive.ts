@@ -11,7 +11,7 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import type { Profile } from "@multizen/types";
-import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint } from "@multizen/types";
+import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint, defaultAutomationConfig } from "@multizen/types";
 import type { ArchivedProxy,ArchivedXray } from "@multizen/types";
 
 const scrypt = promisify(scryptCb);
@@ -115,7 +115,7 @@ export async function exportProfile(
     proxies,
     magic: MAGIC,
     version: VERSION,
-    profile: network ? { ...profile, network, proxy: undefined } : profile,
+    profile: portableProfile(network ? { ...profile, network, proxy: undefined } : profile),
     files: files.map((f) => ({ path: f.relPath, size: f.size, sha256: f.sha256 })),
     extensions: bundled.length > 0 ? bundled : undefined,
   };
@@ -223,7 +223,7 @@ export async function importProfile(
   const idUsable = isSafeIdSegment(original) && !opts.idTaken?.(original);
   const targetId = idUsable ? original : randomUUID();
   const restored: Profile = {
-    ...manifest.profile,
+    ...portableProfile(manifest.profile),
     id: targetId,
     dataDir: join(destProfilesRoot, targetId),
   };
@@ -261,6 +261,31 @@ export async function importProfile(
   }
 
   return { ...restored, network, ...(version >= 3 ? { proxyArchive: proxies,xrayArchive:xray } : {}) };
+}
+
+/** The portable profile does not transfer a machine's model consent or secrets. */
+function portableProfile(profile: Profile): Profile {
+  return {
+    id: profile.id,
+    name: profile.name,
+    notes: profile.notes,
+    tags: profile.tags,
+    proxy: profile.proxy,
+    network: profile.network,
+    fingerprint: profile.fingerprint,
+    extensions: profile.extensions,
+    icon: profile.icon,
+    startUrl: profile.startUrl,
+    searchProvider: profile.searchProvider,
+    engine: profile.engine,
+    dataDir: profile.dataDir,
+    createdAt: profile.createdAt,
+    updatedAt: profile.updatedAt,
+    lastOpenedAt: profile.lastOpenedAt,
+    proxyCountry: profile.proxyCountry,
+    automation: defaultAutomationConfig(),
+    automationRevision: 0,
+  };
 }
 
 function validateArchiveXray(id:string|undefined,value:unknown):ArchivedXray|undefined {

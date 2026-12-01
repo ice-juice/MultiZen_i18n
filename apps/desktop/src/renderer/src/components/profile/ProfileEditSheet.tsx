@@ -2,6 +2,7 @@ import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
 import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
 import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
+import { ProfileAutomationSection } from "../automation/ProfileAutomationSection";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
 import type {
@@ -259,6 +260,8 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
         )}
 
         {section === "proxy" && <ProfileNetworkSection value={form.network} onChange={value => update("network", value)} profileId={profile.id} legacyProxy={profile.proxy} />}
+
+        {section === "automation" && <ProfileAutomationSection key={profile.id} mode="existing" profileId={profile.id} />}
 
         {section === "extensions" && !extensionsHidden && (
           <ExtensionsSection profileId={profile.id} />

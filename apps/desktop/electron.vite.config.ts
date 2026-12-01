@@ -21,7 +21,9 @@ const NATIVE_EXTERNALS = [
   "extract-zip",
   "@modelcontextprotocol/sdk",
   "uuid",
-  "zod",
+  // Bundle the MCP package's Zod 3 together with its JSON-schema converter.
+  // A desktop SDK may resolve Zod 4; externalizing by bare name crosses that
+  // major-version boundary and produces an unusable tools/list schema.
   // Camoufox (Firefox) engine. These are large node packages that VENDOR their
   // own dependencies: playwright-core bundles `chromium-bidi` internally (its
   // package.json deps are empty), and camoufox-js pulls native impit +

@@ -21,6 +21,7 @@ import type {
   ProxyConfig,
 } from "@multizen/types";
 import { ActivityLog } from "./ActivityLog.js";
+import { AUTOMATION_TOOLS, AUTOMATION_TOOL_NAMES, type AutomationMcpGateway } from "./automation.js";
 import { normalizeProfileNetwork } from "@multizen/types";
 import type { ProfileNetworkState } from "@multizen/types";
 
@@ -224,6 +225,7 @@ export interface BrowserDriver {
 }
 
 export interface MultizenMcpServerOptions {
+  automation?: AutomationMcpGateway;
   network?: { state(id: string): ProfileNetworkState; testSaved(id: string): Promise<unknown>;instances?():unknown };
   profileManager: ProfileManager;
   browserDriver: BrowserDriver;
@@ -381,6 +383,9 @@ const MULTIZEN_MCP_INSTRUCTIONS = [
   "1. Call list_profiles to see available profiles and which are already running.",
   "2. Call launch_profile before any page action — navigate/click/type/extract/screenshot fail on a profile that is not running. launch_profile is idempotent.",
   "3. Use extract to read the page (URL, title, trimmed accessibility tree) and derive precise CSS selectors from it BEFORE calling click or type.",
+  "For automation use browser_snapshot and its page_scope/ref, then browser_action or browser_batch. These tools NEVER require or call Jev. Multiple tabs require explicit selection.",
+  "browser_run delegates a bounded subgoal only when that profile permits Jev. On needs_host, continue from completed_actions on the same tab with ordinary tools; do not require the user to configure a key. Never replay completed or outcome_unknown actions.",
+  "After browser_run, long-poll browser_job_status with wait_ms=10000. Jobs belong to the desktop, not the HTTP response; queries renew a 30-second lease. On outcome_unknown, obtain a NEW snapshot, independently check the effect, then browser_reconcile before more writes.",
   "4. Leave the profile running for follow-up actions; close_profile only when done. State persists either way.",
   "5. In any situation, if you can complete the authorized task independently using the tools and access available to you, continue. Do not stop and ask a human to perform work you can complete yourself. Ask for help only when a concrete missing prerequisite actually prevents progress.",
   "",
@@ -409,9 +414,14 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     // Hide raw cdp_send from the advertised surface unless it's explicitly
     // enabled — the default agent surface is the curated wrappers only.
-    tools: rawCdpEnabled()
-      ? TOOL_DEFINITIONS
-      : TOOL_DEFINITIONS.filter((t) => t.name !== "cdp_send"),
+    tools: [...(rawCdpEnabled() ? TOOL_DEFINITIONS : TOOL_DEFINITIONS.filter((t) => t.name !== "cdp_send")).map(tool => ({ ...tool,
+      inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties,
+        ...(tool.inputSchema.properties?.profile_id ? {
+          tab_id: { type: "string", description: "Explicit target tab; required when more than one page is open." },
+          request_id: { type: "string", description: "Stable ID for retry lookup; do not replay mutations with a new ID after a lost reply." },
+          page_scope: { type: "object", description: "Scope returned by browser_snapshot." },
+        } : {}),
+      } } })), ...AUTOMATION_TOOLS],
   }));
 
   const runOperation = opts.runOperation ?? (<T>(operation: () => Promise<T>): Promise<T> => operation());
@@ -422,18 +432,22 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
     const startedAt = Date.now();
 
     try {
-      const result = await dispatch(name, args, { profileManager, browserDriver, network: opts.network });
+      const result = await dispatch(name, args, { profileManager, browserDriver, network: opts.network, automation: opts.automation });
       activityLog.finish(event, "ok", summarize(result), startedAt);
       return ok(result);
     } catch (e) {
-      const message = e instanceof z.ZodError ? e.message : e instanceof Error ? e.message : String(e);
       const code =
         e instanceof CdpPolicyError
           ? "FORBIDDEN"
           : e instanceof z.ZodError || e instanceof FingerprintReconcileError
             ? "INVALID_INPUT"
-            : "INTERNAL_ERROR";
-      activityLog.finish(event, "error", message, startedAt);
+            : typeof (e as { code?: unknown })?.code === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test((e as { code: string }).code)
+              ? (e as { code: string }).code : "INTERNAL_ERROR";
+      activityLog.finish(event, "error", code, startedAt);
+      const message = code === "INVALID_INPUT" ? "Arguments do not match the tool schema."
+        : code === "FORBIDDEN" ? "The requested operation is not allowed."
+        : code === "INTERNAL_ERROR" ? "The operation failed. Inspect its status before retrying a write."
+        : code;
       return err(code, message);
     }
   }));
@@ -442,6 +456,7 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
 }
 
 interface DispatchDeps {
+  automation?: AutomationMcpGateway;
   network?: MultizenMcpServerOptions["network"];
   profileManager: ProfileManager;
   browserDriver: BrowserDriver;
@@ -452,7 +467,22 @@ async function dispatch(
   args: Record<string, unknown>,
   deps: DispatchDeps,
 ): Promise<unknown> {
-  const { profileManager, browserDriver } = deps;
+  const { profileManager } = deps;
+  if (AUTOMATION_TOOL_NAMES.has(name)) {
+    if (!deps.automation) return { state: "needs_host", reason: "AUTOMATION_HOST_UNAVAILABLE", effective_mode: "standard" };
+    return deps.automation.call(name, args);
+  }
+  if (["create_profile", "update_profile"].includes(name) && Object.keys(args).some(key => /^(automation|jev)/i.test(key)))
+    throw Object.assign(new Error("Automation policy is managed in the desktop UI"), { code: "AUTOMATION_POLICY_UI_ONLY" });
+  const driver = deps.browserDriver;
+  const browserDriver = deps.automation ? new Proxy(driver, {
+    get(target, key, receiver) {
+      const value = Reflect.get(target, key, receiver);
+      if (typeof value !== "function") return value;
+      if (key === "isRunning") return value.bind(target);
+      return (...parameters: unknown[]) => deps.automation!.legacy(name, args, () => value.apply(target, parameters));
+    },
+  }) : driver;
   switch (name) {
     case "list_proxies": return { proxies: [...profileManager.proxies.list(),...(profileManager.proxies.vless?.list()??[])] };
     case "list_xray_instances": return {instances:deps.network?.instances?.()??[]};
@@ -1094,7 +1124,7 @@ function redactedProxy(
 }
 
 function summarize(result: unknown): string {
-  if (typeof result === "string") return result.slice(0, 200);
+  if (typeof result === "string") return `text result (${result.length} characters)`;
   if (result && typeof result === "object") {
     const keys = Object.keys(result).slice(0, 5).join(", ");
     return `keys: ${keys}`;

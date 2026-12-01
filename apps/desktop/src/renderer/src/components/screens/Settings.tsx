@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Pill } from "../atoms";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { JevSettingsPanel } from "../automation/JevSettingsPanel";
 import type { TFunction } from "i18next";
 import { relativeTime } from "../../lib/relativeTime";
 import { formatUiError } from "../../i18n/errors";
@@ -224,6 +225,8 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
             {t("mcp.autoStart")}
           </label>
         </Row>
+
+        <JevSettingsPanel />
 
         <Row
           icon={<Chrome size={16} strokeWidth={1.5} />}
