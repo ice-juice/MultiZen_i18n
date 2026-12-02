@@ -101,6 +101,15 @@ else:
                 and signing.get('architecture') == env.get('machine')
                 and signing.get('coreOriginalSha256') == locked['assets'][args.platform]['upstreamExecutableSha256'])
     else:
+        sandbox = read('sandbox-helper.json')
+        require('only pinned CI sandbox helper configured', sandbox.get('status') == 'PASS_CI_SANDBOX_HELPER'
+                and sandbox.get('platformKey') == args.platform and sandbox.get('sourceCommit') == env.get('sourceCommit')
+                and sandbox.get('contentUnchanged') is True and sandbox.get('privilegedTargetCount') == 1
+                and sandbox.get('sandboxBypassed') is False and sandbox.get('globalUserNamespacePolicyChanged') is False
+                and sandbox.get('after', {}).get('sha256') == runtime.get('linuxSandboxHelper', {}).get('sha256')
+                and sandbox.get('after', {}).get('uid') == 0 and sandbox.get('after', {}).get('gid') == 0
+                and sandbox.get('after', {}).get('mode') == '0o4755'
+                and sandbox.get('scriptSha256') == hashlib.sha256((storage_source / 'configure-linux-sandbox.py').read_bytes()).hexdigest())
         harness = storage.get('linuxHarness', {})
         require('private Linux desktop and real secret service', harness.get('privateDbusSession') is True
                 and harness.get('privateXdgKeyring') is True and harness.get('secretServiceOwnerConfirmed') is True

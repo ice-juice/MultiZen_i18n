@@ -97,6 +97,12 @@ if not binary.is_relative_to((module / 'dist').resolve()) or not binary.is_file(
     raise SystemExit('Invalid Electron executable path')
 record = {'schemaVersion': 1, 'result': 'PASS', 'preparedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'buildNode': node_info, 'electronVersion': '33.4.11', 'relativeExecutable': binary.relative_to(base).as_posix(), 'electronSha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'lockSha256': hashlib.sha256((directory / 'package-lock.json').read_bytes()).hexdigest(), 'nativeSqlite': 'NOT_RUN', 'boundaries': ['Only isolated Electron dependencies installed', 'Product workspace dependencies unchanged', 'No matching SQLite build is created; supply an independently built module to the storage runner to test its ABI']}
 record.update({'stages': stages, 'logDirectory': logs.relative_to(base).as_posix(), 'publicGitHttpsOnly': True, 'globalConfigurationChanged': False})
+if node_info['platform'] == 'linux':
+    helper = module / 'dist/chrome-sandbox'
+    helper_stat = helper.lstat()
+    if helper.is_symlink() or not helper.is_file() or helper_stat.st_nlink != 1:
+        raise SystemExit('Linux sandbox helper must be a regular file with one link')
+    record['linuxSandboxHelper'] = {'relativePath': helper.relative_to(base).as_posix(), 'sha256': hashlib.sha256(helper.read_bytes()).hexdigest(), 'uid': helper_stat.st_uid, 'gid': helper_stat.st_gid, 'mode': oct(helper_stat.st_mode & 0o7777), 'links': helper_stat.st_nlink}
 if args.with_sqlite:
     record['relativeSqliteModule'] = (directory / 'node_modules/better-sqlite3').relative_to(base).as_posix()
     record['nativeSqlite'] = 'PREPARED_NOT_RUNTIME_VERIFIED'

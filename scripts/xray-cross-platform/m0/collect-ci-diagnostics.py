@@ -22,14 +22,21 @@ patterns = [
 ]
 records = []
 failed_reports = []
-for name in ['process-host.json', 'signing.json', 'electron-runtime.json', 'storage.json']:
+for name in ['process-host.json', 'signing.json', 'electron-runtime.json', 'storage.json', 'sandbox-helper.json']:
     path = target.parent / name
     if path.is_file():
         report = json.loads(path.read_text(encoding='utf-8'))
         status = report.get('result', report.get('status'))
-        if status not in ('PASS', 'PASS_NATIVE_FIXTURE'):
-            failed_reports.append({'report': name, 'status': status,
-                                   **{key: report[key] for key in ['phase', 'reasonCode', 'errorType', 'error'] if key in report}})
+        if status not in ('PASS', 'PASS_NATIVE_FIXTURE', 'PASS_CI_SANDBOX_HELPER'):
+            detail = {'report': name, 'status': status,
+                      **{key: report[key] for key in ['phase', 'reasonCode', 'errorType', 'error'] if key in report}}
+            if name == 'process-host.json':
+                detail.update({key: report[key] for key in ['summary', 'exactScenarioMatrix', 'summaryCountsMatchCases',
+                               'guardianIdentitiesVerified', 'timedOut', 'timeoutCleanup', 'exitCode',
+                               'portReuseCalibration'] if key in report})
+                detail['failedCases'] = [case for case in report.get('cases', []) if not case.get('pass')][:3]
+                detail['remainingGuardians'] = [row for row in report.get('guardianIdentities', []) if not row.get('stopped')][:3]
+            failed_reports.append(detail)
 for pattern in patterns:
     for path in base.glob(pattern):
         if not path.is_file() or path.is_symlink():

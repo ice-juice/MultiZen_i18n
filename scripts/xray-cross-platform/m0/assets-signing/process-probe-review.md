@@ -4,7 +4,7 @@
 
 ## 结论
 
-探针确实枚举 Linux 13 个、macOS 19 个不同场景，运行的是已校验官方 Xray core，不是假进程替身。首轮复核的 Linux 报告包含 260 个唯一场景/迭代组合。不能将总条数等同于完整场景证据；首次评审发现故障交付未断言、矩阵只计数及超时清理缺失，作者已修改关键断言和清理路径。随后的复测曾出现 259/260（端口重新绑定失败），当前仍需按最终源码重跑并解释该失败，不能沿用此前绿灯覆盖新候选。
+探针确实枚举 Linux 13 个、macOS 19 个不同场景，运行的是已校验官方 Xray core，不是假进程替身。首次评审发现故障交付未断言、矩阵只计数及超时清理缺失，作者已修改关键断言和清理路径。复测曾出现 259/260（端口重新绑定失败），已保留失败并独立校准测量方法；最新本地 Linux 正向 260/260、故意超时负例和所属进程消失证据已复核。相关本地阻断已关闭，下一轮 CI 仍需绑定最终 runner 元数据版本及原生 macOS 分支。
 
 macOS 的 libproc/kqueue 字段与 Apple 公开头文件一致，未发现明显 API 拼写错误。原生编译、监听字段字节序和实际退出通知仍必须以 macOS CI 结果为准。
 
@@ -26,6 +26,14 @@ PR01/PR04 的已核对报告为 `evidence/m0/process-host/linux-x64.json`，绑�
 PR02 已作只读反例验证：把当前报告 cases 改为首条的 260 份重复副本，旧的计数/all-pass 判断仍为 true，而唯一组合只有 1 个。实际报告本身没有重复，260 条均唯一；反例证明的是验证器缺口，并非指控已有结果伪造。
 
 后续 259/260 失败为 `host-kill / ready / iteration 11`：core 已停止、`cleanupMs=1`、`portReleased=false`。评审之后只读查询该本地端口已无匹配 socket，但这不能反推失败当时一定是 TIME_WAIT。合理的修正方向是在捕获当时 LISTEN/TIME_WAIT 状态后，以 Xray/Go 一致的 SO_REUSEADDR 语义验证可重新 bind/listen，同时保留进程已停止、原监听不再存在、活跃外来监听不能被认领的断言；不能删除端口验收来获得绿灯。
+
+### 修正后本地闭合复核
+
+最新 `linux-x64.json` 绑定 C SHA-256 `e0d85f627de74daacbe8de4e00f590aeb6500bb93efff31470bddd6b9ce01ac5`，260 个唯一场景全部通过，`exactScenarioMatrix` 与 `summaryCountsMatchCases` 均为 true，260 条 caseCleanup 全部 confirmed。独立校准记录 TCP state 6、普通 bind errno 98、SO_REUSEADDR bind+listen 成功；20 项活跃外来监听负例仍通过。先前失败保存在 `linux-x64-port-rebind-failure.json`。
+
+`linux-x64-timeout-injection.json` 故意在 4.5 秒停止，结果为 FAIL、矩阵不完整；`timeoutCleanup.signalDelivered/verified/controllerExited/controllerCleanupCompleted` 均为 true。`timeout-verification.json` 的报告摘要与实际文件一致，独立记录 controller/app/host/core 四个本次身份均 missing。此处 PASS 表示负向测试正确失败且清理完成，不表示被打断的部分矩阵通过。此前 WSL 读取不到 controller 导致未验证清理的失败同样保留。
+
+本地正反证据实际 runner 摘要为 `8f690f76be19e90c940fb491892be70baffb48804bc32ad16f7548a5e4005f40`。作者随后只新增 runner 自身摘要元数据，最终 runner 为 `c7eed889d56b96ca56fa779f76b9a991f69e02494613e5d533e0589d58555e7d`；不把旧报告伪称最终 runner 的运行记录，最终版本由下一轮 CI 验证。PR01–PR05、PR08 在上述本地范围闭合；PR06、PR07 仍为明确范围边界。
 
 ## 场景覆盖核对
 

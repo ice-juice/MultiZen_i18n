@@ -70,8 +70,15 @@ def main():
                  "CFBundleName": "SigningProbe", "CFBundlePackageType": "APPL", "CFBundleVersion": "1"}
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
         (run / "probe.c").write_text('int main(void) { return 0; }\n', encoding="utf-8")
-        compiler = invoke(["/usr/bin/xcrun", "--find", "clang"]).stdout.strip()
-        invoke([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", str(run / "probe.c"), "-o", str(macos / "SigningProbe")])
+        # Resolve both tools from the same active Xcode/macOS SDK selection.
+        # A raw clang path with our minimal environment does not inherit SDKROOT;
+        # without -isysroot its linker can fail to find libSystem on CI runners.
+        compiler = invoke(["/usr/bin/xcrun", "--sdk", "macosx", "--find", "clang"]).stdout.strip()
+        sdk = invoke(["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"]).stdout.strip()
+        if not Path(compiler).is_file() or not Path(sdk).is_dir():
+            raise RuntimeError("xcrun did not resolve an existing macOS compiler and SDK")
+        report["toolchain"] = {"compiler": compiler, "sdk": sdk, "environmentKeys": sorted(env)}
+        invoke([compiler, "-isysroot", sdk, "-std=c11", "-Wall", "-Wextra", "-Werror", str(run / "probe.c"), "-o", str(macos / "SigningProbe")])
         shutil.copy2(macos / "SigningProbe", resources / "xray-host")
         shutil.copy2(args.core, resources / "xray")
         for file in (resources / "xray", resources / "xray-host"):

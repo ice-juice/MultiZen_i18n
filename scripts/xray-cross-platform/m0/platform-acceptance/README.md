@@ -65,6 +65,21 @@ sudo apt-get install -y --no-install-recommends \
 
 然后以 runner 普通用户执行，不能 sudo 运行 Electron：
 
+若临时 runner 的 Chromium 启动报告 SUID helper 配置错误，在准备 Electron 完成后增加以下 **仅 CI 环境准备**步骤（不要在用户 WSL 或安装目录执行）：
+
+```sh
+python3 scripts/xray-cross-platform/m0/platform-acceptance/test-sandbox-path-guards.py
+python3 scripts/xray-cross-platform/m0/platform-acceptance/configure-linux-sandbox.py \
+  --runtime-report scripts/xray-cross-platform/evidence/ci/linux-arm64/electron-runtime.json \
+  --output scripts/xray-cross-platform/evidence/ci/linux-arm64/sandbox-helper.json
+```
+
+路径中的平台键由 workflow 的实际 matrix 平台提供。脚本只接受 GitHub 托管的 Linux 普通用户 runner（`GITHUB_ACTIONS=true`、`RUNNER_OS=Linux`、`RUNNER_ENVIRONMENT=github-hosted` 和匹配的 `GITHUB_WORKSPACE`）。准备报告固定到 Electron 33.4.11 和本架构；helper 及所有祖先必须位于本探针私有 runtime、无符号链接，helper 为单硬链接普通文件，ELF 架构、Electron 和 helper 摘要全部匹配。
+
+随后仅用一次 `sudo -n /usr/bin/python3` 打开 `chrome-sandbox` 的 `O_NOFOLLOW` 文件描述符，重新检查 inode/device/字节摘要后，对这一 FD 执行 `fchown(0,0)` 和 `fchmod(04755)`。不会遍历修改目录，不改 userns/sysctl，不使用 no-sandbox。报告记录修改前后的 hash/uid/gid/mode 与 CI 身份；只有内容不变且最终 root:root/4755 才通过。后续真实加密/ABI探针仍必须通过。
+
+这是 M0 临时 CI 下载版 Electron 的运行环境配置，**不代表 AppImage 安装、用户机器的沙箱配置或完整产品发行已验收**。完整产品须在 M4/M5 独立解决其安装与运行条件。
+
 ```sh
 python3 scripts/xray-cross-platform/m0/platform-acceptance/run-linux-ci.py \
   --electron scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/electron/dist/electron \

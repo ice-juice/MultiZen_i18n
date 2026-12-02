@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: xray-m0-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   PYTHONDONTWRITEBYTECODE: "1"
@@ -135,8 +135,19 @@ jobs:
             --sqlite-module scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/better-sqlite3 \
             --output "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/storage.json"
 
-      - name: Verify Linux real secret service
+      - name: Configure only the pinned CI sandbox helper
+        id: sandbox
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.electron.outcome == 'success' }}
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          python3 scripts/xray-cross-platform/m0/platform-acceptance/test-sandbox-path-guards.py
+          python3 scripts/xray-cross-platform/m0/platform-acceptance/configure-linux-sandbox.py \
+            --runtime-report "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/electron-runtime.json" \
+            --output "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/sandbox-helper.json"
+
+      - name: Verify Linux real secret service
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.sandbox.outcome == 'success' }}
         run: |
           python3 scripts/xray-cross-platform/m0/platform-acceptance/run-linux-ci.py \
             --electron scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/electron/dist/electron \

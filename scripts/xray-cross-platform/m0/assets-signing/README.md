@@ -50,6 +50,12 @@ python3 scripts/xray-cross-platform/m0/assets-signing/macos_signing_probe.py \
 
 成功状态是 `PASS_NATIVE_FIXTURE`，失败为 `FAIL`，非 macOS 为 `NOT_RUN` / 退出码 2。这不是 Electron 完整包、Gatekeeper、公证、双浏览器或最低系统版本验收。
 
+### CI 中发现的 SDK 选择缺口
+
+[M0 CI 第二轮](https://github.com/ice-juice/MultiZen_i18n/actions/runs/46987234433) 的 Intel macOS 签名夹具在编译阶段失败：`ld: library 'System' not found`。原因是探针使用最小环境启动从 xcrun 找到的 raw clang，没有把所选 macOS SDK 显式传给编译器。
+
+已修正为通过同一个 `/usr/bin/xcrun --sdk macosx` 选择 clang 和 `--show-sdk-path`，编译时传入 `-isysroot <sdk>`，并在报告记录编译器、SDK 和环境键。保留 `PATH/TMPDIR` 的显式环境白名单，没有透传全量 CI 环境或密钥。该修正仅完成本地语法/静态检查，原生结果以修正后的下一轮 CI 为准，不能将前次失败改写为通过。
+
 ## M0 对实施方案的优化建议
 
 1. 保持 builder 25.1.8 可先采用 `mac.sign` 自定义回调，无需为 ad-hoc 能力立即升级工具链。回调接收 `(opts, packager)`，由它统一负责内层最终签名、runtime 清单、外层 app 封印；`afterSign` 仅做只读检查。原生实验通过后，还须在真实 Electron helper/framework 结构上验证 entitlement 与签名顺序。
