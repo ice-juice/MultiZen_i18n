@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
 import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
 import { ProfileAutomationSection } from "../automation/ProfileAutomationSection";
+import { ProfileNumberBadge } from "./ProfileNumberBadge";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Check, Loader2, TriangleAlert } from "lucide-react";
 import type {
@@ -219,6 +220,7 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
       <div className="flex-1 min-w-0 overflow-y-auto px-5 py-4">
         {section === "general" && (
           <div className="space-y-3">
+            <ProfileNumberBadge number={profile.profileNumber} profileId={profile.id} />
             <div className="flex gap-2.5 items-end">
               <Field label={tr("profiles:field.icon")}>
                 <EmojiField

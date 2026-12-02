@@ -23,6 +23,7 @@ import { defaultAutomationConfig, parseAutomationConfig } from "@multizen/types"
 import type { ProfileAutomationConfig, ProfileAutomationState } from "@multizen/types";
 
 interface ProfileRow {
+  profile_number: number;
   automation_config: string | null;
   automation_revision: number;
   network_config: string | null;
@@ -125,17 +126,55 @@ export class ProfileManager {
     }
     if (!cols.some(c => c.name === "automation_config")) this.db.exec("ALTER TABLE profiles ADD COLUMN automation_config TEXT NULL");
     if (!cols.some(c => c.name === "automation_revision")) this.db.exec("ALTER TABLE profiles ADD COLUMN automation_revision INTEGER NOT NULL DEFAULT 0");
+    this.db.transaction(() => {
+      const currentColumns = this.db.prepare("PRAGMA table_info(profiles)").all() as { name: string }[];
+      if (!currentColumns.some(c => c.name === "profile_number")) this.db.exec("ALTER TABLE profiles ADD COLUMN profile_number INTEGER");
+      // This registry intentionally outlives deleted profiles. AUTOINCREMENT
+      // never assigns an old number to a different environment, even if all
+      // profiles have been deleted. Imports receive a local number of their own.
+      this.db.exec(`CREATE TABLE IF NOT EXISTS profile_number_registry (
+        number INTEGER PRIMARY KEY AUTOINCREMENT CHECK(number > 0 AND number <= 9007199254740991),
+        profile_id TEXT NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_number ON profiles(profile_number) WHERE profile_number IS NOT NULL;`);
+      const assigned = this.db.prepare("SELECT id,profile_number FROM profiles WHERE profile_number IS NOT NULL").all() as { id: string; profile_number: number }[];
+      for (const row of assigned) {
+        if (!Number.isSafeInteger(row.profile_number) || row.profile_number <= 0) throw automationError("PROFILE_NUMBER_INVALID");
+        const existing = this.db.prepare("SELECT profile_id FROM profile_number_registry WHERE number=?").get(row.profile_number) as { profile_id: string } | undefined;
+        if (existing && existing.profile_id !== row.id) throw automationError("PROFILE_NUMBER_CONFLICT");
+        if (!existing) this.db.prepare("INSERT INTO profile_number_registry(number,profile_id) VALUES(?,?)").run(row.profile_number, row.id);
+      }
+      const missing = this.db.prepare("SELECT id FROM profiles WHERE profile_number IS NULL ORDER BY created_at,id").all() as { id: string }[];
+      for (const row of missing) this.db.prepare("UPDATE profiles SET profile_number=? WHERE id=?").run(this.allocateProfileNumber(row.id), row.id);
+    }).immediate();
+  }
+
+  private allocateProfileNumber(profileId: ProfileId): number {
+    const result = this.db.prepare("INSERT INTO profile_number_registry(profile_id) VALUES(?)").run(profileId);
+    const number = Number(result.lastInsertRowid);
+    if (!Number.isSafeInteger(number) || number <= 0) throw automationError("PROFILE_NUMBER_EXHAUSTED");
+    return number;
+  }
+
+  /** Deleted numbers can only resolve for historical queries, never live actions. */
+  getIdByNumber(profileNumber: number, includeDeleted = false): ProfileId | null {
+    if (!Number.isSafeInteger(profileNumber) || profileNumber <= 0) throw automationError("PROFILE_NUMBER_INVALID");
+    const row = (includeDeleted
+      ? this.db.prepare("SELECT profile_id AS id FROM profile_number_registry WHERE number=?").get(profileNumber)
+      : this.db.prepare("SELECT id FROM profiles WHERE profile_number=?").get(profileNumber)) as { id: string } | undefined;
+    return row?.id ?? null;
   }
 
   list(): ProfileSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT id, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config, automation_config, automation_revision
+        `SELECT id, profile_number, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config, automation_config, automation_revision
          FROM profiles ORDER BY updated_at DESC`,
       )
       .all() as Pick<
       ProfileRow,
       | "id"
+      | "profile_number"
       | "name"
       | "tags"
       | "last_opened_at"
@@ -156,6 +195,7 @@ export class ProfileManager {
         automationRevision: automation.revision,
         automationDiagnostic: automation.diagnostic,
         id: r.id,
+        profileNumber: r.profile_number,
         name: r.name,
         tags: JSON.parse(r.tags) as string[],
         lastOpenedAt: r.last_opened_at ?? undefined,
@@ -182,6 +222,7 @@ export class ProfileManager {
   }
 
   create(input: CreateProfileInput, trusted?: { automation?: ProfileAutomationConfig }): Profile {
+    rejectProfileNumber(input);
     rejectAutomationMetadata(input);
     const parsedAutomation = parseAutomationConfig(trusted?.automation);
     if (parsedAutomation.diagnostic) throw automationError("AUTOMATION_INVALID_INPUT");
@@ -217,11 +258,13 @@ export class ProfileManager {
       updatedAt: now,
     };
 
-    this.db
+    this.db.transaction(() => {
+      profile.profileNumber = this.allocateProfileNumber(profile.id);
+      this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision, profile_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -241,7 +284,9 @@ export class ProfileManager {
         network ? JSON.stringify(network) : null,
         JSON.stringify(profile.automation),
         profile.automationRevision,
+        profile.profileNumber,
       );
+    }).immediate();
 
     return this.get(profile.id)!;
   }
@@ -256,17 +301,19 @@ export class ProfileManager {
    * before extracting files.
    */
   insertImported(profile: Profile): Profile {
-    profile = { ...profile, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
+    profile = { ...profile, profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
     if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network,false) };
     if (this.get(profile.id)) {
       throw new Error(`Profile ${profile.id} already exists`);
     }
     mkdirSync(profile.dataDir, { recursive: true });
-    this.db
+    this.db.transaction(() => {
+      profile.profileNumber = this.allocateProfileNumber(profile.id);
+      this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision, profile_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -286,11 +333,14 @@ export class ProfileManager {
         profile.network ? JSON.stringify(profile.network) : null,
         JSON.stringify(profile.automation),
         0,
+        profile.profileNumber,
       );
+    }).immediate();
     return this.get(profile.id)!;
   }
 
   update(id: ProfileId, patch: UpdateProfileInput): Profile {
+    rejectProfileNumber(patch);
     rejectAutomationMetadata(patch);
     const existing = this.get(id);
     if (!existing) throw new Error(`Profile ${id} not found`);
@@ -493,6 +543,7 @@ export class ProfileManager {
       automationRevision: automation.revision,
       automationDiagnostic: automation.diagnostic,
       id: row.id,
+      profileNumber: row.profile_number,
       name: row.name,
       notes: row.notes ?? undefined,
       tags: JSON.parse(row.tags) as string[],
@@ -530,6 +581,10 @@ function automationError(code: string): Error & { code: string; errorCode: strin
 function rejectAutomationMetadata(value: object): void {
   const keys = ["automation", "automationRevision", "automationDiagnostic", "automation_config", "automation_revision", "jevEnabled", "jev_enabled"];
   if (keys.some(key => Object.hasOwn(value, key))) throw automationError("AUTOMATION_DEDICATED_SETTER_REQUIRED");
+}
+
+function rejectProfileNumber(value: object): void {
+  if (Object.hasOwn(value, "profileNumber") || Object.hasOwn(value, "profile_number")) throw automationError("PROFILE_NUMBER_READ_ONLY");
 }
 
 /**

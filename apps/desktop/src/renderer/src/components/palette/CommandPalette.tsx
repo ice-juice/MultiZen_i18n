@@ -47,13 +47,14 @@ export function CommandPalette({ open, profiles, onClose, onAction }: Props): JS
   const rows = useMemo<Row[]>(() => {
     const q = query.trim().toLowerCase();
     const profileRows: Row[] = profiles.flatMap((p) => {
-      const text = `${p.name} ${p.tags.join(" ")} ${p.id}`.toLowerCase();
-      if (q && !text.includes(q)) return [];
+      const numberQuery = /^#([1-9]\d*)$/.exec(q);
+      const text = `${p.name} ${p.tags.join(" ")} ${p.id} ${p.profileNumber ?? ""}`.toLowerCase();
+      if (numberQuery ? p.profileNumber !== Number(numberQuery[1]) : q && !text.includes(q)) return [];
       const launchRow: Row = {
         id: `launch:${p.id}`,
         icon: <Play size={14} strokeWidth={1.5} className="text-current" />,
         title: <>{p.isRunning ? t("open") : t("launch")} · {p.name}</>,
-        sub: `${p.id.slice(0, 12)} · ${p.tags.join(", ") || t("noTags")}`,
+        sub: `${p.profileNumber === undefined ? p.id.slice(0, 12) : t("profiles:number", { number: p.profileNumber })} · ${p.tags.join(", ") || t("noTags")}`,
         group: "profiles",
         action: { kind: p.isRunning ? "open" : "launch", profileId: p.id },
       };

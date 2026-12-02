@@ -60,6 +60,7 @@ import { proxySecrets } from "./proxySecrets";
 import { networkProxyIds, type CatalogProxyInput, type ProfileNetwork } from "@multizen/types";
 import { AutomationHost } from "./automation/AutomationHost";
 import { createAutomationGateway } from "./automation/AutomationMcpGateway";
+import { queryAutomationReport } from "./automation/AutomationReportQueries";
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -753,6 +754,9 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   });
   automationUi("automation:jobs:list", host => host.service.list());
   automationUi("automation:jobs:cancel", (host, id, jobId) => host.service.cancel(profileId(id), profileId(jobId)));
+  automationUi("automation:reports:get", (host, input) => queryAutomationReport(host.reports, "getReport", input));
+  automationUi("automation:reports:list", (host, input) => queryAutomationReport(host.reports, "listTasks", input));
+  automationUi("automation:reports:trace", (host, input) => queryAutomationReport(host.reports, "trace", input));
   automationUi("jev:status", host => host.status());
   automationUi("jev:credential:save", (host, value) => {
     if (typeof value !== "string") throw new Error("INVALID_CREDENTIAL");

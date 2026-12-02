@@ -23,6 +23,7 @@ import { useProxyHealth } from "../../lib/proxyHealth";
 import { NetworkStatusBadge } from "../network/NetworkStatusBadge";
 import type { TileData, TileState } from "./ProfileTile";
 import { PROFILE_TABLE_GRID_TEMPLATE } from "./ProfileTable";
+import { ProfileNumberBadge } from "./ProfileNumberBadge";
 
 const STATE_RING_COLOR: Record<TileState, string> = {
   idle: "rgba(148,163,184,0.3)",      // slate
@@ -106,6 +107,7 @@ export function ProfileRow({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
+            <ProfileNumberBadge number={profile.profileNumber} profileId={profile.id} />
             <div className="text-[13px] font-semibold text-slate-100 truncate group-hover:text-white">
               {profile.name}
             </div>

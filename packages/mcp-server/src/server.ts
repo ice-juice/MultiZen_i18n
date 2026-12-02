@@ -21,7 +21,8 @@ import type {
   ProxyConfig,
 } from "@multizen/types";
 import { ActivityLog } from "./ActivityLog.js";
-import { AUTOMATION_TOOLS, AUTOMATION_TOOL_NAMES, type AutomationMcpGateway } from "./automation.js";
+import { resolveProfileNumber, withProfileNumber } from "./ProfileSelector.js";
+import { AUTOMATION_TOOLS, AUTOMATION_TOOL_NAMES, AUTOMATION_REPORT_TOOL_NAMES, LEGACY_TASK_CONTEXT_TOOL_NAMES, TASK_CONTEXT_INPUT_SCHEMA, MAX_REPORT_RESPONSE_BYTES, type AutomationMcpGateway } from "./automation.js";
 import { normalizeProfileNetwork } from "@multizen/types";
 import type { ProfileNetworkState } from "@multizen/types";
 
@@ -381,11 +382,14 @@ const MULTIZEN_MCP_INSTRUCTIONS = [
   "",
   "Workflow:",
   "1. Call list_profiles to see available profiles and which are already running.",
+  "Profiles also have a stable integer profile_number, independent of names and list order. Use profile_number instead of profile_id for environment selectors. Deleted numbers are never reused. For scoped browser tools, obtain page_scope/refs from browser_snapshot first; a number never replaces the required scope. Conflicting selectors are rejected.",
   "2. Call launch_profile before any page action — navigate/click/type/extract/screenshot fail on a profile that is not running. launch_profile is idempotent.",
   "3. Use extract to read the page (URL, title, trimmed accessibility tree) and derive precise CSS selectors from it BEFORE calling click or type.",
   "For automation use browser_snapshot and its page_scope/ref, then browser_action or browser_batch. These tools NEVER require or call Jev. Multiple tabs require explicit selection.",
   "browser_run delegates a bounded subgoal only when that profile permits Jev. On needs_host, continue from completed_actions on the same tab with ordinary tools; do not require the user to configure a key. Never replay completed or outcome_unknown actions.",
   "After browser_run, long-poll browser_job_status with wait_ms=10000. Jobs belong to the desktop, not the HTTP response; queries renew a 30-second lease. On outcome_unknown, obtain a NEW snapshot, independently check the effect, then browser_reconcile before more writes.",
+  "Use automation_get_report with a returned report_ref to read that automation's timings, analysis and decisions. automation_list_tasks locates older tasks; automation_trace follows report continuations. These report queries never call Jev, access a live page, replay actions or renew job leases.",
+  "To correlate several browser calls, automation_task begin returns a task_id for each call's task_context; finish closes the reporting window. Client-declared success/timing is separate from independently verified results. Missing metrics are unknown, not zero.",
   "4. Leave the profile running for follow-up actions; close_profile only when done. State persists either way.",
   "5. In any situation, if you can complete the authorized task independently using the tools and access available to you, continue. Do not stop and ask a human to perform work you can complete yourself. Ask for help only when a concrete missing prerequisite actually prevents progress.",
   "",
@@ -415,27 +419,36 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
     // Hide raw cdp_send from the advertised surface unless it's explicitly
     // enabled — the default agent surface is the curated wrappers only.
     tools: [...(rawCdpEnabled() ? TOOL_DEFINITIONS : TOOL_DEFINITIONS.filter((t) => t.name !== "cdp_send")).map(tool => ({ ...tool,
-      inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties,
+      inputSchema: withProfileNumber({ ...tool.inputSchema, properties: { ...tool.inputSchema.properties,
         ...(tool.inputSchema.properties?.profile_id ? {
           tab_id: { type: "string", description: "Explicit target tab; required when more than one page is open." },
           request_id: { type: "string", description: "Stable ID for retry lookup; do not replay mutations with a new ID after a lost reply." },
           page_scope: { type: "object", description: "Scope returned by browser_snapshot." },
         } : {}),
-      } } })), ...AUTOMATION_TOOLS],
+        ...(LEGACY_TASK_CONTEXT_TOOL_NAMES.has(tool.name) ? { task_context: TASK_CONTEXT_INPUT_SCHEMA } : {}),
+      } } as import("@modelcontextprotocol/sdk/types.js").Tool["inputSchema"]) })), ...AUTOMATION_TOOLS],
   }));
 
   const runOperation = opts.runOperation ?? (<T>(operation: () => Promise<T>): Promise<T> => operation());
   server.setRequestHandler(CallToolRequestSchema, (req) => runOperation(async () => {
     const name = req.params.name;
-    const args = req.params.arguments ?? {};
-    const event = activityLog.startCall(name, args);
+    const rawArgs = req.params.arguments ?? {};
+    let event: ReturnType<ActivityLog["startCall"]> | undefined;
     const startedAt = Date.now();
 
     try {
+      if (name === "create_profile" && (Object.hasOwn(rawArgs, "profile_number") || Object.hasOwn(rawArgs, "profileNumber")))
+        throw Object.assign(new Error("PROFILE_NUMBER_READ_ONLY"), { code: "PROFILE_NUMBER_READ_ONLY" });
+      const definition = [...TOOL_DEFINITIONS, ...AUTOMATION_TOOLS].find(tool => tool.name === name);
+      const args = resolveProfileNumber(rawArgs, definition?.inputSchema as import("@modelcontextprotocol/sdk/types.js").Tool["inputSchema"] | undefined,
+        profileManager, AUTOMATION_REPORT_TOOL_NAMES.has(name));
+      event = activityLog.startCall(name, args);
       const result = await dispatch(name, args, { profileManager, browserDriver, network: opts.network, automation: opts.automation });
+      const response = AUTOMATION_REPORT_TOOL_NAMES.has(name) ? reportOk(result) : ok(result);
       activityLog.finish(event, "ok", summarize(result), startedAt);
-      return ok(result);
+      return response;
     } catch (e) {
+      event ??= activityLog.startCall(name, rawArgs);
       const code =
         e instanceof CdpPolicyError
           ? "FORBIDDEN"
@@ -469,6 +482,8 @@ async function dispatch(
 ): Promise<unknown> {
   const { profileManager } = deps;
   if (AUTOMATION_TOOL_NAMES.has(name)) {
+    if (!deps.automation && (AUTOMATION_REPORT_TOOL_NAMES.has(name) || name === "automation_task"))
+      throw Object.assign(new Error("Automation reports are unavailable"), { code: "AUTOMATION_REPORTS_UNAVAILABLE" });
     if (!deps.automation) return { state: "needs_host", reason: "AUTOMATION_HOST_UNAVAILABLE", effective_mode: "standard" };
     return deps.automation.call(name, args);
   }
@@ -497,8 +512,9 @@ async function dispatch(
       return deps.network.testSaved(input.profile_id);
     }
     case "list_profiles": {
-      const profiles = profileManager.list().map((p) => ({
+      const profiles = profileManager.list().map(({ profileNumber, ...p }) => ({
         ...p,
+        profile_number: profileNumber,
         // Never echo proxy credentials to the agent — redact the summary's proxy.
         proxy: redactedProxy(p.proxy),
         isRunning: browserDriver.isRunning(p.id),
@@ -525,6 +541,7 @@ async function dispatch(
       const created = profileManager.create(createInput);
       return {
         id: created.id,
+        profile_number: created.profileNumber,
         name: created.name,
         proxy: redactedProxy(created.proxy),
         network: created.network,
@@ -550,6 +567,7 @@ async function dispatch(
       const updated = profileManager.update(input.profile_id, patch);
       return {
         id: updated.id,
+        profile_number: updated.profileNumber,
         name: updated.name,
         tags: updated.tags,
         proxy: redactedProxy(updated.proxy),
@@ -579,7 +597,7 @@ async function dispatch(
       // ChromiumBrowserDriver.launch() handles markOpened internally so
       // every entry-point (UI, MCP, palette) gets the same timestamp.
       const launched = await browserDriver.launch(profile_id);
-      return launched;
+      return { ...launched, profile_number: profileManager.get(profile_id)?.profileNumber };
     }
     case "close_profile": {
       const { profile_id } = ProfileIdSchema.parse(args);
@@ -780,13 +798,13 @@ const TOOL_DEFINITIONS = [
   {
     name: "list_profiles",
     description:
-      "List all browser profiles available on this machine. Returns id, name, tags, last opened, and running state.",
+      "List all browser profiles available on this machine. Returns id, stable profile_number, name, tags, last opened, and running state. Use profile_number to address an environment without copying its UUID.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "create_profile",
     description:
-      "Create a new browser profile. Only `name` is required; a coherent default fingerprint is generated. Optionally pass a `proxy`, high-level `fingerprint` knobs, and/or a `seed` (rotates canvas/audio/WebGL noise). Call list_fingerprint_options for valid device families and locale ids.",
+      "Create a new browser profile with an automatically assigned, non-reused profile_number. Only `name` is required; a coherent default fingerprint is generated. Optionally pass a `proxy`, high-level `fingerprint` knobs, and/or a `seed` (rotates canvas/audio/WebGL noise). Call list_fingerprint_options for valid device families and locale ids.",
     inputSchema: {
       type: "object",
       required: ["name"],
@@ -1136,6 +1154,17 @@ function ok(data: unknown) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
   };
+}
+
+/** Both formats contain the same bounded report. Keep legacy browser replies
+ * unchanged; old MCP clients can continue reading the text representation. */
+function reportOk(data: unknown) {
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw Object.assign(new Error("Invalid report response"), { code: "INVALID_REPORT_RESPONSE" });
+  const text = JSON.stringify(data);
+  if (Buffer.byteLength(text, "utf8") > MAX_REPORT_RESPONSE_BYTES)
+    throw Object.assign(new Error("Report exceeds response limit"), { code: "REPORT_RESPONSE_TOO_LARGE" });
+  return { content: [{ type: "text" as const, text }], structuredContent: data as Record<string, unknown> };
 }
 
 function err(code: string, message: string) {

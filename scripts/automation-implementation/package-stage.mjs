@@ -20,7 +20,7 @@ delete metadata.devDependencies; delete metadata.scripts;
 await writeFile(join(appDir, 'package.json'), JSON.stringify(metadata, null, 2));
 await cp(join(desktop, 'out'), join(appDir, 'out'), { recursive: true });
 await cp(join(desktop, 'resources'), join(appDir, 'resources'), { recursive: true });
-if (reuseIndex < 0) await run('robocopy.exe', [join(desktop, 'node_modules'), join(appDir, 'node_modules'), '/E', '/XJ', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS',
+if (reuseIndex < 0) await run('robocopy.exe', [join(desktop, 'node_modules'), join(appDir, 'node_modules'), '/E', '/XJ', '/MT:16', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS',
   '/XD', join(desktop, 'node_modules/@multizen'), '/XF', '*.electron130-*'], desktop, true);
 const electronVersion = JSON.parse(await readFile(join(desktop, 'node_modules/electron/package.json'), 'utf8')).version;
 const sourceBinding = join(desktop, 'node_modules/better-sqlite3/build/Release/better_sqlite3.node');
