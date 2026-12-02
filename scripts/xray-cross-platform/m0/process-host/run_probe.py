@@ -15,6 +15,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import threading
 import uuid
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -29,6 +30,7 @@ def sha(path):
 
 def main():
     global FAILURE_OUTPUT, FAILURE_CONTEXT
+    runner_digest = sha(pathlib.Path(__file__).resolve())
     parser = argparse.ArgumentParser()
     parser.add_argument("--core", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
@@ -41,7 +43,7 @@ def main():
     args = parser.parse_args()
     FAILURE_OUTPUT = args.output.resolve()
     FAILURE_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    FAILURE_CONTEXT = {"phase": "prepare", "iterationsPerScenario": args.iterations}
+    FAILURE_CONTEXT = {"phase": "prepare", "iterationsPerScenario": args.iterations, "runnerSha256": runner_digest}
     if not 1 <= args.iterations <= 100:
         parser.error("iterations must be between 1 and 100")
     if os.name == "nt" and not args.wsl_distro:
@@ -93,34 +95,53 @@ def main():
         command = ["wsl", "-d", args.wsl_distro, "--exec", *command]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                text=True, encoding="utf-8", errors="replace")
+    stdout_lines, stderr_lines, controller_seen = [], [], {}
+
+    def read_stream(stream, destination, inspect_controller=False):
+        for line in iter(stream.readline, ""):
+            destination.append(line)
+            if inspect_controller:
+                try:
+                    record = json.loads(line)
+                    if isinstance(record.get("controller"), dict):
+                        controller_seen.update(record["controller"])
+                except (ValueError, AttributeError):
+                    pass
+
+    readers = [threading.Thread(target=read_stream, args=(process.stdout, stdout_lines, True), daemon=True),
+               threading.Thread(target=read_stream, args=(process.stderr, stderr_lines), daemon=True)]
+    for reader in readers:
+        reader.start()
     timed_out = False
     cleanup = {"needed": False}
     try:
-        stdout, stderr = process.communicate(timeout=args.timeout_seconds or max(180, args.iterations * 30))
-    except subprocess.TimeoutExpired as error:
+        process.wait(timeout=args.timeout_seconds or max(180, args.iterations * 30))
+    except subprocess.TimeoutExpired:
         timed_out = True
-        partial = error.output.decode("utf-8", "replace") if isinstance(error.output, bytes) else error.output or ""
-        controller = None
-        for line in partial.splitlines():
-            try:
-                controller = json.loads(line).get("controller") or controller
-            except (ValueError, AttributeError):
-                pass
+        # Windows communicate() may withhold partial stdout until EOF; the live
+        # reader records identity before waiting so WSL is never guessed from a PID.
+        controller = dict(controller_seen) or None
         cleanup = {"needed": True, "controller": controller, "verified": False}
         if controller:
             stopped = run([binary_path, "terminate", str(controller["pid"]), str(controller["startTicks"])], timeout=10)
             cleanup["signalDelivered"] = stopped.returncode == 0
         try:
-            stdout, stderr = process.communicate(timeout=12)
+            process.wait(timeout=12)
             cleanup["controllerExited"] = True
-            # Controller cooperatively cleans the recorded active case before exiting.
-            cleanup["controllerCleanupCompleted"] = controller is not None and '"summary":true' in stdout
-            # Do not infer all descendants are gone merely from the wrapper ending.
         except subprocess.TimeoutExpired:
             process.kill()
-            stdout, stderr = process.communicate(timeout=10)
+            process.wait(timeout=10)
             cleanup["controllerExited"] = False
             cleanup["warning"] = "Wrapper stopped; native ownership cleanup not verified"
+    for reader in readers:
+        reader.join(timeout=10)
+    stdout, stderr = "".join(stdout_lines), "".join(stderr_lines)
+    streams_complete = all(not reader.is_alive() for reader in readers)
+    if timed_out:
+        cleanup["controllerCleanupCompleted"] = bool(controller_seen) and streams_complete and '"summary":true' in stdout
+    if streams_complete:
+        process.stdout.close()
+        process.stderr.close()
     execution = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
     (runtime / "raw.ndjson").write_text(execution.stdout, encoding="utf-8")
     (runtime / "stderr.log").write_text(execution.stderr, encoding="utf-8")
@@ -146,7 +167,7 @@ def main():
     summary_exact = summary is not None and summary.get("passed") == sum(r["pass"] is True for r in cases) and summary.get("failed") == sum(r["pass"] is not True for r in cases)
     guardian_rows = {(r["scenario"], r["phase"], r["iteration"]): r for r in guardians}
     guardian_exact = native_platform != "darwin" or all(key in guardian_rows and guardian_rows[key]["stopped"] and guardian_rows[key]["pid"] > 1 and guardian_rows[key]["startTicks"] > 0 for key in expected if key[0] == "guardian-kill")
-    passed = not timed_out and execution.returncode == 0 and matrix_exact and summary_exact and guardian_exact and all(r["pass"] for r in cases) and sha(source) == source_digest
+    passed = not timed_out and streams_complete and execution.returncode == 0 and matrix_exact and summary_exact and guardian_exact and all(r["pass"] for r in cases) and sha(source) == source_digest
     report = {
         "schemaVersion": 1, "scope": "M0 process lifecycle mechanism with real official Xray; not packaged application acceptance",
         "result": "PASS" if passed else "FAIL", "startedAtUtc": started,
@@ -155,10 +176,12 @@ def main():
         "executionEnvironment": "WSL distro " + args.wsl_distro if args.wsl_distro else "native OS",
         "compiler": compiler_result.stdout.splitlines()[0], "compilerDiagnostics": build.stderr.replace(source_path, "<probe-directory>/posix_probe.c"),
         "probeSourceSha256": source_digest, "probeSourceUnchangedDuringRun": sha(source) == source_digest, "probeExecutableSha256": sha(binary),
+        "runnerSha256": runner_digest, "runnerUnchangedDuringRun": sha(pathlib.Path(__file__).resolve()) == runner_digest,
         "coreSha256": digest, "coreVersion": core_version.stdout.strip(),
         "iterationsPerScenario": args.iterations, "expectedCases": expected_cases,
         "exactScenarioMatrix": matrix_exact, "summaryCountsMatchCases": summary_exact,
         "guardianIdentitiesVerified": guardian_exact, "timedOut": timed_out, "timeoutCleanup": cleanup,
+        "streamReadersCompleted": streams_complete,
         "summary": summary, "exitCode": execution.returncode,
         "cleanupLatencyMs": {"median": statistics.median(durations) if durations else None,
                              "p95": durations[max(0, (len(durations) * 95 + 99) // 100 - 1)] if durations else None,

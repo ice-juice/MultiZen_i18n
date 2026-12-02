@@ -21,6 +21,15 @@ patterns = [
     'process-host/.runtime/run-*/raw.ndjson',
 ]
 records = []
+failed_reports = []
+for name in ['process-host.json', 'signing.json', 'electron-runtime.json', 'storage.json']:
+    path = target.parent / name
+    if path.is_file():
+        report = json.loads(path.read_text(encoding='utf-8'))
+        status = report.get('result', report.get('status'))
+        if status not in ('PASS', 'PASS_NATIVE_FIXTURE'):
+            failed_reports.append({'report': name, 'status': status,
+                                   **{key: report[key] for key in ['phase', 'reasonCode', 'errorType', 'error'] if key in report}})
 for pattern in patterns:
     for path in base.glob(pattern):
         if not path.is_file() or path.is_symlink():
@@ -35,5 +44,12 @@ for pattern in patterns:
         destination.write_text(text, encoding='utf-8')
         records.append({'path': visible_relative.as_posix(), 'sourceBytes': len(data),
                         'sourceSha256': hashlib.sha256(data).hexdigest(), 'truncated': len(data) > 2 * 1024 * 1024})
-(target / 'manifest.json').write_text(json.dumps({'platform': args.platform, 'logs': records}, indent=2) + '\n', encoding='utf-8')
+        if failed_reports and text.strip() and (path.name == 'build.log' or path.name.endswith('stderr.log')):
+            # These are only owned synthetic probes. Escape annotation delimiters.
+            detail = text[-1800:].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+            print(f'::warning title=M0 scoped diagnostic {path.name}::{detail}')
+(target / 'manifest.json').write_text(json.dumps({'platform': args.platform, 'logs': records, 'failedReports': failed_reports}, indent=2) + '\n', encoding='utf-8')
+for report in failed_reports:
+    detail = json.dumps(report).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+    print(f'::warning title=M0 failed probe::{detail}')
 print(json.dumps({'collectedTextLogs': len(records)}))

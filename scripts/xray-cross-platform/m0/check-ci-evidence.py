@@ -50,6 +50,9 @@ else:
             and env.get('sourceCommit') == os.environ.get('GITHUB_SHA'))
     source = root / 'scripts/xray-cross-platform/m0/process-host/posix_probe.c'
     require('lifecycle evidence matches current source', host.get('probeSourceSha256') == hashlib.sha256(source.read_bytes()).hexdigest())
+    require('lifecycle evidence matches current runner',
+            host.get('runnerSha256') == hashlib.sha256((source.parent / 'run_probe.py').read_bytes()).hexdigest()
+            and host.get('runnerUnchangedDuringRun') is True)
     count = (19 if args.platform.startswith('darwin-') else 13) * 20
     cases = host.get('cases', [])
     unique = {(c.get('scenario'), c.get('phase'), c.get('iteration')) for c in cases}
