@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from "react";
+import { HelpTip } from "../atoms/HelpTip";
 import { useTranslation } from "react-i18next";
 import type { VlessSummary, XrayState } from "@multizen/types";
 import { networkButton, networkInput } from "./ProxyEditor";
@@ -56,7 +57,7 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
   return (
     <section className="space-y-3 border-t border-white/10 pt-4">
       <div className="flex justify-between">
-        <h2 className="font-medium">{t(nodesOnly ? "xray.nodes" : "xray.instances")}</h2>
+        <h2 className="flex items-center gap-1.5 font-medium">{t(nodesOnly ? "xray.nodes" : "xray.instances")}<HelpTip label={t(nodesOnly ? "xray.nodes" : "xray.instances")}>{t(nodesOnly ? "xray.nodeChanges" : "xray.sharedHint")}</HelpTip></h2>
         <button type="button" className={networkButton} onClick={() => setEditor("new")}>
           {t("xray.newNode")}
         </button>
@@ -107,7 +108,6 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
         </div>
       ) : (
         <>
-          <p className="text-xs text-slate-400">{t("xray.sharedHint")}</p>
           <button
             type="button"
             disabled={busy}

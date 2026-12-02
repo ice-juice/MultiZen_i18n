@@ -1,4 +1,5 @@
 import { useEffect,useState, type JSX } from "react";
+import { HelpTip } from "../atoms/HelpTip";
 import { useTranslation } from "react-i18next";
 import type { VlessInput, VlessSummary, VlessConfig } from "@multizen/types";
 import { Modal } from "../atoms/Modal";
@@ -64,7 +65,7 @@ export function VlessEditor({
   return (
     <Modal
       open
-      title={t(node ? "xray.editNode" : "xray.newNode")}
+      title={<span className="inline-flex items-center gap-1.5">{t(node ? "xray.editNode" : "xray.newNode")}{node && <HelpTip label={t("xray.editNode")}>{t("xray.nodeChanges")}</HelpTip>}</span>}
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -178,7 +179,6 @@ export function VlessEditor({
               {field("xray.wsPath", form.vless.wsPath ?? "/", (v) => cfg({ wsPath: v }))}
             </>
           )}
-          <p className="text-xs text-slate-500">{t("xray.nodeChanges")}</p>
           <div className="flex gap-2">
             <button type="button" className={networkButton} onClick={() => void save()}>
               {t("manager.save")}

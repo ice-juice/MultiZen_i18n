@@ -14,7 +14,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { Pill } from "../atoms";
+import { Pill, HelpTip } from "../atoms";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { JevSettingsPanel } from "../automation/JevSettingsPanel";
 import type { TFunction } from "i18next";
@@ -125,15 +125,11 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
   return (
     <div className="flex-1 overflow-auto" style={{ padding: "24px 32px" }}>
       <div className="max-w-[720px] mx-auto">
-        <div className="text-lg font-bold tracking-tight text-slate-100 mb-1.5">{t("title")}</div>
-        <div className="text-[13px] text-slate-500 mb-5">
-          {t("description")}
-        </div>
+        <h1 className="text-lg font-bold tracking-tight text-slate-100 mb-5">{t("title")}</h1>
 
         <div className="mb-4"><LanguageSwitcher /></div>
         <section className="rounded-xl border border-white/10 p-4 mb-4 text-xs text-slate-400">
-          <p className="font-medium text-slate-200 mb-1">{t("network.title")}</p>
-          <p>{t("network.description")}</p>
+          <div className="flex items-center gap-1.5 font-medium text-slate-200"><span>{t("network.title")}</span><HelpTip label={t("network.title")}>{t("network.description")}</HelpTip></div>
           <p className="mt-2 break-all">{settings.appProxyMode === "xray" ? t("proxy:xray.useInstance") : settings.appProxyMode === "catalog" ? `${t("proxy:manager.programCatalog")} · ${proxyNames[settings.appProxyId] ?? t("proxy:manager.missingProxy")}` : settings.appProxyMode === "manual" ? settings.appProxyUrl : settings.appProxyMode === "direct" ? t("proxy:manager.direct") : t("network.system")}</p>
           <button type="button" onClick={onOpenProxy} className="mt-3 rounded-lg bg-purple-500/20 px-3 py-2 text-purple-200">{t("proxy:manager.openManager")}</button>
         </section>
@@ -181,7 +177,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
           {info?.mcpAuthToken && (
             <div className="mt-2">
               <div className="text-[11px] text-slate-500 mb-1">
-                {t("mcp.tokenHint")}
+                {t("mcp:token")} <HelpTip label={t("mcp:token")}>{t("mcp.tokenHint")}</HelpTip>
               </div>
               <div
                 className="flex items-center gap-2"
@@ -231,7 +227,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
         <Row
           icon={<Chrome size={16} strokeWidth={1.5} />}
           title={t("engine.title")}
-          desc={t("engine.description")}
+          desc={<>{t("engine.description")}<br />CloakBrowser: {t("engine.cloakbrowser")}<br />Camoufox: {t("engine.camoufox")}</>}
         >
           <div className="grid gap-2 sm:grid-cols-2">
             {engineOptions.map((option) => {
@@ -252,9 +248,6 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-medium text-slate-100">{option.label}</span>
                     {selected && <Pill kind="running">{t("engine.active")}</Pill>}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                    {t(option.description)}
                   </div>
                 </button>
               );
@@ -421,9 +414,6 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
             </button>
             <span className="text-[12px] text-slate-400">{updateLabel(updateStatus, t)}</span>
           </div>
-          <div className="text-[11px] text-slate-600 mt-2">
-            {t("updates.lastChecked", { time: relativeTime(lastChecked ? new Date(lastChecked).toISOString() : undefined, i18n.resolvedLanguage) })}
-          </div>
           <label className="flex items-center gap-2.5 mt-3 text-[12px] text-slate-400 cursor-pointer">
             <input
               type="checkbox"
@@ -438,7 +428,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
         <Row
           icon={<ShieldCheck size={16} strokeWidth={1.5} />}
           title={t("usage.title")}
-          desc={t("usage.description")}
+          desc={<>{t("usage.description")} {t("usage.details")}</>}
         >
           <label className="flex items-center gap-2.5 text-[12px] text-slate-400 cursor-pointer">
             <input
@@ -449,17 +439,15 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
             />
             {t("usage.send")}
           </label>
-          <div className="text-[11px] text-slate-600 mt-2 leading-relaxed">
-            {t("usage.details")}
-          </div>
         </Row>
 
-        <Row icon={<Sparkles size={16} strokeWidth={1.5} />} title={t("about")} desc="">
-          <div className="mono text-[12px] text-slate-400 leading-relaxed">
+        <footer className="mt-5 border-t border-white/10 pt-4 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+          <span className="mono">
             MultiZen v{info?.appVersion ?? "0.0.0"} · {info?.platform ?? "—"} · Electron{" "}
             {electronVersion()}
-          </div>
-        </Row>
+          </span>
+          <span>{t("updates.lastChecked", { time: relativeTime(lastChecked ? new Date(lastChecked).toISOString() : undefined, i18n.resolvedLanguage) })}</span>
+        </footer>
       </div>
     </div>
   );
@@ -573,26 +561,26 @@ function LifecycleSettings({ closeToTray, onCloseToTraySaved }: {
     }
   }
 
-  return <Row icon={<Zap size={16} strokeWidth={1.5} />} title={t("lifecycle.title")} desc={t("lifecycle.description")}>
+  return <Row icon={<Zap size={16} strokeWidth={1.5} />} title={t("lifecycle.title")}>
     <div className="space-y-4">
       <div>
-        <label className="flex items-center gap-2.5 text-[12px] text-slate-300 cursor-pointer">
+        <label className="inline-flex items-center gap-2.5 text-[12px] text-slate-300 cursor-pointer">
           <input type="checkbox" checked={!!closeToTray} disabled={trayBusy}
             onChange={(event) => void changeTray(event.target.checked)} className="w-3.5 h-3.5 rounded accent-purple-500 disabled:opacity-50" />
           {t("lifecycle.closeToTray")}
         </label>
-        <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{t("lifecycle.closeToTrayHint")}</p>
+        <HelpTip label={t("lifecycle.closeToTray")}>{t("lifecycle.closeToTrayHint")}</HelpTip>
         {trayBusy && <p role="status" className="text-[11px] text-slate-400 mt-1">{t("lifecycle.saving")}</p>}
         {trayError != null && <p role="alert" className="text-[11px] text-red-300 mt-1">{formatUiError(trayError, t)}</p>}
       </div>
       <div>
-        <label className="flex items-center gap-2.5 text-[12px] text-slate-300 cursor-pointer">
+        <label className="inline-flex items-center gap-2.5 text-[12px] text-slate-300 cursor-pointer">
           <input type="checkbox" checked={startup?.enabled ?? false}
             disabled={startupBusy || !startup?.supported || startupReadError != null}
             onChange={(event) => void changeStartup(event.target.checked)} className="w-3.5 h-3.5 rounded accent-purple-500 disabled:opacity-50" />
           {t("lifecycle.startAtLogin")}
         </label>
-        <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{t("lifecycle.startAtLoginHint")}</p>
+        <HelpTip label={t("lifecycle.startAtLogin")}>{t("lifecycle.startAtLoginHint")}</HelpTip>
         {startupBusy && <p role="status" className="text-[11px] text-slate-400 mt-1">{t("lifecycle.saving")}</p>}
         {!startupBusy && startup && !startup.supported && <p className="text-[11px] text-slate-500 mt-1">{t("lifecycle.unsupported")}</p>}
         {startupReadError != null && <div className="flex items-center gap-2 mt-1">
@@ -678,7 +666,7 @@ function Row({
 }: {
   icon: ReactNode;
   title: string;
-  desc: ReactNode;
+  desc?: ReactNode;
   children?: ReactNode;
 }): JSX.Element {
   return (
@@ -703,12 +691,7 @@ function Row({
         {icon}
       </div>
       <div className="flex-1">
-        <div className="text-[13px] font-semibold text-slate-100">{title}</div>
-        {desc && (
-          <div className="text-[12px] text-slate-500 mt-1 leading-relaxed max-w-[480px]">
-            {desc}
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-100">{title}{desc && <HelpTip label={title}>{desc}</HelpTip>}</div>
         {children && <div className="mt-2.5">{children}</div>}
       </div>
     </div>

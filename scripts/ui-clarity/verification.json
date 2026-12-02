@@ -1,0 +1,112 @@
+{
+  "result": "PASS",
+  "recordedAt": "2026-12-02T22:42:05.804919+00:00",
+  "baseCommit": "473ad3b3fd77f42ff9b107a6c9e8410548c39264",
+  "branch": "feat/ui-clarity",
+  "uniqueTestsPassed": 607,
+  "suites": {
+    "interface": {
+      "passed": 223,
+      "failed": 0,
+      "source": ".cache/ui-tests.json",
+      "testFiles": 17
+    },
+    "network": {
+      "passed": 60,
+      "failed": 0,
+      "source": ".cache/network-tests.json",
+      "testFiles": 8
+    },
+    "browserReports": {
+      "passed": 2,
+      "failed": 0,
+      "source": ".cache/report-browser-tests.json",
+      "testFiles": 1
+    },
+    "automationUiRetest": {
+      "passed": 17,
+      "failed": 0,
+      "source": ".cache/automation-ui-tests.json",
+      "testFiles": 2
+    },
+    "automation": {
+      "passed": 322,
+      "failed": 0,
+      "skippedInFullRun": 2,
+      "skippedCasesPassedSeparately": "browserReports",
+      "source": "Vitest full-suite command output from this validation run"
+    }
+  },
+  "checks": {
+    "desktopTypeScript": "PASS",
+    "i18n": "PASS: 3 languages, 13 namespaces, 808 keys, 577 static calls",
+    "productionBuild": "PASS",
+    "gitDiffWhitespace": "PASS",
+    "visualInspection": "PASS: settings, MCP, profile browser help, 900px at 125% with native screenshots"
+  },
+  "runtime": {
+    "languages": {
+      "result": "PASS",
+      "checks": [
+        "real contextBridge + file:// renderer, isolated userData",
+        "first-run has no selector; explicit test IPC retranslates onboarding and actual native application menu in three languages",
+        "first-run draft retained; missing-engine overlay has no selector and retranslates on explicit test IPC",
+        "Settings is the sole product language selector; TopBar, onboarding and bootstrap contain none",
+        "real Windows file lock rejects persistence; disk/main/renderer unchanged, no false success",
+        "language save recovers after real file lock released",
+        "native language select supports keyboard selection and Tab traversal",
+        "explicit test language IPC event preserves new-profile input node, focus and unsaved draft; dialog has no language selector",
+        "business form sections render locally in all three languages",
+        "real contextBridge rejection retains machine-readable UI error code",
+        "native import-dialog application strings follow current language; cancellation protocol stable",
+        "real authenticated local MCP tools/list, schemas and read-only/error responses unchanged across languages",
+        "three languages at 900x600/1280x800 and content zoom 125%/150%; settings language control reachable",
+        "persisted profile including fingerprint/locale/timezone untouched by all language changes",
+        "system preference resolves; language-only writes preserve unrelated settings",
+        "actual application restart retains language and identical profile data",
+        "renderer HTTP blocked; no translation-resource request, missing-message diagnostics or page exceptions"
+      ],
+      "source": "docs/audit/evidence/i18n-electron/result.json"
+    },
+    "proxy": {
+      "result": "PASS",
+      "checks": [
+        "first-run overlay exposes a working Chinese proxy form and real IPC applies it",
+        "application restart restores saved proxy before bootstrap",
+        "failed durable save rolls back the live proxy and preserves cached settings",
+        "settings restores proxy values and switches to direct without restarting",
+        "new environment chain selector, inline proxy creation and draft preservation work; referenced deletion is blocked"
+      ],
+      "source": "docs/audit/evidence/app-proxy/ui-report.json"
+    },
+    "help": {
+      "result": "PASS",
+      "checks": [
+        "zh-CN: default help hidden, hover/focus/click/Escape, no repeated introductions, single footer",
+        "zh-TW: default help hidden, hover/focus/click/Escape, no repeated introductions, single footer",
+        "en: default help hidden, hover/focus/click/Escape, no repeated introductions, single footer",
+        "900px window at 125% zoom: help remains readable and within viewport",
+        "help never submits or closes the new-profile form; unsaved draft and persisted environment number survive",
+        "MCP address and authenticated client configuration copy the original payload through the real clipboard"
+      ],
+      "source": ".cache/ui-clarity-electron/report.json"
+    }
+  },
+  "buildSha256": {
+    "apps/desktop/out/main/chunks/FirefoxBrowserDriver-D5Uwyiz1.js": "21909a0fbb64e3b7aeb6ae693039d5da277ffa6f85ff69019f8b0ef807cc38fc",
+    "apps/desktop/out/main/chunks/index-BDi4RCen.js": "4a10a0cbf38e323ef58d6843c95110517b77dd5c6f0a1178c4471766d26fd35e",
+    "apps/desktop/out/main/index.js": "e132f0dcee944a6dae6d4415d85a93d5e9a4dfe2759f53b48cf5318221185f5c",
+    "apps/desktop/out/preload/index.mjs": "b30de6ee7c7158d0df64f09a6974206dce22d3c9c999dc82a99246073a43f425",
+    "apps/desktop/out/renderer/assets/index-BQhl_Roj.js": "1749485fd541c0127f5697226f334c6bbab9f19a6d11304198c18c0ca3d18d03",
+    "apps/desktop/out/renderer/assets/index-CTMkQ1lF.css": "ad397c8737cf8ae0470afe718d449878e2e2cb5ba2d7a6e46979bd6b7f94454a",
+    "apps/desktop/out/renderer/index.html": "f9dbfed9a449958172357df48e1f03971580b0c57e5dd075495c9e813ab75b6c"
+  },
+  "boundaries": [
+    "Windows development Electron with production bundles; no installer built or installed",
+    "Isolated test data, local proxy fixtures and MCP ports",
+    "Engine-ready UI fixture; no real account, production proxy or paid model used",
+    "Actual Chrome report tests use only loopback pages",
+    "Electron content zoom, not Windows DPI",
+    "Original workspace and its uncommitted search/Xray development preserved"
+  ]
+}

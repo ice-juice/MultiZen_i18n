@@ -1,4 +1,5 @@
 import { useEffect, useState, type JSX } from "react";
+import { HelpTip } from "../atoms/HelpTip";
 import { useTranslation } from "react-i18next";
 import type { XrayState } from "@multizen/types";
 import { networkInput } from "./ProxyEditor";
@@ -29,8 +30,8 @@ export function XraySelector({
     };
   }, []);
   return (
-    <label className="block text-xs text-slate-400">
-      {t("xray.selectInstance")}
+    <div className="text-xs text-slate-400">
+      <div className="flex items-center gap-1.5">{t("xray.selectInstance")}{items.some(i => i.status === "ready") && <HelpTip label={t("xray.selectInstance")}>{t("xray.selectHint")}</HelpTip>}</div>
       <select
         aria-label={t("xray.selectInstance")}
         className={networkInput}
@@ -49,7 +50,7 @@ export function XraySelector({
           </option>
         ))}
       </select>
-      <span className="block mt-1">{t("xray.selectHint")}</span>
-    </label>
+      {!items.some(i => i.status === "ready") && <span className="block mt-1">{t("xray.selectHint")}</span>}
+    </div>
   );
 }

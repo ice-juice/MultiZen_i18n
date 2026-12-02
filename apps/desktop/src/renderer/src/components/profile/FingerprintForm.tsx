@@ -131,7 +131,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props
           here so it's visually obvious they aren't tied to any single
           field below. Regen replaces every value with a new coherent
           set; Match proxy aligns locale/timezone with the proxy's geo. */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => void regen()}
@@ -284,7 +284,7 @@ function Field({
 }): JSX.Element {
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="text-[11px] font-medium text-slate-500">{label}</div>
         {right && (
           <>

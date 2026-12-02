@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { HelpTip } from "../atoms/HelpTip";
 import type { JSX } from "react";
 import type { BrowserEngine } from "../../types";
 
@@ -56,7 +57,7 @@ export function BrowserSection({
   const { t: tr } = useTranslation("profiles");
   return (
     <div className="space-y-2.5">
-      <SectionField label={tr("profiles:browser.engine")}>
+      <SectionField label={tr("profiles:browser.engine")} help={<>CloakBrowser: {tr("profiles:browser.cloak")}<br />Camoufox: {tr("profiles:browser.camoufox")}</>}>
         <div className="grid gap-2 sm:grid-cols-2">
           {ENGINE_ROSTER.map((opt) => {
             const selected = engine === opt.value;
@@ -75,9 +76,6 @@ export function BrowserSection({
                 }}
               >
                 <div className="text-[12px] font-medium text-slate-200">{opt.label}</div>
-                <div className="text-[10px] text-slate-500 leading-snug mt-0.5">
-                  {tr(opt.description)}
-                </div>
               </button>
             );
           })}
@@ -92,9 +90,10 @@ export function BrowserSection({
         ) : null}
       </SectionField>
 
-      <SectionField label={tr("profiles:browser.startPage")}>
+      <SectionField label={tr("profiles:browser.startPage")} help={<>{tr(engine === "camoufox" ? "profiles:browser.camoufoxStart" : "profiles:browser.chromiumStart")}. {tr("profiles:browser.startHelp")}</>}>
         <input
           type="text"
+          aria-label={tr("profiles:browser.startPage")}
           value={startUrl}
           onChange={(e) => onStartUrl(e.target.value)}
           placeholder={DEFAULT_START_URL}
@@ -103,20 +102,14 @@ export function BrowserSection({
         />
       </SectionField>
 
-      <p className="text-[10px] text-slate-600 leading-relaxed">
-        {engine === "camoufox"
-          ? tr("profiles:browser.camoufoxStart")
-          : tr("profiles:browser.chromiumStart")}
-        {". "}{tr("profiles:browser.startHelp")}
-      </p>
     </div>
   );
 }
 
-function SectionField({ label, children }: { label: string; children: React.ReactNode }): JSX.Element {
+function SectionField({ label, children, help }: { label: string; children: React.ReactNode; help?: React.ReactNode }): JSX.Element {
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="text-[11px] font-medium text-slate-500">{label}</div>
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">{label}{help && <HelpTip label={label}>{help}</HelpTip>}</div>
       {children}
     </div>
   );

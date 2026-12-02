@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { HelpTip } from "../atoms/HelpTip";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { formatUiError } from "../../i18n/errors";
@@ -129,8 +130,7 @@ export function ProfileAutomationSection(props: Props): JSX.Element {
   return (
     <section className="space-y-4 text-[12px] text-slate-400" aria-label={t("automation.title")}>
       <div>
-        <h3 className="font-medium text-[14px] text-slate-100">{t("automation.title")}</h3>
-        <p className="mt-1.5 leading-relaxed">{t("automation.description")}</p>
+        <h3 className="flex items-center gap-1.5 font-medium text-[14px] text-slate-100">{t("automation.title")}<HelpTip label={t("automation.title")}>{t("automation.description")} {t("automation.enableHint")} {t(props.mode === "draft" ? "automation.draftHint" : "automation.immediateHint")}</HelpTip></h3>
       </div>
       <label className="flex items-start gap-3 cursor-pointer rounded-xl border border-white/10 p-3">
         <input
@@ -142,7 +142,6 @@ export function ProfileAutomationSection(props: Props): JSX.Element {
         />
         <span>
           <span className="block font-medium text-slate-200">{t("automation.enable")}</span>
-          <span className="block mt-1 text-[11px] leading-relaxed">{t("automation.enableHint")}</span>
         </span>
       </label>
       <div role="status" aria-live="polite" className="rounded-lg bg-white/[0.03] px-3 py-2.5 leading-relaxed">
@@ -152,7 +151,6 @@ export function ProfileAutomationSection(props: Props): JSX.Element {
           : t(`automation.state.${status}`)}
       </div>
       {policy?.diagnostic && <p className="text-amber-300">{t("automation.configInvalid")}</p>}
-      <p className="text-[11px] leading-relaxed">{t(props.mode === "draft" ? "automation.draftHint" : "automation.immediateHint")}</p>
       {error !== null && (
         <div role="alert" className="space-y-2 text-amber-300">
           <p>{formatUiError(error, t)}</p>

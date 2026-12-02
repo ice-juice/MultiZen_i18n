@@ -133,6 +133,14 @@ try {
   assert.deepEqual(errors, []);
   await writeFile(join(evidence, 'ui-report.json'), JSON.stringify({ result: 'PASS', packaged, checks, boundaries: [packaged ? 'packaged executable with isolated user data; no installation performed' : 'isolated development Electron build', 'settings UI and IPC only; connection not tested against a real user proxy', 'engine ready event is a UI fixture, no engine installation'] }, null, 2));
   console.log(JSON.stringify({ result: 'PASS', checks }, null, 2));
+} catch (error) {
+  if (running) {
+    const page = await running.firstWindow();
+    console.error('Failure surface:', (await page.locator('body').innerText()).slice(0, 4000));
+    console.error('Saved network mode:', await page.evaluate(async () => (await window.multizen.settings.get()).appProxyMode));
+    await page.screenshot({ path: join(evidence, 'failure.png') });
+  }
+  throw error;
 } finally {
   if (running) await running.close();
   await rm(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

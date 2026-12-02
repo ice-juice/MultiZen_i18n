@@ -36,9 +36,6 @@ export function ProfilesEmptyState({ onCreate }: Props): JSX.Element {
           <Boxes size={22} strokeWidth={1.5} />
         </div>
         <div className="text-[14px] font-semibold text-slate-100 mt-3.5">{tr("profiles:empty.title")}</div>
-        <div className="text-[12px] text-slate-500 mt-1.5 leading-relaxed">
-          {tr("profiles:empty.body")}
-        </div>
         <div className="flex items-center justify-center gap-2 mt-4">
           <button
             type="button"
