@@ -278,6 +278,49 @@
   -webkit-app-region: no-drag;
 }
 
+.mz-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  vertical-align: middle;
+  border-radius: 6px;
+  color: #94a3b8;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.mz-help-trigger:hover, .mz-help-trigger[aria-expanded="true"] {
+  color: #e9d5ff;
+  background: rgba(168, 85, 247, 0.12);
+}
+.mz-help-trigger:focus-visible {
+  outline: 2px solid #c084fc;
+  outline-offset: 2px;
+}
+.mz-help-popover {
+  position: fixed;
+  z-index: 200;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: #20222e;
+  color: #e2e8f0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+@media (pointer: coarse) {
+  .mz-help-trigger { width: 44px; height: 44px; }
+}
+
 /* Flag-icons sizing override — keep them tight in our UI */
 .fi {
   width: 14px;

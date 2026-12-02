@@ -73,4 +73,27 @@ it("program proxy selection survives catalog notifications and can return to dir
   expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await waitFor(() => expect(settings.update).toHaveBeenCalledWith({ appProxyMode: "catalog", appProxyId: "a" }));
+  await screen.findByText("代理已保存");
+  settings.get.mockResolvedValue({ appProxyMode: "catalog", appProxyUrl: "" });
+  await act(async () => changed());
+  expect(screen.getByText("代理已保存")).toBeTruthy();
+});
+
+it("distinguishes an empty catalog from filtered results and restores results without mutating proxies", async () => {
+  window.localStorage.clear();
+  const { api, mount } = await setup();
+  const view = mount(<ProxyManagement />);
+  await screen.findByRole("article", { name: "Front" });
+  fireEvent.change(screen.getByRole("textbox", { name: "搜索名称或地址" }), { target: { value: "no-match" } });
+  expect(screen.getByText("没有匹配的代理")).toBeTruthy();
+  expect(screen.queryByText("暂无代理")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
+  expect(screen.getByRole("article", { name: "Front" })).toBeTruthy();
+  expect(api.create).not.toHaveBeenCalled();
+  expect(api.update).not.toHaveBeenCalled();
+  view.unmount();
+  api.list.mockResolvedValue([]);
+  mount(<ProxyManagement />);
+  await waitFor(() => expect(screen.getByText("暂无代理")).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "清除筛选" })).toBeNull();
 });

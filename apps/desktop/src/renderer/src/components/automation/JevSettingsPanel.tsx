@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type JSX } from "react";
+import { HelpTip } from "../atoms/HelpTip";
 import { useTranslation } from "react-i18next";
 import { Sparkles } from "lucide-react";
 import { formatUiError } from "../../i18n/errors";
@@ -135,9 +136,8 @@ export function JevSettingsPanel(): JSX.Element {
 
   return (
     <section className="rounded-xl border border-white/10 p-4 mb-5 text-[12px] text-slate-400" aria-label={t("jev.title")}>
-      <h2 className="flex items-center gap-2 text-[14px] font-medium text-slate-100"><Sparkles size={16} />{t("jev.title")}</h2>
-      <p className="mt-2 leading-relaxed">{t("jev.description")}</p>
-      <p className="mt-2 text-[11px]">{t("jev.network")}{state && !state.network.available && ` ${t("jev.networkUnavailable")}`}</p>
+      <h2 className="flex items-center gap-2 text-[14px] font-medium text-slate-100"><Sparkles size={16} />{t("jev.title")}<HelpTip label={t("jev.title")}>{t("jev.description")} {t("jev.network")}</HelpTip></h2>
+      {state && !state.network.available && <p className="mt-2 text-amber-300">{t("jev.networkUnavailable")}</p>}
       {loading && !state && <p role="status" className="mt-3">{t("loading")}</p>}
       {state && (
         <div className="mt-4 space-y-4">
@@ -146,7 +146,7 @@ export function JevSettingsPanel(): JSX.Element {
             <span role="status">{t(`jev.${credentialLabel}`)}</span>
           </div>
           <div>
-            <label htmlFor={inputId} className="block text-slate-300 mb-1.5">{t(credential?.configured ? "jev.replaceKey" : "jev.apiKey")}</label>
+            <div className="flex items-center gap-1.5 text-slate-300 mb-1.5"><label htmlFor={inputId}>{t(credential?.configured ? "jev.replaceKey" : "jev.apiKey")}</label><HelpTip label={t("jev.apiKey")}>{t("jev.keyHint")}</HelpTip></div>
             <input
               id={inputId}
               type="password"
@@ -158,13 +158,12 @@ export function JevSettingsPanel(): JSX.Element {
               placeholder={t("jev.keyPlaceholder")}
               className="w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-slate-200 outline-none focus:border-purple-400/50"
             />
-            <p className="mt-1.5 text-[11px] leading-relaxed">{t("jev.keyHint")}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" className={buttonClass} disabled={disabled || !key.trim()} onClick={() => void saveKey()}>{t(credential?.configured ? "jev.saveReplacement" : "jev.saveKey")}</button>
               <button type="button" className={buttonClass} disabled={disabled || !credential?.configured} onClick={() => void deleteKey()}>{t("jev.deleteKey")}</button>
-              <button type="button" className={buttonClass} disabled={disabled || !credential?.readable} onClick={() => void test()}>{t("jev.test")}</button>
+              <button type="button" className={buttonClass} disabled={disabled || !credential?.readable} onClick={() => void test()}>{t("jev.test")}</button><HelpTip label={t("jev.test")}>{t("jev.testHint")}</HelpTip>
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed">{t("jev.testHint")}</p>
+            {credential?.readable && <p className="mt-2 text-[11px] text-amber-300">{t("jev.testCost")}</p>}
             <p className="mt-2 text-[11px]" role="status">
               {!testResult ? t("jev.notTested") : t(testResult.status === "passed" ? "jev.testPassed" : "jev.testFailed")}
               {checkedTime && ` · ${checkedTime}`}
@@ -173,8 +172,7 @@ export function JevSettingsPanel(): JSX.Element {
           </div>
           {rules && (
             <div className="border-t border-white/10 pt-4 space-y-3">
-              <h3 className="font-medium text-slate-200">{t("jev.rules.title")}</h3>
-              <p className="text-[11px] leading-relaxed">{t("jev.rules.description")}</p>
+              <h3 className="flex items-center gap-1.5 font-medium text-slate-200">{t("jev.rules.title")}<HelpTip label={t("jev.rules.title")}>{t("jev.rules.description")} {t("jev.rules.newJobs")}</HelpTip></h3>
               <details className="rounded-lg border border-white/10 p-3">
                 <summary className="cursor-pointer text-slate-300">{t("jev.rules.viewFactory")}</summary>
                 <p className="mt-2 text-[11px]">{t("jev.rules.factoryVersion", { version: version(rules.factory_version) })}</p>
@@ -190,7 +188,6 @@ export function JevSettingsPanel(): JSX.Element {
                 <p>{t(`jev.rules.state.${rules.validation_status}`)}</p>
                 <p>{t("jev.rules.sourceVersion", { version: version(rules.source_revision) })}</p>
                 <p>{t("jev.rules.acceptedVersion", { version: version(rules.accepted_user_revision) })}</p>
-                <p>{t("jev.rules.newJobs")}</p>
                 {rules.using_last_valid && <p className="text-amber-300">{t("jev.rules.lastValid", { version: version(rules.accepted_user_revision) })}</p>}
                 {rules.error && <p className="text-amber-300">{formatUiError({ errorCode: rules.error.code }, t)}</p>}
               </div>

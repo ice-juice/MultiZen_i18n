@@ -127,7 +127,7 @@ describe("profile language isolation", () => {
     expect(api.fingerprint.reconcile).not.toHaveBeenCalled();
     expect(api.fingerprint.generate).not.toHaveBeenCalled();
     expect(api.proxy.detectGeo).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "匹配代理" }));
+    fireEvent.click(screen.getByRole("button", { name: resources["zh-CN"].fingerprint.match }));
     await act(async () => {});
     expect(screen.getByText(/没有与代理所在国家/)).toBeTruthy();
     await switchTo("zh-TW");

@@ -1,3 +1,4 @@
+import { HelpTip } from "../atoms/HelpTip";
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { CatalogProxySummary, ProxyUsage } from "@multizen/types";
@@ -57,7 +58,7 @@ export function ProxyManagement({ compact = false, initialTab = "catalog" }: { c
   }
   return <div className={compact ? "text-slate-200" : "flex-1 overflow-auto px-8 py-6 text-slate-200"}>
     <div className="max-w-5xl mx-auto space-y-4">
-      <div><h1 className="text-lg font-semibold">{t("manager.title")}</h1><p className="mt-1 text-xs text-slate-500">{t("manager.description")}</p></div>
+      <h1 className="text-lg font-semibold">{t("manager.title")}</h1>
       <div role="tablist" aria-label={t("manager.title")} className="flex gap-2 border-b border-white/10 pb-3">{(["catalog", "program", "instances"] as const).map(value => <button type="button" role="tab" aria-selected={tab === value} key={value} onClick={() => setTab(value)} className={`${networkButton} ${tab === value ? "bg-purple-500/20 text-purple-200" : ""}`}>{t(`manager.${value}`)}</button>)}</div>
       {!!error && <p role="alert" className="text-sm text-red-400">{formatUiError(error, t)}</p>}
       {tab === "instances"?<XrayPanel/>:tab === "program" ? <ProgramNetworkPanel onNew={() => setEditor("new")} /> : <>
@@ -67,8 +68,9 @@ export function ProxyManagement({ compact = false, initialTab = "catalog" }: { c
           <select aria-label={t("manager.allStatus")} className={networkButton} value={status} onChange={e => setStatus(e.target.value)}><option value="">{t("manager.allStatus")}</option>{["untested", "success", "failed", "stale"].map(v => <option key={v} value={v}>{t(`manager.${v}`)}</option>)}</select>
           <select aria-label={t("manager.allUsage")} className={networkButton} value={usage} onChange={e => setUsage(e.target.value)}><option value="">{t("manager.allUsage")}</option><option value="used">{t("manager.inUse")}</option><option value="unused">{t("manager.unused")}</option></select>
           <button type="button" className={networkButton} onClick={() => { setQuery(""); setType(""); setStatus(""); setUsage(""); }}>{t("manager.reset")}</button>
+          <HelpTip label={t("manager.lastTest")}>{t("manager.freshnessInfo")}</HelpTip>
         </div>
-        {!filtered.length && <p className="py-10 text-center text-sm text-slate-500">{t("manager.empty")}</p>}
+        {!filtered.length && <div className="py-10 text-center text-sm text-slate-500"><p>{t(items.length ? "manager.noMatch" : "manager.empty")}</p>{items.length > 0 && <button type="button" className={`${networkButton} mt-3`} onClick={() => { setQuery(""); setType(""); setStatus(""); setUsage(""); }}>{t("manager.clearFilters")}</button>}</div>}
         <div className="space-y-2">{filtered.map(proxy => {
           const last = recent.get(proxy.id); const testStatus = testState(proxy);
           return <article key={proxy.id} className="rounded-xl border border-white/10 p-4" aria-label={proxy.name}>
@@ -80,7 +82,6 @@ export function ProxyManagement({ compact = false, initialTab = "catalog" }: { c
           </article>;
         })}</div>
         {legacy.length > 0 && <section className="border-t border-white/10 pt-4"><h2 className="text-sm font-medium mb-2">{t("manager.legacyList")}</h2>{legacy.map(profile => <div key={profile.id} className="flex items-center justify-between gap-2 py-2 text-xs"><span>{profile.name} · {profile.proxy?.host}:{profile.proxy?.port}</span><button type="button" className={networkButton} disabled={!!busyId} onClick={() => { setBusyId(profile.id); void window.multizen.network.adoptProfile(profile.id, profile.name).then(load).catch(setError).finally(() => setBusyId(null)); }}>{t("manager.adopt")}</button></div>)}</section>}
-        <p className="text-xs text-slate-500">{t("manager.freshnessInfo")}</p>
         <XrayPanel nodesOnly/>
       </>}
       {editor && <ProxyEditor proxy={editor === "new" ? undefined : editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); void load(); }} />}
@@ -105,7 +106,10 @@ function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
   useEffect(() => {
     let alive = true;
     const load = async (): Promise<void> => {
-      generation.current++; setMessage(null);
+      generation.current++;
+      // Catalog events invalidate probe results, but may arrive after our own
+      // save acknowledgement. Keep that acknowledgement until the next action.
+      setMessage(current => typeof current === "number" ? null : current);
       try {
         const [settings, proxies] = await Promise.all([window.multizen.settings.get(), window.multizen.network.list()]);
         if (!alive) return;
@@ -133,7 +137,7 @@ function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
     catch (e) { if (current === generation.current) setError(e); } finally { setBusy(false); }
   }
   return <section className="space-y-3">
-    <p className="text-xs text-slate-500">{t("settings:network.description")}</p>
+    <h2 className="flex items-center gap-1.5 text-sm font-medium">{t("manager.program")}<HelpTip label={t("manager.program")}>{t("settings:network.description")} {t("manager.changesNext")}</HelpTip></h2>
     <fieldset disabled={!loaded || busy} className="space-y-3">
       {mode==="xray"&&<XraySelector value={instanceId} onChange={v=>{change();setInstanceId(v);}}/>}
       <label className="block text-xs text-slate-400">{t("manager.mode")}<select aria-label={t("manager.mode")} className={networkInput} value={mode} onChange={e => { change(); setMode(e.target.value as AppSettings["appProxyMode"]); }}><option value="system">{t("settings:network.system")}</option><option value="direct">{t("manager.direct")}</option><option value="catalog">{t("manager.programCatalog")}</option><option value="xray">{t("xray.useInstance")}</option>{mode === "manual" && <option value="manual">{t("manager.legacyApplication")}</option>}</select></label>
@@ -141,7 +145,7 @@ function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
       {mode === "manual" && <div className="rounded-lg bg-white/5 p-3 text-xs space-y-2"><p className="font-mono break-all">{url}</p><button type="button" className={networkButton} onClick={() => { setBusy(true); void window.multizen.network.adoptApplication(t("manager.legacyApplication")).then(settings => { setMode(settings.appProxyMode); setId(settings.appProxyId); dirtyRef.current = false; setDirty(false); }).catch(setError).finally(() => setBusy(false)); }}>{t("manager.adopt")}</button></div>}
       <div className="flex gap-2"><button type="button" className={networkButton} disabled={!dirty || (mode === "catalog" && !catalog.some(p => p.id === id && !p.hasAuth))} onClick={() => void save()}>{t("manager.save")}</button><button type="button" className={networkButton} disabled={dirty} onClick={() => void test()}>{t("settings:network.test")}</button></div>
     </fieldset>
-    <p className="text-xs text-slate-500">{t("manager.changesNext")}</p>
+    {dirty && <p className="text-xs text-amber-300">{t("manager.saveBeforeTest")}</p>}
     {message === "saved" && affected > 0 && <p className="text-xs text-amber-300">{t("manager.affectedRunning", { count: affected })}</p>}
     <div aria-live="polite">{busy && <p className="text-xs text-slate-400">{t("manager.busy")}</p>}{!!error && <p role="alert" className="text-xs text-red-400">{formatUiError(error, t)}</p>}{message === "saved" && <p className="text-xs text-emerald-400">{t("manager.updated")}</p>}{typeof message === "number" && <p className="text-xs text-emerald-400">{t("settings:network.connected", { ms: message })}</p>}</div>
   </section>;
