@@ -70,7 +70,7 @@ jobs:
       - name: Verify official native Xray asset
         id: assets
         run: |
-          python3 scripts/xray-cross-platform/m0/assets-signing/verify_assets.py --platform "$M0_PLATFORM"
+          python3 scripts/xray-cross-platform/m0/assets-signing/verify_assets.py --locked scripts/xray-cross-platform/m0/asset-lock.json --platform "$M0_PLATFORM"
           python3 - <<'PY'
           import json, os, pathlib
           key = os.environ['M0_PLATFORM']
@@ -188,7 +188,7 @@ jobs:
           node-version: "22.23.5"
           package-manager-cache: false
       - name: Verify pinned Windows asset
-        run: python scripts/xray-cross-platform/m0/assets-signing/verify_assets.py --platform win32-x64
+        run: python scripts/xray-cross-platform/m0/assets-signing/verify_assets.py --locked scripts/xray-cross-platform/m0/asset-lock.json --platform win32-x64
       - name: Repeat existing Job Object lifecycle baseline
         run: |
           python scripts/xray-cross-platform/m0/windows-baseline.py `

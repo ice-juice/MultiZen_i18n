@@ -82,10 +82,10 @@ static int bind_socket(int port, int *actual, bool reuse_address) {
   int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); if (fd < 0) return -1;
   if (reuse_address) {
     int enabled = 1;
-    if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof enabled)) { close(fd); return -1; }
+    if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof enabled)) { int saved = errno; close(fd); errno = saved; return -1; }
   }
   struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK), .sin_port = htons((uint16_t)port)};
-  if (bind(fd, (struct sockaddr *)&a, sizeof a) || listen(fd, 8)) { close(fd); return -1; }
+  if (bind(fd, (struct sockaddr *)&a, sizeof a) || listen(fd, 8)) { int saved = errno; close(fd); errno = saved; return -1; }
   socklen_t len = sizeof a;
   if (getsockname(fd, (struct sockaddr *)&a, &len)) { close(fd); return -1; }
   *actual = ntohs(a.sin_port); return fd;
@@ -313,7 +313,17 @@ static int app(const char *core, int port, const char *selected) {
 }
 typedef struct { pid_t pid; unsigned long long start; } process_id;
 static void reap(void) { while (waitpid(-1, NULL, WNOHANG) > 0) {} }
-static bool stopped(process_id p) { return p.pid <= 1 || !executing(p.pid, p.start); }
+static bool stopped(process_id p) {
+  if (p.pid <= 1) return true;
+  if (!p.start) return false;
+  char state = 0; unsigned long long observed = identity(p.pid, &state);
+  if (observed) return observed != p.start || state == 'Z' || state == 'X';
+  /* Failure to inspect a live PID is not evidence that our process exited. */
+  return kill(p.pid, 0) < 0 && errno == ESRCH;
+}
+static pid_t known_listener_holder(process_id p, int port) {
+  return p.pid > 1 && p.start && identity(p.pid, NULL) == p.start && owns_listener(p.pid, port) ? p.pid : 0;
+}
 static int suite(const char *core, int repetitions) {
   pid_t controller_pid = getpid();
 #ifdef __linux__
@@ -362,6 +372,10 @@ static int suite(const char *core, int repetitions) {
       if (!strcmp(at, "config_waiting")) write(input[1], "{\"log\":", 7); else write(input[1], config, (size_t)len);
       process_id application = {p, identity(p, NULL)}, supervisor = {0}, child = {0}, guard = {0};
       bool injected = false, delivered = false, ready = false, owned = false, socks = false, okay = application.start > 0, configured = false, rejected = false;
+      bool port_released = false, known_listener_after_stop = false;
+      int port_checks = 0, first_bind_error = 0, last_bind_error = 0;
+      pid_t last_known_holder = 0;
+      long long processes_stopped_at = 0, port_bindable_at = 0;
       long long started = now_ms(), fault_at = 0, finished = 0; char accumulated[4096] = {0}; size_t used = 0;
       while (!interrupted && now_ms() - started < 15000) {
         struct pollfd poller = {.fd = events[0], .events = POLLIN}; poll(&poller, 1, 5);
@@ -387,19 +401,37 @@ static int suite(const char *core, int repetitions) {
           size_t consumed = (size_t)(newline - accumulated) + 1; memmove(accumulated, accumulated + consumed, used - consumed); used -= consumed;
         }
         reap();
-        if ((occupied || injected) && stopped(application) && stopped(supervisor) && stopped(child) && stopped(guard)) { finished = now_ms(); break; }
+        if ((occupied || injected) && stopped(application) && stopped(supervisor) && stopped(child) && stopped(guard)) {
+          if (!processes_stopped_at) processes_stopped_at = now_ms();
+          if (occupied) { port_released = true; finished = now_ms(); break; }
+          last_known_holder = known_listener_holder(application, port);
+          if (!last_known_holder) last_known_holder = known_listener_holder(supervisor, port);
+          if (!last_known_holder) last_known_holder = known_listener_holder(child, port);
+          if (!last_known_holder) last_known_holder = known_listener_holder(guard, port);
+          known_listener_after_stop = known_listener_after_stop || last_known_holder > 0;
+          int observed = 0, fd = loopback_socket(port, &observed);
+          last_bind_error = fd < 0 ? errno : last_known_holder ? EBUSY : 0;
+          port_checks++;
+          if (last_bind_error && !first_bind_error) first_bind_error = last_bind_error;
+          if (fd >= 0) close(fd);
+          if (!last_bind_error) {
+            port_released = true; port_bindable_at = now_ms(); finished = now_ms(); break;
+          }
+          /* A process can be non-executing before its socket is reclaimable.
+             This wait shares the original five-second fault budget. */
+          nap(5);
+        }
         if (injected && now_ms() - fault_at >= 5000) break;
       }
       long long elapsed = finished && fault_at ? finished - fault_at : -1;
       bool foreign_intact = owns_listener(getpid(), foreign_port);
-      bool port_released = false;
-      if (!occupied) { int observed = 0, fd = loopback_socket(port, &observed); port_released = fd >= 0; if (fd >= 0) close(fd); }
-      else port_released = true;
+      char core_state = '?'; unsigned long long core_identity = child.pid > 1 ? identity(child.pid, &core_state) : 0;
+      bool core_pid_exists = child.pid > 1 && (kill(child.pid, 0) == 0 || errno == EPERM);
       bool expect_ready = !strcmp(at, "ready") && !occupied;
       okay = okay && finished && foreign_intact && port_released && (occupied ? !ready && configured && rejected && child.pid > 1 : injected && delivered && elapsed >= 0 && elapsed < 5000 && (expect_ready ? ready && owned && socks : !ready));
       if (okay) passed++; else failed++;
       if (elapsed > maximum) maximum = elapsed;
-      printf("{\"scenario\":\"%s\",\"phase\":\"%s\",\"iteration\":%d,\"pass\":%s,\"app\":{\"pid\":%ld,\"startTicks\":%llu},\"host\":{\"pid\":%ld,\"startTicks\":%llu},\"core\":{\"pid\":%ld,\"startTicks\":%llu},\"port\":%d,\"ready\":%s,\"ownedListener\":%s,\"socksHandshake\":%s,\"cleanupMs\":%lld,\"portReleased\":%s,\"foreignListenerPreserved\":%s,\"faultDelivered\":%s,\"configForwarded\":%s,\"readyRejected\":%s}\n", mode, at, iteration + 1, okay ? "true" : "false", (long)application.pid, application.start, (long)supervisor.pid, supervisor.start, (long)child.pid, child.start, port, ready ? "true" : "false", owned ? "true" : "false", socks ? "true" : "false", elapsed, port_released ? "true" : "false", foreign_intact ? "true" : "false", delivered ? "true" : "false", configured ? "true" : "false", rejected ? "true" : "false");
+      printf("{\"scenario\":\"%s\",\"phase\":\"%s\",\"iteration\":%d,\"pass\":%s,\"app\":{\"pid\":%ld,\"startTicks\":%llu},\"host\":{\"pid\":%ld,\"startTicks\":%llu},\"core\":{\"pid\":%ld,\"startTicks\":%llu},\"port\":%d,\"ready\":%s,\"ownedListener\":%s,\"socksHandshake\":%s,\"cleanupMs\":%lld,\"portReleased\":%s,\"foreignListenerPreserved\":%s,\"faultDelivered\":%s,\"configForwarded\":%s,\"readyRejected\":%s,\"processesStoppedMs\":%lld,\"portBindableMs\":%lld,\"portBindChecks\":%d,\"firstPortBindErrno\":%d,\"lastPortBindErrno\":%d,\"knownListenerSeenAfterStop\":%s,\"lastKnownListenerHolderPid\":%ld,\"coreIdentityAtEnd\":%llu,\"coreStateAtEnd\":\"%c\",\"corePidExistsAtEnd\":%s}\n", mode, at, iteration + 1, okay ? "true" : "false", (long)application.pid, application.start, (long)supervisor.pid, supervisor.start, (long)child.pid, child.start, port, ready ? "true" : "false", owned ? "true" : "false", socks ? "true" : "false", elapsed, port_released ? "true" : "false", foreign_intact ? "true" : "false", delivered ? "true" : "false", configured ? "true" : "false", rejected ? "true" : "false", processes_stopped_at && fault_at ? processes_stopped_at - fault_at : -1, port_bindable_at && fault_at ? port_bindable_at - fault_at : -1, port_checks, first_bind_error, last_bind_error, known_listener_after_stop ? "true" : "false", (long)last_known_holder, core_identity, core_state, core_pid_exists ? "true" : "false");
       fflush(stdout);
       if (guard.pid) { printf("{\"guardianIdentity\":true,\"scenario\":\"%s\",\"phase\":\"%s\",\"iteration\":%d,\"pid\":%ld,\"startTicks\":%llu,\"stopped\":%s}\n", mode, at, iteration + 1, (long)guard.pid, guard.start, stopped(guard) ? "true" : "false"); fflush(stdout); }
       if (input[1] >= 0) close(input[1]); close(events[0]);

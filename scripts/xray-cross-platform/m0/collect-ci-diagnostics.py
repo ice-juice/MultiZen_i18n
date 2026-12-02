@@ -11,6 +11,13 @@ root = Path(__file__).resolve().parents[3]
 base = root / 'scripts/xray-cross-platform/m0'
 target = root / 'scripts/xray-cross-platform/evidence/ci' / args.platform / 'diagnostics'
 target.mkdir(parents=True, exist_ok=True)
+asset_evidence = root / 'scripts/xray-cross-platform/evidence/m0/assets-signing'
+asset_record = asset_evidence / (args.platform + '.json')
+asset_failure = asset_evidence / 'asset-failure.json'
+if asset_record.is_file() and asset_failure.is_file():
+    current_asset = json.loads(asset_record.read_text(encoding='utf-8'))
+    if current_asset.get('status') != 'PASS_STATIC':
+        (target.parent / 'asset-failure.json').write_bytes(asset_failure.read_bytes())
 patterns = [
     'platform-acceptance/.runtime/prepare-*/*.log',
     'platform-acceptance/.runtime/storage-*/stdout.log',
@@ -22,14 +29,14 @@ patterns = [
 ]
 records = []
 failed_reports = []
-for name in ['process-host.json', 'signing.json', 'electron-runtime.json', 'storage.json', 'sandbox-helper.json']:
+for name in ['process-host.json', 'signing.json', 'electron-runtime.json', 'storage.json', 'sandbox-helper.json', 'asset-failure.json']:
     path = target.parent / name
     if path.is_file():
         report = json.loads(path.read_text(encoding='utf-8'))
         status = report.get('result', report.get('status'))
         if status not in ('PASS', 'PASS_NATIVE_FIXTURE', 'PASS_CI_SANDBOX_HELPER'):
             detail = {'report': name, 'status': status,
-                      **{key: report[key] for key in ['phase', 'reasonCode', 'errorType', 'error'] if key in report}}
+                      **{key: report[key] for key in ['phase', 'reasonCode', 'errorType', 'error', 'url', 'statusCode'] if key in report}}
             if name == 'process-host.json':
                 detail.update({key: report[key] for key in ['summary', 'exactScenarioMatrix', 'summaryCountsMatchCases',
                                'guardianIdentitiesVerified', 'timedOut', 'timeoutCleanup', 'exitCode',

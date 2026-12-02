@@ -9,6 +9,8 @@
 5. Windows Python 的 communicate 超时异常可能没有实时 stdout，即使首行控制器身份已产生。不能依赖异常的 partial output 查找 Linux 控制器；runner 改为实时读流、缓存 controller 身份，再对身份匹配的控制器发送协作终止。
 6. 强制 4.5 秒执行超时负例必须写 FAIL，不得将部分通过视为全矩阵完成。修复后已观察协作终止、原生清理完成，并独立确认 controller/app/host/core 的本次身份均不存在。保留原失败 `linux-x64-wsl-timeout-observation-failure.json` 与修复后的 `linux-x64-timeout-injection.json`、`timeout-verification.json`。
 7. 测试汇总必须匹配精确的 scenario/phase/iteration 集合、重复次数、逐项布尔结果和 summary 计数；信号“已请求”不等于“已投递”，因此 faultDelivered 也参与 PASS 判定。
+8. 原生 Intel macOS CI run 46989641032 在旧 C 摘要 `e0d85f…` 上得到 360/380：20 个失败均为 host-kill/ready，信号投递、监听归属和握手成功，但进程被判定停止后的第一次端口重绑定失败。现有证据尚不能区分短暂内核释放延迟与其他持有者，不能直接当作 TIME_WAIT。修正探针使“进程停止、无本任务监听持有者、端口 bind+listen 成功”在同一 5 秒故障预算内共同完成；新报告记录进程停止时间、端口可绑定时间、重试次数、首末 errno 和最终 core 身份，交由新的原生 CI 验证。
+9. 身份读取失败不再直接等同进程已死：如果 PID 仍存在但身份不可观测，等待或失败，不据此通过。PID 确已不存在、身份已变为另一进程或明确处于僵尸/终止状态，才视为原身份停止。
 
 ## 本地结论边界
 

@@ -29,6 +29,31 @@ python3 scripts/xray-cross-platform/m0/assets-signing/verify_assets.py --platfor
 
 可重复指定 `--platform`。缓存命中仍核对摘要；普通执行不会变更生产清单。该工具属于资产入库审计，输出是候选锁定清单；后续生产构建必须读取已审核的固定摘要，不能每次在线取得摘要后自动覆盖源 manifest。
 
+### CI 锁定模式
+
+CI 应使用已评审的 `m0/asset-lock.json`，避免每个平台重复访问匿名 release/tag REST：
+
+```sh
+python3 scripts/xray-cross-platform/m0/assets-signing/verify_assets.py \
+  --locked scripts/xray-cross-platform/m0/asset-lock.json \
+  --platform darwin-arm64
+```
+
+此模式完全不请求 release/tag REST。缓存存在时先按锁内 archive 摘要核验，再从 zip 读取 core，按锁内 core 摘要核验并检查格式；缓存不存在时仅从锁定 URL 下载固定 zip。缓存摘要错误直接失败，不覆盖缓存或改写锁。可选 `--check-digest` 额外取得 `.dgst` 并与锁对比，不把在线摘要替换成信任基线。原始不带 `--locked` 的入库审计模式保持可用。
+
+每个平台仍输出原字段的 `<platform>.json` 和可供后续步骤使用的 `asset-lock-candidate.json`，新增 verificationMode/cacheHit 等证据。每次开始先使旧 PASS/candidate 失效；失败会写 `asset-failure.json` 和对应平台 FAIL，包含 `phase`、去掉 query/fragment 的 `url`、`errorType`、`statusCode`。`--evidence` 可将负向实验输出到单独目录。
+
+锁定模式离线验证：
+
+```sh
+python3 scripts/xray-cross-platform/m0/assets-signing/check_locked_mode.py \
+  --lock scripts/xray-cross-platform/m0/asset-lock.json
+```
+
+此检查使用本地五个平台的已核验缓存，禁止网络调用，验证两层摘要/格式、错误 archive/core 摘要拒绝、可选 `.dgst` 不得替换锁、HTTP 失败状态和 URL 脱敏、非法锁 CLI 不遗留旧 PASS。没有重新下载已有资产。
+
+Run3 的 macOS ARM64 资产步骤曾快速失败，尚无该步骤的实际错误详情，因此原因仍未确认。本次去除重复匿名 REST 依赖和加强错误证据属于已知依赖改进，不能据此倒推该次失败一定由 API 限额引起。
+
 ## macOS 原生签名顺序实验
 
 依赖 macOS 原生 Python 3、`/usr/bin/codesign`、Xcode Command Line Tools 的 `xcrun` / `clang`。不需要 Developer ID，不发布产物，不修改用户应用或系统签名设置。ARM64 命令如下，Intel 将两处 `darwin-arm64` 换为 `darwin-x64`：
