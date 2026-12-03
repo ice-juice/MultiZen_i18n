@@ -215,6 +215,24 @@
       "runtimeTestsPerTarget": 29,
       "macArm64": "NOT_EXECUTED_RUNNER_NOT_ACQUIRED",
       "next": "Update strict counts and freeze complete new local import chain; retain historical FAIL"
+    },
+    "latestNativeGate": {
+      "runId": 47200907733,
+      "ciCommit": "1413a9bca92bb4cec2e74197a99998ef063f9934de941fdad8e0dcba7021cd97",
+      "status": "PASS_FOUR_NATIVE_TARGETS_ARM_MAC_QUEUED",
+      "targetsPassed": [
+        "win32-x64",
+        "darwin-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "sourcePathsBound": 275,
+      "networkTotal": 178,
+      "windowsNamedSkips": 6,
+      "runtimeCases": 6,
+      "protocolCases": 55,
+      "automationCases": 18,
+      "sourceBinding": "evidence/m3/ci-runs/47200907733/source-binding-review.json"
     }
   },
   "m4": {
@@ -642,7 +660,7 @@
       "evidence": "evidence/m6/roundtrip-ci-runs/47186164575/verified-downloads.json",
       "sourceBinding": "evidence/m6/roundtrip-ci-runs/47186164575/source-binding-review.json"
     },
-    "latestReview": "m6/review-47186164575.md",
+    "latestReview": "m6/review-47197871295.md",
     "linuxRoundtripCandidate": {
       "status": "PASS_BOTH_NATIVE_LINUX_FOUR_STAGE_ROUNDTRIPS",
       "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
@@ -676,7 +694,7 @@
       "currentPromotionAllowed": false
     },
     "macKeychainFixture": {
-      "status": "NATIVE_BOTH_SDK_COMPILE_PASS_PRIVATE_GATE_RUNNING",
+      "status": "FAIL_BOTH_NATIVE_ADMISSION_BEFORE_KEYCHAIN_OPERATIONS_FIX_PUBLISHED",
       "planCommit": "fe00afef8869663810eeb66d7d5d02268dca2b7e",
       "scenario": "m6-macos-preprovisioned-private-keychain-v1",
       "originalLoginKeychainCompatibilityPassed": false,
@@ -690,18 +708,25 @@
         "darwin-arm64",
         "darwin-x64"
       ],
-      "evidence": "evidence/m6/keychain-compile-ci-runs/47197871295"
+      "evidence": "evidence/m6/keychain-compile-ci-runs/47197871295",
+      "admissionFailure": "Incorrect direct comparison of M4 Python inventory and M6 JS inventory schemas",
+      "admissionFixCommit": "074438d",
+      "admissionFixLocalTests": 14,
+      "nativeFixtureExecuted": false,
+      "independentRecoveryStatus": "NOT_REQUIRED_NO_ENVIRONMENT",
+      "nextCiCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
+      "nextRunId": 47202464745
     }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "a7fe88eee2ed9ca0e8759afc130f36d03135a5ec6020062b72a41dc8a7b0e186",
-    "implementationSourceCommit": "b7e4188d13efeb4d0dde1d5434d5fc7c323c4d58",
-    "status": "IN_PROGRESS_PRIVATE_KEYCHAIN_GATE_ONLY",
+    "ciCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
+    "implementationSourceCommit": "074438d",
+    "status": "IN_PROGRESS_PRIVATE_KEYCHAIN_ADMISSION_FIX",
     "runs": {
-      "macWindowsProduct": 47197871295,
-      "linuxProductBaselineAndRoundtrip": 47197871319,
-      "windowsBaselinePreparation": 47197871309
+      "macWindowsProduct": 47202464745,
+      "linuxProductBaselineAndRoundtrip": 47202464735,
+      "windowsBaselinePreparation": 47202464927
     },
-    "scope": "18 committed Keychain fixture, recovery, business-hook and gate-only workflow files; SDK compile passes both Mac architectures; business mode disabled"
+    "scope": "Three committed fixture files; independent M4/M6 inventory contracts and early own-source binding; business mode disabled"
   }
 }
