@@ -79,6 +79,7 @@ export function validateBusinessEvidence(proof,raw,hashes,sourceSha256) {
   assert.equal(a.status,'PASS_GENUINE_MAC_BASELINE_PACKAGE');assert.equal(a.baselineSourceCommit,BASELINE);
   assert.equal(a.candidateB.receiptSha256,hashes.admissionReports.b);assert.equal(b.sourceCommit,context.sourceCommit);assert.equal(b.platformKey,context.platformKey);
   identity(d,context);assert.equal(d.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION');
+  assert.equal(d.source.status,'PASS_DECLARED_MAC_DISABLED_SOURCE');
   assert.equal(d.source.baseCommit,context.sourceCommit);assert.equal(d.source.soleParent,context.sourceCommit);assert.equal(d.source.disabledCommit,d.disabledCommit);
   assert.notEqual(d.disabledCommit,context.sourceCommit);hex(d.disabledCommit);
   assert.deepEqual(d.source.policy.disabledPlatforms,[context.platformKey]);assert.equal(d.source.policy.path,'apps/desktop/src/main/xray/XrayReleasePolicy.ts');

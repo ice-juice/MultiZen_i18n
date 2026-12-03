@@ -99,7 +99,7 @@ export async function writeSyntheticProof(directory,{mutate=()=>{},includeGate=t
   const logRefs={},command=name=>({name,status:'PASS',credentialEnvironmentAbsent:true,log:{file:name+'.log',sha256:logRefs[name].sha256}});
   for(const name of [...COMMAND_NAMES,...PREPARE_COMMANDS])logRefs[name]=await put('disabled/'+name+'.log','synthetic bounded log '+name,true);
   const d={...context,status:'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION',disabledCommit:'d'.repeat(64),baseBinding:{package:packages.B},package:packages.D,
-    source:{baseCommit:context.sourceCommit,soleParent:context.sourceCommit,disabledCommit:'d'.repeat(64),policy:{path:'apps/desktop/src/main/xray/XrayReleasePolicy.ts',disabledPlatforms:[platformKey],beforeSha256:hash('policy B'),afterSha256:hash('policy D')}},steps:PREPARE_COMMANDS.map(command)};
+    source:{status:'PASS_DECLARED_MAC_DISABLED_SOURCE',baseCommit:context.sourceCommit,soleParent:context.sourceCommit,disabledCommit:'d'.repeat(64),policy:{path:'apps/desktop/src/main/xray/XrayReleasePolicy.ts',disabledPlatforms:[platformKey],beforeSha256:hash('policy B'),afterSha256:hash('policy D')}},steps:PREPARE_COMMANDS.map(command)};
   proof.admissionReports.d=await put('d-preparation.json',d);
   const launcher={path:'/native/python-launcher',sha256:hash('python launcher')},pythonRuntime={path:'/native/python',sha256:hash('python runtime')},helperSha256=hash('helper');
   const pythonIdentity={schemaVersion:1,kind:'M6_PYTHON_LAUNCHER_RUNTIME_BINDING',launcher,runtime:pythonRuntime,probes:[0,1].map(index=>{
