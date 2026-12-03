@@ -73,6 +73,48 @@ WINDOWS_SKIPS = {
     'read-only Xray asset verification verifies linux-x64 contracts with real POSIX filesystem permissions',
     'snapshots only real private socket/lock identities and refuses a replaced lock',
 }
+# 138f491 added two refused-enable cases via it.each([false, true]).
+# Freeze exact case names independently of a report's claimed counters/list.
+NETWORK_TEST_TOTAL = 178
+NETWORK_RUNTIME_CASES = {'Xray runtime integration ' + name for name in {
+    'keeps the actual endpoint and independent shared leases (Windows=false)',
+    'keeps the actual endpoint and independent shared leases (Windows=true)',
+    'builds only private HTTP UDS on POSIX and keeps check/serve node snapshots identical',
+    'fails closed for disabled without changing enabled restore intent or launching',
+    'fails closed for unsupported without changing enabled restore intent or launching',
+    'blocks inspect, acquire and existing lease assertions when the release is disabled',
+    'records a refused enable of false intent only after the attempt without launching or persisting (Windows=false)',
+    'records a refused enable of false intent only after the attempt without launching or persisting (Windows=true)',
+    'preserves specific secret and asset errors without exposing their raw messages',
+    'rejects missing or invalid assets before accessing OS encryption and preserves the asset error',
+    'still rejects valid assets when OS encryption is unavailable, for both preflight and enable',
+    'preflight reports the canonical platform and does not claim public route readiness',
+    'permits explicit legacy Windows serve but never invents an independent configuration check',
+    'does not bypass missing check capability for a new-schema host',
+    'retries only confirmed port conflicts with unique generations and one absolute budget',
+    "does not retry an unsafe completion { cleanupConfirmed: false, reason: 'PORT_BIND_CONFLICT', exitCode: 9, retryable: true }",
+    "does not retry an unsafe completion { cleanupConfirmed: true, reason: 'STARTUP_TIMEOUT', exitCode: 9, retryable: true }",
+    "does not retry an unsafe completion { cleanupConfirmed: true, reason: 'CONFIG_INVALID', exitCode: 8, retryable: false }",
+    'caps port-conflict retries at five',
+    'invalidates all leases on native failure and does not let old releases change a new generation',
+    'retains a failed cleanup handle and enabled intent, blocking replacement and deletion',
+    'includes asset verification in the startup budget',
+    'cancels a stuck preflight and queued starts during closeAll without launching later',
+    'keeps completed shutdown idempotent after its original deadline passes',
+    'restores enabled instances and draft tests remain isolated from persisted instances',
+    'routes a real SOCKS bridge through the runtime\'s HTTP endpoint in xray mode and fails closed on generation loss',
+    'routes a real SOCKS bridge through the runtime\'s HTTP endpoint in chain mode and fails closed on generation loss',
+    'routes a real SOCKS bridge through the runtime\'s HTTP endpoint in app mode and fails closed on generation loss',
+}} | {'preserves VLESS transport, TLS and credential fields when selecting the private entry'}
+# Inspected local import closure of the newly used assertInstanceState/assertRefusedEnableState:
+# runtime-contract -> inputs -> support. support's optional runtimeVerifier dynamically builds
+# XrayAssetVerifier.ts, whose full local source tree is already captured below; these tests
+# do not call that optional builder. Third-party esbuild remains pinned by the existing lock.
+NETWORK_HELPER_SOURCES = {
+    'scripts/xray-cross-platform/m6/compatibility/disabled/runtime-contract.mjs',
+    'scripts/xray-cross-platform/m6/compatibility/inputs.mjs',
+    'scripts/xray-cross-platform/m4/product/support.mjs',
+}
 
 
 def digest(path):
@@ -111,6 +153,8 @@ def sources():
              'apps/desktop/scripts/test-xray-protocols.mjs', 'apps/desktop/scripts/fixtures/xray-app-peers.mjs',
              'apps/desktop/tsconfig.json', 'apps/desktop/electron.vite.config.ts',
              'tsconfig.base.json', 'package.json', '.yarnrc.yml', 'yarn.lock'}
+    names.update(NETWORK_HELPER_SOURCES)
+    names.add('scripts/xray-cross-platform/m3/test_network_gate.py')
     for directory in ['apps/desktop/src', 'apps/desktop/resources/xray/host-posix', 'apps/desktop/scripts/xray',
                       'packages/types/src', 'packages/profile-manager/src', 'packages/settings-store/src',
                       'packages/browser-automation/src', 'packages/cdp-driver/src', 'packages/mcp-server/src']:
@@ -272,6 +316,21 @@ def test_gate(report, total, skipped, files):
     need(all(suite['status'] == 'passed' for suite in report['testResults']), 'Incomplete test suite')
 
 
+def network_report_gate(report, frozen_sources, windows):
+    """Strict, independently replayable network gate; does not execute tests or rewrite reports."""
+    test_gate(report, NETWORK_TEST_TOTAL, WINDOWS_SKIPS if windows else set(), 14)
+    expected_files = {Path(name).name for name in frozen_sources
+                      if name.startswith('apps/desktop/tests/network') and name.endswith(('.test.ts', '.test.tsx'))}
+    actual_files = [suite['name'].replace('\\', '/').split('/')[-1] for suite in report['testResults']]
+    need(len(actual_files) == len(set(actual_files)) and set(actual_files) == expected_files, 'Wrong network test files executed')
+    runtime = [suite for suite in report['testResults'] if suite['name'].replace('\\', '/').endswith('/network-xray-runtime.test.ts')]
+    need(len(runtime) == 1, 'Runtime integration suite missing or duplicated')
+    cases = runtime[0]['assertionResults']
+    need(len(NETWORK_RUNTIME_CASES) == 29 and len(cases) == 29
+         and {case['fullName'] for case in cases} == NETWORK_RUNTIME_CASES
+         and all(case['status'] == 'passed' for case in cases), 'Runtime integration cases missing, duplicated or changed')
+
+
 def protocol_report_gate(report, candidate, frozen_sources):
     need(report['status'] == 'PASS_M3_NATIVE_PROTOCOLS' and not report.get('failure'), 'Native protocol run did not pass')
     need(report['platformKey'] == KEY and report['node'] == 'v22.23.5' and report['version'] == candidate['version'], 'Protocol runtime identity differs')
@@ -392,14 +451,7 @@ def validate():
     gate('official core and genuinely compiled native host', candidate_gate)
 
     def network_gate():
-        report = read(OUT / 'network-tests.json')
-        test_gate(report, 176, WINDOWS_SKIPS if WINDOWS else set(), 14)
-        expected_files = {Path(name).name for name in before['sourceSha256'] if name.startswith('apps/desktop/tests/network') and name.endswith(('.test.ts', '.test.tsx'))}
-        actual_files = [suite['name'].replace('\\', '/').split('/')[-1] for suite in report['testResults']]
-        need(len(actual_files) == len(set(actual_files)) and set(actual_files) == expected_files, 'Wrong network test files executed')
-        runtime = [suite for suite in report['testResults'] if suite['name'].replace('\\', '/').endswith('/network-xray-runtime.test.ts')]
-        need(len(runtime) == 1 and len(runtime[0]['assertionResults']) == 27
-             and all(case['status'] == 'passed' for case in runtime[0]['assertionResults']), 'Runtime integration cases missing')
+        network_report_gate(read(OUT / 'network-tests.json'), before['sourceSha256'], WINDOWS)
     gate('complete network and platform cases', network_gate)
 
     def sqlite_gate():
