@@ -457,7 +457,7 @@ def package_negatives_gate(report, candidate, frozen, executable):
                 'manifest-hash-mismatch': 'XRAY_INTEGRITY_FAILED', 'core-truncated': 'XRAY_ASSET_SIZE_INVALID',
                 'resource-symlink-escape': 'XRAY_ASSET_PATH_INVALID'}
     if KEY != 'win32-x64': expected['host-not-executable'] = 'XRAY_EXEC_PERMISSION_DENIED'
-    need(report['result'] == 'PASS_PACKAGE_RUNTIME_NEGATIVES' and report['fullMatrix'] is True
+    need(report['schemaVersion'] == 2 and report['result'] == 'PASS_PACKAGE_RUNTIME_NEGATIVES' and report['fullMatrix'] is True
          and report['platformKey'] == KEY and report['sourceExecutable'] == executable.relative_to(ROOT).as_posix()
          and report['sourceCandidateUnchanged'] is True and report['cleanupErrors'] == [], 'Package rejection matrix failed or changed its source')
     need(set(report['selectedCases']) == set(expected) and len(report['selectedCases']) == len(expected)
@@ -468,10 +468,18 @@ def package_negatives_gate(report, candidate, frozen, executable):
                     'productHarnessSupport': 'scripts/xray-cross-platform/m4/product/support.mjs',
                     'processObserver': 'scripts/xray-cross-platform/m4/product/process-observer.c'}
     need(report['sourceSha256'] == {name: frozen[path] for name, path in source_paths.items()}, 'Package rejection source differs')
+    fixture = report['fixtureSnapshot']
+    need(fixture['sourceCase'] == 'baseline' and fixture['producer'] == 'real public IPC saveNode/create/enable/disable'
+         and fixture['closedApplicationConfirmed'] is True and fixture['disabledAfterPublicIpc'] is True
+         and fixture['originalDataUnchanged'] is True and fixture['userProfilesReused'] is False
+         and fixture['encryptedBytesRewritten'] is False, 'Negative cases lack a closed, unchanged public-IPC fixture')
+    inventory = fixture['inventory']
+    need(inventory['files'] and hashlib.sha256(json.dumps(inventory['files'], ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest() == inventory['sha256'],
+         'Fixture inventory digest does not bind its file list')
     for row in report['cases']:
         baseline = row['name'] == 'baseline'
         need(row['result'] == ('PASS_BASELINE' if baseline else 'PASS_RUNTIME_REJECTION') and row['ipcReached'] is True
-             and row['cleanupErrors'] == [] and row['pageErrors'] == [], 'A package case did not reach verified runtime behavior')
+             and row['ipcUnresponsive'] is False and row['cleanupErrors'] == [] and row['pageErrors'] == [], 'A package case did not reach verified runtime behavior')
         need(row['copyLinkAudit']['allTargetsInsideCopy'] is True and row['copy']['before'] == report['candidate'], 'Package copy was not bound to source')
         isolation = row['isolation']
         need(isolation['userDataVerified'] is True and isolation['sessionDataVerified'] is True and isolation['userProfilesReused'] is False
@@ -484,10 +492,22 @@ def package_negatives_gate(report, candidate, frozen, executable):
         if baseline:
             need(row['preflight']['ok'] is True and row['preflight']['value']['integrity'] is True and row['enable']['ok'] is True and row['disable']['ok'] is True,
                  'Unmodified copied package baseline failed')
+            need(row['create']['executed'] is True and row['create']['id'] == fixture['instanceId'] and row['fixtureNodeId'] == fixture['nodeId'],
+                 'Fixture source was not the actual baseline IPC result')
         else:
             code = expected[row['name']]
             need(row['expectedCode'] == code and row['preflight']['ok'] is False and row['preflight']['errorCode'] == code, 'Asset preflight error classification differs')
-            rejected = row['enable'] if row['create']['ok'] else row['create']
+            seed = row['fixture']
+            need(row['create'] is None and seed['producerCase'] == 'baseline' and seed['producer'] == fixture['producer']
+                 and seed['nodeId'] == fixture['nodeId'] and seed['instanceId'] == fixture['instanceId']
+                 and seed['snapshotSha256'] == inventory['sha256'] and seed['verifiedEntries'] == len(inventory['files'])
+                 and seed['byteIdenticalCopy'] is True and seed['originalDataUnchanged'] is True
+                 and seed['userProfilesReused'] is False and seed['encryptedBytesRewritten'] is False, 'Seeded case does not preserve the exact encrypted fixture bytes')
+            initial = row['initialStates']
+            need(len(initial) == 1 and initial[0]['id'] == fixture['instanceId'] and initial[0]['proxyId'] == fixture['nodeId']
+                 and initial[0]['enabled'] is False and initial[0]['status'] == 'stopped'
+                 and not initial[0].get('pid') and not initial[0].get('port') and not initial[0].get('generation'), 'Seeded instance was not independently stopped')
+            rejected = row['enable']
             need(rejected['ok'] is False and rejected['errorCode'] == code, 'Asset create/enable error classification differs')
             need(all(not state.get('pid') and not state.get('port') and not state['enabled'] and not state.get('generation') for state in row['states'])
                  and all(item['roles'] == [] for item in row['runtimeObservations']), 'Rejected package left an enabled instance or runtime actor')

@@ -790,6 +790,8 @@ try {
           `${engine}: ${network.mode} mode renders HTTP, HTTPS, WS and WSS through the expected route`,
         );
         if (network.mode === "app") {
+          const parent = applicationActors.find(value => value.kind === "product-main");
+          const before = engine === "camoufox" ? await browserIdentityObserver.snapshot(parent) : undefined;
           const relaunched = await api(
             (id) =>
               Promise.all([
@@ -798,7 +800,9 @@ try {
               ]),
             p.id,
           );
-          await rememberBrowser(relaunched[1], engine);
+          const observed = engine === "camoufox" && relaunched[1].pid === 0
+            ? await browserIdentityObserver.afterLaunch(parent, before, relaunched[1].pid) : undefined;
+          await rememberBrowser(relaunched[1], engine, observed);
           const restarted = await call("navigate", {
             profile_id: p.id,
             url: "http://website.invalid/restarted",

@@ -1,12 +1,13 @@
 /** Disposable packaged-product asset rejection tests. Never changes the source candidate. */
 import assert from 'node:assert/strict';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { createServer, connect } from 'node:net';
 import { cp, mkdir, readFile, writeFile, readdir, lstat, realpath, readlink, unlink, truncate, chmod, rename, symlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve, relative, sep } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { execFile } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
 import { inspectProduct, inspectProcess, captureApplicationProcesses, captureProductCores, waitProductCoresStopped,
   waitApplicationProcessesStopped, terminateApplicationProcesses, inside, hashFile, projectRoot, desktopRoot, taskRoot } from './support.mjs';
 import { ownedServer, within } from '../../../../apps/desktop/scripts/fixtures/xray-app-peers.mjs';
@@ -30,13 +31,18 @@ export function uiErrorCode(message) {
   try {const value=JSON.parse(message.slice(offset+marker.length));return typeof value.errorCode==='string'&&/^XRAY_[A-Z_]+$/.test(value.errorCode)?value.errorCode:null;}
   catch{return null;}
 }
-export function assertRuntimeRejection({expectedCode,preflight,create,enable,states,observedRuntimeRoles}) {
+export function assertRuntimeRejection({expectedCode,preflight,create,fixture,enable,states,observedRuntimeRoles}) {
   assert.equal(preflight.ok,false,'Invalid package passed preflight');assert.equal(preflight.errorCode,expectedCode);
-  if(create.ok) {assert.ok(create.id);assert.equal(enable?.ok,false,'Invalid package enabled an instance');assert.equal(enable.errorCode,expectedCode);}
+  if(fixture) {
+    assert.equal(create,null,'A seeded case must not pretend to execute create');assert.equal(fixture.producerCase,'baseline');
+    assert.equal(fixture.byteIdenticalCopy,true);assert.match(fixture.snapshotSha256,/^[a-f0-9]{64}$/);
+    assert.ok(fixture.instanceId);assert.equal(enable?.ok,false,'Invalid package enabled the seeded instance');assert.equal(enable.errorCode,expectedCode);
+  }else if(create.ok) {assert.ok(create.id);assert.equal(enable?.ok,false,'Invalid package enabled an instance');assert.equal(enable.errorCode,expectedCode);}
   else {assert.equal(create.errorCode,expectedCode);assert.equal(enable,null,'Enable must not run after rejected create');}
   assert.ok(Array.isArray(states));
   assert.ok(states.every(state=>!state.pid&&!state.port&&!state.enabled&&!state.generation&&['stopped','failed'].includes(state.status)),'Invalid package retained a running or enabled instance');
-  if(!create.ok)assert.equal(states.length,0,'Rejected create persisted an instance');
+  if(fixture){assert.equal(states.length,1);assert.equal(states[0].id,fixture.instanceId);}
+  else if(!create.ok)assert.equal(states.length,0,'Rejected create persisted an instance');
   assert.deepEqual(observedRuntimeRoles,[],'Invalid package left an owned core or host');
 }
 export function classifyPreIpcFailure(message,signature) {
@@ -61,6 +67,40 @@ export async function auditPackageLinks(copyRoot) {
     }
   }
   await visit(root);return {entries,symlinks,allTargetsInsideCopy:true};
+}
+export async function taskDataInventory(directory) {
+  const root=await realpath(directory),files=[];
+  async function visit(path) {
+    for(const entry of (await readdir(path,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))) {
+      const child=join(path,entry.name),name=relative(root,child).split(sep).join('/'),stat=await lstat(child);
+      if(entry.isSymbolicLink()) {
+        assert.ok(inside(root,await realpath(child)),'Fixture link escapes task-only data');
+        files.push({path:name,type:'symlink',target:await readlink(child)});
+      }else if(entry.isDirectory()){files.push({path:name,type:'directory'});await visit(child);}
+      else {assert.ok(entry.isFile(),'Unsupported fixture data entry');files.push({path:name,type:'file',bytes:stat.size,sha256:await hashFile(child)});}
+    }
+  }
+  await visit(root);return {files,sha256:createHash('sha256').update(JSON.stringify(files)).digest('hex')};
+}
+export async function copySealedTaskData(source,destination,expected) {
+  assert.deepEqual(await taskDataInventory(source),expected,'Baseline task data changed before copy');
+  assert.deepEqual(await readdir(destination),[],'Fixture destination must be a new empty directory');
+  for(const entry of await readdir(source))await cp(join(source,entry),join(destination,entry),{recursive:true,force:false,errorOnExist:true,verbatimSymlinks:true});
+  assert.deepEqual(await taskDataInventory(destination),expected,'Task data copy differs from baseline snapshot');
+  assert.deepEqual(await taskDataInventory(source),expected,'Baseline task data changed during copy');
+  return {snapshotSha256:expected.sha256,verifiedEntries:expected.files.length,byteIdenticalCopy:true};
+}
+export async function boundedStage({record,phase,timeoutMs,persist=async()=>{},onTimeout=()=>{}},operation) {
+  const started=performance.now(),event={phase,startedAt:new Date().toISOString(),timeoutMs,status:'RUNNING'};
+  record.phase=phase;(record.stages??=[]).push(event);await persist();
+  try {
+    const value=await within(Promise.resolve().then(operation),timeoutMs,'NEGATIVE_STAGE_TIMEOUT');
+    event.status='DONE';return value;
+  }catch(error){
+    event.status='FAILED';event.errorCode=error.errorCode??error.code??null;event.message=error.message;
+    if(error.errorCode==='NEGATIVE_STAGE_TIMEOUT'){record.timedOutPhase=phase;onTimeout();}
+    throw error;
+  }finally{event.elapsedMs=Math.round(performance.now()-started);event.finishedAt=new Date().toISOString();await persist();}
 }
 async function fileSnapshot(path) {
   try {
@@ -109,14 +149,27 @@ export async function runPackageNegatives(values) {
   assert.ok(selected.length&&new Set(selected).size===selected.length&&selected.every(name=>plan.some(value=>value.name===name)),'Unknown/duplicate negative case');
   const runId=randomUUID(),run=join(taskRoot,'m4/product/.runtime/package-negatives',runId),output=resolve(values.output);
   await mkdir(run,{recursive:true});await mkdir(dirname(output),{recursive:true});
-  const report={schemaVersion:1,runId,startedAt:new Date().toISOString(),platformKey:process.platform+'-'+process.arch,result:'RUNNING',cases:[],cleanupErrors:[],
+  const report={schemaVersion:2,runId,startedAt:new Date().toISOString(),platformKey:process.platform+'-'+process.arch,result:'RUNNING',cases:[],cleanupErrors:[],
     selectedCases:selected,fullMatrix:!values.cases,
     scope:'Real copied package public IPC asset rejection; modified copies are test artifacts, not release candidates',
     boundaries:['Every case has a fresh complete package copy and userData; source candidate is read-only',
+      'Negative userData is a byte-identical copy of the closed task-only baseline public-IPC fixture; encrypted bytes are never edited',
       'No packaged asset override, private IPC or database mutation','Browser bootstrap is skipped; no browser engines copied or launched',
       'Mac outer-only ad-hoc resealing preserves changed resources and original inner bytes; deep verification may fail on deliberately damaged code',
       'Pre-IPC OS/signature rejection does not count as runtime classification pass','Runtime-role absence is independently sampled after each IPC; no claim of tracing every transient OS spawn']};
-  const managed=[];let source,observer,sentinel;
+  const managed=[];let source,observer,sentinel,fixtureSnapshot;
+  const harnessDeadline=performance.now()+810000;
+  let writeQueue=Promise.resolve();
+  async function checkpoint() {
+    report.updatedAt=new Date().toISOString();const text=JSON.stringify(report,null,2)+'\n';
+    writeQueue=writeQueue.then(async()=>{const temporary=output+'.partial';await writeFile(temporary,text);await rename(temporary,output);});
+    await writeQueue;
+  }
+  async function harnessStage(phase,timeoutMs,operation) {
+    console.log(`STAGE harness ${phase} START ${timeoutMs}ms`);
+    try{return await boundedStage({record:report,phase,timeoutMs,persist:checkpoint},operation);}
+    finally{console.log(`STAGE harness ${phase} ${report.stages.at(-1)?.status}`);}
+  }
   const relativeRepo=path=>relative(projectRoot,path).split(sep).join('/');
   const canonical=async path=>{const value=await realpath(path);return process.platform==='win32'?value.toLowerCase():value;};
   async function command(label,file,args,timeout=30000) {
@@ -170,63 +223,78 @@ export async function runPackageNegatives(values) {
     await mkdir(productParent,{recursive:true});await mkdir(data,{recursive:true});
     const sourceRoot=source.bundle??dirname(source.executable),copyRoot=join(productParent,basename(sourceRoot));
     assert.ok(!inside(sourceRoot,copyRoot)&&!inside(copyRoot,sourceRoot));
-    const record={name:definition.name,result:'RUNNING',expectedCode:definition.expectedCode??null,pageErrors:[],teardownPageErrors:[],runtimeObservations:[],cleanupErrors:[]};report.cases.push(record);
-    let app,page,actors=[],cores=[],shuttingDown=false,caseCandidate,ipcReached=false,launchAttempted=false;
+    const record={name:definition.name,result:'RUNNING',expectedCode:definition.expectedCode??null,pageErrors:[],teardownPageErrors:[],runtimeObservations:[],cleanupErrors:[],stages:[]};report.cases.push(record);
+    let app,page,actors=[],cores=[],shuttingDown=false,caseCandidate,ipcReached=false,launchAttempted=false,ipcUnresponsive=false,runtimeSnapshot;
+    async function stage(name,timeout,operation,ipc=false) {
+      const budget=shuttingDown?timeout:Math.min(timeout,Math.max(1,Math.floor(harnessDeadline-performance.now())));
+      console.log(`STAGE ${definition.name} ${name} START ${budget}ms`);
+      try{return await boundedStage({record,phase:name,timeoutMs:budget,persist:checkpoint,onTimeout:()=>{if(ipc)ipcUnresponsive=true;}},operation);}
+      finally{console.log(`STAGE ${definition.name} ${name} ${record.stages.at(-1)?.status}`);}
+    }
+    const evaluate=(name,fn,arg,timeout=20000)=>stage(name,timeout,()=>page.evaluate(fn,arg),true);
+    const signedCommand=(label,file,args,timeout=30000)=>stage('signature-'+label,timeout+2000,()=>command(label,file,args,timeout));
     try {
-      await cp(sourceRoot,copyRoot,{recursive:true,force:false,errorOnExist:true,verbatimSymlinks:true});
-      record.copyLinkAudit=await auditPackageLinks(copyRoot);
+      await stage('copy-package',90000,()=>cp(sourceRoot,copyRoot,{recursive:true,force:false,errorOnExist:true,verbatimSymlinks:true}));
+      record.copyLinkAudit=await stage('audit-copy-links',30000,()=>auditPackageLinks(copyRoot));
       const copyExecutable=join(copyRoot,relative(sourceRoot,source.executable));
-      const cleanCopy=await inspectProduct(copyExecutable,caseRoot);
+      const cleanCopy=await stage('inspect-clean-copy',30000,()=>inspectProduct(copyExecutable,caseRoot));
       assert.deepEqual(cleanCopy.evidence,source.evidence,'Fresh copy differs from source candidate');
       const runtime=cleanCopy.runtime.directory,manifest=JSON.parse(await readFile(join(runtime,'manifest.runtime.json'),'utf8'));
       record.copy={root:relativeRepo(copyRoot),executable:relativeRepo(copyExecutable),before:cleanCopy.evidence};
       caseCandidate={...cleanCopy,runtime:source.runtime}; // Read-only OS inspections use the original verified host, never the damaged one.
       if(process.platform==='darwin') {
         record.signature={modifiedCopyNotReleaseCandidate:!baseline,commands:[]};
-        const before=await command('copied-original-deep','/usr/bin/codesign',['--verify','--deep','--strict',copyRoot]);record.signature.commands.push(before);assert.equal(before.passed,true);
+        const before=await signedCommand('copied-original-deep','/usr/bin/codesign',['--verify','--deep','--strict',copyRoot]);record.signature.commands.push(before);assert.equal(before.passed,true);
         for(const [role,file]of[['core',manifest.core.file],['host',manifest.host.file]]) {
-          const inner=await command('copied-original-inner-'+role,'/usr/bin/codesign',['--verify','--strict',join(runtime,file)]);
+          const inner=await signedCommand('copied-original-inner-'+role,'/usr/bin/codesign',['--verify','--strict',join(runtime,file)]);
           record.signature.commands.push(inner);assert.equal(inner.passed,true);
         }
       }
-      if(!baseline)record.mutation=await mutateResource({name:definition.name,ownedRoot:copyRoot,runtimeDirectory:runtime,coreFile:manifest.core.file,hostFile:manifest.host.file});
+      if(!baseline)record.mutation=await stage('mutate-resource',20000,()=>mutateResource({name:definition.name,ownedRoot:copyRoot,runtimeDirectory:runtime,coreFile:manifest.core.file,hostFile:manifest.host.file}));
       if(process.platform==='darwin'&&!baseline) {
-        record.signature.commands.push(await command('after-mutation-original-seal','/usr/bin/codesign',['--verify','--deep','--strict',copyRoot]));
+        record.signature.commands.push(await signedCommand('after-mutation-original-seal','/usr/bin/codesign',['--verify','--deep','--strict',copyRoot]));
         for(const [role,file]of[['core',manifest.core.file],['host',manifest.host.file]])
-          record.signature.commands.push(await command('mutated-inner-'+role,'/usr/bin/codesign',['--verify','--strict',join(runtime,file)]));
-        const reseal=await command('outer-only-reseal','/usr/bin/codesign',['--force','--sign','-','--preserve-metadata=identifier,entitlements,requirements,flags,runtime','--timestamp=none',copyRoot],60000);
+          record.signature.commands.push(await signedCommand('mutated-inner-'+role,'/usr/bin/codesign',['--verify','--strict',join(runtime,file)]));
+        const reseal=await signedCommand('outer-only-reseal','/usr/bin/codesign',['--force','--sign','-','--preserve-metadata=identifier,entitlements,requirements,flags,runtime','--timestamp=none',copyRoot],60000);
         record.signature.commands.push(reseal);
         if(!reseal.passed){record.result='COPY_RESIGN_FAILED';throw Error('Test copy outer resealing failed before IPC');}
-        record.signature.commands.push(await command('resealed-outer','/usr/bin/codesign',['--verify','--strict',copyRoot]));
-        record.signature.commands.push(await command('resealed-deep','/usr/bin/codesign',['--verify','--deep','--strict',copyRoot]));
+        record.signature.commands.push(await signedCommand('resealed-outer','/usr/bin/codesign',['--verify','--strict',copyRoot]));
+        record.signature.commands.push(await signedCommand('resealed-deep','/usr/bin/codesign',['--verify','--deep','--strict',copyRoot]));
       }
-      record.copy.after={executable:await fileSnapshot(copyExecutable),appAsar:await fileSnapshot(join(cleanCopy.resources,'app.asar')),
+      record.copy.after=await stage('inspect-mutated-copy',30000,async()=>({executable:await fileSnapshot(copyExecutable),appAsar:await fileSnapshot(join(cleanCopy.resources,'app.asar')),
         runtimeDirectory:await fileSnapshot(runtime),manifest:await fileSnapshot(join(runtime,'manifest.runtime.json')),
-        core:await fileSnapshot(join(runtime,manifest.core.file)),host:await fileSnapshot(join(runtime,manifest.host.file))};
+        core:await fileSnapshot(join(runtime,manifest.core.file)),host:await fileSnapshot(join(runtime,manifest.host.file))}));
       assert.equal(record.copy.after.appAsar.sha256,source.evidence.appAsarSha256,'Test altered product JavaScript');
       assert.equal(record.copy.after.host.sha256,source.evidence.hostSha256,'Outer resealing unexpectedly changed the Xray host bytes');
       if(definition.name!=='core-truncated')assert.equal(record.copy.after.core.sha256,source.evidence.coreSha256,'Test unexpectedly changed core bytes');
-      await writeFile(join(data,'settings.json'),JSON.stringify({uiLanguage:'zh-CN',closeToTray:false,startupInitialized:true,autoUpdate:false,engineAutoUpdate:false,usageReporting:false,mcpHttpEnabled:false,appProxyMode:'direct'}));
-      record.sentinelBefore=await sentinelProbe();
+      if(baseline)await writeFile(join(data,'settings.json'),JSON.stringify({uiLanguage:'zh-CN',closeToTray:false,startupInitialized:true,autoUpdate:false,engineAutoUpdate:false,usageReporting:false,mcpHttpEnabled:false,appProxyMode:'direct'}));
+      else {
+        assert.ok(fixtureSnapshot?.closedApplicationConfirmed&&fixtureSnapshot.disabledAfterPublicIpc);
+        record.fixture={...await stage('seed-closed-task-data',30000,()=>copySealedTaskData(fixtureSnapshot.directory,data,fixtureSnapshot.inventory)),
+          producerCase:'baseline',producer:'real public IPC saveNode/create/enable/disable',nodeId:fixtureSnapshot.nodeId,instanceId:fixtureSnapshot.instanceId,
+          originalDataUnchanged:true,userProfilesReused:false,encryptedBytesRewritten:false};
+      }
+      record.sentinelBefore=await stage('sentinel-before',5000,sentinelProbe);
       const {_electron}=await import(pathToFileURL(join(desktopRoot,'node_modules/playwright-core/index.mjs')));
       const env={...process.env,MULTIZEN_USER_DATA_DIR:data,MULTIZEN_NO_TELEMETRY:'1',MULTIZEN_SKIP_ENGINE_BOOTSTRAP:'1'};
       delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
       for(const key of Object.keys(env))if(key.startsWith('MULTIZEN_XRAY_'))delete env[key];
       launchAttempted=true;
-      app=await _electron.launch({executablePath:copyExecutable,args:[],cwd:desktopRoot,env,timeout:60000});
-      actors=await captureApplicationProcesses(app,caseCandidate);record.applicationActors=actors;
-      await app.context().route(/^https?:/,route=>route.abort());page=await app.firstWindow();page.setDefaultTimeout(20000);
+      app=await stage('launch',65000,()=>_electron.launch({executablePath:copyExecutable,args:[],cwd:desktopRoot,env,timeout:60000}),true);
+      actors=await stage('capture-application-identities',10000,()=>captureApplicationProcesses(app,caseCandidate));record.applicationActors=actors;await checkpoint();
+      await stage('renderer-network-policy',5000,()=>app.context().route(/^https?:/,route=>route.abort()));
+      page=await stage('first-window',25000,()=>app.firstWindow(),true);page.setDefaultTimeout(20000);
       page.on('pageerror',error=>{
         if(shuttingDown&&/^Error invoking remote method '[^']+': Error: Application is shutting down$/.test(error.message))record.teardownPageErrors.push(error.message);
         else record.pageErrors.push(error.message);
       });
-      await page.waitForFunction(()=>!!window.multizen?.xray);ipcReached=true;
-      const paths=await app.evaluate(({app})=>({userData:app.getPath('userData'),sessionData:app.getPath('sessionData'),packaged:app.isPackaged,executable:process.execPath}));
+      await stage('renderer-ready',25000,()=>page.waitForFunction(()=>!!window.multizen?.xray),true);ipcReached=true;
+      const paths=await stage('application-isolation',10000,()=>app.evaluate(({app})=>({userData:app.getPath('userData'),sessionData:app.getPath('sessionData'),packaged:app.isPackaged,executable:process.execPath})),true);
       assert.equal(paths.packaged,true);assert.equal(await canonical(paths.executable),await canonical(copyExecutable));
       assert.equal(await realpath(paths.userData),await realpath(data));assert.equal(await realpath(paths.sessionData),await realpath(data));
       record.isolation={userDataVerified:true,sessionDataVerified:true,userProfilesReused:false,applicationExecutable:relativeRepo(await realpath(paths.executable))};
       const parent=actors.find(role=>role.kind==='product-main');
-      async function runtimeSnapshot(phase) {
+      runtimeSnapshot=async function(phase) {
         assert.equal((await inspectProcess(source.runtime.assets,parent.pid,parent.start)).status,'same-running');
         const found=[],expected=new Set([manifest.core.file.toLowerCase(),manifest.host.file.toLowerCase()]);
         for(const child of await childDetails(parent.pid))if(child.executable&&expected.has(basename(child.executable).toLowerCase())) {
@@ -243,58 +311,90 @@ export async function runPackageNegatives(values) {
         record.runtimeObservations.push({phase,roles:found});return found;
       }
       async function invoke(method,input) {
-        const result=await page.evaluate(async({method,input})=>{try {
+        const result=await evaluate('ipc-'+method+(input?.action?'-'+input.action:''),async({method,input})=>{try {
           const xray=window.multizen.xray;
           const value=method==='preflight'?await xray.preflight():method==='create'?await xray.create(input.name,input.nodeId):await xray.action(input.id,input.action);
           return {ok:true,value};
-        }catch(error){return {ok:false,message:error.message};}},{method,input});
+        }catch(error){return {ok:false,message:error.message};}},{method,input},method==='action'?40000:20000);
         return result.ok?result:{ok:false,errorCode:uiErrorCode(result.message),message:result.message};
       }
-      assert.deepEqual(await page.evaluate(()=>window.multizen.xray.list()),[]);assert.deepEqual(await runtimeSnapshot('before-preflight'),[]);
-      record.preflight=await invoke('preflight');assert.deepEqual(await runtimeSnapshot('after-preflight'),[]);
-      const uri=`vless://${randomUUID()}@127.0.0.1:9?type=tcp&security=tls&sni=negative.invalid#Owned%20negative%20fixture`;
-      const node=await page.evaluate(async uri=>window.multizen.xray.saveNode({...await window.multizen.xray.parse(uri),name:'Owned negative fixture'}),uri);
-      const created=await invoke('create',{name:'Owned negative instance',nodeId:node.id});
-      record.create=created.ok?{ok:true,id:created.value.id}:created;
-      record.enable=created.ok?await invoke('action',{id:created.value.id,action:'enable'}):null;
-      record.states=await page.evaluate(()=>window.multizen.xray.list());
-      const observed=await runtimeSnapshot('after-enable-or-create-rejection');
+      record.initialStates=await evaluate('ipc-initial-states',()=>window.multizen.xray.list());
+      if(baseline)assert.deepEqual(record.initialStates,[]);
+      else {assert.equal(record.initialStates.length,1);assert.equal(record.initialStates[0].id,fixtureSnapshot.instanceId);assert.equal(record.initialStates[0].proxyId,fixtureSnapshot.nodeId);
+        assert.equal(record.initialStates[0].enabled,false);assert.equal(record.initialStates[0].status,'stopped');assert.ok(!record.initialStates[0].pid&&!record.initialStates[0].port&&!record.initialStates[0].generation);}
+      assert.deepEqual(await stage('os-before-preflight',8000,()=>runtimeSnapshot('before-preflight')),[]);
+      record.preflight=await invoke('preflight');assert.deepEqual(await stage('os-after-preflight',8000,()=>runtimeSnapshot('after-preflight')),[]);
+      let instanceId;
+      if(baseline) {
+        const uri=`vless://${randomUUID()}@127.0.0.1:9?type=tcp&security=tls&sni=negative.invalid#Owned%20negative%20fixture`;
+        const node=await evaluate('ipc-save-fixture-node',async uri=>window.multizen.xray.saveNode({...await window.multizen.xray.parse(uri),name:'Owned negative fixture'}),uri);
+        record.fixtureNodeId=node.id;const created=await invoke('create',{name:'Owned negative instance',nodeId:node.id});
+        record.create=created.ok?{ok:true,id:created.value.id,executed:true}:created;
+        instanceId=created.ok?created.value.id:null;
+      } else {
+        instanceId=fixtureSnapshot.instanceId;record.create=null;
+      }
+      record.enable=instanceId?await invoke('action',{id:instanceId,action:'enable'}):null;
+      record.states=await evaluate('ipc-final-states',()=>window.multizen.xray.list());
+      const observed=await stage('os-after-enable',8000,()=>runtimeSnapshot('after-enable-or-create-rejection'));
       if(baseline) {
         assert.equal(record.preflight.ok,true);assert.equal(record.preflight.value.integrity,true);assert.equal(record.create.ok,true);assert.equal(record.enable.ok,true);
         assert.equal(record.states.length,1);assert.equal(record.states[0].status,'ready');assert.ok(record.states[0].pid>1&&record.states[0].port>0);assert.ok(observed.length>=2);
         cores=await captureProductCores(source.runtime.assets,record.states);
-        record.disable=await invoke('action',{id:created.value.id,action:'disable'});assert.equal(record.disable.ok,true);
-        assert.deepEqual(await runtimeSnapshot('after-baseline-disable'),[]);record.productCleanup=await waitProductCoresStopped(source.runtime.assets,cores);
+        record.disable=await invoke('action',{id:instanceId,action:'disable'});assert.equal(record.disable.ok,true);
+        record.disabledStates=await evaluate('ipc-disabled-fixture-state',()=>window.multizen.xray.list());
+        assert.equal(record.disabledStates.length,1);assert.equal(record.disabledStates[0].enabled,false);assert.equal(record.disabledStates[0].status,'stopped');
+        assert.deepEqual(await stage('os-after-baseline-disable',8000,()=>runtimeSnapshot('after-baseline-disable')),[]);record.productCleanup=await waitProductCoresStopped(source.runtime.assets,cores);
         record.result='PASS_BASELINE';
       } else {
-        assertRuntimeRejection({expectedCode:definition.expectedCode,preflight:record.preflight,create:record.create,enable:record.enable,states:record.states,observedRuntimeRoles:observed});
+        assertRuntimeRejection({expectedCode:definition.expectedCode,preflight:record.preflight,create:record.create,fixture:record.fixture,enable:record.enable,states:record.states,observedRuntimeRoles:observed});
         record.result='PASS_RUNTIME_REJECTION';
       }
-      record.sentinelAfterIpc=await sentinelProbe();assert.deepEqual(record.pageErrors,[]);
+      record.sentinelAfterIpc=await stage('sentinel-after-ipc',5000,sentinelProbe);assert.deepEqual(record.pageErrors,[]);
     }catch(error) {
       if(record.result!=='COPY_RESIGN_FAILED')record.result=ipcReached?'FAIL_RUNTIME':launchAttempted?classifyPreIpcFailure(error.message,record.signature):'FIXTURE_PREPARATION_FAILED';
-      record.error=error.message;
+      record.error=error.message;record.failurePhase=record.phase;await checkpoint();
     }finally {
       shuttingDown=true;
       if(app) {
-        if(!actors.length)try{actors=await captureApplicationProcesses(app,caseCandidate);record.applicationActors=actors;}catch(error){record.cleanupErrors.push(error.message);}
-        try{if(page&&!page.isClosed())cores=[...cores,...await captureProductCores(source.runtime.assets,await page.evaluate(()=>window.multizen.xray.list()))];}catch(error){record.cleanupErrors.push(error.message);}
-        try{await within(app.close(),15000,'NEGATIVE_APP_CLOSE_TIMEOUT');record.applicationCleanup=await waitApplicationProcessesStopped(source.runtime.assets,actors);}
-        catch(error){record.cleanupErrors.push(error.message);try{record.applicationCleanup=await terminateApplicationProcesses(source.runtime.assets,actors);}catch(failure){record.cleanupErrors.push(failure.message);}}
+        if(!actors.length)try{actors=await stage('cleanup-capture-application',10000,()=>captureApplicationProcesses(app,caseCandidate));record.applicationActors=actors;}catch(error){record.cleanupErrors.push(error.message);}
+        if(!ipcUnresponsive)try {
+          if(page&&!page.isClosed())cores=[...cores,...await captureProductCores(source.runtime.assets,await evaluate('cleanup-ipc-states',()=>window.multizen.xray.list(),undefined,4000))];
+        }catch(error){record.cleanupErrors.push(error.message);ipcUnresponsive=true;}
+        if(ipcUnresponsive) {
+          if(runtimeSnapshot)try{await stage('cleanup-os-runtime-identities',8000,()=>runtimeSnapshot('before-forced-cleanup'));}catch(error){record.cleanupErrors.push(error.message);}
+          try {
+            assert.ok(actors.some(value=>value.kind==='product-main'),'No saved application main identity for forced cleanup');
+            record.applicationCleanup={...await stage('cleanup-force-owned-application',10000,()=>terminateApplicationProcesses(source.runtime.assets,actors)),forced:true,reason:'IPC_OR_APPLICATION_TIMEOUT'};
+          }catch(error){record.cleanupErrors.push(error.message);}
+          try{await within(app.close(),1500,'NEGATIVE_TRANSPORT_CLOSE_TIMEOUT');}catch{/* Saved OS identities, not IPC completion, determine forced cleanup. */}
+        }else try {
+          await stage('cleanup-close-application',15000,()=>app.close(),true);
+          record.applicationCleanup=await stage('cleanup-confirm-application',7000,()=>waitApplicationProcessesStopped(source.runtime.assets,actors));
+        }catch(error){record.cleanupErrors.push(error.message);try{record.applicationCleanup={...await stage('cleanup-force-owned-application',10000,()=>terminateApplicationProcesses(source.runtime.assets,actors)),forced:true};}catch(failure){record.cleanupErrors.push(failure.message);}}
       }else if(launchAttempted&&caseCandidate) {
         try{record.applicationCleanup=await failedLaunchCleanup(caseCandidate.executable);}catch(error){record.cleanupErrors.push(error.message);}
       }
-      if(source)try{record.productCleanup=await waitProductCoresStopped(source.runtime.assets,[...cores,...record.runtimeObservations.flatMap(value=>value.roles)]);}catch(error){record.cleanupErrors.push(error.message);}
-      try{record.sentinelAfterCleanup=await sentinelProbe();}catch(error){record.cleanupErrors.push(error.message);}
+      if(source)try{record.productCleanup=await stage('cleanup-confirm-runtime',7000,()=>waitProductCoresStopped(source.runtime.assets,[...cores,...record.runtimeObservations.flatMap(value=>value.roles)]));}catch(error){record.cleanupErrors.push(error.message);}
+      try{record.sentinelAfterCleanup=await stage('sentinel-after-cleanup',5000,sentinelProbe);}catch(error){record.cleanupErrors.push(error.message);}
       if(record.cleanupErrors.length||record.pageErrors.length)record.result='FAIL_CLEANUP_OR_PAGE_ERROR';
-      record.ipcReached=ipcReached;record.finishedAt=new Date().toISOString();
+      if(baseline&&record.result==='PASS_BASELINE')try {
+        assert.equal(record.applicationCleanup?.confirmed,true);assert.equal(record.productCleanup?.confirmed,true);assert.equal(record.disabledStates[0].enabled,false);
+        const inventory=await stage('seal-closed-baseline-data',20000,()=>taskDataInventory(data));
+        fixtureSnapshot={directory:data,inventory,nodeId:record.fixtureNodeId,instanceId:record.create.id,closedApplicationConfirmed:true,disabledAfterPublicIpc:true};
+        report.fixtureSnapshot={sourceCase:'baseline',sourceData:relativeRepo(data),producer:'real public IPC saveNode/create/enable/disable',nodeId:fixtureSnapshot.nodeId,
+          instanceId:fixtureSnapshot.instanceId,closedApplicationConfirmed:true,disabledAfterPublicIpc:true,inventory,userProfilesReused:false,encryptedBytesRewritten:false};
+      }catch(error){record.cleanupErrors.push(error.message);record.result='FAIL_FIXTURE_SEAL';}
+      record.ipcReached=ipcReached;record.ipcUnresponsive=ipcUnresponsive;record.finishedAt=new Date().toISOString();
       await writeFile(join(caseRoot,'case-report.json'),JSON.stringify(record,null,2)+'\n');
+      await checkpoint();
       console.log(record.result+' '+definition.name);
     }
     return record;
   }
   try {
-    source=await inspectProduct(values.executable,run);report.candidate=source.evidence;report.sourceExecutable=relativeRepo(source.executable);
+    await checkpoint();
+    source=await harnessStage('inspect-source-candidate',30000,()=>inspectProduct(values.executable,run));report.candidate=source.evidence;report.sourceExecutable=relativeRepo(source.executable);
     report.sourceSha256={packageNegatives:await hashFile(fileURLToPath(import.meta.url)),productHarnessSupport:await hashFile(join(here,'support.mjs')),processObserver:await hashFile(join(here,'process-observer.c'))};
     if(process.platform==='darwin') {report.sourceSignatureBefore=await command('source-deep-before','/usr/bin/codesign',['--verify','--deep','--strict',source.bundle]);assert.equal(report.sourceSignatureBefore.passed,true);}
     if(process.platform!=='win32') {
@@ -304,16 +404,17 @@ export async function runPackageNegatives(values) {
     }
     sentinel=await ownedServer(createServer(socket=>socket.pipe(socket)),managed);
     const baseline=await oneCase({name:'baseline'});assert.equal(baseline.result,'PASS_BASELINE','Clean copied package baseline failed');
-    for(const name of selected){const result=await oneCase(plan.find(value=>value.name===name));if(result.cleanupErrors.length)throw Error('Owned cleanup failed; remaining cases not started');}
+    for(const name of selected){if(performance.now()>harnessDeadline-30000)throw Error('NEGATIVE_HARNESS_BUDGET_EXHAUSTED');const result=await oneCase(plan.find(value=>value.name===name));if(result.cleanupErrors.length)throw Error('Owned cleanup failed; remaining cases not started');}
     report.result=report.cases.every(value=>['PASS_BASELINE','PASS_RUNTIME_REJECTION'].includes(value.result))?'PASS_PACKAGE_RUNTIME_NEGATIVES':'INCOMPLETE_OR_FAILED';
   }catch(error){report.result='FAIL';report.error=error.message;}
   finally {
     for(const item of managed.reverse())try{await item.close();}catch(error){report.cleanupErrors.push(error.message);}
     if(source)try {
-      const after=await inspectProduct(source.executable,run);assert.deepEqual(after.evidence,source.evidence,'Source candidate changed');report.sourceCandidateUnchanged=true;
+      const after=await harnessStage('verify-source-unchanged',30000,()=>inspectProduct(source.executable,run));assert.deepEqual(after.evidence,source.evidence,'Source candidate changed');report.sourceCandidateUnchanged=true;
       if(process.platform==='darwin'){report.sourceSignatureAfter=await command('source-deep-after','/usr/bin/codesign',['--verify','--deep','--strict',source.bundle]);assert.equal(report.sourceSignatureAfter.passed,true);}
     }catch(error){report.cleanupErrors.push(error.message);}
-    if(report.cleanupErrors.length)report.result='FAIL';report.finishedAt=new Date().toISOString();await writeFile(output,JSON.stringify(report,null,2)+'\n');
+    if(fixtureSnapshot)try{assert.deepEqual(await harnessStage('verify-fixture-source-unchanged',20000,()=>taskDataInventory(fixtureSnapshot.directory)),fixtureSnapshot.inventory);report.fixtureSnapshot.originalDataUnchanged=true;}catch(error){report.cleanupErrors.push(error.message);}
+    if(report.cleanupErrors.length)report.result='FAIL';report.finishedAt=new Date().toISOString();await checkpoint();
   }
   return report;
 }

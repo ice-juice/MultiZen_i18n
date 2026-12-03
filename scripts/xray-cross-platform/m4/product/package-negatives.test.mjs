@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { negativePlan, mutateResource, guardedPath, auditPackageLinks, uiErrorCode, assertRuntimeRejection, classifyPreIpcFailure } from './package-negatives.mjs';
+import { negativePlan, mutateResource, guardedPath, auditPackageLinks, uiErrorCode, assertRuntimeRejection, classifyPreIpcFailure,
+  taskDataInventory, copySealedTaskData, boundedStage } from './package-negatives.mjs';
 import { runtimeVerifier, taskRoot, hashFile } from './support.mjs';
 import { targetContract } from '../../../../apps/desktop/src/shared/xray/asset-contract.mjs';
 
@@ -79,4 +80,26 @@ test('an invalid deep signature or launch timeout alone is not attributed to OS 
   assert.equal(classifyPreIpcFailure('launch timed out',{deepValid:false}),'PRE_IPC_LAUNCH_FAILED');
   assert.equal(classifyPreIpcFailure('Namespace CODESIGNING: code signature invalid',{}),'SYSTEM_SIGNATURE_REJECTED');
   assert.equal(classifyPreIpcFailure('Process exited with SIGKILL',{deepValid:false}),'PRE_IPC_LAUNCH_FAILED');
+});
+test('opaque task-data copies preserve every byte, and source mutation prevents another seed',async()=>{
+  const source=join(root,'seed-source'),destination=join(root,'seed-copy'),second=join(root,'seed-second');
+  await mkdir(source);await mkdir(destination);await mkdir(second);
+  const opaque=Buffer.from([0,255,3,0,94,128,66]);await writeFile(join(source,'opaque-ciphertext.bin'),opaque);
+  const inventory=await taskDataInventory(source),receipt=await copySealedTaskData(source,destination,inventory);
+  assert.equal(receipt.byteIdenticalCopy,true);assert.deepEqual(await readFile(join(destination,'opaque-ciphertext.bin')),opaque);
+  await writeFile(join(source,'opaque-ciphertext.bin'),Buffer.from('changed'));
+  await assert.rejects(copySealedTaskData(source,second,inventory),/Baseline task data changed/);
+  assert.deepEqual(await taskDataInventory(destination),inventory);
+});
+test('blocked IPC stage persists its timeout and triggers independent cleanup instead of reporting completion',async()=>{
+  const record={},snapshots=[];let timeouts=0;
+  await assert.rejects(boundedStage({record,phase:'ipc-preflight',timeoutMs:20,persist:async()=>snapshots.push(structuredClone(record)),onTimeout:()=>timeouts++},
+    ()=>new Promise(()=>{})),error=>error.errorCode==='NEGATIVE_STAGE_TIMEOUT');
+  assert.equal(timeouts,1);assert.equal(record.timedOutPhase,'ipc-preflight');
+  assert.equal(snapshots[0].stages[0].status,'RUNNING');assert.equal(snapshots.at(-1).stages[0].status,'FAILED');
+});
+test('seeded negative results require baseline provenance and never pretend create ran in the modified package',()=>{
+  const input=rejection();input.create=null;input.states[0].id='seeded';
+  input.fixture={producerCase:'baseline',byteIdenticalCopy:true,snapshotSha256:'a'.repeat(64),instanceId:'seeded'};
+  assertRuntimeRejection(input);input.create={ok:true,id:'seeded'};assert.throws(()=>assertRuntimeRejection(input),/must not pretend/);
 });

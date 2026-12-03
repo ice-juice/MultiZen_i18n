@@ -354,6 +354,9 @@ export class ChromiumBootstrap extends EventEmitter {
     try {
       await extractArchive(zipPath, tmpExtract);
     } catch (e) {
+      // Do not delete or reuse partials while an owned extractor's exit could
+      // not be confirmed. The caller receives the explicit cleanup failure.
+      if ((e as { cleanupConfirmed?: boolean } | null)?.cleanupConfirmed === false) throw e;
       // Extraction can fail even after a correct hash (for example a wrong
       // tar implementation selected by PATH). Preserve that diagnostic;
       // remove only these owned partial artifacts before a later retry.
