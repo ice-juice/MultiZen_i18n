@@ -19,7 +19,7 @@ export async function sources(){
   assert.equal(m4.sourceCommit,process.env.GITHUB_SHA);assert.equal(m4.runId,process.env.GITHUB_RUN_ID);assert.equal(m4.runAttempt,process.env.GITHUB_RUN_ATTEMPT);
   const names=(await readdir(here)).filter(name=>/\.(?:mjs|py)$/.test(name)).map(name=>portable(join(here,name)));
   names.push(...Object.keys(m4.sourceSha256),...Object.keys(await verificationSources()));
-  names.push(...['run-windows.py','updater-config.mjs'].map(name=>'scripts/xray-cross-platform/m4/installation/windows/'+name),
+  names.push(...['run-windows.py','updater-config.mjs','crash-diagnostics.py','crash-events.ps1'].map(name=>'scripts/xray-cross-platform/m4/installation/windows/'+name),
     'scripts/xray-cross-platform/m6/compatibility/inputs.mjs','scripts/xray-cross-platform/m6/compatibility/baseline-support.mjs',
     'scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs','scripts/xray-cross-platform/m6/compatibility/disabled/runtime-contract.mjs',
     'scripts/xray-cross-platform/m6/compatibility/posix/ciphertext-snapshot.py','scripts/xray-cross-platform/m4/product/support.mjs',

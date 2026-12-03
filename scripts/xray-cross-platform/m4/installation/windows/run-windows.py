@@ -4,7 +4,9 @@ Importing this module performs no installation, process launch or registry acces
 The local test suite exercises pure logic and temporary files only.
 """
 import argparse
+from datetime import datetime, timezone
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -18,6 +20,8 @@ import time
 import uuid
 
 BASE = Path(__file__).resolve().parent
+_crash_spec = importlib.util.spec_from_file_location('owned_nsis_crash_diagnostics', BASE / 'crash-diagnostics.py')
+CRASH = importlib.util.module_from_spec(_crash_spec); _crash_spec.loader.exec_module(CRASH)
 ROOT = BASE.parents[4]
 DESKTOP = ROOT / 'apps/desktop'
 APP_GUID = str(uuid.uuid5(uuid.UUID('50e065bc-3134-11e6-9bab-38c9862bdaf3'), 'com.multizen.desktop'))
@@ -301,6 +305,21 @@ def clean_environment(env):
     return {k: v for k, v in env.items() if k.casefold() not in removed}
 
 
+def crash_diagnostic(application, process, output):
+    """Optional bounded evidence. Caller must still fail on the original exit."""
+    try:
+        check_context(os.environ, sys.platform, platform.machine(), ROOT, True)
+        output = no_links(output, missing=True)
+        need(output.is_relative_to(ROOT / 'scripts/xray-cross-platform') and not output.exists(), 'NEW_OWNED_DIAGNOSTIC_REQUIRED')
+        report = CRASH.collect(application, process)
+        report.update(sourceCommit=os.environ['GITHUB_SHA'], runId=os.environ['GITHUB_RUN_ID'],
+                      runAttempt=os.environ['GITHUB_RUN_ATTEMPT'], installerSha256=digest(application))
+        write(output, report)
+        return {'path': output.relative_to(ROOT).as_posix(), 'sha256': digest(output), 'status': report['status']}
+    except Exception as error:
+        return {'status': 'UNAVAILABLE', 'errorType': type(error).__name__}
+
+
 def run_owned(application, command_line, cwd, log, timeout, env):
     """Create suspended -> assign private kill-on-close Job -> resume.
 
@@ -368,6 +387,7 @@ def run_owned(application, command_line, cwd, log, timeout, env):
             startup.hStdInput, startup.hStdOutput, startup.hStdError = in_handle, out_handle, out_handle
             os.set_handle_inheritable(out_handle, True); os.set_handle_inheritable(in_handle, True)
             try:
+                started_utc = datetime.now(timezone.utc).isoformat()
                 checked(kernel.CreateProcessW(str(application), c.create_unicode_buffer(command_line), None, None, True,
                                                0x4 | 0x400 | 0x08000000, environment, str(cwd), c.byref(startup), c.byref(info)), 'CREATE_OWNED_PROCESS_FAILED')
             finally:
@@ -397,6 +417,7 @@ def run_owned(application, command_line, cwd, log, timeout, env):
             checked(kernel.GetExitCodeProcess(info.hProcess, c.byref(code)), 'OWNED_PROCESS_EXIT_UNOBSERVABLE')
             finished = True
             return {'pid': info.dwProcessId, 'exitCode': code.value, 'timedOut': terminated,
+                    'startedUtc': started_utc, 'finishedUtc': datetime.now(timezone.utc).isoformat(),
                     'cleanupConfirmed': accounting.ActiveProcesses == 0, 'containedProcesses': accounting.TotalProcesses,
                     'ownership': 'Created suspended; assigned to private kill-on-close Windows Job before resume',
                     'elapsedMs': round((time.monotonic() - start) * 1000)}
@@ -466,7 +487,7 @@ class Verifier:
         self.installer, self.normal_config = validate_normal_installer(self.source, self.candidate['nsisInstaller'], metadata['version'])
         need(not (ROOT / 'build/installer.nsi').exists(), 'UNAUDITED_CUSTOM_NSIS_SCRIPT_REFUSED')
         self.frozen_sources = {path.relative_to(ROOT).as_posix(): digest(no_links(path)) for path in [
-            Path(__file__), BASE / 'smoke-system-path.mjs', BASE / 'updater-config.mjs', DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs',
+            Path(__file__), BASE / 'smoke-system-path.mjs', BASE / 'updater-config.mjs', BASE / 'crash-diagnostics.py', BASE / 'crash-events.ps1', DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs',
             ROOT / 'scripts/xray-cross-platform/m4/product/support.mjs', DESKTOP / 'scripts/xray/entry.mjs',
             DESKTOP / 'packaging/windows/x64.json', DESKTOP / 'packaging/windows/x64.nsh', DESKTOP / 'electron-builder.yml',
             DESKTOP / 'node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js',
@@ -508,6 +529,8 @@ class Verifier:
         self.commands.append({'name': name, 'executable': str(executable), 'arguments': list(map(str, arguments)),
                               **({'nativeCommandLine': line} if raw is not None else {}),
                               'log': log.relative_to(ROOT).as_posix(), **result})
+        if name == 'install-nsis' and result['exitCode'] != 0:
+            self.commands[-1]['crashDiagnostic'] = crash_diagnostic(executable, result, self.output.parent / 'install-nsis-crash.json')
         need(result['exitCode'] == 0 and not result['timedOut'] and result['cleanupConfirmed'], 'OWNED_COMMAND_FAILED_' + name)
         return result
 

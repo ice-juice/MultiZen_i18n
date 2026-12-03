@@ -97,5 +97,22 @@ class FakeTransitions(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'PREVIOUS_INSTALLED_BYTES'): C.transition(self.session, 'A-create', 'A')
         self.assertEqual(self.calls, [])
 
+    def test_crash_diagnostic_does_not_retry_or_accept_failed_transition(self):
+        def failed(executable, command, cwd, log, timeout, env):
+            Path(log).write_text('mock failure; no installer executed', encoding='utf-8')
+            return {'pid': 6760, 'exitCode': 3221225477, 'timedOut': False, 'cleanupConfirmed': True}
+        diagnostic = {'status': 'NO_MATCHING_PUBLIC_CRASH_EVENT', 'path': 'owned/A-create-crash.json', 'sha256': 'a'*64}
+        with (patch.object(C.W, 'run_owned', side_effect=failed) as run,
+              patch.object(C.W, 'crash_diagnostic', return_value=diagnostic) as observe):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_INSTALLER_NOT_SUCCESSFUL'):
+                C.transition(self.session, 'A-create', 'A')
+            run.assert_called_once(); observe.assert_called_once()
+        state = C.read(self.session)
+        self.assertEqual(state['status'], 'FAILED'); self.assertEqual(state['transitions'], [])
+        self.assertEqual(state['pending']['crashDiagnostic'], diagnostic)
+        self.assertFalse(state['originalBRestored'])
+        with self.assertRaisesRegex(RuntimeError, 'FAILED_OR_UNKNOWN'):
+            C.transition(self.session, 'A-create', 'A')
+
 
 if __name__ == '__main__': unittest.main()

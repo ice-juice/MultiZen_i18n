@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path, PureWindowsPath
 import tempfile
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -304,6 +306,103 @@ class EnvironmentTests(unittest.TestCase):
         clean = MODULE.clean_environment(original)
         self.assertEqual(clean, {'PATH': 'controller', 'SystemRoot': 'C:\\Windows'})
         self.assertEqual(original['GH_TOKEN'], 'secret')
+
+
+class CrashDiagnosticTests(unittest.TestCase):
+    def setUp(self):
+        self.application = r'C:\task\MultiZen-0.4.7-windows-x64-setup.exe'
+        self.process = {'pid': 6760, 'exitCode': 3221225477, 'timedOut': False, 'cleanupConfirmed': True,
+                        'startedUtc': '2026-12-04T10:00:00+00:00', 'finishedUtc': '2026-12-04T10:00:02+00:00'}
+        self.event = {'provider': 'Application Error', 'eventId': 1000, 'recordId': 55, 'timeCreatedUtc': '2026-12-04T10:00:01Z',
+            'reportId': '11111111-2222-3333-4444-555555555555', 'processId': 6760, 'appName': PureWindowsPath(self.application).name,
+            'appVersion': '0.4.7.0', 'moduleName': 'ntdll.dll', 'moduleVersion': '10.0.1.0', 'exceptionCode': 'c0000005', 'faultOffset': '000000ff'}
+
+    def query(self, events):
+        return {'status': 'QUERY_COMPLETE' if events else 'NO_MATCHING_EVENTS', 'queried': len(events), 'queryLimitReached': False, 'events': events}
+
+    def test_exact_public_fault_and_bound_wer_are_diagnostic_only(self):
+        wer = {key: self.event[key] for key in MODULE.CRASH.COMMON}; wer.update(provider='Windows Error Reporting', eventId=1001, recordId=56)
+        report = MODULE.CRASH.collect(self.application, self.process, lambda *_: self.query([self.event, wer]))
+        self.assertEqual(report['status'], 'MATCHED_PUBLIC_CRASH_EVENTS'); self.assertEqual(report['exitCodeHex'], '0xC0000005')
+        self.assertFalse(report['installerOutcomeChanged']); self.assertFalse(report['installerRetried'])
+        self.assertNotIn(self.application, json.dumps(report)); self.assertEqual(len(report['events']), 2)
+
+    def test_other_pid_executable_time_raw_fields_and_unbound_wer_are_rejected(self):
+        bad = [dict(self.event, processId=8), dict(self.event, appName='other.exe'), dict(self.event, timeCreatedUtc='2026-12-04T09:00:00Z'),
+               dict(self.event, Message='SECRET'), dict(self.event, moduleName=r'C:\Users\SECRET\module.dll')]
+        bad.append({**{key: self.event[key] for key in MODULE.CRASH.COMMON}, 'provider': 'Windows Error Reporting', 'eventId': 1001})
+        for event in bad:
+            with self.subTest(event=event):
+                report = MODULE.CRASH.collect(self.application, self.process, lambda *_: self.query([event]))
+                self.assertEqual(report['status'], 'UNAVAILABLE'); self.assertEqual(report['events'], [])
+                self.assertNotIn('SECRET', json.dumps(report))
+
+    def test_event_count_and_command_window_are_bounded_before_query(self):
+        report = MODULE.CRASH.collect(self.application, self.process, lambda *_: self.query([self.event]*9))
+        self.assertEqual(report['status'], 'UNAVAILABLE')
+        for update in [{'finishedUtc':'2026-12-04T11:00:00Z'}, {'pid':1}, {'exitCode':0}, {'timedOut':True}, {'cleanupConfirmed':False}]:
+            with self.subTest(update=update), patch.object(MODULE.CRASH, 'query_events') as query:
+                self.assertEqual(MODULE.CRASH.collect(self.application, {**self.process, **update})['status'], 'UNAVAILABLE')
+                query.assert_not_called()
+
+    def test_no_event_timeout_and_errors_do_not_disclose_raw_output(self):
+        self.assertEqual(MODULE.CRASH.collect(self.application, self.process, lambda *_: self.query([]))['status'], 'NO_MATCHING_PUBLIC_CRASH_EVENT')
+        for error in [subprocess.TimeoutExpired('SECRET COMMAND',10,output=b'SECRET'), RuntimeError('SECRET LOG')]:
+            with patch.object(MODULE.CRASH, 'query_events', side_effect=error):
+                report = MODULE.CRASH.collect(self.application, self.process)
+                self.assertEqual(report['status'], 'UNAVAILABLE'); self.assertNotIn('SECRET', json.dumps(report))
+
+    def test_fixed_query_source_is_bound_to_early_python_source(self):
+        raw = (MODULE.BASE/'crash-events.ps1').read_bytes().replace(b'\r\n',b'\n')
+        self.assertEqual(MODULE.hashlib.sha256(raw).hexdigest(), MODULE.CRASH.QUERY_SOURCE_SHA256)
+
+    def test_original_failed_command_is_not_retried_or_accepted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for status in ['UNAVAILABLE', 'MATCHED_PUBLIC_CRASH_EVENTS']:
+                verifier = object.__new__(MODULE.Verifier); verifier.output=Path(temp)/'evidence.json'; verifier.task=Path(temp)
+                verifier.commands=[]; verifier.report={'cleanupErrors':[]}
+                with (patch.object(MODULE,'ROOT',Path(temp)), patch.object(MODULE,'run_owned',return_value=self.process) as run,
+                      patch.object(MODULE,'crash_diagnostic',return_value={'status':status}) as diagnostic):
+                    with self.assertRaisesRegex(RuntimeError,'OWNED_COMMAND_FAILED_install-nsis'):
+                        verifier.command('install-nsis',self.application,[],300)
+                    run.assert_called_once(); diagnostic.assert_called_once()
+                    self.assertEqual(verifier.commands[0]['exitCode'],3221225477)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Mocked PowerShell interpreter check is Windows-only')
+    def test_powershell_filters_fake_event_source_without_reading_system_logs(self):
+        from xml.sax.saxutils import escape
+        fields={'AppPath':self.application,'ProcessId':'0x1a68','AppVersion':'0.4.7.0','ModuleName':'ntdll.dll',
+                'ModuleVersion':'10.0.1.0','ExceptionCode':'c0000005','FaultingOffset':'ff','IntegratorReportId':self.event['reportId'],
+                'UserSid':'SECRET_ACCOUNT','AttachedFiles':'SECRET_PATH'}
+        def event_xml(values): return '<Event><EventData>'+''.join('<Data Name="'+key+'">'+escape(value)+'</Data>' for key,value in values.items())+'</EventData></Event>'
+        base={'ProviderName':'Application Error','Id':1000,'RecordId':55,'TimeCreated':'2026-12-04T10:00:01Z','Xml':event_xml(fields)}
+        fake=[base,dict(base,RecordId=56,Xml=event_xml({**fields,'ProcessId':'0x123'})),
+              dict(base,RecordId=57,Xml=event_xml({**fields,'AppPath':r'C:\other\same-name.exe'})),
+              dict(base,RecordId=58,TimeCreated='2026-12-04T09:00:00Z'),
+              dict(base,RecordId=59,ProviderName='Windows Error Reporting',Id=1001,Xml=event_xml({'ReportId':self.event['reportId'],'AttachedFiles':'SECRET'})),
+              dict(base,RecordId=60,ProviderName='Windows Error Reporting',Id=1001,Xml=event_xml({'ReportId':'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}))]
+        wrapper = r'''
+$ErrorActionPreference='Stop'
+$fakeRows=Get-Content -Raw -LiteralPath $env:MULTIZEN_CRASH_FIXTURE | ConvertFrom-Json
+function Get-WinEvent {
+ param($FilterHashtable,$MaxEvents,$ErrorAction)
+ if($FilterHashtable.LogName -ne 'Application' -or $MaxEvents -ne 32 -or ($FilterHashtable.Id -join ',') -ne '1000,1001' -or ($FilterHashtable.ProviderName -join ',') -ne 'Application Error,Windows Error Reporting'){throw 'Unbounded query'}
+ foreach($row in $fakeRows){$row.TimeCreated=[datetime]::Parse($row.TimeCreated);$row|Add-Member -MemberType ScriptMethod -Name ToXml -Value {return $this.Xml};$row}
+}
+'''
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp); (folder/'events.json').write_text(json.dumps(fake),encoding='utf-8')
+            shell=Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+            source=wrapper+(MODULE.BASE/'crash-events.ps1').read_text(encoding='utf-8')
+            encoded=MODULE.CRASH.base64.b64encode(source.encode('utf-16le')).decode('ascii')
+            environment={**os.environ,'MULTIZEN_CRASH_FIXTURE':str(folder/'events.json'),'MULTIZEN_CRASH_APPLICATION':self.application,
+                'MULTIZEN_CRASH_PID':'6760','MULTIZEN_CRASH_START':'2026-12-04T09:59:59+00:00','MULTIZEN_CRASH_END':'2026-12-04T10:00:04+00:00'}
+            result=subprocess.run([str(shell),'-NoProfile','-NonInteractive','-EncodedCommand',encoded], env=environment,
+                                  check=False,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=10,creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(result.returncode,0,result.stderr.decode('utf-8',errors='replace'))
+            self.assertNotIn(b'SECRET',result.stdout)
+            value=MODULE.CRASH.validate_result(json.loads(result.stdout.decode('utf-8-sig')),self.application,self.process)
+            self.assertEqual([row['recordId'] for row in value['events']],[55,59])
 
 
 if __name__ == '__main__':

@@ -162,6 +162,8 @@ def transition(session, stage, role):
         row['nativeCommandLine'] = W.nsis_command(installer, installed)
         result = W.run_owned(installer, row['nativeCommandLine'], session.parent, log, 300, W.clean_environment(os.environ))
         row['process'] = result; row['log'] = reference(log)
+        if result['exitCode'] != 0:
+            row['crashDiagnostic'] = W.crash_diagnostic(installer, result, HERE / 'evidence/windows' / (stage + '-crash.json'))
         need(result['exitCode'] == 0 and result['timedOut'] is False and result['cleanupConfirmed'] is True, 'NATIVE_INSTALLER_NOT_SUCCESSFUL')
         after_registry = W.registry_snapshot(); row['registryAfter'] = after_registry
         installed_registry(after_registry, installed, desired['version'])

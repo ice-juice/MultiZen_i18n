@@ -35,7 +35,7 @@ export async function gate(){
 export async function collect(){
   const ctx=await context(),destination=join(runtimeRoot,'upload');await mkdir(destination,{recursive:true});assert.deepEqual(await readdir(destination),[]);
   const allowed=new Set(['environment.json','commands.json','preparation.json','runtime.json','gate.json','a-source-build.json','a-input.json','b-immutable-input.json',
-    'a-source-inventory.json','b-source-inventory.json','old-a-before-inventory.json','old-a-after-inventory.json','final-session.json','admission.json',...['A-create','B-upgrade','A-rollback','B-restored'].map(name=>name+'-ciphertext.json'),
+    'a-source-inventory.json','b-source-inventory.json','old-a-before-inventory.json','old-a-after-inventory.json','final-session.json','admission.json',...['A-create','B-upgrade','A-rollback','B-restored'].flatMap(name=>[name+'-ciphertext.json',name+'-crash.json']),
     ...['genuine-a-normal-nsis','a-source-inventory','b-source-inventory','old-a-before-inventory','old-a-after-inventory','run-installed-cycle','verify-final-installed-b','pure-tests','python-tests'].map(name=>name+'.log')]);
   const files=[];let total=0;
   for(const name of await readdir(evidence)){assert.ok(allowed.has(name),'Unexpected installer evidence file: '+name);const path=await noLinks(join(evidence,name)),stat=await lstat(path);

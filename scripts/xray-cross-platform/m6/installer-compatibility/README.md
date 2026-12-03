@@ -29,6 +29,8 @@ Windows D 正常构建相同 x64 NSIS；Mac D 正常构建 DMG/ZIP。两者继�
 
 安装器结果未知时，session 保留 pending/FAILED，禁止直接重放；不自动修复、不删除现场。应用阶段失败时停止后续阶段，`originalBRestored` 不会被伪置 true。runner 销毁负责最终隔离环境清理，失败不能转换为资格通过。
 
+安装器非零退出复用 Windows M4 的有界只读 crash 查询，分别写入 `<阶段名>-crash.json` 并由 collector 白名单收集。最多查询 32 个相关时间窗事件、保留 8 条精确进程/报告关联结果、超时 10 秒；不导出原始日志、账户或 dump。诊断仅解释失败现场，不重试安装、不替代失败结果，也不授予任何安装资格。
+
 ## Root 接入点
 
 本目录的 `workflow-steps.proposed.yml` 是可审查片段，不是已生效 workflow。需要在 Windows source record 后记录本入口，依赖安装后运行小测试，现有 A/B/A 和 B/D/B gate 后运行 prepare/run/gate；receipt/retention 必须要求该 gate 成功。完整周期额外预算上限约 65 分钟；正常 NSIS/DMG/ZIP 的 D 内层构建上限从 15 调到 20 分钟，调用层 preparation 超时和 job 总预算应相应核对。
