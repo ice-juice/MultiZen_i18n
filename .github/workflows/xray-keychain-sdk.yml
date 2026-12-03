@@ -47,6 +47,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22.23.5
+          package-manager-cache: false
       - name: Compile and validate only the in-memory native access template
         run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs compile
       - name: Preserve exact compile and memory-probe results
