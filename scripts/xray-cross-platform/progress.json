@@ -515,7 +515,7 @@
       "diagnosisPending": true
     },
     "windowsDisabledCandidate": {
-      "status": "ATTEMPT_2_FAIL_PINNED_HELPER_CRLF_CHECKOUT_FIX_LOCAL_NATIVE_PENDING",
+      "status": "NATIVE_D_REFUSALS_PASS_THEN_TEST_STATE_EXPECTATION_FAIL_FIX_LOCAL",
       "implementationCommit": "ce0a48b50f86a6616c08b14e28d1bf3180007fa6",
       "preparationSourceTests": 12,
       "runtimeAndCollectorTests": 9,
@@ -529,13 +529,16 @@
       "firstAttemptFailure": "Auxiliary screenshot fonts wait timed out; later ordinary checks not executed",
       "sameCommitWindowsOnlyRetry": 2,
       "firstStageSuccessfulRequests": 4,
-      "completedStages": 0,
-      "disabledStageExecuted": false,
+      "completedStages": 1,
+      "disabledStageExecuted": true,
       "failureCause": "Exact helper bytes changed only by LF to CRLF checkout",
-      "fixCommit": "55120e4",
+      "fixCommit": "138f491001785ac003721fddb054089470b22323",
       "fixLocalTestsPassed": 37,
       "evidence": "evidence/m6/disabled-ci-runs/47161264206-attempt-2/verified-downloads.json",
-      "sourceBinding": "evidence/m6/disabled-ci-runs/47161264206-attempt-2/source-binding-review.json"
+      "sourceBinding": "evidence/m6/disabled-ci-runs/47161264206-attempt-2/source-binding-review.json",
+      "nextRunId": 47178164120,
+      "preciseNoTrafficRefusals": 3,
+      "disabledOrdinaryRequestPassed": true
     },
     "linuxBaselinePreparationCandidate": {
       "implementationCommit": "f3824859a747003dc2a54f11f7bc9c6e639378a1",
@@ -596,32 +599,69 @@
     },
     "macDisabledCandidate": {
       "implementationCommit": "3250ffc89ec0525c3ae5bd63cdcad565efa5daf0",
-      "status": "IMPLEMENTED_REVIEWED_NOT_PUBLISHED",
+      "status": "NATIVE_B_PASS_D_STORAGE_TIMED_OUT_UNKNOWN",
       "localTestsPassed": 14,
-      "nativeRuntimeExecuted": false
+      "nativeRuntimeExecuted": true,
+      "ciCommit": "a89a71649ef5c54d450b742bace8512efbb33a4a48d9dc2f2196a4760a02f3b0",
+      "runId": 47178164120,
+      "runtimeAcceptance": false,
+      "sourceBinding": "evidence/m6/mac-disabled-ci-runs/47178164120/source-binding-review.json"
     },
     "latestWindowsRoundtrip": {
       "status": "PASS_APPLICATION_PACKAGE_ROUNDTRIP",
-      "runId": 47161264206,
-      "runAttempt": 2,
-      "ciCommit": "72c16908354f107f72b1828f68781f71013f982ad71774b35bc3a0bb315b557d",
+      "runId": 47178164120,
+      "runAttempt": 1,
+      "ciCommit": "a89a71649ef5c54d450b742bace8512efbb33a4a48d9dc2f2196a4760a02f3b0",
       "stages": 3,
       "authenticatedRouteRequests": 12,
       "installerSemverUpgradeTested": false,
-      "evidence": "evidence/m6/roundtrip-ci-runs/47161264206-attempt-2/verified-downloads.json",
-      "sourceBinding": "evidence/m6/roundtrip-ci-runs/47161264206-attempt-2/source-binding-review.json"
+      "evidence": "evidence/m6/roundtrip-ci-runs/47178164120/verified-downloads.json",
+      "sourceBinding": "evidence/m6/roundtrip-ci-runs/47178164120/source-binding-review.json"
     },
-    "latestReview": "m6/review-47161264206.md"
+    "latestReview": "m6/review-47178164120.md",
+    "linuxRoundtripCandidate": {
+      "status": "FIRST_NATIVE_FAIL_B_STAGE_PORT_BIND_OBSERVATION",
+      "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
+      "integrationCommit": "f0bcaab8666018a9bfcc2b082a5f1b9665fa08e2",
+      "ciCommit": "a89a71649ef5c54d450b742bace8512efbb33a4a48d9dc2f2196a4760a02f3b0",
+      "runId": 47178164292,
+      "localChecksPassed": 166,
+      "localChecksSkipped": 3,
+      "innerAndOuterSessionHashBinding": true,
+      "nativeRuntimeAcceptance": false,
+      "stagesCompletedPerTarget": 1,
+      "failure": "Both controllers saw EADDRINUSE during B cleanup; exact socket cause under investigation",
+      "forcedHarnessCleanup": true,
+      "fixtureAndPolicyCleanupConfirmed": true,
+      "evidence": "evidence/m5/product-ci-runs/47178164292/verified-downloads.json"
+    },
+    "publisher": {
+      "status": "IMPLEMENTED_LOCAL_QUALIFICATIONS_INCOMPLETE",
+      "implementationCommit": "a25d96cb7b8ef3a16fad237de921fd726a4b58aa",
+      "workflowCommit": "b2257ab87cabdda16f39f8cfb21f039d1465bc01",
+      "localTestsPassed": 25,
+      "actualNetworkWriteExecuted": false,
+      "crossAttemptResumeImplemented": false,
+      "currentPromotionAllowed": false
+    },
+    "macKeychainFixture": {
+      "status": "APPROVED_SCOPE_IMPLEMENTATION_IN_PROGRESS_NATIVE_NOT_RUN",
+      "planCommit": "fe00afef8869663810eeb66d7d5d02268dca2b7e",
+      "scenario": "m6-macos-preprovisioned-private-keychain-v1",
+      "originalLoginKeychainCompatibilityPassed": false,
+      "firstSystemItemCreateCovered": false
+    }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "72c16908354f107f72b1828f68781f71013f982ad71774b35bc3a0bb315b557d",
-    "implementationSourceCommit": "487d4b0a67e52603d908bd5b049998675df88279",
+    "ciCommit": "a89a71649ef5c54d450b742bace8512efbb33a4a48d9dc2f2196a4760a02f3b0",
+    "implementationSourceCommit": "f0bcaab8666018a9bfcc2b082a5f1b9665fa08e2",
+    "status": "COMPLETED_PARTIAL_ACCEPTANCE_PRESERVED_FAILURES",
     "runs": {
-      "macWindowsProduct": 47161264206,
-      "linuxProductAndBaseline": 47161264086,
-      "windowsBaselinePreparation": 47161263820
+      "macWindowsProduct": 47178164120,
+      "linuxProductBaselineAndRoundtrip": 47178164292,
+      "windowsBaselinePreparation": 47178164416,
+      "packagingMechanisms": 47178164406
     },
-    "scope": "46 reviewed source files; Windows D, genuine Linux A, Mac read-only storage diagnostics, exact retained candidate bytes and reusable native workflows; no main merge or release",
-    "status": "COMPLETED_PARTIAL_ACCEPTANCE_WITH_PRESERVED_FAILURES"
+    "scope": "49 reviewed committed files: Mac D, Windows helper checkout fix, bounded screenshot fallback, Linux same-session roundtrip and outer-session evidence binding; no main merge or release"
   }
 }
