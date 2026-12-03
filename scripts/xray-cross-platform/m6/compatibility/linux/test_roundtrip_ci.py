@@ -81,9 +81,10 @@ class ControllerFailures(unittest.TestCase):
     def test_independent_peer_is_observed_and_port_reclaimed_after_harness_exit(self):
         value=self.controller();value.order=None;value.fixture_actors=[{**actor(),'port':41000}]
         with patch.object(M.signal,'SIGKILL',9,create=True),patch.object(M,'observe_actor',return_value={'pid':123,'status':'different','start':'new'}),\
-             patch.object(M.socket,'socket') as socket,patch.object(M.os,'kill') as kill:
+             patch.object(M.PORTS,'reclaimed') as port_proof,patch.object(M.os,'kill') as kill:
             value.cleanup()
-        kill.assert_not_called();socket.return_value.__enter__.return_value.bind.assert_called_once_with(('127.0.0.1',41000))
+        kill.assert_not_called();port_proof.assert_called_once()
+        self.assertEqual(port_proof.call_args.args[0],value.fixture_actors[0])
         self.assertTrue(value.report['fixtureCleanupConfirmed'])
         self.assertEqual(value.report['fixtureExitObservations'][0]['observation']['status'],'different')
 
@@ -95,6 +96,30 @@ class ControllerFailures(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'EXACT_FIXTURE_CORE_REQUIRED'):
                 value.operation({'op':'register-fixtures','actors':[{'pid':123,'start':'456','port':41000}]})
         self.assertEqual(value.fixture_actors[0]['pid'],123)
+
+    def test_failed_port_proof_is_saved_before_failure_and_does_not_release_policy(self):
+        value=self.controller();value.current_stage='B-enable-and-save';value.cleanup_deadline=100;value.order.failed=None
+        owned={**actor(),'kind':'core','port':41000,'networkNamespace':{'device':1,'inode':2}}
+        value.order.current={'actors':{(123,'456'):owned}};value.report['stages']=[{'stage':value.current_stage}];value.save=Mock();value.policy=Mock()
+        def refused(_actor,_observer,_deadline,record):
+            record.update(status='FAIL_LINUX_PORT_RECLAMATION',confirmed=False,samples=[{'before':[{'state':10,'inode':999}]}])
+            raise RuntimeError('M6_PORT_ACTIVE_OR_UNKNOWN_SOCKET')
+        with patch.object(M.time,'monotonic',return_value=0),patch.object(M,'observe_actor',return_value={'pid':123,'status':'missing'}),\
+             patch.object(M.PORTS,'reclaimed',side_effect=refused):
+            with self.assertRaisesRegex(RuntimeError,'ACTIVE_OR_UNKNOWN'):
+                value.operation({'op':'end-stage','stage':value.current_stage})
+        value.save.assert_called_once();value.order.stopped.assert_not_called();value.policy.call.assert_not_called()
+        evidence=value.report['stages'][0]['actorExitObservations'][0]
+        self.assertEqual(evidence['observation']['status'],'missing');self.assertEqual(evidence['portReclamation']['samples'][0]['before'][0]['state'],10)
+        self.assertIsNone(evidence['portBindable'])
+
+    def test_unconfirmed_fixture_port_can_never_set_reclamation_true(self):
+        value=self.controller();value.order=None;value.fixture_actors=[{**actor(),'port':41000}]
+        with patch.object(M.signal,'SIGKILL',9,create=True),patch.object(M,'observe_actor',return_value={'pid':123,'status':'missing'}),\
+             patch.object(M.PORTS,'reclaimed',side_effect=PermissionError('socket table unobservable')):
+            value.cleanup()
+        self.assertFalse(value.report['fixtureCleanupConfirmed'])
+        self.assertEqual(value.report['cleanupErrors'][-1]['reason'],'socket table unobservable')
 
     def test_cleanup_failure_does_not_skip_policy_close_report_or_original_error(self):
         with tempfile.TemporaryDirectory(prefix='m6-controller-failure-') as temp:

@@ -57,7 +57,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Keep the native product baseline explicit; macOS 13 remains deferred.
+          - os: macos-15
             platform: darwin-arm64
             machine: arm64
           - os: macos-15-intel
@@ -96,6 +97,20 @@ jobs:
       - name: Freeze Windows M6 verification sources before dependency installation
         if: ${{ matrix.platform == 'win32-x64' }}
         run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs record
+      - name: Compile and inspect the native Keychain fixture without changing Keychain state
+        id: keychain_sdk_probe
+        if: ${{ startsWith(matrix.platform, 'darwin-') }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs compile
+      - name: Retain the early SDK probe separately from product acceptance
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-compile-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-compile/${{ matrix.platform }}/compile.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Install locked build tools without changing native ABIs
         run: corepack yarn install --immutable --mode=skip-build
       - name: Regress build isolation and product verification boundaries

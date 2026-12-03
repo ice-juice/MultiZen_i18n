@@ -10,7 +10,7 @@ import {parseArgs} from 'node:util';
 import {reserveReceipt} from '../../../../../apps/desktop/scripts/xray/build-support.mjs';
 import {ownedServer,xrayAppPeer,within} from '../../../../../apps/desktop/scripts/fixtures/xray-app-peers.mjs';
 import {inspectProcess,captureApplicationProcesses,captureProductCores,waitApplicationProcessesStopped,terminateApplicationProcesses,waitProductCoresStopped} from '../../../m4/product/support.mjs';
-import {invokePublic,successful,explicitlyDisabled,preservedState,assertPreservedFixture,assertInstanceState,assertProbe,observeRefusalQueue,CIPHERTEXT_HELPER_SHA256} from '../disabled/runtime-contract.mjs';
+import {invokePublic,successful,explicitlyDisabled,preservedState,assertPreservedFixture,assertInstanceState,assertRefusedEnableState,assertProbe,observeRefusalQueue,CIPHERTEXT_HELPER_SHA256} from '../disabled/runtime-contract.mjs';
 import {sameIdentity} from '../posix/mac-baseline-ci.mjs';
 import {assertMacDerivedSource,assertPrimaryUnchanged} from './source-variant.mjs';
 import {inspectAdmittedB,frozenEnvironment} from './admission.mjs';
@@ -116,7 +116,9 @@ export async function runMacDisabled(values={}) {
       if(create)expectedState=stable;else assert.deepEqual(stable,expectedState);
       record.savedState=stable;record.credentialReadbackAbsent=true;record.generation=enabled.generation??null;
       record.restoredState={enabled:enabled.enabled,status:enabled.status,errorCode:enabled.errorCode??null};
-      if(isDisabled) {record.enableAttempt=explicitlyDisabled(await ipc('enable',[fixture.ids.disabledId]));await absent('before-requests');}
+      if(isDisabled) {record.enableAttempt=explicitlyDisabled(await ipc('enable',[fixture.ids.disabledId]));
+        const refused=successful(await ipc('state'));record.enableRefusalState=assertRefusedEnableState(refused,fixture.ids);
+        assert.deepEqual(preservedState(refused),expectedState);await absent('before-requests');}
       else {cores=uniqueRoles([...cores,...await captureProductCores(observer,state.instances)]);await capture();
         roles=uniqueRoles([...roles,...cores]);record.runtimeRoles=roles;}
       record.independentBefore=await witness();
@@ -129,7 +131,7 @@ export async function runMacDisabled(values={}) {
           {...counts,outcome:'success',geoIp:successful(value).geo.ip,stale:value.value.stale};
         record.requests.push(row);assertProbe(row,isDisabled);await save();
       }
-      const finalState=successful(await ipc('state'));assertInstanceState(finalState,fixture.ids,isDisabled);assert.deepEqual(preservedState(finalState),expectedState);
+      const finalState=successful(await ipc('state'));assertInstanceState(finalState,fixture.ids,isDisabled,{offEnableRefused:isDisabled});assert.deepEqual(preservedState(finalState),expectedState);
       if(isDisabled)await absent('after-requests');else await capture();assert.deepEqual(record.pageErrors,[]);record.result='PASS_DISABLED_POLICY_STAGE';
     }catch(error){record.result='FAIL';record.error=redact(error.message);record.errorCode=error.errorCode??error.code??null;record.failurePhase=record.phase;
       if(error.errorCode==='M6_MAC_DISABLED_STEP_TIMEOUT')unresponsive=true;}

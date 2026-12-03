@@ -43,7 +43,7 @@ def assemble(inputs, output):
             actual.write_bytes((json.dumps(mapped, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode())
             targets[target] = {'path': path, 'sha256': A.digest(actual)}
             if common is None:
-                common = mapped['candidate']; source_ref = mapped['sourceManifest']; lock_ref = mapped['lockfile']
+                common, source_ref, lock_ref = mapped['candidate'], mapped['sourceManifest'], mapped['lockfile']
         except Exception as error:
             failures.append({'platformKey': target, 'reason': str(error)})
     manifest = {'schemaVersion': 1, 'kind': 'XRAY_RELEASE_CANDIDATE', 'candidate': common or {}, 'targets': targets,

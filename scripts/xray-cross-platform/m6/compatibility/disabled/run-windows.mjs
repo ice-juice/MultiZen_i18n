@@ -16,7 +16,7 @@ import {captureApplicationProcesses,captureProductCores,inspectProcess,waitAppli
 import {ownedServer,xrayAppPeer,within} from '../../../../../apps/desktop/scripts/fixtures/xray-app-peers.mjs';
 import {cleanEnvironment,assertDerivedSource,assertPrimaryUnchanged} from './source-variant.mjs';
 import {validatePreparation} from './contract.mjs';
-import {invokePublic,successful,explicitlyDisabled,preservedState,assertPreservedFixture,assertInstanceState,assertProbe,observeRefusalQueue,validateRuntimeReport,CIPHERTEXT_HELPER_SHA256} from './runtime-contract.mjs';
+import {invokePublic,successful,explicitlyDisabled,preservedState,assertPreservedFixture,assertInstanceState,assertRefusedEnableState,assertProbe,observeRefusalQueue,validateRuntimeReport,CIPHERTEXT_HELPER_SHA256} from './runtime-contract.mjs';
 import {portable,rememberRole,recoverLaunchActors,ownedRuntimeChildren,processQuery} from './windows-processes.mjs';
 
 const execute=promisify(execFile),base=dirname(fileURLToPath(import.meta.url));
@@ -136,7 +136,9 @@ export async function runDisabledRoundTrip({preparation,candidate=join(compatibi
       const stable=preservedState(state);assertPreservedFixture(stable,fixture.ids);assert.ok(secrets.every(secret=>!JSON.stringify(state).includes(secret)),'Public credential readback leaked');
       if(create)expectedState=stable;else assert.deepEqual(stable,expectedState,'Saved references, node revisions or enabled intent changed');
       record.savedState=stable;record.credentialReadbackAbsent=true;
-      if(isDisabled){record.enableAttempt=explicitlyDisabled(await ipc('enable',[fixture.ids.disabledId]));await absent('before-requests');}
+      if(isDisabled){record.enableAttempt=explicitlyDisabled(await ipc('enable',[fixture.ids.disabledId]));
+        const refused=successful(await ipc('state'));record.enableRefusalState=assertRefusedEnableState(refused,fixture.ids);
+        assert.deepEqual(preservedState(refused),expectedState);await absent('before-requests');}
       else await capture(state);
       record.independentBefore=await witness();
       for(const profile of fixture.ids.profiles) {
@@ -154,7 +156,7 @@ export async function runDisabledRoundTrip({preparation,candidate=join(compatibi
         else {const value=successful(result);row={...row,outcome:'success',geoIp:value.geo.ip,stale:value.stale};}
         record.requests.push(row);assertProbe(row,isDisabled);await checkpoint();
       }
-      const finalState=successful(await ipc('state'));assertInstanceState(finalState,fixture.ids,isDisabled);assert.deepEqual(preservedState(finalState),expectedState);
+      const finalState=successful(await ipc('state'));assertInstanceState(finalState,fixture.ids,isDisabled,{offEnableRefused:isDisabled});assert.deepEqual(preservedState(finalState),expectedState);
       if(isDisabled)await absent('after-requests');assert.deepEqual(record.pageErrors,[]);record.result='PASS_DISABLED_POLICY_STAGE';
     }catch(error){record.result='FAIL';record.error=redact(error.message);record.errorCode=error.errorCode??null;record.failurePhase=record.phase;}
     finally {
