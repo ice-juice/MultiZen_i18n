@@ -2,6 +2,8 @@ import { useEffect, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppProxyMode, AppSettings } from "@multizen/settings-store";
 import { formatUiError } from "../../i18n/errors";
+import type { AppProxyTestResult } from "../../../../shared/appNetwork";
+import { AppProxyTestStatus } from "./AppProxyTestStatus";
 
 /** Shared by Settings and the blocking first-run download screen. */
 export function AppProxySettings({ initialSettings }: { initialSettings?: Pick<AppSettings, "appProxyMode" | "appProxyUrl"> }): JSX.Element {
@@ -13,7 +15,7 @@ export function AppProxySettings({ initialSettings }: { initialSettings?: Pick<A
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
-  const [latency, setLatency] = useState<number | null>(null);
+  const [testResult, setTestResult] = useState<AppProxyTestResult | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -26,9 +28,9 @@ export function AppProxySettings({ initialSettings }: { initialSettings?: Pick<A
     return () => { active = false; };
   }, []);
 
-  function changed(): void { setDirty(true); setSaved(false); setLatency(null); setError(null); }
+  function changed(): void { setDirty(true); setSaved(false); setTestResult(null); setError(null); }
   async function save(): Promise<void> {
-    setBusy(true); setError(null); setLatency(null); setSaved(false);
+    setBusy(true); setError(null); setTestResult(null); setSaved(false);
     try {
       const settings = await window.multizen.settings.update({ appProxyMode: mode, ...(mode === "manual" ? { appProxyUrl: url } : {}) });
       setMode(settings.appProxyMode); setUrl(settings.appProxyUrl);
@@ -37,8 +39,8 @@ export function AppProxySettings({ initialSettings }: { initialSettings?: Pick<A
     finally { setBusy(false); }
   }
   async function test(): Promise<void> {
-    setBusy(true); setError(null); setLatency(null); setSaved(false);
-    try { setLatency((await window.multizen.settings.testProxy()).latencyMs); }
+    setBusy(true); setError(null); setTestResult(null); setSaved(false);
+    try { setTestResult(await window.multizen.settings.testProxy()); }
     catch (reason) { setError(reason); }
     finally { setBusy(false); }
   }
@@ -79,7 +81,7 @@ export function AppProxySettings({ initialSettings }: { initialSettings?: Pick<A
       <div aria-live="polite" className="mt-2">
         {busy && <p className="text-slate-400">{t("network.busy")}</p>}
         {saved && <p className="text-emerald-400">{t("network.saved")}</p>}
-        {latency !== null && <p className="text-emerald-400">{t("network.connected", { ms: latency })}</p>}
+        {testResult !== null && <AppProxyTestStatus result={testResult} />}
         {!!error && <p role="alert" className="text-red-400">{formatUiError(error, t)}</p>}
       </div>
     </section>

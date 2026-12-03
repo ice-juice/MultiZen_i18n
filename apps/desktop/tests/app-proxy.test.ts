@@ -89,17 +89,46 @@ describe("application update transport", () => {
   });
   it("tests the real update endpoint and cancels the body", async () => {
     const cancel = vi.fn().mockResolvedValue(undefined);
-    network.fetch.mockResolvedValueOnce({ ok: true, body: { cancel } });
-    expect((await testAppProxy()).latencyMs).toBeGreaterThanOrEqual(0);
+    network.fetch.mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(), body: { cancel } });
+    expect(await testAppProxy()).toEqual({ outcome: "ok", httpStatus: 200, latencyMs: expect.any(Number) });
     expect(network.fetch).toHaveBeenCalledWith("https://api.github.com/repos/ice-juice/MultiZen_i18n/releases/latest", expect.objectContaining({ cache: "no-store", signal: expect.any(AbortSignal) }));
     expect(cancel).toHaveBeenCalledOnce();
   });
-  it.each([403, 407, 502])("does not report HTTP %s as a successful test", async (status) => {
-    network.fetch.mockResolvedValueOnce(new Response("failure", { status }));
-    await expect(testAppProxy()).rejects.toMatchObject({ errorCode: "APP_PROXY_TEST_FAILED" });
+  it.each([
+    [204, {}, "ok"],
+    [404, { "x-ratelimit-remaining": "23" }, "release-unavailable"],
+    [403, { "x-ratelimit-remaining": "23" }, "access-denied"],
+    [403, { "x-ratelimit-remaining": "0" }, "rate-limited"],
+    [403, { "retry-after": "60" }, "rate-limited"],
+    [429, {}, "rate-limited"],
+    [407, {}, "proxy-auth-required"],
+    [502, {}, "http-error"],
+  ] as const)("keeps HTTP %s distinct from a failed connection (%s -> %s)", async (status, headers, outcome) => {
+    const response = new Response(status === 204 ? null : '{"message":"status fixture"}', { status, headers });
+    const cancel = response.body ? vi.spyOn(response.body, "cancel") : undefined;
+    network.fetch.mockResolvedValueOnce(response);
+    const result = await testAppProxy();
+    expect(result).toEqual({ outcome, httpStatus: status, latencyMs: expect.any(Number) });
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(network.fetch).toHaveBeenCalledOnce();
+    expect(network.setProxy).not.toHaveBeenCalled();
+    if (cancel) expect(cancel).toHaveBeenCalledOnce();
+  });
+  it("retains the known 404 response when discarding its unused body fails", async () => {
+    network.fetch.mockResolvedValueOnce({ ok: false, status: 404, headers: new Headers(), body: { cancel: vi.fn().mockRejectedValue(Error("cancel failed")) } });
+    expect(await testAppProxy()).toMatchObject({ outcome: "release-unavailable", httpStatus: 404 });
+    expect(network.fetch).toHaveBeenCalledOnce();
   });
   it("does not expose URLs or credentials from low-level errors", async () => {
     network.fetch.mockRejectedValueOnce(new Error("http://user:secret@proxy:80"));
     await expect(testAppProxy()).rejects.toMatchObject({ message: "Update endpoint connection failed", errorCode: "APP_PROXY_TEST_FAILED" });
+    expect(network.fetch).toHaveBeenCalledOnce();
+    expect(network.setProxy).not.toHaveBeenCalled();
+  });
+  it("reports a real request timeout as a connection error without retrying or changing route", async () => {
+    network.fetch.mockRejectedValueOnce(new DOMException("Request timed out", "TimeoutError"));
+    await expect(testAppProxy()).rejects.toMatchObject({ errorCode: "APP_PROXY_TEST_FAILED" });
+    expect(network.fetch).toHaveBeenCalledOnce();
+    expect(network.setProxy).not.toHaveBeenCalled();
   });
 });

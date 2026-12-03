@@ -8,6 +8,7 @@ import { ElectronHttpExecutor } from "electron-updater/out/electronHttpExecutor.
 import type { VlessRuntimeService, XrayLease } from "./xray/VlessRuntimeService";
 import { startRouteBridge, type BridgeHandle } from "./socks5Bridge";
 import { randomUUID } from "node:crypto";
+import type { AppProxyTestResult } from "../shared/appNetwork";
 
 export type AppNetworkSettings = Pick<AppSettings, "appProxyMode" | "appProxyUrl"> & {
   appProxyId?: string;
@@ -314,10 +315,11 @@ export async function appFetch(url: string, options: RequestInit = {}): Promise<
 }
 
 /** Probe only a fixed update endpoint; the renderer cannot supply arbitrary URLs. */
-export async function testAppProxy(): Promise<{ latencyMs: number }> {
+export async function testAppProxy(): Promise<AppProxyTestResult> {
   const started = Date.now();
+  let response: Response;
   try {
-    const response = await appFetch(
+    response = await appFetch(
       "https://api.github.com/repos/ice-juice/MultiZen_i18n/releases/latest",
       {
         headers: { accept: "application/vnd.github+json" },
@@ -325,12 +327,25 @@ export async function testAppProxy(): Promise<{ latencyMs: number }> {
         signal: AbortSignal.timeout(15_000),
       },
     );
-    await response.body?.cancel();
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return { latencyMs: Date.now() - started };
   } catch {
     throw Object.assign(new Error("Update endpoint connection failed"), {
       errorCode: "APP_PROXY_TEST_FAILED",
     });
   }
+  const latencyMs = Date.now() - started;
+  // Only status and documented headers are needed. Discarding the body must
+  // not erase an HTTP response already received or start a second request.
+  await response.body?.cancel().catch(() => {});
+  const httpStatus = response.status;
+  const rateLimited = httpStatus === 429 || (httpStatus === 403 && (
+    response.headers.get("x-ratelimit-remaining") === "0" ||
+    !!response.headers.get("retry-after")?.trim()
+  ));
+  const outcome: AppProxyTestResult["outcome"] = response.ok ? "ok"
+    : httpStatus === 404 ? "release-unavailable"
+    : rateLimited ? "rate-limited"
+    : httpStatus === 403 ? "access-denied"
+    : httpStatus === 407 ? "proxy-auth-required"
+    : "http-error";
+  return { latencyMs, httpStatus, outcome };
 }

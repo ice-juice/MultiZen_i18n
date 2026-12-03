@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createServer as tcpServer, connect as tcpConnect } from 'node:net';
 import { spawn } from 'node:child_process';
@@ -361,8 +361,21 @@ try {
   // stopped candidate to cover an early resolver error before driver creation.
   await call('update_profile', { profile_id: camoufoxProfile.id, search_provider: 'bing' });
   const adoption = JSON.parse(await readFile(join(camoufoxProfile.dataDir, 'engines/camoufox/multizen-search-adoption.json'), 'utf8'));
-  assert.match(adoption.candidateId, /^[A-Za-z0-9._-]+$/);
-  const candidateFile = owned(join(userData, 'camoufox-search-candidates', adoption.candidateId, 'distribution/policies.json'));
+  assert.match(adoption.candidateId, /^152\.0\.4-beta\.30-multizen-search-v1-[a-f0-9]{64}$/);
+  assert.match(adoption.manifestHash, /^[a-f0-9]{64}$/);
+  const compactId = adoption.candidateId.slice(-64); assert.match(compactId, /^[a-f0-9]{64}$/);
+  let candidateDirectory = owned(join(userData, 'camoufox-search-candidates', compactId));
+  try { assert.equal((await stat(candidateDirectory)).isDirectory(), true); }
+  catch (error) {
+    // Only a wholly absent compact directory may use the legacy layout. An
+    // existing invalid/corrupt compact generation must fail before mutation.
+    if (error.code !== 'ENOENT') throw error;
+    candidateDirectory = owned(join(userData, 'camoufox-search-candidates', adoption.candidateId));
+  }
+  const candidateManifestPath = join(candidateDirectory, 'multizen-search-candidate.json');
+  assert.equal(await hash(candidateManifestPath), adoption.manifestHash);
+  assert.equal(JSON.parse(await readFile(candidateManifestPath, 'utf8')).candidateId, adoption.candidateId);
+  const candidateFile = owned(join(candidateDirectory, 'distribution/policies.json'));
   const original = await readFile(candidateFile);
   try {
     await writeFile(candidateFile, Buffer.concat([original, Buffer.from('\n ')]));

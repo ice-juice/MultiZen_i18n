@@ -11,7 +11,7 @@ import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { sanitizeStartUrl } from "./startPage";
 import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
-import { prepareCamoufoxSearch, resolveAdoptedCamoufoxSearchCandidate, type PreparedCamoufoxSearch } from "./search/camoufoxSearch";
+import { prepareCamoufoxSearch, resolveAdoptedCamoufoxSearchCandidate, assertCamoufoxSearchLaunchPath, type PreparedCamoufoxSearch } from "./search/camoufoxSearch";
 
 /**
  * BrowserDriver for the Firefox-family engine (Camoufox). Drives the browser
@@ -256,6 +256,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       if (search.executablePath) opts.executablePath = search.executablePath;
       if (search.firefoxUserPrefs) opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...search.firefoxUserPrefs };
       if (search.browserEnv) opts.env = { ...opts.env, ...search.browserEnv };
+      assertCamoufoxSearchLaunchPath(opts.executablePath!);
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
       this.setSearchState(profileId, {

@@ -10,7 +10,7 @@ import { ProfileNetworkSection } from "../src/renderer/src/components/network/Pr
 import { ProxyManagement } from "../src/renderer/src/components/screens/ProxyManagement";
 import type { ProfileNetwork } from "@multizen/types";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 const a = { id: "a", revision: 1, name: "Front", type: "https", host: "a.invalid", port: 443, hasAuth: false, usage: [] };
 const b = { id: "b", revision: 2, name: "Exit", type: "socks5", host: "b.invalid", port: 1080, hasAuth: true, usage: [] };
 async function setup() {
@@ -73,4 +73,36 @@ it("program proxy selection survives catalog notifications and can return to dir
   expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await waitFor(() => expect(settings.update).toHaveBeenCalledWith({ appProxyMode: "catalog", appProxyId: "a" }));
+});
+
+it.each([
+  [404, "release-unavailable", "releaseUnavailable"],
+  [403, "access-denied", "accessDenied"],
+  [429, "rate-limited", "rateLimited"],
+  [407, "proxy-auth-required", "proxyAuthRequired"],
+  [502, "http-error", "httpError"],
+] as const)("program network shows HTTP %s meaning without rewriting the catalog route", async (httpStatus, outcome, key) => {
+  const { settings, mount } = await setup();
+  settings.get.mockResolvedValue({ appProxyMode: "catalog", appProxyUrl: "", appProxyId: "a" });
+  settings.testProxy.mockResolvedValue({ httpStatus, outcome, latencyMs: 56 });
+  mount(<ProxyManagement initialTab="program" />);
+  const button = await screen.findByRole("button", { name: "测试更新连接" });
+  await waitFor(() => expect(button.closest("fieldset")?.disabled).toBe(false));
+  fireEvent.click(button);
+  const result = await screen.findByRole("status");
+  expect(result.textContent).toBe(resources["zh-CN"].settings.network[key].replace("{{status}}", String(httpStatus)).replace("{{ms}}", "56"));
+  expect(result.className).toContain("text-amber-300");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
+  expect(settings.update).not.toHaveBeenCalled(); expect(settings.testProxy).toHaveBeenCalledOnce();
+});
+
+it("program network still shows transport failure as an error", async () => {
+  const { settings, mount } = await setup();
+  settings.testProxy.mockRejectedValue({ errorCode: "APP_PROXY_TEST_FAILED" });
+  mount(<ProxyManagement initialTab="program" />);
+  const button = await screen.findByRole("button", { name: "测试更新连接" });
+  await waitFor(() => expect(button.closest("fieldset")?.disabled).toBe(false)); fireEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toBe(resources["zh-CN"].errors.APP_PROXY_TEST_FAILED);
+  expect(screen.queryByRole("status")).toBeNull(); expect(settings.update).not.toHaveBeenCalled();
 });

@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { AppProxyTestResult } from "../shared/appNetwork";
 import type {
   CreateProfileInput,
   ProfileId,
@@ -167,7 +168,7 @@ const api = {
     },
   },
   settings: {
-    testProxy: (): Promise<{ latencyMs: number }> => invokeUi("settings:testProxy"),
+    testProxy: (): Promise<AppProxyTestResult> => invokeUi("settings:testProxy"),
     get: (): Promise<AppSettings> => ipcRenderer.invoke("settings:get"),
     update: (patch: Partial<AppSettings>): Promise<AppSettings> =>
       invokeUi("settings:update", patch),
