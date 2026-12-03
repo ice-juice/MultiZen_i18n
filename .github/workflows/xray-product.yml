@@ -52,7 +52,8 @@ jobs:
     # Mac: existing 90 + four-stage roundtrip 25 minutes.
     # Each target adds 20 minutes for bounded receipt/API/retention work.
     # Mac adds 25+15 minutes for independent D preparation/runtime and 10 minutes for its admission/gates.
-    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 105 || 185 }}
+    # The separate preprovisioned Keychain gate adds up to 55 minutes on Mac.
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 105 || 240 }}
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +80,8 @@ jobs:
       YARN_ENABLE_GLOBAL_CACHE: 'false'
       PYTHONDONTWRITEBYTECODE: '1'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # First validate the native fixture and restoration before enabling business mode.
+      M6_MAC_KEYCHAIN_MODE: gate
     steps:
       - uses: actions/checkout@v5
         env:
@@ -268,7 +271,7 @@ jobs:
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/compatibility/posix/test_ciphertext.py
       - name: Run genuine Mac A B A B with one account and preserved credentials
         id: mac_roundtrip
-        if: ${{ startsWith(matrix.platform, 'darwin-') && success() && steps.mac_a_gate.outcome == 'success' }}
+        if: ${{ startsWith(matrix.platform, 'darwin-') && env.M6_MAC_KEYCHAIN_MODE == 'off' && success() && steps.mac_a_gate.outcome == 'success' }}
         timeout-minutes: 25
         run: >-
           node scripts/xray-cross-platform/m6/compatibility/posix/run-macos-roundtrip.mjs
@@ -296,11 +299,45 @@ jobs:
         id: m6_mac_disabled_prepare
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_test.outcome == 'success' }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs prepare
+      - name: Check the private Keychain fixture and bounded recovery contracts
+        id: mac_keychain_test
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'gate' && steps.keychain_sdk_probe.outcome == 'success' && steps.mac_a_gate.outcome == 'success' && steps.m6_mac_disabled_prepare.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.test.mjs
+          "$PRODUCT_PYTHON" -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/posix -p 'test_keychain*.py'
+      - name: Validate real native Keychain access and restoration for exact A B D builds
+        id: mac_keychain_fixture
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'gate' && steps.mac_keychain_test.outcome == 'success' }}
+        timeout-minutes: 60
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs gate
+      - name: Independently recover or confirm the exact owned Keychain lease
+        id: mac_keychain_recovery
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.mac_keychain_fixture.outcome != 'skipped' }}
+        timeout-minutes: 6
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs recover
+      - name: Upload only Keychain fixture identity and recovery reports
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.mac_keychain_fixture.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-fixture-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fixture/${{ matrix.platform }}/environment.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fixture/${{ matrix.platform }}/fixture.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fixture/${{ matrix.platform }}/recovery.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require the selected native Keychain gate and independent recovery
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'gate' }}
+        env:
+          FIXTURE_OUTCOME: ${{ steps.mac_keychain_fixture.outcome }}
+          RECOVERY_OUTCOME: ${{ steps.mac_keychain_recovery.outcome }}
+        run: test "$FIXTURE_OUTCOME" = success && test "$RECOVERY_OUTCOME" = success
       - name: Run Mac B D B without replacing crypto or account settings
-        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_prepare.outcome == 'success' }}
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'off' && steps.m6_mac_disabled_prepare.outcome == 'success' }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs run
       - name: Verify independent Mac disabled-policy runtime gate
-        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'off' && steps.m6_mac_disabled_record.outcome == 'success' }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs gate
       - name: Select bounded Mac disabled-policy evidence
         id: m6_mac_disabled_collect
@@ -310,7 +347,7 @@ jobs:
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_collect.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: xray-m6-mac-disabled-${{ matrix.platform }}-${{ github.run_attempt }}
+          name: xray-m6-mac-disabled-${{ env.M6_MAC_KEYCHAIN_MODE == 'gate' && 'preparation-' || '' }}${{ matrix.platform }}-${{ github.run_attempt }}
           path: |
             scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.json
             scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.log

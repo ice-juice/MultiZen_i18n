@@ -2,6 +2,8 @@
 
 `KEYCHAIN-FIXTURE-PLAN.md` 第 8 节六项选择已获 root 评审通过。此处交付独立 fixture 与最小接入片段；本文件不表示原生 Keychain 或业务兼容性已经通过。既有 product/release/workflow、roundtrip 与 disabled runner 本轮未由该实现直接修改。
 
+root 已接入下述业务 hooks，并将下一验证候选固定为 `M6_MAC_KEYCHAIN_MODE=gate`：完成真实 A/B/D 构建后，只运行 K2 原生夹具及独立 `recover`。普通账户的 A-B-A-B/B-D-B 不在这一新场景中重复执行；D 的上传名称明确为 preparation，不能据此取得数据兼容性或发布通过。业务模式仍未启用。
+
 ## 当前证据
 
 - Windows 上完成纯契约与租约决策测试、JS/Python 语法检查；不代表 macOS 编译、Keychain、PTY、实际恢复或业务循环通过。
@@ -96,6 +98,7 @@ await keychainHooks.finish();
 - `posix/evidence/keychain-fixture/<target>/fixture.json` 和 `environment.json` 是本场景的白名单产物。失败报告保留非秘密的最近原生配置/ACL观察、编译/契约诊断和失败的 safeStorage probe；不上传私有 Keychain、原始密码/PTY、数据库、`.runtime` 或包。
 - A-B-A-B 产物使用 `posix/evidence/keychain-roundtrip/<target>/`，避免覆盖普通账户输出。D 保持其已有 `evidence/<target>/runtime.json`，因此该新 run 不再另外先跑同一 D runtime；报告内必须保留新场景标签，root 上传/导入时分别标识。
 - 外层未知退出仍 FAIL。`environment.json.runDirectory` 可供独立恢复步骤调用：`<PRODUCT_PYTHON> -B .../mac-keychain-lease.py recover <runDirectory>/config.json`。恢复入口拒绝仍在运行的 owner；已完成场景会再次读取系统配置确认。它不是跨机器或另一个 job 的恢复工具。
+- 工作流使用固定 Node 入口 `keychain-fixture-ci.mjs recover`，从当前 target 的固定环境报告验证同一 run/attempt/source、规范 UUID 目录、config/helper 摘要和原配置，再调用上述 Python 恢复；全部前后核验共享 300 秒期限。结果单独写 `recovery.json`，不会修改原 `fixture.status`。缺环境仅记 NOT_REQUIRED；存在环境但 journal 缺失、owner 仍活、已有失败 cleanup 或未知进程均不能取得恢复通过。
 - 本轮交付包含生命周期中断后的保守恢复实现和纯逻辑测试；**完整原生故障注入矩阵尚未执行**。K2 应在两个 Mac 架构运行并检查恢复报告。首次系统项创建、真实 login 升级、Developer ID、公证、macOS 13 与真实用户免提示均未覆盖。
 
 本地检查：

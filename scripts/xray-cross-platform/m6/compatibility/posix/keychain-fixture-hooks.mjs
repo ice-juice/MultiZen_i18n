@@ -9,7 +9,7 @@ const here=dirname(fileURLToPath(import.meta.url));
 export const FIXTURE_SOURCE_FILES=Object.freeze(['mac-keychain-fixture.c','mac-keychain-compile.mjs','mac-keychain-lease.py',
   'mac-keychain-partition-pty.py','mac-keychain-child.py','keychain-fixture-contract.mjs','keychain-fixture-contract.test.mjs',
   'keychain-fixture-verify.mjs','keychain-fixture-probe.mjs','keychain-fixture-hooks.mjs','keychain-fixture-ci.mjs',
-  'test_keychain_lease.py','mac-storage-diagnostics.mjs']);
+  'test_keychain_lease.py','keychain-fixture-ci.test.mjs','mac-storage-diagnostics.mjs']);
 export async function attachKeychainFixture(report,expectedStages) {
   const path=process.env.M6_KEYCHAIN_FIXTURE_CONFIG;
   if(!path)return {beforeStage:async()=>{},afterStage:async()=>{},finish:async()=>{}};
