@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "status": "FAIL",
+  "platformKey": "win32-x64",
+  "node": "v22.23.5",
+  "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+  "hostSha256": "621eaf0b38a8ccacd989701417a1472137b1744e1e80b3aa232a4cf01cef0ae6",
+  "checks": [
+    {
+      "name": "real asset preflight returns the canonical platform with fixture storage",
+      "passed": true,
+      "evidence": {
+        "version": "26.11.9",
+        "platform": "win32-x64",
+        "integrity": true,
+        "loopback": true,
+        "storage": true
+      }
+    },
+    {
+      "name": "supervised native enable publishes the actual endpoint and independent consumers share it",
+      "passed": false,
+      "errorCode": "XRAY_CHECK_TIMEOUT"
+    },
+    {
+      "name": "node revision remains pending until a new owned generation is started",
+      "passed": false,
+      "errorCode": "XRAY_NOT_READY"
+    },
+    {
+      "name": "draft native test leaves the independently enabled instance running",
+      "passed": false,
+      "errorCode": "XRAY_NOT_READY"
+    },
+    {
+      "name": "native host death aborts leases, reports crash and preserves enabled restore intent",
+      "passed": false,
+      "errorCode": "XRAY_NOT_READY"
+    },
+    {
+      "name": "new service restores saved enabled intent and shutdown preserves it after confirmed cleanup",
+      "passed": false,
+      "errorCode": "Error"
+    }
+  ],
+  "sourceSha256": {
+    "VlessRuntimeService.ts": "bd7f240bfc787f3f5a44aa263a937787893a14a3038f266642bdf0de08c9e88d",
+    "config.ts": "5ebe28a09d9a28bb9a88649c4fe9b73018dbd4ced888257023ec1f27616ff673",
+    "XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "XrayAssetVerifier.ts": "1f8986405681628624ad0c366c54b023a2d15ce7f96ecf7237777189c0d968d4",
+    "XrayPlatform.ts": "240e693db348b33a92b4be0323e91547bf2795b2db26779f9b89a6984a040ca0",
+    "XrayReleasePolicy.ts": "54ca3bc3f7283b57a8ad4ea95278591256e2b39fa73f9101d8e412ba82490c46"
+  },
+  "harnessSha256": "f3e08dacb7c446141b419616bfd7773e55c6fbb59b05b99ca813d60b7c0d4c94",
+  "limitations": [
+    "Build Node integration, not packaged Electron/browser acceptance",
+    "Catalog and encryption provider are fixtures, not SQLite or system key-store acceptance",
+    "Native readiness and lifecycle only; synthetic VLESS destination receives no application traffic",
+    "Synthetic macOS manifest signing mode is not signature acceptance"
+  ]
+}

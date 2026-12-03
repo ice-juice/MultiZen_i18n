@@ -1,0 +1,21 @@
+# M2 Windows host acceptance
+
+Run in native Windows from `<project>` using Node 22 and the prepared official core:
+
+```text
+node scripts/xray-cross-platform/m2/windows-host/run.mjs --host <prepared-stage>/host-build/XrayHost.exe --core <prepared-stage>/upstream/xray.exe --output <new-test-output-directory> --repeats 20
+```
+
+The output directory must not exist. The suite uses the installed .NET Framework C# compiler to build an isolated child fixture. Real-core scenarios use the pinned upstream executable and blackhole outbound; they issue only local SOCKS negotiation. Controlled fixtures cover byte boundaries, delayed exit, a blocked configuration reader, output suppression, stripped inherited environment, and a descendant left for Job cleanup. Their result is not represented as official-core behavior.
+
+The receipt records actual host/core/source hashes, per-scenario results and repetition count. Six abnormal-exit combinations cover parent or host death before configuration, during check and after serve-ready. Each combination repeats 20 times by default and checks the saved PID/start identities and owned port release. An unrelated child stays alive throughout these tests.
+
+The host requires Windows 10+ `PROC_THREAD_ATTRIBUTE_JOB_LIST`. Kernel process creation assigns the core to its kill-on-close Job atomically; `CREATE_SUSPENDED` additionally delays execution until host-side handles are retained. Failure to establish supervision returns code 4 without falling back to an unsupervised launch. `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` permits only the three child stdio pipe ends, and the core gets only the small required Windows environment. Unicode host/core paths and an explicitly nested outer Job are exercised.
+
+An isolated host fixture compiles the same source with `XRAY_HOST_TEST_HOOKS`. It pauses immediately before kernel creation, immediately after creation inside the Job, before resume, and immediately after resume. Each pause is killed 20 times. The created-child identity is inspected before the kill and verified stopped afterward, including when it was still suspended. The fixture also creates an extra inheritable event that the child must not receive and injects unavailable Job supervision to verify the failure path. The production binary is checked to contain no test-hook environment key. These are controlled user-space boundary injections around the real kernel API, not a modification of that API or a claimed old-Windows compatibility test.
+
+The synthetic configuration canary is checked against actual host/core command lines, captured output, inherited core environment and the owned test-output files. The source constructs pipes directly; arbitrary machine-wide memory or disk scans are not part of this evidence. Product installation, signed packaging and GUI acceptance remain separate milestones.
+
+The legacy three-argument entry must emit exactly one `{ready,pid}` event. The explicit `--serve` and `--check` entries emit `started` with host/core identities before configuration. Serve later emits `ready`; successful check emits `checked` only after core and Job cleanup. `--inspect` observes one saved identity without terminating it. Windows protocol 1 has no `terminated` event, so application cleanup also observes process exit and owned identities. Windows stdout uses CRLF, including the legacy entry. Configuration stdin remains strict single-line UTF-8 plus LF; CR, NUL, invalid UTF-8, over 65536 bytes and additional data are rejected.
+
+`LegacyHost.cs` is an unmodified byte-for-byte export of `apps/desktop/resources/xray/XrayHost.cs` from commit `fe2117eb7c098d8b76669cf8be5197055277b9d1`, before the M2 host replacement. Its SHA-256 is `e51f247b0002f69c6902f915137ea7b5979b9a14d872915dba19997b5fdb0a49`. The local attributes file prevents newline conversion of this immutable source. Native Windows CI compiles it independently into the task stage's `legacy-host/XrayHost.exe` and records both source and resulting binary digests. The adapter compatibility check uses that historic implementation, which has no new version/check/inspect protocol. This fixture is never copied into production resources, and no compiled legacy binary is committed.

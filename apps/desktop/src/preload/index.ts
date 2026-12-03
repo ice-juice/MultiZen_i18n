@@ -12,7 +12,7 @@ import type { ActivityEvent } from "@multizen/mcp-server";
 import type { AppSettings } from "@multizen/settings-store";
 import type { LanguageSnapshot, UiLanguage, UiErrorDetails, UiErrorEnvelope } from "../shared/i18n/types";
 import { UI_ERROR_MESSAGE_PREFIX } from "../shared/i18n/types";
-import type {VlessInput,VlessSummary,XrayInstance,XrayState} from "@multizen/types";
+import type {VlessInput,VlessSummary,XrayInstance,XrayState,XrayCapabilities,XrayPreflightResult} from "@multizen/types";
 import type { CatalogProxyInput, CatalogProxySummary, ProxyUsage, ProfileNetwork, NetworkRouteSummary, ProfileNetworkState } from "@multizen/types";
 import type { StartupStatus } from "../shared/startup";
 import type { AutomationProfileStatus, JevUiStatus, RuleEditorMethod, RuleEditorResult,
@@ -167,6 +167,7 @@ const api = {
       invokeUi("settings:update", patch),
   },
   xray: {
+    capabilities:():Promise<XrayCapabilities>=>invokeUi("xray:capabilities"),
     testNode:(input:VlessInput,id?:string):Promise<{geo:ProxyGeoResult}>=>invokeUi("xray:testNode",input,id),
     onChanged:(callback:()=>void):(()=>void)=>{const listener=()=>callback();ipcRenderer.on("xray:changed",listener);return()=>ipcRenderer.off("xray:changed",listener);},
     nodes:():Promise<VlessSummary[]>=>invokeUi("xray:nodes"),
@@ -177,7 +178,7 @@ const api = {
     create:(name:string,proxyId:string):Promise<XrayInstance>=>invokeUi("xray:create",name,proxyId),
     delete:(id:string):Promise<void>=>invokeUi("xray:delete",id),
     action:(id:string,action:"enable"|"disable"|"restart"):Promise<void>=>invokeUi("xray:action",id,action),
-    preflight:():Promise<{version:string;platform:string;integrity:boolean;loopback:boolean;storage:boolean}>=>invokeUi("xray:preflight"),
+    preflight:():Promise<XrayPreflightResult>=>invokeUi("xray:preflight"),
     test:(id:string):Promise<{geo:ProxyGeoResult}>=>invokeUi("xray:test",id),
   },
   network: {

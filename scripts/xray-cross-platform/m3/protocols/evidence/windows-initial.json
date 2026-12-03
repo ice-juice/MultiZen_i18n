@@ -1,0 +1,1198 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_M3_NATIVE_PROTOCOLS",
+  "scope": "M3 native protocol/runtime integration only; no packaged Electron or real-browser acceptance",
+  "platformKey": "win32-x64",
+  "node": "v22.23.5",
+  "version": "26.11.9",
+  "entryProtocol": "socks5",
+  "manifestSha256": "621061189c6c0594ea4d2bf395c7d19608da6c7de145a63b77cacbabde4bba33",
+  "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+  "hostSha256": "9e364ffdd25c08b566c42a6a9fd2beb4c3fadfc79eb3dc3066005aee7f8832e6",
+  "sourceSha256": {
+    "runtime": "a3182d2fe4d58731c98fd05b3c4a03a04afc62b856b2a9df25e5d97dc208801e",
+    "adapter": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "config": "5ebe28a09d9a28bb9a88649c4fe9b73018dbd4ced888257023ec1f27616ff673",
+    "verifier": "1f8986405681628624ad0c366c54b023a2d15ce7f96ecf7237777189c0d968d4",
+    "tunnel": "5e5ba160b7ee95a74a164f40c59d19f86ccb867c8e910872ed1ac8c484f343a5",
+    "peers": "4823cc5f46472f940012faf6f820fe45cb21a356d885ef57ed14aef0ce5f96cd",
+    "fixture": "6660c12cd132b423f1a284deff5ac252c1ccf2d09f4d78b24fe78e1123c9bfa3",
+    "harness": "7ced418aa414923b0cb89f8e4654e26c88f4e020e00d1f705507c95f8a695d28"
+  },
+  "requiredChecks": [
+    "tls:handshake_payload",
+    "tls:chain_http_plain",
+    "tls:chain_http_auth",
+    "tls:chain_http_wrong_password",
+    "tls:chain_socks5_plain",
+    "tls:chain_socks5_auth",
+    "tls:chain_socks5_wrong_password",
+    "tls:wrong_uuid",
+    "tls:wrong_certificate",
+    "tls:wrong_sni",
+    "ws:handshake_payload",
+    "ws:chain_http_plain",
+    "ws:chain_http_auth",
+    "ws:chain_http_wrong_password",
+    "ws:chain_socks5_plain",
+    "ws:chain_socks5_auth",
+    "ws:chain_socks5_wrong_password",
+    "ws:wrong_uuid",
+    "ws:wrong_certificate",
+    "ws:wrong_sni",
+    "reality:handshake_payload",
+    "reality:chain_http_plain",
+    "reality:chain_http_auth",
+    "reality:chain_http_wrong_password",
+    "reality:chain_socks5_plain",
+    "reality:chain_socks5_auth",
+    "reality:chain_socks5_wrong_password",
+    "reality:wrong_uuid",
+    "reality:wrong_key",
+    "reality:wrong_short_id",
+    "reality:wrong_sni",
+    "tls-vision:handshake_payload",
+    "tls-vision:chain_http_plain",
+    "tls-vision:chain_http_auth",
+    "tls-vision:chain_http_wrong_password",
+    "tls-vision:chain_socks5_plain",
+    "tls-vision:chain_socks5_auth",
+    "tls-vision:chain_socks5_wrong_password",
+    "tls-vision:wrong_uuid",
+    "reality-vision:handshake_payload",
+    "reality-vision:chain_http_plain",
+    "reality-vision:chain_http_auth",
+    "reality-vision:chain_http_wrong_password",
+    "reality-vision:chain_socks5_plain",
+    "reality-vision:chain_socks5_auth",
+    "reality-vision:chain_socks5_wrong_password",
+    "reality-vision:wrong_uuid",
+    "shared_three_instances_six_consumers",
+    "protected_stop_restart",
+    "pending_revision_immutable",
+    "zero_reference_retention",
+    "restart_generation_revision",
+    "core_death_invalidates_lease",
+    "crash_other_instance_preserved",
+    "credential_and_cleanup_boundary"
+  ],
+  "checks": [
+    {
+      "name": "tls:handshake_payload",
+      "passed": true,
+      "durationMs": 12,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09"
+      }
+    },
+    {
+      "name": "tls:chain_http_plain",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls:chain_http_auth",
+      "passed": true,
+      "durationMs": 12,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls:chain_http_wrong_password",
+      "passed": true,
+      "durationMs": 8,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "tls:chain_socks5_plain",
+      "passed": true,
+      "durationMs": 10,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls:chain_socks5_auth",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls:chain_socks5_wrong_password",
+      "passed": true,
+      "durationMs": 7,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "tls:wrong_uuid",
+      "passed": true,
+      "durationMs": 1326,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "tls:wrong_certificate",
+      "passed": true,
+      "durationMs": 3346,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "tls:wrong_sni",
+      "passed": true,
+      "durationMs": 3345,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "ws:handshake_payload",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09"
+      }
+    },
+    {
+      "name": "ws:chain_http_plain",
+      "passed": true,
+      "durationMs": 12,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "ws:chain_http_auth",
+      "passed": true,
+      "durationMs": 13,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "ws:chain_http_wrong_password",
+      "passed": true,
+      "durationMs": 7,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "ws:chain_socks5_plain",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "ws:chain_socks5_auth",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "ws:chain_socks5_wrong_password",
+      "passed": true,
+      "durationMs": 10,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "ws:wrong_uuid",
+      "passed": true,
+      "durationMs": 1344,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "ws:wrong_certificate",
+      "passed": true,
+      "durationMs": 3353,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "ws:wrong_sni",
+      "passed": true,
+      "durationMs": 3351,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality:handshake_payload",
+      "passed": true,
+      "durationMs": 8,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09"
+      }
+    },
+    {
+      "name": "reality:chain_http_plain",
+      "passed": true,
+      "durationMs": 12,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality:chain_http_auth",
+      "passed": true,
+      "durationMs": 10,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality:chain_http_wrong_password",
+      "passed": true,
+      "durationMs": 9,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality:chain_socks5_plain",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality:chain_socks5_auth",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality:chain_socks5_wrong_password",
+      "passed": true,
+      "durationMs": 9,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality:wrong_uuid",
+      "passed": true,
+      "durationMs": 1337,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality:wrong_key",
+      "passed": true,
+      "durationMs": 3415,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality:wrong_short_id",
+      "passed": true,
+      "durationMs": 3387,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality:wrong_sni",
+      "passed": true,
+      "durationMs": 3402,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "tls-vision:handshake_payload",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09"
+      }
+    },
+    {
+      "name": "tls-vision:chain_http_plain",
+      "passed": true,
+      "durationMs": 12,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls-vision:chain_http_auth",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls-vision:chain_http_wrong_password",
+      "passed": true,
+      "durationMs": 6,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "tls-vision:chain_socks5_plain",
+      "passed": true,
+      "durationMs": 9,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls-vision:chain_socks5_auth",
+      "passed": true,
+      "durationMs": 10,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "tls-vision:chain_socks5_wrong_password",
+      "passed": true,
+      "durationMs": 8,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "tls-vision:wrong_uuid",
+      "passed": true,
+      "durationMs": 1269,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality-vision:handshake_payload",
+      "passed": true,
+      "durationMs": 8,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09"
+      }
+    },
+    {
+      "name": "reality-vision:chain_http_plain",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality-vision:chain_http_auth",
+      "passed": true,
+      "durationMs": 11,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality-vision:chain_http_wrong_password",
+      "passed": true,
+      "durationMs": 7,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality-vision:chain_socks5_plain",
+      "passed": true,
+      "durationMs": 10,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality-vision:chain_socks5_auth",
+      "passed": true,
+      "durationMs": 12,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09",
+        "remoteHostnamePreserved": true
+      }
+    },
+    {
+      "name": "reality-vision:chain_socks5_wrong_password",
+      "passed": true,
+      "durationMs": 7,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "NETWORK_EXIT_AUTH_FAILED",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "reality-vision:wrong_uuid",
+      "passed": true,
+      "durationMs": 1352,
+      "evidence": {
+        "rejected": true,
+        "errorCode": "Error",
+        "targetPayloadBytes": 0
+      }
+    },
+    {
+      "name": "shared_three_instances_six_consumers",
+      "passed": true,
+      "durationMs": 67,
+      "evidence": {
+        "instances": 3,
+        "consumers": 6,
+        "entryProtocol": "socks5"
+      }
+    },
+    {
+      "name": "protected_stop_restart",
+      "passed": true,
+      "durationMs": 1
+    },
+    {
+      "name": "pending_revision_immutable",
+      "passed": true,
+      "durationMs": 0
+    },
+    {
+      "name": "zero_reference_retention",
+      "passed": true,
+      "durationMs": 0
+    },
+    {
+      "name": "restart_generation_revision",
+      "passed": true,
+      "durationMs": 1370
+    },
+    {
+      "name": "core_death_invalidates_lease",
+      "passed": true,
+      "durationMs": 29,
+      "evidence": {
+        "generationInvalidated": true
+      }
+    },
+    {
+      "name": "crash_other_instance_preserved",
+      "passed": true,
+      "durationMs": 27,
+      "evidence": {
+        "bytes": 128763,
+        "sha256": "affaf2360654a76a7bfc8287f901fc249b5291a46d654b259c08065ef79e8c09"
+      }
+    },
+    {
+      "name": "credential_and_cleanup_boundary",
+      "passed": true,
+      "durationMs": 3,
+      "evidence": {
+        "fixturePeersStopped": 6,
+        "supervisedClientsStopped": 21,
+        "credentialAbsentFromReport": true
+      }
+    }
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 50720,
+      "stopped": true,
+      "stdoutBytes": 468,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 334,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 6
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 98368,
+      "stopped": true,
+      "stdoutBytes": 696,
+      "stderrBytes": 1179,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 70,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 6
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 92560,
+      "stopped": true,
+      "stdoutBytes": 628,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 82,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 7
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 26368,
+      "stopped": true,
+      "stdoutBytes": 468,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 90,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 6
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 86120,
+      "stopped": true,
+      "stdoutBytes": 628,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 77,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 7
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 101276,
+      "stopped": true,
+      "stdoutBytes": 628,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 65,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 7
+    }
+  ],
+  "productionProcesses": [
+    {
+      "role": "production-supervised-client",
+      "generation": "769eb3a1-85c9-40d9-8952-06ba88fb94ef",
+      "corePid": 94700,
+      "roles": {
+        "host": {
+          "pid": 17840,
+          "start": "134407438834200025"
+        },
+        "core": {
+          "pid": 94700,
+          "start": "134407438835262267"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 50702
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "ddbec254-6c19-4824-852f-86a13d9237b3",
+      "corePid": 103976,
+      "roles": {
+        "host": {
+          "pid": 89624,
+          "start": "134407438846942275"
+        },
+        "core": {
+          "pid": 103976,
+          "start": "134407438848027487"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 60760
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "b90ab746-9981-40d5-badd-158f0599c100",
+      "corePid": 102760,
+      "roles": {
+        "host": {
+          "pid": 92056,
+          "start": "134407438860009756"
+        },
+        "core": {
+          "pid": 102760,
+          "start": "134407438861062773"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 58863
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "be776e2a-6c82-4476-b241-391e5dc05e22",
+      "corePid": 103628,
+      "roles": {
+        "host": {
+          "pid": 82784,
+          "start": "134407438893649202"
+        },
+        "core": {
+          "pid": 103628,
+          "start": "134407438894693905"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 49815
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "79e8b6d6-0516-4a2b-a9e6-2a3255234679",
+      "corePid": 35012,
+      "roles": {
+        "host": {
+          "pid": 77276,
+          "start": "134407438929959241"
+        },
+        "core": {
+          "pid": 35012,
+          "start": "134407438931033002"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 57953
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "85c34a69-e2a0-4ac3-a061-3c04897d2d35",
+      "corePid": 95456,
+      "roles": {
+        "host": {
+          "pid": 103264,
+          "start": "134407438942765347"
+        },
+        "core": {
+          "pid": 95456,
+          "start": "134407438943875492"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 57985
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "4a9ead34-c1c3-4bdc-95ad-55ad8279a89f",
+      "corePid": 40584,
+      "roles": {
+        "host": {
+          "pid": 89124,
+          "start": "134407438956180138"
+        },
+        "core": {
+          "pid": 40584,
+          "start": "134407438957182912"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 64232
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "f345eebe-72af-42b5-bcfd-1881f8a408f5",
+      "corePid": 87292,
+      "roles": {
+        "host": {
+          "pid": 98356,
+          "start": "134407438989700669"
+        },
+        "core": {
+          "pid": 87292,
+          "start": "134407438990732479"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 62211
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "2882cbef-1f03-4b92-b743-5de204af5c5e",
+      "corePid": 84268,
+      "roles": {
+        "host": {
+          "pid": 101112,
+          "start": "134407439026228088"
+        },
+        "core": {
+          "pid": 84268,
+          "start": "134407439027338136"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 53927
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "14ee3337-70d6-4edd-adec-a95b13829cb3",
+      "corePid": 87160,
+      "roles": {
+        "host": {
+          "pid": 99748,
+          "start": "134407439039199743"
+        },
+        "core": {
+          "pid": 87160,
+          "start": "134407439040248725"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 63238
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "c28933db-e9fe-43de-968c-386a7b732d0f",
+      "corePid": 100472,
+      "roles": {
+        "host": {
+          "pid": 103212,
+          "start": "134407439052513978"
+        },
+        "core": {
+          "pid": 100472,
+          "start": "134407439053559229"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 61760
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "efd82a25-f3e6-4341-aba9-9a92ab78bf1a",
+      "corePid": 102264,
+      "roles": {
+        "host": {
+          "pid": 97384,
+          "start": "134407439086286335"
+        },
+        "core": {
+          "pid": 102264,
+          "start": "134407439087370371"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 56385
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "465f0968-fb53-486f-bb86-829f7c0fb232",
+      "corePid": 93348,
+      "roles": {
+        "host": {
+          "pid": 2904,
+          "start": "134407439120713482"
+        },
+        "core": {
+          "pid": 93348,
+          "start": "134407439121775350"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 62301
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "6bb7e666-9aad-437a-9b1f-f004a91502f8",
+      "corePid": 83620,
+      "roles": {
+        "host": {
+          "pid": 9680,
+          "start": "134407439157995367"
+        },
+        "core": {
+          "pid": 83620,
+          "start": "134407439159785737"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 59120
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "74ff60d1-451a-49e2-9028-be36bc4b0c2a",
+      "corePid": 50044,
+      "roles": {
+        "host": {
+          "pid": 100008,
+          "start": "134407439171809150"
+        },
+        "core": {
+          "pid": 50044,
+          "start": "134407439172850428"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 55581
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "1723cc8c-9f9e-4d42-b484-22a077a1bb43",
+      "corePid": 102380,
+      "roles": {
+        "host": {
+          "pid": 92888,
+          "start": "134407439187935368"
+        },
+        "core": {
+          "pid": 102380,
+          "start": "134407439188987015"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 55052
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "ec099c41-2b84-4752-8850-014d5c867f98",
+      "corePid": 87824,
+      "roles": {
+        "host": {
+          "pid": 93744,
+          "start": "134407439200578836"
+        },
+        "core": {
+          "pid": 87824,
+          "start": "134407439201604576"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 55091
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "49605033-d658-4a6d-a7d5-a8174cc76359",
+      "corePid": 89412,
+      "roles": {
+        "host": {
+          "pid": 91448,
+          "start": "134407439218666250"
+        },
+        "core": {
+          "pid": 89412,
+          "start": "134407439219974697"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 50637
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "HOST_EXITED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "8898e373-7903-4d4f-abdb-a983461df440",
+      "corePid": 100428,
+      "roles": {
+        "host": {
+          "pid": 88680,
+          "start": "134407439218606994"
+        },
+        "core": {
+          "pid": 100428,
+          "start": "134407439220227458"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 50636
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "72421ed5-c94c-4f66-9c69-54eeced21c5a",
+      "corePid": 70124,
+      "roles": {
+        "host": {
+          "pid": 80400,
+          "start": "134407439232040298"
+        },
+        "core": {
+          "pid": 70124,
+          "start": "134407439233099987"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 50641
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    },
+    {
+      "role": "production-supervised-client",
+      "generation": "ad96c129-3ea7-4410-bacf-7ec486bd93e1",
+      "corePid": 101432,
+      "roles": {
+        "host": {
+          "pid": 97696,
+          "start": "134407439246344451"
+        },
+        "core": {
+          "pid": 101432,
+          "start": "134407439247490742"
+        },
+        "guardian": null
+      },
+      "endpoint": {
+        "type": "socks5",
+        "host": "127.0.0.1",
+        "port": 62162
+      },
+      "cleanupConfirmed": true,
+      "stopped": true,
+      "reason": "STOP_REQUESTED"
+    }
+  ],
+  "trustBoundary": {
+    "tlsFixtureCaOnly": true,
+    "allowInsecure": false,
+    "systemCaModified": false,
+    "realityUsesUnmodifiedProductionBuilder": true,
+    "capabilitiesOverridden": false,
+    "directlySpawnedCoresAreTestPeersOnly": true
+  },
+  "cleanupErrors": []
+}

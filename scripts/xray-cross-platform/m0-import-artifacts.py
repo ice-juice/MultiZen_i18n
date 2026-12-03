@@ -19,12 +19,12 @@ root = Path(__file__).resolve().parent
 receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
 run_id, commit = receipt['runId'], receipt['sourceCommit']
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1')
+assert phase in ('m0', 'm1', 'm2', 'm3')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
 rows, seen = [], set()
-destination = root / 'evidence' / ('ci-runs' if phase == 'm0' else 'm1/ci-runs') / str(run_id)
+destination = root / 'evidence' / ('ci-runs' if phase == 'm0' else phase + '/ci-runs') / str(run_id)
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
@@ -86,6 +86,25 @@ for artifact in receipt['artifacts']:
         row['m1'] = {'nativeTargetPrepared': gate.get('nativeTargetPrepared'),
                      'verifierSuccess': tests.get('success'), 'passed': tests.get('numPassedTests'),
                      'failed': tests.get('numFailedTests'), 'pending': tests.get('numPendingTests')}
+    if phase == 'm2':
+        units, native = report('adapter-unit-tests.json'), report('adapter-native.json')
+        row['m2'] = {'candidate': report('candidate.json'),
+                     'unitPassed': units.get('numPassedTests'), 'unitPending': units.get('numPendingTests'),
+                     'adapterStatus': native.get('status'),
+                     'nativeCases': {name: {'status': value.get('status'),
+                                           'passed': sum(c.get('passed') is True or c.get('status') == 'PASS' for c in value.get('cases', value.get('checks', []))),
+                                           'total': len(value.get('cases', value.get('checks', [])))}
+                                     for name in ('lifecycle', 'parent-faults', 'protocol', 'topology', 'relay', 'windows-host')
+                                     if (value := report(name + '.json'))}}
+    if phase == 'm3':
+        network, automation = report('network-tests.json'), report('automation-network-tests.json')
+        native, protocols = report('native-runtime.json'), report('native-protocols.json')
+        row['m3'] = {'networkPassed': network.get('numPassedTests'), 'networkPending': network.get('numPendingTests'),
+                     'automationPassed': automation.get('numPassedTests'), 'runtimeStatus': native.get('status'),
+                     'runtimePassed': sum(check.get('passed') is True for check in native.get('checks', [])),
+                     'protocolStatus': protocols.get('status'),
+                     'protocolPassed': sum(check.get('passed') is True for check in protocols.get('checks', [])),
+                     'cleanupErrors': protocols.get('cleanupErrors'), 'sqlite': report('sqlite-load.json')}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)

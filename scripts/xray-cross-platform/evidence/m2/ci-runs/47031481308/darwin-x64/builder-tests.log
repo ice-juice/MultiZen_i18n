@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: explicit target and output are mandatory
+ok 1 - explicit target and output are mandatory
+  ---
+  duration_ms: 199.6406
+  type: 'test'
+  ...
+# Subtest: Windows and unknown targets cannot enter the POSIX builder
+ok 2 - Windows and unknown targets cannot enter the POSIX builder
+  ---
+  duration_ms: 209.14936
+  type: 'test'
+  ...
+# Subtest: cross-target execution is rejected before creating output
+ok 3 - cross-target execution is rejected before creating output
+  ---
+  duration_ms: 103.448728
+  type: 'test'
+  ...
+# Subtest: native builds cannot escape the dedicated staging layout
+ok 4 - native builds cannot escape the dedicated staging layout
+  ---
+  duration_ms: 94.46773
+  type: 'test'
+  ...
+# Subtest: an existing host and receipt remain byte-identical on rejected rebuild
+ok 5 - an existing host and receipt remain byte-identical on rejected rebuild
+  ---
+  duration_ms: 108.154795
+  type: 'test'
+  ...
+# Subtest: compiler-time output collision preserves the concurrent file
+ok 6 - compiler-time output collision preserves the concurrent file # SKIP
+  ---
+  duration_ms: 0.286408
+  type: 'test'
+  ...
+# Subtest: compiler-time receipt collision preserves the concurrent file
+ok 7 - compiler-time receipt collision preserves the concurrent file # SKIP
+  ---
+  duration_ms: 0.280818
+  type: 'test'
+  ...
+# Subtest: an output created after the initial observation cannot be replaced
+ok 8 - an output created after the initial observation cannot be replaced
+  ---
+  duration_ms: 13.091792
+  type: 'test'
+  ...
+# Subtest: successful exclusive publication removes only the owned temporary name
+ok 9 - successful exclusive publication removes only the owned temporary name
+  ---
+  duration_ms: 5.399643
+  type: 'test'
+  ...
+# Subtest: a replaced receipt is never reopened or overwritten
+ok 10 - a replaced receipt is never reopened or overwritten
+  ---
+  duration_ms: 11.500335
+  type: 'test'
+  ...
+# Subtest: owned receipt updates replace their complete contents through the same descriptor
+ok 11 - owned receipt updates replace their complete contents through the same descriptor
+  ---
+  duration_ms: 16.497093
+  type: 'test'
+  ...
+# Subtest: stdout inherited by a child cannot hold execution beyond the deadline
+ok 12 - stdout inherited by a child cannot hold execution beyond the deadline
+  ---
+  duration_ms: 615.118416
+  type: 'test'
+  ...
+# Subtest: output overflow terminates the owned command and returns a bounded failure
+ok 13 - output overflow terminates the owned command and returns a bounded failure
+  ---
+  duration_ms: 71.007896
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 2
+# todo 0
+# duration_ms 849.463697

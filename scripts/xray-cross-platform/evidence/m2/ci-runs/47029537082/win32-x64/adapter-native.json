@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_NATIVE_ADAPTER",
+  "platformKey": "win32-x64",
+  "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+  "hostSha256": "55badf296af947ebdc71fbfa995747fe052d350d9e6445fd46d67e9485dae534",
+  "node": "v22.23.5",
+  "checks": [
+    {
+      "name": "version matches native target and identity inspection capability",
+      "passed": true
+    },
+    {
+      "name": "configuration runs through supervised native check and confirms cleanup",
+      "passed": true
+    },
+    {
+      "name": "serve publishes true endpoint and stop confirms actor and port cleanup",
+      "passed": true,
+      "evidence": {
+        "endpoint": {
+          "type": "socks5",
+          "host": "127.0.0.1",
+          "port": 51920
+        },
+        "roles": {
+          "host": {
+            "pid": 8692,
+            "start": "134407429929001395"
+          },
+          "core": {
+            "pid": 2068,
+            "start": "134407429929473738"
+          },
+          "guardian": null
+        },
+        "completion": {
+          "generation": "b648cd02-ec19-4a0f-91ac-34fd1b35d308",
+          "cleanupConfirmed": true,
+          "reason": "STOP_REQUESTED",
+          "exitCode": 0,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 8692,
+              "start": "134407429929001395"
+            },
+            "core": {
+              "pid": 2068,
+              "start": "134407429929473738"
+            },
+            "guardian": null
+          },
+          "legacyLimited": false
+        }
+      }
+    },
+    {
+      "name": "host kill invalidates generation and independently confirms cleanup",
+      "passed": true,
+      "evidence": {
+        "endpoint": {
+          "type": "socks5",
+          "host": "127.0.0.1",
+          "port": 51922
+        },
+        "roles": {
+          "host": {
+            "pid": 5448,
+            "start": "134407429932902708"
+          },
+          "core": {
+            "pid": 4276,
+            "start": "134407429933380884"
+          },
+          "guardian": null
+        },
+        "completion": {
+          "generation": "66b900dc-dc99-46e0-b782-0265fe526001",
+          "cleanupConfirmed": true,
+          "reason": "HOST_EXITED",
+          "exitCode": 1,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 5448,
+              "start": "134407429932902708"
+            },
+            "core": {
+              "pid": 4276,
+              "start": "134407429933380884"
+            },
+            "guardian": null
+          },
+          "legacyLimited": false
+        }
+      }
+    },
+    {
+      "name": "foreign occupied port rejects launch and remains listening",
+      "passed": true,
+      "evidence": {
+        "completion": {
+          "generation": "d3d86ae8-09f8-4147-a5ae-2ccdd94aaac4",
+          "cleanupConfirmed": true,
+          "reason": "HOST_EXITED",
+          "exitCode": 9,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 3392,
+              "start": "134407429936312472"
+            },
+            "core": {
+              "pid": 9004,
+              "start": "134407429936784974"
+            },
+            "guardian": null
+          },
+          "legacyLimited": false
+        },
+        "foreignMarkerConfirmed": true
+      }
+    },
+    {
+      "name": "true legacy host remains explicitly limited and serves without bare-core check fallback",
+      "passed": true,
+      "evidence": {
+        "hostSha256": "90be197bdb837d951316331ca7e1a4ac2ea8c9f71d8f1dae895f9e71ca974dee",
+        "endpoint": {
+          "type": "socks5",
+          "host": "127.0.0.1",
+          "port": 51926
+        },
+        "completion": {
+          "generation": "eae5b56a-97ed-44db-b93f-93032ea41490",
+          "cleanupConfirmed": true,
+          "reason": "STOP_REQUESTED",
+          "exitCode": 0,
+          "retryable": false,
+          "legacyLimited": true
+        },
+        "independentCheckUnavailable": true
+      }
+    }
+  ],
+  "sourceSha256": {
+    "adapter": "a5546a94a48b21072c80d19c449e5ad317c5d94dd5ab51a900c513850e2cf76f",
+    "protocol": "3c9a4d0c0bcc1eb201240f02ba46d36ca854572f1ad752d0c49371a768349e56",
+    "harness": "7a8cc409d265d6361cefb6d7e2240717e0724d1b02db211ab2eccb255cd77763"
+  },
+  "limitations": [
+    "Build Node adapter integration only, not packaged Electron/browser acceptance",
+    "No public node or real credential used",
+    "macOS signing mode in synthetic manifest is not independent signature acceptance"
+  ]
+}

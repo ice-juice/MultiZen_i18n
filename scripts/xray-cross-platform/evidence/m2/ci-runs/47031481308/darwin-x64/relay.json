@@ -1,0 +1,224 @@
+{
+  "status": "FAIL",
+  "platform": "darwin",
+  "hostSha256": "5fde8607f5d8a41fd9b88c917073c6bac7508a515c1f4259834aae0f67f6c7d5",
+  "sourceSha256": "2623f5a9b2c79606dbaabaa1e053c769da25ea8c32b3f8dc3e1e07c2b1864936",
+  "fixtureSha256": "c594a1979e716ce9809e05f07b949b3a7cc78a64f03c4cffcb2578cff7f243bf",
+  "fixtureSourceSha256": "f45627d8bca70e2db48736f7565bf2d777f0a27823a2712a4b20b4d3af9168bc",
+  "scriptSha256": "1aa495510f26955e97240b0e6309472d56184326cbf33179b0492e36affc876b",
+  "scope": "Controlled native relay; this is NOT official Xray end-to-end FIN support",
+  "cases": [
+    {
+      "scenario": "client_first_fin",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "51163d19-60f8-436a-b773-3fd9d49233ba",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "response": {
+        "bytes": 2097408,
+        "sha256": "ad4707187ce2c9c3d16909bd20eb1c440fa9d2717bff5b836db2d32f997da4d2"
+      },
+      "fixture": {
+        "mode": "C",
+        "bytes": 2097408,
+        "fnv64": "0bfc3ffb2c233625",
+        "requestFin": true
+      },
+      "durationMs": 1365.812
+    },
+    {
+      "scenario": "server_first_fin_delayed_upload",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "aa97ade6-ab15-473f-9516-4da93f813913",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "fixture": {
+        "mode": "S",
+        "bytes": 1028347,
+        "fnv64": "9f1747708e0528c8",
+        "requestFin": true
+      },
+      "postFinUploadDelayMs": 3697.803,
+      "durationMs": 3968.531
+    },
+    {
+      "scenario": "slow_reader_backpressure",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "BACKPRESSURE_TRANSFER_FAILED:{\"phase\": \"upload\", \"uploadBytes\": 671744, \"responseBytes\": 0, \"elapsedMs\": 20039.848, \"sndbuf\": 4096, \"tcpNoDelay\": 4, \"lastProgressMs\": 928.355, \"fixtureRecords\": [], \"errors\": [\"TimeoutError('timed out')\"]}",
+      "durationMs": 21212.248
+    },
+    {
+      "scenario": "connection_cap_existing_preserved",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "680437b4-7c9d-4e70-b1e2-715fc829ee51",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "fixture": {
+        "mode": "S",
+        "bytes": 812,
+        "fnv64": "c6f9ab50877ee723",
+        "requestFin": true
+      },
+      "connectionCap": 128,
+      "nofileSoftLimit": 10240,
+      "existingPreserved": true,
+      "rssPeakKiB": 16972,
+      "durationMs": 443.645
+    },
+    {
+      "scenario": "low_descriptor_limit",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "c541ac83-ffab-4ee9-a6f6-e4502e8a1f60",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "fixture": {
+        "mode": "S",
+        "bytes": 812,
+        "fnv64": "c6f9ab50877ee723",
+        "requestFin": true
+      },
+      "connectionCap": 24,
+      "nofileSoftLimit": 64,
+      "existingPreserved": true,
+      "rssPeakKiB": 3672,
+      "durationMs": 333.092
+    },
+    {
+      "scenario": "active_core_sigkill",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "ACTOR_OR_ENTRY_SURVIVED:{\"connectionClosedMs\": 0.616, \"beforeClientClose\": {\"roles\": {\"host\": \"same-running\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null}, \"reclamation\": {\"rolesStoppedMs\": null, \"portBindableMs\": 75.68, \"firstBindErrno\": null, \"lastBindErrno\": null, \"checks\": 77, \"roles\": {\"host\": \"unknown\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null, \"elapsedMs\": 5011.777}}",
+      "durationMs": 5229.06
+    },
+    {
+      "scenario": "active_host_sigkill",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "ACTOR_OR_ENTRY_SURVIVED:{\"connectionClosedMs\": 0.637, \"beforeClientClose\": {\"roles\": {\"host\": \"unknown\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null}, \"reclamation\": {\"rolesStoppedMs\": null, \"portBindableMs\": 58.435, \"firstBindErrno\": null, \"lastBindErrno\": null, \"checks\": 78, \"roles\": {\"host\": \"unknown\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null, \"elapsedMs\": 5017.181}}",
+      "durationMs": 5281.929
+    },
+    {
+      "scenario": "backpressure_stdin_eof",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "ACTOR_OR_ENTRY_SURVIVED:{\"queuedBytes\": 564572, \"connectionClosedMs\": 11.427, \"beforeClientClose\": {\"roles\": {\"host\": \"same-running\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null}, \"reclamation\": {\"rolesStoppedMs\": null, \"portBindableMs\": 60.84, \"firstBindErrno\": null, \"lastBindErrno\": null, \"checks\": 89, \"roles\": {\"host\": \"unknown\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null, \"elapsedMs\": 4968.053}}",
+      "durationMs": 5155.266
+    },
+    {
+      "scenario": "wrong_peer_replaced_socket",
+      "passed": true,
+      "exitCode": 11,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "6979083d-8c3f-4d7e-98e5-57e7733ff4ff",
+        "reason": "CLEANUP_FAILED",
+        "exitCode": 11,
+        "retryable": false,
+        "cleanupConfirmed": false
+      },
+      "foreignBusinessBytes": 0,
+      "foreignReplacementPreserved": true,
+      "durationMs": 275.299
+    },
+    {
+      "scenario": "replaced_directory_preserved",
+      "passed": true,
+      "exitCode": 11,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "814652a6-4690-4e09-a69d-bfbf05cff07d",
+        "reason": "CLEANUP_FAILED",
+        "exitCode": 11,
+        "retryable": false,
+        "cleanupConfirmed": false
+      },
+      "foreignReplacementPreserved": true,
+      "durationMs": 335.065
+    },
+    {
+      "scenario": "fd_and_credential_boundary",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "9693018c-5704-4594-970a-ddfdd4024984",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "preparedFds": {
+        "host": {
+          "lsof": "p13612\nfcwd\ntDIR\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n\nftxt\ntREG\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-staging/m2-ci-47031481308-1/darwin-x64/host-build/xray-host\nf0\ntPIPE\nn->0xe2f2c9eeb92904da\nf1\ntPIPE\nn->0x6dee67ff0e25642d\nf2\ntPIPE\nn->0xdd0bfd8318dc13ad\nf3\ntDIR\nn/private/tmp/mzx-ylJnaW\nf5\ntPIPE\nn->0x51a49ddf3e724ac8\nf6\ntPIPE\nn->0xc58d88d8dcc04153\nf7\ntPIPE\nn->0xce2d588cffa08303\nf8\ntPIPE\nn->0xb741f1e24d726261\n"
+        },
+        "core": {
+          "lsof": "p13613\nfcwd\ntDIR\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n\nftxt\ntREG\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-staging/m2-ci-47031481308-1/darwin-x64/host-build/xray-host\nf4\ntPIPE\nn->0xaedf924c3f256585\nf6\ntPIPE\nn->0x4469c1bc063c8b81\nf9\ntPIPE\nn->0x23cea83d813be690\n"
+        },
+        "guardian": {
+          "lsof": "p13614\nfcwd\ntDIR\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n\nftxt\ntREG\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-staging/m2-ci-47031481308-1/darwin-x64/host-build/xray-host\nf0\ntKQUEUE\nncount=0, state=0xa\nf3\ntDIR\nn/private/tmp/mzx-ylJnaW\nf4\ntPIPE\nn->0x610a026c062a0a1e\n"
+        }
+      },
+      "readyFds": {
+        "host": {
+          "lsof": "p13612\nfcwd\ntDIR\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n\nftxt\ntREG\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-staging/m2-ci-47031481308-1/darwin-x64/host-build/xray-host\nf0\ntPIPE\nn->0xe2f2c9eeb92904da\nf1\ntPIPE\nn->0x6dee67ff0e25642d\nf2\ntPIPE\nn->0xdd0bfd8318dc13ad\nf3\ntDIR\nn/private/tmp/mzx-ylJnaW\nf4\ntIPv4\nn127.0.0.1:50217\nf6\ntPIPE\nn->0xc58d88d8dcc04153\n"
+        },
+        "core": {
+          "lsof": "p13613\nfcwd\ntDIR\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n\nftxt\ntREG\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-staging/m2-ci-47031481308-1/darwin-x64/host-build/relay-fixture\nf0\ntPIPE\nn\nf1\ntCHR\nn/dev/null\nf2\ntCHR\nn/dev/null\nf3\ntunix\nn/private/tmp/mzx-ylJnaW/core.sock\n"
+        },
+        "guardian": {
+          "lsof": "p13614\nfcwd\ntDIR\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n\nftxt\ntREG\nn/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-staging/m2-ci-47031481308-1/darwin-x64/host-build/xray-host\nf0\ntKQUEUE\nncount=0, state=0xa\nf3\ntDIR\nn/private/tmp/mzx-ylJnaW\nf4\ntPIPE\nn->0x610a026c062a0a1e\n"
+        }
+      },
+      "canaryAbsentFromArgvEnvProtocol": true,
+      "noConfigurationTempFile": true,
+      "preConfigForkOrdering": "source-reviewed; not a process-memory scan",
+      "durationMs": 352.722
+    },
+    {
+      "scenario": "active_guardian_sigkill",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "ACTOR_OR_ENTRY_SURVIVED:{\"connectionClosedMs\": 0.475, \"beforeClientClose\": {\"roles\": {\"host\": \"same-running\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null}, \"reclamation\": {\"rolesStoppedMs\": null, \"portBindableMs\": 57.191, \"firstBindErrno\": null, \"lastBindErrno\": null, \"checks\": 79, \"roles\": {\"host\": \"unknown\", \"core\": \"missing\", \"guardian\": \"missing\"}, \"rolesStopped\": false, \"portBindable\": true, \"bindErrno\": null, \"connectErrno\": null, \"elapsedMs\": 4995.171}}",
+      "durationMs": 5137.024
+    }
+  ]
+}

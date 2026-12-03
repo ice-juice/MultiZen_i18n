@@ -1,0 +1,29 @@
+# M3 runtime, UI and native protocol integration
+
+Status: complete for M3. All five native targets passed run [47033572392](https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572392), commit `8c6e694dbf78b0b2e0e9c134fcd0c629cc191428fa7ae42f831f8ce465c7dfe3`. M2 passed its independent five-platform gate on the same commit. Packaged application, browser and installation acceptance remain M4–M6.
+
+| Platform | Network tests | Automation network | Native runtime | Actual VLESS protocols |
+| --- | --- | --- | --- | --- |
+| macOS arm64 | 173 passed | 18 passed | 6 passed | 55 passed |
+| macOS x64 | 173 passed | 18 passed | 6 passed | 55 passed |
+| Linux arm64 | 173 passed | 18 passed | 6 passed | 55 passed |
+| Linux x64 | 173 passed | 18 passed | 6 passed | 55 passed |
+| Windows x64 | 167 passed, 6 POSIX-only skips | 18 passed | 6 passed | 55 passed |
+
+The exact skipped test names, runtime case names, protocol case names, endpoint types, process cleanup and candidate hashes are strict CI gates. Desktop TypeScript passed on each runner. The [download receipt](../evidence/m3/ci-runs/47033572392/verified-downloads.json) verifies artifact SHA-256 against the authenticated run page; the independent [source review](../evidence/m3/ci-runs/47033572392/source-binding-review.json) binds 258 source paths to committed Git blobs and documented checkout newline conversion.
+
+## Integrated behavior
+
+`VlessRuntimeService` uses verified resources and supervised configuration/start/stop operations. POSIX generations expose HTTP endpoints backed by private UDS; Windows retains SOCKS5. Existing route resolution and browser-facing SOCKS bridges consume the typed endpoint. Startup queue, check, retries and cleanup share a bounded thirty-second budget. Cleanup failure retains the handle or role evidence and blocks replacement/deletion.
+
+Enabled instances remain independent of consumers. Releasing the final lease does not stop an enabled instance. Active consumers prevent stop/restart, revision snapshots remain stable until restart, and generation loss aborts established routes. Capability policy applies to startup, restore, testing, inspect/acquire and lease assertions. UI capability and preflight states are separate; unavailable execution preserves nodes, editing and saved selections. The three language resources cover all current runtime error codes.
+
+The main process resolves packaged resources from its own resources directory. Development receives only an explicitly prepared stage through the controlled launcher. Packaged mode ignores that development override. The instance deletion guard includes pending transitions and unconfirmed owned resources. Shutdown attempts Xray cleanup even if transport/application-network cleanup throws.
+
+## Native protocol evidence and boundaries
+
+Each native target executes real official-core TLS, WS/TLS, REALITY and existing Vision combinations, authenticated/unauthenticated HTTP and SOCKS chains, bad UUID/CA/SNI/key/short-ID and wrong exit-proxy-password rejection. Three shared instances serve six consumers; revision/restart and isolated core failure are checked. All six direct test peers and twenty-one supervised production clients are confirmed stopped. No real user credentials or public proxy nodes are used.
+
+The TLS tests add the controlled CA only through their test-side adapter builder; production TLS verification and system trust remain unchanged. REALITY uses the unmodified production configuration builder. Mac protocol tests use a genuinely ad-hoc-signed, finalized schema2 stage, with original and final digests recorded separately; this is not an outer application signature or notarization claim.
+
+The native runtime harness uses a fixture catalog/encryption provider. Its `storage:true` is not new proof of a real OS key store. Automation tests use a private Node 22 / ABI 127 SQLite 11.10.0 copy and verify that application Electron dependencies remain unchanged. Real packaged Electron / ABI 130, system encryption, browser executables, update downloads, installation, minimum OS and rollback still require the corresponding product evidence. Two historical local Windows startup timeouts remain in the [runtime record](runtime/README.md); subsequent native passes are not a general cold-start reliability guarantee.

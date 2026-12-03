@@ -1,0 +1,182 @@
+{
+  "status": "FAIL",
+  "platform": "darwin",
+  "hostSha256": "4d0b7e57312afeada62ad1f6f05549b828092085eb87ea9a65e8106c1c33a2d6",
+  "coreSha256": "e0421c5877c4819f672b5bc56e553502a4e14efcc17ec88691240a5d7f52cc31",
+  "sourceSha256": "b11adeffa6376c9706de9e99f1c4ae707bb63ef9bf3749cfbe6a2c75d56af34b",
+  "scriptSha256": "53d50f98316851121dff29ebbf255350b79475e9bb9914b84c19ff4999f628d8",
+  "cases": [
+    {
+      "scenario": "fragmented_configuration",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "bc9f0958-21f3-41e2-b40e-3ed1f186ef0f",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 241.876
+    },
+    {
+      "scenario": "maximum_configuration",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "EXPECTED_ready:{'protocolVersion': 2, 'type': 'terminated', 'mode': 'serve', 'generation': 'e1565ddb-fe82-4039-ab0e-223a3255ba29', 'reason': 'PRIVATE_PEER_MISMATCH', 'exitCode': 7, 'retryable': False, 'cleanupConfirmed': True}"
+    },
+    {
+      "scenario": "crlf_rejected",
+      "passed": true,
+      "exitCode": 8,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "5a1668bd-0abc-4fba-a76d-f5882ed08adf",
+        "reason": "CONFIG_INPUT_LIMIT",
+        "exitCode": 8,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 50.769
+    },
+    {
+      "scenario": "nul_rejected",
+      "passed": true,
+      "exitCode": 8,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "b8caf509-a712-4540-8c76-846cda2adb00",
+        "reason": "CONFIG_INPUT_LIMIT",
+        "exitCode": 8,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 63.339
+    },
+    {
+      "scenario": "invalid_utf8_rejected",
+      "passed": true,
+      "exitCode": 8,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "91103fdb-00d2-4735-b761-5d0b87334d93",
+        "reason": "CONFIG_INPUT_LIMIT",
+        "exitCode": 8,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 60.352
+    },
+    {
+      "scenario": "empty_rejected",
+      "passed": true,
+      "exitCode": 8,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "4ac40af1-8fc1-464b-9e66-815979af3454",
+        "reason": "CONFIG_INPUT_LIMIT",
+        "exitCode": 8,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 73.147
+    },
+    {
+      "scenario": "check_second_configuration_same_chunk",
+      "passed": true,
+      "exitCode": 2,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "check",
+        "generation": "9ac9fcf0-eb30-47a4-a6f0-70f5cbef17c3",
+        "reason": "PROTOCOL_INVALID",
+        "exitCode": 2,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 43.947
+    },
+    {
+      "scenario": "check_execution_timeout",
+      "passed": true,
+      "exitCode": 12,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "check",
+        "generation": "773d8748-8d47-42af-8ddb-32686c70b53f",
+        "reason": "CHECK_TIMEOUT",
+        "exitCode": 12,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 5078.547
+    },
+    {
+      "scenario": "check_blocked_configuration_timeout",
+      "passed": true,
+      "exitCode": 12,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "check",
+        "generation": "885bf9be-2297-4833-ab8e-93b3c43fdcf4",
+        "reason": "CHECK_TIMEOUT",
+        "exitCode": 12,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 5359.245
+    },
+    {
+      "scenario": "host_sigterm",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "EXPECTED_ready:{'protocolVersion': 2, 'type': 'terminated', 'mode': 'serve', 'generation': '257357fe-74d1-44bd-b7f8-62e08cff7f42', 'reason': 'PRIVATE_PEER_MISMATCH', 'exitCode': 7, 'retryable': False, 'cleanupConfirmed': True}"
+    },
+    {
+      "scenario": "invalid_core_exec",
+      "passed": true,
+      "exitCode": 6,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "fe8a36ee-bc2c-4ba7-b8c8-4e9e7d07873c",
+        "reason": "CORE_EXEC_FAILED",
+        "exitCode": 6,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 33.011
+    },
+    {
+      "scenario": "check_invalid_core_exec",
+      "passed": true,
+      "exitCode": 6,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "check",
+        "generation": "6e243f82-376d-4cd3-95a0-2a36be36887f",
+        "reason": "CORE_EXEC_FAILED",
+        "exitCode": 6,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "durationMs": 65.541
+    }
+  ]
+}

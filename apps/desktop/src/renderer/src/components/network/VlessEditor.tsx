@@ -4,6 +4,8 @@ import type { VlessInput, VlessSummary, VlessConfig } from "@multizen/types";
 import { Modal } from "../atoms/Modal";
 import { networkInput, networkButton } from "./ProxyEditor";
 import { formatUiError } from "../../i18n/errors";
+import { useXrayCapabilities } from "./useXrayCapabilities";
+import { XrayCapabilityNotice } from "./XrayCapabilityNotice";
 export function VlessEditor({
   node,
   onClose,
@@ -14,6 +16,7 @@ export function VlessEditor({
   onSaved(): void;
 }): JSX.Element {
   const { t } = useTranslation("proxy");
+  const capability = useXrayCapabilities();
   const [uri, setUri] = useState("");
   const [form, setForm] = useState<VlessInput>({
     type: "vless",
@@ -71,6 +74,7 @@ export function VlessEditor({
       width={640}
     >
       <div className="max-h-[70vh] overflow-auto p-5 space-y-3">
+        <XrayCapabilityNotice state={capability} />
         <fieldset disabled={busy} className="space-y-3">
           {field("xray.uri", uri, setUri, true)}
           <button
@@ -190,6 +194,7 @@ export function VlessEditor({
           <button
             type="button"
             className={networkButton}
+            disabled={!capability.canRun}
             onClick={() => {
               setBusy(true);
               setError(null);

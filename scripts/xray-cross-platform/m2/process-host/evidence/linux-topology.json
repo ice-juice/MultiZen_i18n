@@ -1,0 +1,125 @@
+{
+  "status": "PASS_NATIVE_TOPOLOGY",
+  "platform": "linux",
+  "hostSha256": "9af1a26c004aabd3bad17d88c4ac71625e48bbfb67383716abb1fb4dd2fa4164",
+  "coreSha256": "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d",
+  "sourceSha256": "b11adeffa6376c9706de9e99f1c4ae707bb63ef9bf3749cfbe6a2c75d56af34b",
+  "scriptSha256": "a58e0787eab938151fe7086be159789f0fe30ded29e887afdc136abf432b198c",
+  "cases": [
+    {
+      "scenario": "ipv4_authority",
+      "passed": true,
+      "authority": "127.0.0.1:52773",
+      "uploadBytes": 515303,
+      "responseBytes": 515335,
+      "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+      "headerAndPayloadSingleWrite": true,
+      "firstResponseBytesPreserved": true
+    },
+    {
+      "scenario": "ipv6_authority",
+      "passed": true,
+      "authority": "[::1]:37371",
+      "uploadBytes": 515303,
+      "responseBytes": 515335,
+      "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+      "headerAndPayloadSingleWrite": true,
+      "firstResponseBytesPreserved": true
+    },
+    {
+      "scenario": "domain_authority",
+      "passed": true,
+      "authority": "m2-loopback.test:50849",
+      "uploadBytes": 515303,
+      "responseBytes": 515335,
+      "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+      "headerAndPayloadSingleWrite": true,
+      "firstResponseBytesPreserved": true
+    },
+    {
+      "scenario": "concurrent_instances_isolated",
+      "passed": true,
+      "distinctPorts": [
+        39881,
+        36521,
+        32833
+      ],
+      "transfers": [
+        {
+          "authority": "127.0.0.1:51471",
+          "uploadBytes": 515303,
+          "responseBytes": 515335,
+          "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+          "headerAndPayloadSingleWrite": true,
+          "firstResponseBytesPreserved": true
+        },
+        {
+          "authority": "127.0.0.1:41775",
+          "uploadBytes": 515303,
+          "responseBytes": 515335,
+          "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+          "headerAndPayloadSingleWrite": true,
+          "firstResponseBytesPreserved": true
+        },
+        {
+          "authority": "127.0.0.1:33633",
+          "uploadBytes": 515303,
+          "responseBytes": 515335,
+          "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+          "headerAndPayloadSingleWrite": true,
+          "firstResponseBytesPreserved": true
+        }
+      ],
+      "otherInstancesPreservedAfterOneStop": true
+    },
+    {
+      "scenario": "repeated_connections_fd_stable",
+      "passed": true,
+      "connections": 100,
+      "baselineHostFds": 5,
+      "sampledHostFds": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "finalHostFds": 5
+    },
+    {
+      "scenario": "foreign_addr_first",
+      "passed": true,
+      "foreignPreserved": true,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "5a5545ea-585f-4c4c-bcf0-c476e7da48d7",
+        "reason": "PORT_BIND_CONFLICT",
+        "exitCode": 9,
+        "retryable": false,
+        "cleanupConfirmed": true
+      }
+    },
+    {
+      "scenario": "foreign_addr_reuseport_first",
+      "passed": true,
+      "foreignPreserved": true,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "80f57003-0e5f-45e6-8111-3c7d7bba1be2",
+        "reason": "PORT_BIND_CONFLICT",
+        "exitCode": 9,
+        "retryable": false,
+        "cleanupConfirmed": true
+      }
+    }
+  ]
+}

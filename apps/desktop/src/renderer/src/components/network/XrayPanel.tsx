@@ -1,12 +1,17 @@
 import { useEffect, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
-import type { VlessSummary, XrayState } from "@multizen/types";
+import type { VlessSummary, XrayState, XrayPreflightResult } from "@multizen/types";
 import { networkButton, networkInput } from "./ProxyEditor";
 import { VlessEditor } from "./VlessEditor";
 import { formatUiError } from "../../i18n/errors";
 import { confirm } from "../atoms/Modal";
+import { useXrayCapabilities } from "./useXrayCapabilities";
+import { XrayCapabilityNotice } from "./XrayCapabilityNotice";
 export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.Element {
   const { t } = useTranslation("proxy");
+  const capability = useXrayCapabilities();
+  const [preflight, setPreflight] = useState<"unchecked" | "checking" | "passed" | "failed">("unchecked");
+  const [preflightResult, setPreflightResult] = useState<XrayPreflightResult | null>(null);
   const [nodes, setNodes] = useState<VlessSummary[]>([]),
     [instances, setInstances] = useState<
       Array<XrayState & { references: { id: string; name: string }[] }>
@@ -45,6 +50,7 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
     setBusy(true);
     setError(null);
     setMessage("");
+    setPreflightResult(null);
     try {
       await action();
     } catch (e) {
@@ -61,6 +67,7 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
           {t("xray.newNode")}
         </button>
       </div>
+      <XrayCapabilityNotice state={capability} />
       {nodesOnly ? (
         <div className="space-y-2">
           {nodes.map((n) => (
@@ -110,17 +117,25 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
           <p className="text-xs text-slate-400">{t("xray.sharedHint")}</p>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || !capability.canRun}
             className={networkButton}
             onClick={() =>
               void run(async () => {
-                const r = await window.multizen.xray.preflight();
-                setMessage(t("xray.preflightOk", { version: r.version }));
+                setPreflight("checking");
+                try {
+                  const r = await window.multizen.xray.preflight();
+                  setPreflight("passed");
+                  setPreflightResult(r);
+                } catch (failure) {
+                  setPreflight("failed");
+                  throw failure;
+                }
               })
             }
           >
             {t("xray.preflight")}
           </button>
+          <p role="status" className="text-xs text-slate-400">{t(`xray.selfCheck.${preflight}`)}</p>
           <div className="grid grid-cols-3 gap-2">
             <input
               aria-label={t("xray.instanceName")}
@@ -180,6 +195,7 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
                     className={networkButton}
                     disabled={
                       busy ||
+                      (action !== "disable" && !capability.canRun) ||
                       i.status === "starting" ||
                       i.status === "stopping" ||
                       (action === "enable" && i.status === "ready") ||
@@ -193,7 +209,7 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
                 <button
                   type="button"
                   className={networkButton}
-                  disabled={busy || i.status !== "ready"}
+                  disabled={busy || !capability.canRun || i.status !== "ready"}
                   onClick={() =>
                     void run(async () => {
                       const r = await window.multizen.xray.test(i.id);
@@ -256,6 +272,10 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
         </p>
       )}
       {message && <p className="text-xs text-emerald-400">{message}</p>}
+      {preflightResult && <p className="text-xs text-emerald-400">{t("xray.preflightOk", {
+        version: preflightResult.version,
+        platform: t(`xray.platformNames.${preflightResult.platform}`, { defaultValue: preflightResult.platform }),
+      })}</p>}
       {editor && (
         <VlessEditor
           node={editor === "new" ? undefined : editor}

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "status": "FAIL",
+  "platformKey": "win32-x64",
+  "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+  "hostSha256": "1ce59027ebbe37831c022f224b9d52a84976b7eff7d358b851c2b8d2593b6f8c",
+  "node": "v22.23.5",
+  "checks": [
+    {
+      "name": "version matches native target and identity inspection capability",
+      "passed": false,
+      "errorCode": "XRAY_HOST_PROTOCOL_INVALID"
+    },
+    {
+      "name": "configuration runs through supervised native check and confirms cleanup",
+      "passed": false,
+      "errorCode": "XRAY_HOST_PROTOCOL_INVALID"
+    },
+    {
+      "name": "serve publishes true endpoint and stop confirms actor and port cleanup",
+      "passed": false,
+      "errorCode": "XRAY_HOST_PROTOCOL_INVALID"
+    },
+    {
+      "name": "host kill invalidates generation and independently confirms cleanup",
+      "passed": false,
+      "errorCode": "XRAY_HOST_PROTOCOL_INVALID"
+    },
+    {
+      "name": "foreign occupied port rejects launch and remains listening",
+      "passed": true
+    }
+  ],
+  "sourceSha256": {
+    "adapter": "e13af85ca8251aa6ecc056bf37e1e7d4d9a0b53c05cd3a98d4a89f6923650e44",
+    "protocol": "32ef7ed0af04f7cad70d7743b46296f41a81be22281c267a4e2cf1ba77536858"
+  },
+  "limitations": [
+    "Build Node adapter integration only, not packaged Electron/browser acceptance",
+    "No public node or real credential used",
+    "macOS signing mode in synthetic manifest is not independent signature acceptance"
+  ]
+}

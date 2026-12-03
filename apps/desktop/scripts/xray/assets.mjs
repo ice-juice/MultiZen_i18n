@@ -1,10 +1,10 @@
 import { constants } from 'node:fs';
 import { access, copyFile, lstat, mkdir, open, readdir, realpath, rename, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yauzl from 'yauzl';
+import { executeBounded } from './build-support.mjs';
 import { AssetContractError, PLATFORM_KEYS, inspectExecutable, parseLegacyWindowsManifests,
   parseRuntimeManifest, parseSourceManifest, targetContract } from '../../src/shared/xray/asset-contract.mjs';
 
@@ -62,15 +62,9 @@ async function atomicJson(path, value) {
   await rename(temp, path);
 }
 async function run(file, args, { cwd, timeout = 60_000, env = process.env } = {}) {
-  return new Promise((yes, no) => {
-    const child = spawn(file, args, { cwd, env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let bytes = 0, stdout = '', stderr = '', timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeout);
-    const collect = (chunk, isError) => { bytes += chunk.length; if (bytes > 64 * 1024) { child.kill('SIGKILL'); return; } if (isError) stderr += chunk; else stdout += chunk; };
-    child.stdout.on('data', b => collect(b, false)); child.stderr.on('data', b => collect(b, true));
-    child.once('error', e => { clearTimeout(timer); no(e); });
-    child.once('close', code => { clearTimeout(timer); if (code !== 0 || timedOut || bytes > 64 * 1024) no(new AssetContractError('XRAY_BUILD_FAILED', `Build child failed (${timedOut ? 'timeout' : code})`)); else yes({ stdout, stderr }); });
-  });
+  const result = await executeBounded(file, args, { cwd, timeout, env, maxOutputBytes: 64 * 1024 });
+  if (result.code !== 0 || result.timedOut || result.overflow || !result.closeConfirmed) throw new AssetContractError('XRAY_BUILD_FAILED', `Build child failed (${result.timedOut ? 'timeout' : result.code})`);
+  return { stdout: result.stdout, stderr: result.stderr };
 }
 
 function zipName(name) {

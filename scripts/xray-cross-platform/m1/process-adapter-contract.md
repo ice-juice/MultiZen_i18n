@@ -1,6 +1,6 @@
 # M2 进程适配器与原生宿主协议
 
-状态：M0 CI #7 已通过后的接口设计；M1 正在实施。本文件冻结 M2 预期接口和验收范围，不代表生产宿主、relay 或适配器已实现。M1 gate 通过后才开始 M2 编码。
+状态：M0 CI #7 与 M1 五平台原生 gate 已通过，M2 正在实施。本文件冻结 M2 接口和验收范围；实现和分项证据持续更新，不能仅凭本契约宣称整个 M2 已验收。
 
 设计依据：[修订开发方案](../../../docs/xray-cross-platform-development-plan.md)、[M0 结果](../m0/RESULTS.md)、[原生 FD 与 guardian 审查](../m0/process-host/private-entry-native-review.md)。本契约落实 M0 已证实的 HTTP UDS 路线；官方 core 端到端请求 FIN 限制继续保留，不由 relay 自身 FIN 通过替代。
 
@@ -39,16 +39,24 @@ xray-host --version --json
 
 `serve --port` 默认且生产固定为 `0`，由 host 对 `127.0.0.1:0` **一次 bind 并持续持有同一个 socket**，通过 getsockname 返回实际端口。这样消除当前 app allocate→close→core bind 的竞争窗口，也不需要 POSIX 全局 reserved 端口集合。指定 `1..65535` 仅供显式受控测试或未来已定义的管理入口；本期 UI 不提供固定端口。`check` 不接受 port。
 
-`--version --json` 只返回单行 `{ "hostProtocolVersion":2,"entryProtocol":"http","platformKey":"linux-x64","modes":["serve","check"] }` 等本机构建身份，退出 0，不 fork、不读取配置、不下载或连接网络。它用于诊断和原生验收，不替代文件摘要、格式、架构和运行功能检查。新构建的宿主必须自报与manifest严格一致的target/protocol/entry组合，并具备check能力；缺字段或不一致不能默认为支持。
+`--version --json` 只返回单行 `{ "hostProtocolVersion":2,"entryProtocol":"http","platformKey":"linux-x64","modes":["serve","check"],"capabilities":["prepared-identities","inspect"] }` 等本机构建身份，退出 0，不 fork、不读取配置、不下载或连接网络。它用于诊断和原生验收，不替代文件摘要、格式、架构和运行功能检查。新构建的宿主必须自报与manifest严格一致的target/protocol/entry组合，并具备check能力；缺字段或不一致不能默认为支持。
+
+只读身份观察：`xray-host inspect --pid <N> --start <保存的十进制身份>`，合法参数返回单行 `{ "pid":N,"start":"<实际身份>"或null,"status":"same-running|same-stopped|different|missing|unknown" }` 并退出0。权限不足、不同UID或不能确定的查询为unknown，不能当作死亡；同UID实际身份变化才为different，不杀进程、不扫描其他PID。Linux start为/proc启动tick、macOS为启动微秒，跨平台不可混比。Windows对应入口为`XrayHost.exe --inspect <N> <start>`，JSON相同。
 
 Windows v1 保留现有 `XrayHost.exe <xrayPath> <parentPid> <port>` 与 ready 单行格式，由独立 legacy adapter 分支解释；不得把 v2 的 prepared 等消息假定为旧宿主已支持。M2在同一个C#宿主新增以下显式入口，保留serve协议1：
 
 ```text
+XrayHost.exe --serve <已校验xrayPath> <直接父PID> <port>
 XrayHost.exe --check <已校验xrayPath> <直接父PID>
 XrayHost.exe --version --json
+XrayHost.exe --inspect <N> <保存的十进制FILETIME启动身份>
 ```
 
-新Windows宿主自报 `hostProtocolVersion:1`、`entryProtocol:"socks5"`、`platformKey:"win32-x64"`、`modes:["serve","check"]`。真正旧的v1宿主可能完全不支持version/check；它仍能被M1兼容读取，原serve基线仍须通过，但adapter必须明确报告check受限，禁止裸spawn `-test`作隐式回退。
+新Windows宿主自报 `hostProtocolVersion:1`、`entryProtocol:"socks5"`、`platformKey:"win32-x64"`、`modes:["serve","check"]`、`capabilities:["started-identities","inspect"]`。新事件入口提供可信started角色身份，legacy serve argv/stdout保留。真正旧的v1宿主可能完全不支持version/check；它仍能被M1兼容读取，原serve基线仍须通过，但adapter必须明确报告check受限，禁止裸spawn `-test`作隐式回退。
+
+新的`--serve`和`--check`先输出`{"started":true,"host":{"pid":101,"start":"<FILETIME>"},"core":{"pid":102,"start":"<FILETIME>"}}`；serve随后输出`{"ready":true,"pid":102,"host":<同一身份>,"core":<同一身份>}`，check完成验证及清理后输出`{"checked":true,"pid":102,"host":<同一身份>,"core":<同一身份>}`。Windows身份为进程创建时间的十进制FILETIME字符串；ready/checked的core.pid必须等于pid，所有角色身份必须等于started，host.pid必须等于实际spawn PID。旧位置参数入口仍只输出旧ready格式，不得混用两套解析顺序。
+
+Windows通过`CreateProcessW`的`PROC_THREAD_ATTRIBUTE_JOB_LIST`在创建时原子加入KILL_ON_JOB_CLOSE Job，`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`只继承所需stdin/stdout/stderr管道端，关闭原先`Process.Start`后再AssignJob的未监管窗口。无法建立原子Job归属时失败关闭，不回退到裸启动；输入配置之前先建立监管及started身份。
 
 ## 3. 状态、启动顺序与凭据隔离
 
@@ -68,7 +76,7 @@ host/core/guardian 均禁止特权转换；POSIX 可执行文件 setuid/setgid �
 
 ## 4. JSON Lines 消息契约
 
-stdout 仅协议消息，不混入 core 输出或日志。每条 UTF-8 JSON 以 LF 结尾，最大 4096 字节，总协议输出最大 16384 字节；解析器支持分片及多行同块，但拒绝乱序、重复、未知type、字段类型错误和额外非空文本。协议字段中的 pid 为正整数，启动身份使用字符串，避免 JS 大整数精度丢失。
+stdout 仅协议消息，不混入 core 输出或日志。每条 UTF-8 JSON 以 LF 结尾，最大 4096 字节，总协议输出最大 16384 字节；仅Windows输出允许LF前单个CR，字节上限仍包含该CR，POSIX输出保持严格LF。解析器支持分片及多行同块，但拒绝乱序、重复、未知type、字段类型错误和额外非空文本。协议字段中的 pid 为正整数，启动身份使用字符串，避免 JS 大整数精度丢失。所有平台输入配置都保持严格LF，不因此接受CRLF配置。
 
 以下仅是字段示例，具体数字不是有效运行证据：
 
@@ -81,6 +89,8 @@ stdout 仅协议消息，不混入 core 输出或日志。每条 UTF-8 JSON 以 
 Linux `guardian` 必须为 null；macOS 必须为可信对象。`pid` 在 ready 中明确等于 core.pid，仅为现有 UI/状态语义兼容；它不表示 TCP listener owner。`listenerOwnerPid` 必须等于 host.pid，而 host.pid 必须等于 adapter 实际 spawn 得到的 PID。所有消息 generation 必须与本次启动一致，不能接受某个旧宿主晚到消息。
 
 prepared 不提供可用 endpoint，也不代表配置已校验或实例就绪。adapter 验证 udsPath 是本次 host 创建的短绝对路径、无逗号/控制字符、固定 basename/私有目录元数据后，调用受控 buildConfig并发送一行**原始 Xray JSON 配置**。host 只做长度/行边界与生命周期控制，不实现 VLESS JSON 解释器；配置唯一入站/路径/protocol/allowTransparent:false 由应用受控 builder校验，core `-test`校验语法。
+
+checked完整字段为`protocolVersion/type:"checked"/mode:"check"/generation/host/core/guardian/valid:true/pid:core.pid`，角色结构与ready一致。成功checked仅在core正常验证退出并完成收尾后产生；adapter仍要求最终terminated成功，不把单独一条checked等同整个check调用完成。
 
 输入配置正文最大 65536 UTF-8 字节（不计结尾 LF），允许一次，禁止 CRLF歧义、空行、第二份配置或配置后任意数据。配置错误或额外输入是协议失败，不执行远端请求，不原样记录内容。接收循环必须边读边计数，不能先 ReadLine 到无界内存再检查。
 
@@ -96,21 +106,21 @@ check 使用相同的私有目录、core gate、Linux父死亡机制/macOS guard
 
 应用写一行配置后保持生命stdin；host向core配置pipe写完后关闭该pipe，等待core退出。core返回0并完成所有清理后发 `checked`（`valid:true`）和terminated0；无效配置返回受限错误及非零退出，不把 raw core错误/配置全文传至UI。check的prepared/core PID仅供监管，不能被放入实例running map。
 
-check一次硬预算5秒；超时有界清理并报告CHECK_TIMEOUT，不重试为另一端口。M3可以将check与serve各自独立的UDS路径视为同构配置：唯一差异为本次受控私有路径，出站节点快照相同；不能缓存旧节点revision的check结果给新节点使用。
+check工作阶段（含version与资产复核）最多5秒，另预留最多5秒清理，默认单次操作总上限10秒；超时有界清理并报告CHECK_TIMEOUT，不重试为另一端口。M3可以将check与serve各自独立的UDS路径视为同构配置：唯一差异为本次受控私有路径，出站节点快照相同；不能缓存旧节点revision的check结果给新节点使用。
 
-Windows新`--check`入口创建Job Object并启用KILL_ON_JOB_CLOSE，启动core `run -test -format=json -c stdin:`，在写配置前完成Job归属与父进程/生命stdin监管。adapter发一行配置后保持生命stdin；宿主只关闭core配置pipe，等待验证退出，再关闭Job并确认core回收。成功仅输出 `{ "checked":true,"pid":<corePid> }` 后退出0；失败不输出checked，使用明确非零码（参数2、父进程3、监管4、配置8、清理11、校验超时12）。新的check输入也按64KiB字节数限制，不能沿用旧ReadLine的字符长度作为字节上限。
+Windows新`--check`入口创建Job Object并启用KILL_ON_JOB_CLOSE，使用原子JOB_LIST/HANDLE_LIST启动core `run -test -format=json -c stdin:`，在写配置前完成Job归属与父进程/生命stdin监管并输出started完整身份。adapter发一行配置后保持生命stdin；宿主只关闭core配置pipe，等待验证退出，再关闭Job并确认core回收。成功输出含同一host/core身份的checked后退出0；失败不输出checked，使用明确非零码（参数2、父进程3、监管4、配置8、清理11、校验超时12）。新的check输入也按64KiB字节数限制，不能沿用旧ReadLine的字符长度作为字节上限。
 
 runtime schema2对应新构建Windows宿主，必须经过version与check功能验收。legacy schema1旧资源仍可读且原serve可启动；若旧host无check能力，独立check调用返回`XRAY_HOST_CAPABILITY_UNAVAILABLE`。M2可在兼容启动分支仅依赖旧host已经受Job监管的serve/config解析来完成启动校验，但必须显式标记“旧宿主无独立check”、补回归并保持ready仅在实际服务就绪后产生，不能宣称旧host实现了新check协议。
 
 ## 6. 截止时间、退出码与可重试条件
 
-所有预算用 monotonic 时间；生命周期控制事件优先于网络I/O。prepared/输入等待、check、ready和清理均不得无界等待。
+所有预算用 monotonic 时间；生命周期控制事件优先于网络I/O。prepared/输入等待、check、ready和清理均不得无界等待。适配器`options.deadline`是含清理的整个操作hard deadline，从version/资产复核开始计时；工作阶段提前预留清理预算，默认serve总15秒（最多10秒工作+5秒清理）、check总10秒（最多5秒工作+5秒清理）。调用方更早deadline优先，预算不足不得延长或虚报清理成功。ready成功后的实例生命周期不再受启动deadline限制，后续stop使用新的清理deadline。
 
 | 阶段 | 上限/约束 |
 | --- | --- |
 | prepared及读取一行配置 | 从spawn算起最多5秒；不足正文、缺LF或应用EOF立即失败/取消 |
 | check core执行 | 配置完整后最多5秒，且遵守调用方更早deadline |
-| serve本地ready | 本次spawn起最多10秒；actor未就绪、UDS或本地HTTP检查失败都不发布ready |
+| serve本地ready | 适配器从version/资产复核起工作最多10秒（host自身从spawn起最多10秒）；actor未就绪、UDS或本地HTTP检查失败都不发布ready |
 | 应用整个启动循环 | 总30秒、最多5次，只有明确安全重试才开始下一次；准备/失败清理时间也算在总预算中 |
 | 正常停止 | 先停止入口和连接，2秒协作期后升级终止；故障到所有owned身份/入口清理总上限5秒 |
 | UDS connect / 本地HTTP检查 | 单步最多2秒并受ready总预算限制 |
@@ -144,6 +154,8 @@ port0生产路径不再有“先释放再抢占”的常见冲突，不能保留
 core进入僵尸/非执行状态和socket可重新绑定可能存在时间差。验证在同一5秒预算内等待，保留进程停止时间、端口释放时间及首末errno；不得为了通过释放检查开启SO_REUSEPORT，也不得把外来进程后来占用端口解释成可以杀它。
 
 若清理失败：适配器reject XRAY_CLEANUP_FAILED，保留仅供本次清理诊断的handle/身份记录，实例对外failed且不可inspect/acquire，不自动启动新代次。应用`closeAll`必须有总deadline并汇报残留证据，不无界挂起。持久化enabled与用户停止意图由现有业务服务处理，但任何分支不能把未清理成功标成成功停止或悄悄改为直连。
+
+Linux无guardian的host被SIGKILL后，core由父死亡机制回收，但UDS路径可能残留。仍存活的adapter获准受限收尾：先用只读inspect确认所有原角色停止，再比对prepared保存的目录dev/ino/uid及ready时已确认socket/lock的元数据，仅unlink固定`core.sock`/`core.sock.lock`并rmdir空目录。未知条目、替换inode、查询不确定或ready前尚未获得可信文件身份时返回CLEANUP_FAILED，不猜删、不递归、不扫/tmp。macOS guardian可在core仍活着时以peer核验捕获自己需要的socket身份，无须接触配置正文。应用和host同时强杀的组合不保证主动删除残留文件，不能把文件残留误报成活跃listener。
 
 ## 8. 原生 relay 的有界实现契约
 

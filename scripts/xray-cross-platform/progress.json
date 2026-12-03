@@ -28,7 +28,7 @@
     },
     {
       "id": "M2",
-      "status": "in_progress",
+      "status": "complete",
       "dependsOn": [
         "M0",
         "M1"
@@ -38,22 +38,29 @@
         "m0_platform_acceptance",
         "m0_assets_signing"
       ],
-      "work": "Native POSIX host, supervised Windows check/version, shared process adapter, native build and failure matrix"
+      "work": "Native POSIX host, supervised Windows check/version, shared process adapter, native build and failure matrix",
+      "gatePassed": true,
+      "evidence": "evidence/m2/ci-runs/47033572361/verified-downloads.json"
     },
     {
       "id": "M3",
-      "status": "not_started",
+      "status": "complete",
       "dependsOn": [
         "M1",
         "M2"
-      ]
+      ],
+      "gatePassed": true,
+      "work": "Runtime adapter integration and platform-aware UI; native integration acceptance pending M2",
+      "evidence": "evidence/m3/ci-runs/47033572392/verified-downloads.json"
     },
     {
       "id": "M4",
-      "status": "not_started",
+      "status": "in_progress",
       "dependsOn": [
         "M3"
-      ]
+      ],
+      "gatePassed": false,
+      "work": "Unified development and packaging entries; final signatures and artifact acceptance pending"
     },
     {
       "id": "M5",
@@ -150,5 +157,47 @@
     "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47017992156",
     "evidence": "evidence/m1/ci-runs/47017992156/verified-downloads.json",
     "sourceBinding": "evidence/m1/ci-runs/47017992156/source-binding-review.json"
+  },
+  "m2": {
+    "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
+    "runId": 47033572361,
+    "ciCommit": "8c6e694dbf78b0b2e0e9c134fcd0c629cc191428fa7ae42f831f8ce465c7dfe3",
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572361",
+    "localPosixCases": 410,
+    "localPosixScope": "Alpine musl x64 WSL; not native macOS or glibc acceptance",
+    "localWindowsHostGroups": 16,
+    "localWindowsAdapterChecks": 6,
+    "productAccepted": false,
+    "previousRunId": 47031481308,
+    "previousEvidence": "evidence/m2/ci-runs/47031481308/verified-downloads.json",
+    "firstRunFindings": [
+      "GCC rejected misleading indentation and unchecked fortified writes",
+      "Darwin readiness queried peer credentials after peer close; authenticate once before first byte then consume buffered response"
+    ],
+    "gatePassed": true,
+    "latestMacFindings": [
+      "All non-relay gates pass",
+      "Faulted host remains unreaped by Python harness, native inspection correctly returns unknown",
+      "Darwin AF_UNIX send low-water mark exceeds controlled peer receive capacity; candidate explicitly sets and reads back one byte"
+    ],
+    "evidence": "evidence/m2/ci-runs/47033572361/verified-downloads.json",
+    "sourceBinding": "evidence/m2/ci-runs/47033572361/source-binding-review.json",
+    "finalHostSourceSha256": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df"
+  },
+  "m3": {
+    "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
+    "ciCommit": "8c6e694dbf78b0b2e0e9c134fcd0c629cc191428fa7ae42f831f8ce465c7dfe3",
+    "windowsNetworkPassed": 167,
+    "windowsPlatformSkips": 6,
+    "windowsAutomationNetworkPassed": 18,
+    "windowsNativeRuntimePassed": 6,
+    "windowsNativeRuntimeRepeatRuns": 3,
+    "windowsRealProtocolPassed": 55,
+    "nativeFiveTargetGatePassed": true,
+    "productAccepted": false,
+    "runId": 47033572392,
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572392",
+    "evidence": "evidence/m3/ci-runs/47033572392/verified-downloads.json",
+    "sourceBinding": "evidence/m3/ci-runs/47033572392/source-binding-review.json"
   }
 }
