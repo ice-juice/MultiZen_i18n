@@ -162,6 +162,18 @@ class CollectionBoundaries(unittest.TestCase):
         result = self.assembly.assemble(self.inputs, self.fixture.root / 'changed-asset')
         self.assertFalse(result['fiveTargetCandidateReady']); self.assertIn('EVIDENCE_BYTES_CHANGED', json.dumps(result))
 
+    def test_missing_source_manifest_preserves_original_collection_failure(self):
+        targets = list(self.inputs)
+        for count in (1, len(targets)):
+            for target in targets[:count]:
+                path = self.inputs[target] / 'receipt.json'; receipt = P.read(path)
+                receipt.pop('sourceManifest', None); path.write_bytes(json.dumps(receipt).encode())
+            result = self.assembly.assemble(self.inputs, self.fixture.root / ('missing-source-' + str(count)))
+            self.assertFalse(result['fiveTargetCandidateReady'])
+            self.assertEqual(len(result['collectionFailures']), count)
+            self.assertTrue(all(row['reason'] == "'sourceManifest'" for row in result['collectionFailures']))
+            self.assertTrue((self.fixture.root / ('missing-source-' + str(count)) / 'aggregate.json').is_file())
+
     def test_producer_composes_existing_native_reports_and_retains_passed_asset_when_disabled_is_missing(self):
         target = 'win32-x64'; receipt = self.fixture.target(target); root = self.fixture.root
         reports = root / 'producer-input'; reports.mkdir()
