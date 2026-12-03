@@ -47,7 +47,7 @@ export async function main(mode){
   await context();await mkdir(evidence,{recursive:true});await mkdir(runtimeRoot,{recursive:true});
   if(mode==='record'){await writeFile(join(evidence,'environment.json'),JSON.stringify({kind:'M6_WINDOWS_INSTALLER_ENVIRONMENT',context:await context(),sourceSha256:await sources()},null,2)+'\n',{flag:'wx'});return;}
   if(mode==='collect')return collect();await frozen();
-  if(mode==='test'){await command('pure-tests',process.execPath,['--test',join(here,'runtime-contract.test.mjs'),join(here,'predependency.test.mjs')]);return command('python-tests','python',['-B','-m','unittest','discover','-s',here,'-p','test_installation.py']);}
+  if(mode==='test'){await command('pure-tests',process.execPath,['--test',join(here,'runtime-contract.test.mjs'),join(here,'predependency.test.mjs')],projectRoot,240000);return command('python-tests','python',['-B','-m','unittest','discover','-s',here,'-p','test_installation.py']);}
   if(mode==='prepare')return prepare();
   if(mode==='run')return command('run-installed-cycle',process.execPath,[join(here,'run-windows.mjs'),'--preparation',join(evidence,'preparation.json'),'--output',join(evidence,'runtime.json')],projectRoot,45*60*1000);
   if(mode==='gate')return gate();throw new Error('Expected record, test, prepare, run, gate or collect');
