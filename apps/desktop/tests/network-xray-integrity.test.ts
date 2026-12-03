@@ -73,7 +73,8 @@ function posix(key: string): Buffer {
 }
 
 async function fixture(key = "win32-x64") {
-  const directory = await mkdtemp(join(tmpdir(), "multizen-xray-verify-"));
+  // Match the verifier's canonical paths on macOS /var aliases and Windows short paths.
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "multizen-xray-verify-")));
   owned.push(directory);
   const windows = key === "win32-x64";
   const binary = windows ? pe() : posix(key);
@@ -137,8 +138,15 @@ describe("read-only Xray asset verification", () => {
     const f = await fixture();
     await legacy(f.directory, f.binary);
     const path = join(f.directory, "manifest.runtime.json");
-    hooks.beforeOpen = async (current) => { if (current === path) throw Object.assign(new Error("synthetic filesystem denial"), { code: "EACCES" }); };
+    let injected = 0;
+    hooks.beforeOpen = async (current) => {
+      if (current === path) {
+        injected++;
+        throw Object.assign(new Error("synthetic filesystem denial"), { code: "EACCES" });
+      }
+    };
     await expect(verifyXrayAssets(f.directory, identity)).rejects.toMatchObject({ errorCode: "XRAY_ASSET_ACCESS_DENIED" });
+    expect(injected).toBe(1);
     hooks.beforeOpen = undefined;
     await rm(path);
     await mkdir(path);
@@ -202,25 +210,33 @@ describe("read-only Xray asset verification", () => {
 
   it("rejects a substituted executable after its initial hash was checked", async () => {
     const f = await fixture();
+    let injected = 0;
     hooks.beforeOpen = async (path) => {
       if (path === f.host) {
+        injected++;
         hooks.beforeOpen = undefined;
         await writeFile(f.core, Buffer.concat([f.binary, Buffer.from("changed-after-verification")]));
       }
     };
     await expect(verifyXrayAssets(f.directory, identity)).rejects.toMatchObject({ errorCode: "XRAY_ASSET_CHANGED" });
+    expect(injected).toBe(1);
   });
 
   it("bounds reads when an executable grows after the opened-file stat", async () => {
     const f = await fixture();
     const readBudgets: number[] = [];
+    let injected = 0;
     hooks.beforeRead = async (path, requestedBytes) => {
       if (path === f.core) {
         readBudgets.push(requestedBytes);
-        if (readBudgets.length === 1) await appendFile(f.core, Buffer.alloc(1024 * 1024, 7));
+        if (readBudgets.length === 1) {
+          injected++;
+          await appendFile(f.core, Buffer.alloc(1024 * 1024, 7));
+        }
       }
     };
     await expect(verifyXrayAssets(f.directory, identity)).rejects.toMatchObject({ errorCode: "XRAY_ASSET_CHANGED" });
+    expect(injected).toBe(1);
     expect(readBudgets).toEqual([f.binary.length + 1]);
   });
 
@@ -228,13 +244,16 @@ describe("read-only Xray asset verification", () => {
     const f = await fixture();
     await legacy(f.directory, f.binary);
     await rm(join(f.directory, "manifest.runtime.json"));
+    let injected = 0;
     hooks.beforeOpen = async (path) => {
       if (path === f.host) {
+        injected++;
         hooks.beforeOpen = undefined;
         await f.writeManifest();
       }
     };
     await expect(verifyXrayAssets(f.directory, identity)).rejects.toMatchObject({ errorCode: "XRAY_ASSET_CHANGED" });
+    expect(injected).toBe(1);
   });
 
   it("rejects a symlink or directory junction used as the resource root", async () => {
