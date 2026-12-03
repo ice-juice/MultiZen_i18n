@@ -1,0 +1,81 @@
+name: Xray M2 native host and adapter validation
+
+on:
+  push:
+    branches: [ci/xray-m0-validation]
+    paths:
+      - '.github/workflows/xray-host.yml'
+      - 'scripts/xray-cross-platform/m2/**'
+      - 'apps/desktop/resources/xray/**'
+      - 'apps/desktop/scripts/build-xray-host.mjs'
+      - 'apps/desktop/scripts/xray/build-support.mjs'
+      - 'apps/desktop/src/main/xray/XrayProcessAdapter.ts'
+      - 'apps/desktop/src/main/xray/XrayHostProtocol.ts'
+      - 'apps/desktop/tests/network-xray-process*.test.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: M2 ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+            machine: arm64
+          - os: macos-15-intel
+            platform: darwin-x64
+            machine: x86_64
+          - os: ubuntu-22.04
+            platform: linux-x64
+            machine: x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            machine: aarch64
+          - os: windows-latest
+            platform: win32-x64
+            machine: AMD64
+    defaults:
+      run:
+        shell: bash
+    env:
+      M2_PLATFORM: ${{ matrix.platform }}
+      M2_MACHINE: ${{ matrix.machine }}
+      M2_PYTHON: ${{ matrix.platform == 'win32-x64' && 'python' || 'python3' }}
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Record native identity and frozen source
+        run: '"$M2_PYTHON" scripts/xray-cross-platform/m2/run-ci.py record'
+      - name: Install locked dependencies without native rebuilds
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Build production host and execute native acceptance
+        run: '"$M2_PYTHON" scripts/xray-cross-platform/m2/run-ci.py validate'
+      - name: Upload scoped reports including failed scenarios
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m2-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/evidence/m2/ci/${{ matrix.platform }}/
+          if-no-files-found: error
+          retention-days: 14
