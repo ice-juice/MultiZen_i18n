@@ -411,6 +411,7 @@ def engine_gate(report, receipt, frozen, private):
     expected_sources = {'fixture': 'scripts/xray-cross-platform/m4/product/prepare-engines-electron.ts',
                         'chromiumBootstrap': 'apps/desktop/src/main/ChromiumBootstrap.ts',
                         'cloakBrowserReleaseResolver': 'apps/desktop/src/main/CloakBrowserReleaseResolver.ts',
+                        'windowsArchiveExtractor': 'apps/desktop/src/main/WindowsArchiveExtractor.ts',
                         'camoufoxBootstrap': 'apps/desktop/src/main/CamoufoxBootstrap.ts'}
     need(report['sourceSha256'] == provenance['sourceSha256'] == {name: frozen[path] for name, path in expected_sources.items()}, 'Engine bootstrap source differs')
     need(report['cacheReceiptSha256'] == digest(ENGINES / 'engine-cache.json') and report['entries'] == len(receipt['files']) > 0, 'Engine inventory receipt differs')
@@ -449,6 +450,49 @@ def smoke_gate(report, candidate, manifest):
     need(item['runtime']['packaged'] is True and item['runtime']['electron'] == '33.4.11' and item['runtime']['abi'] == '130'
          and item['runtime']['platformKey'] == KEY and item['runtime']['userData'] == '<isolated task userData>', 'Actual packaged Electron ABI/isolation differs')
     need(item['preflight']['platform'] == KEY and all(item['preflight'][field] is True for field in ('integrity', 'loopback', 'storage')), 'Actual application preflight failed')
+
+
+def package_negatives_gate(report, candidate, frozen, executable):
+    expected = {'manifest-missing': 'XRAY_ASSET_MISSING', 'platform-mismatch': 'XRAY_ARCH_MISMATCH',
+                'manifest-hash-mismatch': 'XRAY_INTEGRITY_FAILED', 'core-truncated': 'XRAY_ASSET_SIZE_INVALID',
+                'resource-symlink-escape': 'XRAY_ASSET_PATH_INVALID'}
+    if KEY != 'win32-x64': expected['host-not-executable'] = 'XRAY_EXEC_PERMISSION_DENIED'
+    need(report['result'] == 'PASS_PACKAGE_RUNTIME_NEGATIVES' and report['fullMatrix'] is True
+         and report['platformKey'] == KEY and report['sourceExecutable'] == executable.relative_to(ROOT).as_posix()
+         and report['sourceCandidateUnchanged'] is True and report['cleanupErrors'] == [], 'Package rejection matrix failed or changed its source')
+    need(set(report['selectedCases']) == set(expected) and len(report['selectedCases']) == len(expected)
+         and len(report['cases']) == len(expected) + 1 and {row['name'] for row in report['cases']} == set(expected) | {'baseline'}, 'Package rejection cases missing')
+    for field in ('executableSha256', 'appAsarSha256', 'runtimeManifestSha256', 'coreSha256', 'hostSha256', 'entryProtocol', 'hostProtocolVersion'):
+        need(report['candidate'][field] == candidate[field], 'Package rejection candidate differs: ' + field)
+    source_paths = {'packageNegatives': 'scripts/xray-cross-platform/m4/product/package-negatives.mjs',
+                    'productHarnessSupport': 'scripts/xray-cross-platform/m4/product/support.mjs',
+                    'processObserver': 'scripts/xray-cross-platform/m4/product/process-observer.c'}
+    need(report['sourceSha256'] == {name: frozen[path] for name, path in source_paths.items()}, 'Package rejection source differs')
+    for row in report['cases']:
+        baseline = row['name'] == 'baseline'
+        need(row['result'] == ('PASS_BASELINE' if baseline else 'PASS_RUNTIME_REJECTION') and row['ipcReached'] is True
+             and row['cleanupErrors'] == [] and row['pageErrors'] == [], 'A package case did not reach verified runtime behavior')
+        need(row['copyLinkAudit']['allTargetsInsideCopy'] is True and row['copy']['before'] == report['candidate'], 'Package copy was not bound to source')
+        isolation = row['isolation']
+        need(isolation['userDataVerified'] is True and isolation['sessionDataVerified'] is True and isolation['userProfilesReused'] is False
+             and isolation['applicationExecutable'] == row['copy']['executable'], 'Negative case did not execute its isolated copy')
+        cleanup_gate(row['applicationCleanup'], 1); cleanup_gate(row['productCleanup'], 1 if baseline else 0)
+        port_roles = [item for item in row['productCleanup']['roles'] if item.get('port') is not None]
+        need((not baseline or port_roles) and all(item['portBindable'] is True for item in port_roles), 'Negative-case owned port cleanup failed')
+        for key in ('sentinelBefore', 'sentinelAfterIpc', 'sentinelAfterCleanup'):
+            need(row[key]['bytes'] == 1024 and row[key]['port'] == row['sentinelBefore']['port'], 'Independent sentinel did not survive negative case')
+        if baseline:
+            need(row['preflight']['ok'] is True and row['preflight']['value']['integrity'] is True and row['enable']['ok'] is True and row['disable']['ok'] is True,
+                 'Unmodified copied package baseline failed')
+        else:
+            code = expected[row['name']]
+            need(row['expectedCode'] == code and row['preflight']['ok'] is False and row['preflight']['errorCode'] == code, 'Asset preflight error classification differs')
+            rejected = row['enable'] if row['create']['ok'] else row['create']
+            need(rejected['ok'] is False and rejected['errorCode'] == code, 'Asset create/enable error classification differs')
+            need(all(not state.get('pid') and not state.get('port') and not state['enabled'] and not state.get('generation') for state in row['states'])
+                 and all(item['roles'] == [] for item in row['runtimeObservations']), 'Rejected package left an enabled instance or runtime actor')
+    if MAC:
+        need(report['sourceSignatureBefore']['passed'] is True and report['sourceSignatureAfter']['passed'] is True, 'Original Mac candidate signature changed')
 
 
 def faults_gate(report, candidate, frozen, executable):
@@ -616,6 +660,7 @@ def validate():
             matrix_executables = {'product': executable, 'shared': executable}
     write('matrix-executables.json', {name: path.relative_to(ROOT).as_posix() for name, path in matrix_executables.items()})
     phase('product-ready-faults', [NODE, M4 / 'product/faults.mjs', '--executable', matrix_executables['product'], '--output', OUT / 'product-faults.json'], 300)
+    phase('package-runtime-negatives', [NODE, M4 / 'product/package-negatives.mjs', '--executable', files['executableSha256'], '--output', OUT / 'package-negatives.json'], 900)
     engines_ready = run('prepare-fresh-engines', [NODE, M4 / 'product/prepare-engines.mjs', '--electron', electron,
           '--cache-directory', ENGINES, '--output', OUT / 'engines.json'], 960)
     if engines_ready:
@@ -637,7 +682,7 @@ def validate():
     gate('exact tools and private ABI inputs unchanged', lambda: need((OUT / 'yarn-version.log').read_text(encoding='utf-8').strip() == '4.5.0'
          and read(DESKTOP / 'node_modules/electron-builder/package.json')['version'] == '25.1.8'
          and private == {'electronSha256': digest(electron), 'sqliteSha256': digest(SQLITE_MODULE / 'build/Release/better_sqlite3.node')}, 'Toolchain/private runtime changed'))
-    required = {'prepare-private-electron', 'engine-auth-scope', 'build-product', 'product-smoke', 'electron-xray-component', 'product-ready-faults', 'prepare-fresh-engines', 'product', 'shared'}
+    required = {'prepare-private-electron', 'engine-auth-scope', 'build-product', 'product-smoke', 'electron-xray-component', 'product-ready-faults', 'package-runtime-negatives', 'prepare-fresh-engines', 'product', 'shared'}
     if MAC: required.update({'verify-product-signature', 'verify-product-signature-after', 'mac-directory-installation'})
     else: required.add('windows-nsis-installation')
     gate('all bounded phases executed successfully', lambda: need(len(COMMANDS) == len(required) and {row['name'] for row in COMMANDS} == required
@@ -657,6 +702,7 @@ def validate():
     gate('actual product startup, storage, ABI and normal exit', lambda: smoke_gate(read(OUT / 'product-smoke.json'), candidate, read(resources / 'manifest.runtime.json')))
     gate('private real Electron component and exact package Xray', lambda: component_gate(read(OUT / 'electron-component.json'), candidate, before['sourceSha256'], private))
     gate('actual ready-phase faults and independent witnesses', lambda: faults_gate(read(OUT / 'product-faults.json'), candidate, before['sourceSha256'], matrix_executables['product']))
+    gate('actual copied-package runtime asset rejection', lambda: package_negatives_gate(read(OUT / 'package-negatives.json'), candidate, before['sourceSha256'], files['executableSha256']))
     gate('fresh system-route browser engines and immutable inventory', lambda: engine_gate(read(OUT / 'engines.json'), read(ENGINES / 'engine-cache.json'), before['sourceSha256'], private))
     gate('actual two-engine product routes and fail closed', lambda: app_report_gate(read(OUT / 'product/product.json'), candidate, before['sourceSha256'], read(ENGINES / 'engine-cache.json'), executable=matrix_executables['product']))
     gate('actual three-instance six-browser shared matrix', lambda: app_report_gate(read(OUT / 'shared/shared.json'), candidate, before['sourceSha256'], read(ENGINES / 'engine-cache.json'), shared=True, executable=matrix_executables['shared']))

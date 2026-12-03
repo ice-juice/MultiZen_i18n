@@ -54,17 +54,17 @@ class ContextTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
-    def test_nsis_D_is_unquoted_remainder_and_last(self):
+    def test_nsis_D_value_is_quoted_for_builder_second_parser_and_last(self):
         exe = r'C:\task space\中文\setup.exe'
         destination = r'C:\task space\安装 副本'
         line = MODULE.nsis_command(exe, destination)
-        self.assertEqual(line, '"' + exe + '" /S /currentuser /D=' + destination)
-        self.assertEqual(line.split(' /D=', 1)[1], destination)
+        self.assertEqual(line, '"' + exe + '" /S /currentuser /D="' + destination + '"')
+        self.assertEqual(line.split(' /D=', 1)[1], '"' + destination + '"')
         self.assertNotIn('"/D=', line)
 
     def test_shell_metacharacters_are_literal_without_shell(self):
         destination = r'C:\task & ^ % (目录)\安装 副本'
-        self.assertTrue(MODULE.nsis_command(r'C:\task\setup.exe', destination).endswith('/D=' + destination))
+        self.assertTrue(MODULE.nsis_command(r'C:\task\setup.exe', destination).endswith('/D="' + destination + '"'))
 
     def test_quote_control_unc_relative_ads_traversal_rejected(self):
         for value in [r'C:\bad"\安装 副本', 'C:\\bad\n\\安装 副本', r'\\server\share\安装 副本',
@@ -87,7 +87,9 @@ class CommandTests(unittest.TestCase):
 class FileTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
-        self.root = Path(self.temporary.name)
+        # macOS exposes /var as a system alias; test inside the real directory
+        # so the strict no-links guard can inspect the fixture under test.
+        self.root = Path(self.temporary.name).resolve()
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -169,6 +171,24 @@ class FileTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'DIGEST'):
             MODULE.check_hashes(self.root / 'payload', candidate)
 
+    def test_mismatched_install_retains_raw_registry_and_exact_target_diagnostic(self):
+        destination = self.root / 'MultiZen 安装 副本'
+        rows = MODULE.registry_snapshot(FakeRegistry())
+        for row in rows:
+            if row['hive'] == 'HKCU' and row['view'] == '64':
+                row['exists'] = True
+                row['values'] = {'InstallLocation': r'C:\truncated'} if row['key'] == MODULE.INSTALL_KEY else {}
+        report = {}
+        with self.assertRaisesRegex(RuntimeError, 'INSTALL_LOCATION_MISMATCH'):
+            MODULE.record_installed_registry(report, rows, destination, 'MultiZen 0.4.6')
+        self.assertIs(report['registryAfter'], rows)
+        diagnostic = report['nativeTargetDiagnostic']
+        self.assertEqual(diagnostic['registeredLocations'][0]['rawValue'], r'C:\truncated')
+        self.assertFalse(diagnostic['exactRequestedDirectory']['exists'])
+        self.assertFalse(diagnostic['exactRequestedExecutable']['exists'])
+        self.assertFalse(diagnostic['alternativeInstallLocationsProbed'])
+        self.assertEqual(diagnostic['expectedUninstallDisplayName'], 'MultiZen 0.4.6')
+
 
 class FakeRegistry:
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE = 'HKCU', 'HKLM'
@@ -212,6 +232,15 @@ class RegistryTests(unittest.TestCase):
             with self.subTest(error=type(error).__name__), self.assertRaises(type(error)):
                 MODULE.registry_snapshot(FakeRegistry(error=error))
 
+    def test_raw_registry_values_are_bounded_and_cannot_pass_when_truncated(self):
+        values = [('InstallLocation', 'x' * 5000, FakeRegistry.REG_SZ)]
+        rows = MODULE.registry_snapshot(FakeRegistry({('HKCU', MODULE.INSTALL_KEY, 5): values}))
+        present = next(row for row in rows if row['exists'])
+        self.assertEqual(len(present['values']['InstallLocation']), 4096)
+        self.assertEqual(present['truncatedValues'], ['InstallLocation'])
+        with self.assertRaisesRegex(RuntimeError, 'TRUNCATED'):
+            MODULE.validate_installed_registry(rows, PureWindowsPath(r'C:\owned'), 'MultiZen 0.4.6')
+
     def test_missing_or_duplicate_view_rejected(self):
         result = MODULE.registry_snapshot(FakeRegistry())
         for rows in (result[:-1], result[:-1] + [result[0]]):
@@ -226,24 +255,33 @@ class RegistryTests(unittest.TestCase):
             if row['hive'] == 'HKCU' and row['view'] == '64':
                 row['exists'] = True
                 row['values'] = ({'InstallLocation': str(destination)} if row['key'] == MODULE.INSTALL_KEY else
-                                 {'DisplayName': 'MultiZen', 'UninstallString': '"' + uninstaller + '" /currentuser',
+                                 {'DisplayName': 'MultiZen 0.4.6', 'UninstallString': '"' + uninstaller + '" /currentuser',
                                   'QuietUninstallString': '"' + uninstaller + '" /currentuser /S'})
         return destination, rows
 
     def test_installed_registration_binds_owned_location(self):
         destination, rows = self.installed_rows()
-        MODULE.validate_installed_registry(rows, destination)
+        MODULE.validate_installed_registry(rows, destination, 'MultiZen 0.4.6')
         for row in rows:
             if row['exists'] and row['key'] == MODULE.INSTALL_KEY:
                 row['values']['InstallLocation'] = r'C:\other'
         with self.assertRaisesRegex(RuntimeError, 'LOCATION_MISMATCH'):
-            MODULE.validate_installed_registry(rows, destination)
+            MODULE.validate_installed_registry(rows, destination, 'MultiZen 0.4.6')
 
     def test_machine_wide_registration_refused(self):
         destination, rows = self.installed_rows()
         rows[-1]['exists'] = True
         with self.assertRaisesRegex(RuntimeError, 'PER_USER'):
-            MODULE.validate_installed_registry(rows, destination)
+            MODULE.validate_installed_registry(rows, destination, 'MultiZen 0.4.6')
+
+    def test_uninstall_display_name_binds_exact_product_and_version(self):
+        for display_name in ('MultiZen', 'MultiZen 0.4.60', 'MultiZen 0.4.6 extra', 'multizen 0.4.6'):
+            destination, rows = self.installed_rows()
+            for row in rows:
+                if row['exists'] and row['key'] == MODULE.UNINSTALL_KEY:
+                    row['values']['DisplayName'] = display_name
+            with self.subTest(display_name=display_name), self.assertRaisesRegex(RuntimeError, 'UNINSTALL_REGISTRATION_MISMATCH'):
+                MODULE.validate_installed_registry(rows, destination, 'MultiZen 0.4.6')
 
 
 class EnvironmentTests(unittest.TestCase):
