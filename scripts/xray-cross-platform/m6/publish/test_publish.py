@@ -49,7 +49,8 @@ def fake_map(source, destination, node):
 
 class Fixture(unittest.TestCase):
     def setUp(self):
-        self.fixture = F.ReleaseEvidence(); self.fixture.setUp(); self.addCleanup(self.fixture.tearDown)
+        self.fixture = F.ReleaseEvidence(); self.fixture.run_id_override = '5000'
+        self.fixture.setUp(); self.addCleanup(self.fixture.tearDown)
         self.root = self.fixture.root; self.manifest = self.fixture.manifest; self.date = '2026-12-04T00:00:00+00:00'
 
     def derived(self):

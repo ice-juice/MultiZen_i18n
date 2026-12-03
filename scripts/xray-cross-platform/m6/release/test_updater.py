@@ -19,15 +19,16 @@ def sha(raw):
 
 class Fixture:
     """Fixture provenance is synthetic; only the adapter source hashes are real."""
-    def __init__(self, root, target='win32-x64', source_names=(), mutate=None):
-        self.root, self.values, self.mutate = Path(root), {}, mutate
-        self.context = {'sourceCommit': 'a' * 64, 'platformKey': target, 'runId': '12345', 'runAttempt': '2'}
-        self.source_map = {name: sha(name) for name in (*source_names, U.CHECKER, 'apps/desktop/package.json', 'yarn.lock')}
+    def __init__(self, root, target='win32-x64', source_names=(), mutate=None, *, context=None,
+                 source=None, source_map=None, subject=None, prefix=''):
+        self.root, self.values, self.mutate, self.prefix = Path(root), {}, mutate, prefix
+        self.context = context or {'sourceCommit': 'a' * 64, 'platformKey': target, 'runId': '12345', 'runAttempt': '2'}
+        self.source_map = source_map or {name: sha(name) for name in (*source_names, U.CHECKER, 'apps/desktop/package.json', 'yarn.lock')}
         files = {**self.source_map, **{'scripts/xray-cross-platform/m6/release/' + name: U.digest(HERE / name)
                                      for name in ('canonical.py', 'updater.py', 'installer.py')}}
-        self.source = {'sourceCommit': self.context['sourceCommit'], 'files': files, 'windowsCrlfSha256': {}}
+        self.source = source or {'sourceCommit': self.context['sourceCommit'], 'files': files, 'windowsCrlfSha256': {}}
         source_ref = self.put('source.json', self.source)
-        subject = {name: sha(name) for name in U.FINGERPRINT_FIELDS}
+        subject = subject or {name: sha(name) for name in U.FINGERPRINT_FIELDS}
         self.candidate = {**subject, 'sourceCommit': self.context['sourceCommit'], 'platformKey': target}
         self.configuration = {'provider': 'github', 'owner': 'ice-juice', 'repo': 'MultiZen_i18n',
                               'updaterCacheDirName': '@multizendesktop-updater', 'releaseType': 'draft'}
@@ -53,11 +54,12 @@ class Fixture:
         if self.mutate:
             self.mutate(name, value)
         raw = value if isinstance(value, bytes) else (json.dumps(value, sort_keys=True, ensure_ascii=False) + '\n').encode()
-        path = self.root / name
+        relative = str(Path(self.prefix, name).as_posix())
+        path = self.root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(raw)
         self.values[name] = copy.deepcopy(value)
-        return {'path': name, 'sha256': sha(raw)}
+        return {'path': relative, 'sha256': sha(raw)}
 
     def validate(self):
         return U.validate(self.root, self.proof, self.receipt, self.source)

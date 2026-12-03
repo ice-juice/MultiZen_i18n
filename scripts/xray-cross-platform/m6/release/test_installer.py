@@ -36,16 +36,17 @@ def registry(destination, version):
 
 
 class InstallerFixture(T.Fixture):
-    def __init__(self, root, mutate=None):
-        super().__init__(root, source_names=I.REQUIRED_SOURCES, mutate=mutate)
+    def __init__(self, root, mutate=None, **fixture_options):
+        super().__init__(root, source_names=I.REQUIRED_SOURCES, mutate=mutate, **fixture_options)
         self.native_root = PureWindowsPath('C:/work/native-repo')
         self.execution = '12345678-1234-4123-8123-123456789abc'
         self.session_relative = 'scripts/xray-cross-platform/m6/installer-compatibility/.runtime/' + self.execution
         self.installed_relative = 'apps/desktop/release/xray-installation/windows/owned/MultiZen installed copy'
         destination = str(self.native_root / self.installed_relative)
         data = str(self.native_root / self.session_relative / 'userData')
-        output = 'apps/desktop/release/xray-product-ci/product-ci-12345-2/win32-x64'
-        config_relative = 'scripts/xray-cross-platform/m4/.runtime/product-ci-12345-2/win32-x64/builder.json'
+        run = 'product-ci-' + self.context['runId'] + '-' + self.context['runAttempt']
+        output = 'apps/desktop/release/xray-product-ci/' + run + '/win32-x64'
+        config_relative = 'scripts/xray-cross-platform/m4/.runtime/' + run + '/win32-x64/builder.json'
         builder = self.put('builder.json', {'extends': str(self.native_root / 'apps/desktop/packaging/windows/x64.json'),
                                           'electronVersion': '33.4.11'})
         self.nsis = b'tiny synthetic B NSIS - never executable'

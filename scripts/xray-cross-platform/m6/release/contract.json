@@ -31,7 +31,11 @@
       "installationStatus": "PASS_WINDOWS_NSIS_INSTALLATION",
       "runtimeStatus": "PASS_PRODUCT_AND_NSIS_INSTALLATION",
       "roundTripScenario": "A-B-A",
-      "roundTripResult": "PASS_APPLICATION_PACKAGE_ROUNDTRIP"
+      "roundTripResult": "PASS_APPLICATION_PACKAGE_ROUNDTRIP",
+      "additionalRequirements": [
+        "installer-semver"
+      ],
+      "installerSemverMethod": "NSIS_PER_USER_MANUAL"
     },
     "darwin-arm64": {
       "workflow": ".github/workflows/xray-product.yml",
@@ -80,7 +84,8 @@
       "installationStatuses": [
         "PASS_APPIMAGE_MOUNTED_SMOKE",
         "PASS_APPIMAGE_MOUNTED_DUAL_BROWSER"
-      ]
+      ],
+      "disabledSourceStatus": "PASS_DECLARED_LINUX_DISABLED_SOURCE"
     },
     "linux-arm64": {
       "workflow": ".github/workflows/xray-linux-product.yml",
@@ -97,7 +102,8 @@
       "installationStatuses": [
         "PASS_APPIMAGE_MOUNTED_SMOKE",
         "PASS_APPIMAGE_MOUNTED_DUAL_BROWSER"
-      ]
+      ],
+      "disabledSourceStatus": "PASS_DECLARED_LINUX_DISABLED_SOURCE"
     }
   },
   "requirements": [
@@ -130,5 +136,6 @@
   "rawResults": {
     "mountedRuntime": "PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES",
     "disabledVariant": "PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP"
-  }
+  },
+  "packagedUpdaterRequired": true
 }

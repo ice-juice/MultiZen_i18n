@@ -10,6 +10,8 @@ import unittest
 BASE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('release_evidence_aggregator', BASE / 'aggregate.py')
 A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
+spec = importlib.util.spec_from_file_location('release_complete_native_fixtures', BASE / 'test_installer.py')
+N = importlib.util.module_from_spec(spec); spec.loader.exec_module(N)
 
 
 class ReleaseEvidence(unittest.TestCase):
@@ -23,24 +25,30 @@ class ReleaseEvidence(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='multizen-release-contract-'); self.root = Path(self.temp.name).resolve()
-        source_sha = 'a' * 64
-        self.source = self.put('source-manifest.json', {'sourceCommit': source_sha, 'files': {'apps/desktop/scripts/test-network-app.mjs': 'b' * 64,
-            '.github/workflows/xray-product.yml': 'b' * 64, '.github/workflows/xray-linux-product.yml': 'b' * 64,
-            **{'scripts/xray-cross-platform/m6/release/' + name: 'b' * 64 for name in ('produce.py','canonical.py','aggregate.py','contract.json')}}})
-        self.lock = self.put('yarn.lock', b'owned synthetic lock bytes')
-        self.common = {'sourceCommit': source_sha, 'gitObjectFormat': 'sha256', 'version': '0.4.7-fixture.1',
+        names = {*N.I.REQUIRED_SOURCES, N.I.U.CHECKER, 'apps/desktop/package.json', 'yarn.lock',
+                 'apps/desktop/scripts/test-network-app.mjs', '.github/workflows/xray-product.yml', '.github/workflows/xray-linux-product.yml',
+                 *('scripts/xray-cross-platform/m6/release/' + name for name in A.IMPLEMENTATION_FILES)}
+        repository = BASE.parents[3]
+        default_source = {'sourceCommit': 'a' * 64, 'gitObjectFormat': 'sha256',
+                          'files': {name: A.digest(repository / name) for name in names}, 'windowsCrlfSha256': {}}
+        source = copy.deepcopy(getattr(self, 'source_override', default_source))
+        source_sha = source['sourceCommit']
+        self.source = self.put('source-manifest.json', source)
+        self.native_source_map = {name: source['files'][name] for name in names if not name.startswith('scripts/xray-cross-platform/m6/release/')}
+        self.lock = self.put('yarn.lock', getattr(self, 'lock_override', b'owned synthetic lock bytes'))
+        self.common = {'sourceCommit': source_sha, 'gitObjectFormat': 'sha256', 'version': '0.4.7',
                        'toolchain': A.CONTRACT['toolchain'], 'canonicalSourceManifestSha256': self.source['sha256'], 'lockfileSha256': self.lock['sha256']}
         self.manifest = {'schemaVersion': 1, 'kind': 'XRAY_RELEASE_CANDIDATE', 'candidate': self.common,
                          'sourceManifest': self.source, 'lockfile': self.lock, 'targets': {}}
         for index, (key, contract) in enumerate(A.CONTRACT['targets'].items()):
             subject = {name: hashlib.sha256((key + name).encode()).hexdigest() for name in A.CONTRACT['fingerprintFields']}
-            run = {'workflow': contract['workflow'], 'id': str(1000 + index), 'attempt': '1', 'job': A.native_job_name(key), 'jobId': 2000 + index}
+            run = {'workflow': contract['workflow'], 'id': str(getattr(self, 'run_id_override', 1000 + index)), 'attempt': '1', 'job': A.native_job_name(key), 'jobId': 2000 + index}
             native = {'system': contract['system'], 'machine': contract['machine'], 'osVersion': 'fixture OS version', 'emulated': False}
             environment = {**native, 'osRelease': native['osVersion'], 'sourceCommit': source_sha, 'platformKey': key, 'runId': run['id'], 'runAttempt': '1',
                 'node': {'version': 'v22.23.5', 'platform': key.split('-')[0], 'arch': key.split('-')[1], 'abi': '127'},
-                'sourceSha256': {'apps/desktop/scripts/test-network-app.mjs': 'b' * 64}}
+                'sourceSha256': self.native_source_map, 'status': 'PASS_NATIVE_IDENTITY'}
             receipt = {'kind': 'XRAY_NATIVE_RELEASE_RECEIPT', 'status': 'PASS_NATIVE_RELEASE_RECEIPT', 'platformKey': key, 'candidate': self.common, 'subject': subject, 'run': run, 'native': native,
-                'producer': {'sourceSha256': {name: 'b' * 64 for name in ('produce.py','canonical.py','aggregate.py','contract.json')}},
+                'producer': {'sourceSha256': {name: source['files']['scripts/xray-cross-platform/m6/release/' + name] for name in A.IMPLEMENTATION_FILES}},
                 'environmentEvidence': self.put(key + '/environment.json', environment),
                 'runEvidence': self.put(key + '/api-run.json', {'id': int(run['id']), 'run_attempt': 1, 'head_sha': source_sha,
                     'conclusion': 'success', 'path': contract['workflow'], 'repository': {'full_name': A.CONTRACT['repository']}}),
@@ -111,7 +119,7 @@ class ReleaseEvidence(unittest.TestCase):
                         matrix = {'result': 'PASS', 'platformKey': key, 'packaged': True, 'checks': ['case-' + str(n) for n in range(count)],
                             'appVersion': self.common['version'],
                             'cleanupErrors': [], 'pageErrors': [], 'candidate': subject, 'applicationExecutable': exe,
-                            'sourceSha256': {'scripts/test-network-app.mjs': 'b' * 64},
+                            'sourceSha256': {'scripts/test-network-app.mjs': self.native_source_map['apps/desktop/scripts/test-network-app.mjs']},
                             'isolation': {'userDataVerified': True, 'sessionDataVerified': True, 'userProfilesReused': False},
                             'browserProcesses': [{'engine': name} for name in ('cloakbrowser', 'camoufox')],
                             **{name: cleanup for name in ('applicationCleanup', 'productCleanup', 'browserCleanup')}}
@@ -157,11 +165,125 @@ class ReleaseEvidence(unittest.TestCase):
                     checks=[{'passed': True}], fixtureReclamation={'confirmed': True}, policyCleanupConfirmed=True,
                     inputsAndSourcesUnchanged=True, cleanupErrors=[])
                 proof['gateReport'] = self.put(key + '/roundtrip-gate.json', gate)
+                self.complete_linux_disabled_fixture(receipt)
+            self.complete_release_proofs(receipt, source)
             self.manifest['targets'][key] = self.put(key + '/receipt.json', receipt)
+
+    def complete_release_proofs(self, receipt, source):
+        """Reuse the complete updater/manual fixtures, including original hash edges."""
+        key = receipt['platformKey']
+        context = {'sourceCommit': source['sourceCommit'], 'platformKey': key,
+                   'runId': receipt['run']['id'], 'runAttempt': receipt['run']['attempt']}
+        overrides = {'product-gate.json': self.read(receipt['requirements']['product']['rawReport'])}
+        if key == 'win32-x64':
+            overrides.update({'dataRoundtrip-gate.json': self.read(receipt['requirements']['data-roundtrip']['gateReport']),
+                              'platformDisabled-gate.json': self.read(receipt['requirements']['platform-disabled']['gateReport'])})
+        def mutate(name, value):
+            if name in overrides:
+                value.clear(); value.update(copy.deepcopy(overrides[name]))
+            if name == 'm4-installation.json':
+                value['checks'] = [{'passed': True}]
+                value['installed'].update(receipt['subject'])
+            if name == 'package.json':
+                mode = 'ad-hoc' if key.startswith('darwin-') else 'none'
+                value.update(signingMode=mode, runtime={'signing': {'mode': mode}})
+            if name == 'candidate.json' and key != 'win32-x64':
+                value['executable'] = 'candidate/product'
+        options = {'context': context, 'source': source, 'source_map': self.native_source_map,
+                   'subject': receipt['subject'], 'prefix': key + '/complete', 'mutate': mutate}
+        fixture = N.InstallerFixture(self.root, **options) if key == 'win32-x64' else N.T.Fixture(self.root, target=key, **options)
+        receipt.update(sourceManifest=self.source, lockfile=self.lock, packagedUpdater=fixture.proof,
+                       candidateEvidence=fixture.receipt['candidateEvidence'])
+        receipt['distributionTrust']['packageEvidence'] = fixture.receipt['distributionTrust']['packageEvidence']
+        receipt['requirements']['product']['rawReport'] = fixture.proof['productGateReport']
+        if key == 'win32-x64':
+            artifact = receipt['artifacts'][0]
+            artifact.update(self.put(artifact['path'], fixture.nsis), bytes=len(fixture.nsis))
+            proof = fixture.installer_proof
+            receipt['requirements']['installation']['rawReport'] = proof['m4InstallationReport']
+            for requirement, field in [('data-roundtrip', 'dataRoundtrip'), ('platform-disabled', 'platformDisabled')]:
+                receipt['requirements'][requirement]['gateReport'] = proof['prerequisiteGates'][field]
+            for ref in receipt['requirements']['runtime']['matrices'].values():
+                matrix = self.read(ref)
+                matrix['applicationExecutable'] = fixture.installed_relative + '/MultiZen.exe'
+                self.rewrite(ref, matrix)
+            receipt['requirements']['installer-semver'] = {**proof, 'status': 'PASS', 'sourceCommit': source['sourceCommit'],
+                'run': receipt['run'], 'subject': receipt['subject'], 'cleanupConfirmed': True}
+        hashes = {row['role']: row['sha256'] for row in receipt['artifacts']}
+        receipt['testedArtifactSha256'] = hashes
+        for proof in receipt['requirements'].values():
+            proof['artifactSha256'] = hashes
+
+    def complete_linux_disabled_fixture(self, receipt):
+        """D keeps its own three reports and reuses the original ABAB session."""
+        key = receipt['platformKey']; proof = receipt['requirements']['platform-disabled']
+        abab = receipt['requirements']['data-roundtrip']; product_proof = receipt['requirements']['product']
+        product = self.read(product_proof['rawReport']); raw = self.read(proof['rawReport'])
+        preparation = self.read(proof['preparationReport']); context = self.read(abab['sessionContextReport'])
+        prepared_hash = '9' * 64
+        context.update(preparedProofSha256=prepared_hash, dbusAddressSha256='a' * 64, display=':99')
+        self.rewrite(abab['sessionContextReport'], context)
+        session = self.read(abab['privateSessionReport']); session['sessionContextSha256'] = abab['sessionContextReport']['sha256']
+        self.rewrite(abab['privateSessionReport'], session)
+        proof['sessionContextReport'] = copy.deepcopy(abab['sessionContextReport'])
+        proof['privateSessionReport'] = copy.deepcopy(abab['privateSessionReport'])
+        identity = {name: raw[name] for name in ('platformKey', 'sourceCommit', 'runId', 'runAttempt', 'sourceSha256')}
+        preparation.update(identity, kind='M6_DECLARED_LINUX_DISABLED_PACKAGE_PREPARATION', disabledCommit=raw['disabledCommit'],
+            m5PreparedRuntimeSha256=prepared_hash, candidateBPackage='NOT_REQUIRED_BEFORE_M5_SESSION',
+            compatibilityResult='NOT_EXECUTED', runtimeResult='NOT_EXECUTED', sessionBound=False,
+            guiApplicationLaunched=False, cryptoAvailabilityTested=False)
+        preparation['source'].update(kind='M6_DECLARED_LINUX_DISABLED_SOURCE', target=key)
+        self.rewrite(proof['preparationReport'], preparation)
+        b_package = {**raw['inputs']['B']['package'], 'version': receipt['candidate']['version'],
+                     'manifestSourceCommit': raw['sourceCommit'], 'mainSha256': 'c' * 64}
+        d_package = {**b_package, 'manifestSourceCommit': raw['disabledCommit'], 'mainSha256': 'd' * 64,
+                     'appAsarSha256': 'e' * 64, 'runtimeManifestSha256': 'f' * 64}
+        raw.update(sessionId=context['sessionId'], taskRunId='disabled-roundtrip-fixture',
+            preparationSha256=proof['preparationReport']['sha256'], privateSessionClosure='DEFERRED_TO_M5_OUTER_GATE',
+            fixtureReclamation={'confirmed': True}, browserEnginesLaunched=False, installerSemverUpgradeTested=False,
+            inputs={'B': {'sourceCommit': raw['sourceCommit'], 'package': b_package},
+                    'D': {'sourceCommit': raw['disabledCommit'], 'package': d_package}},
+            validation={'status': 'PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP', 'stages': 3, 'publicRouteProbes': 12,
+                        'realAuthenticatedSuccesses': 9, 'explicitPolicyRefusals': 3},
+            packageInventories={'before': {'B': '6' * 64, 'D': '7' * 64}, 'after': {'B': '6' * 64, 'D': '7' * 64}})
+        raw['stages'] = [{'name': name, 'packageRole': role, 'package': copy.deepcopy(b_package if role == 'B' else d_package),
+            'result': 'PASS_DISABLED_POLICY_STAGE', 'leaseReleaseStatus': 'CONFIRMED', 'leaseCleanup': {'confirmed': True},
+            'allApplicationActorsStopped': {'confirmed': True}, 'runtimeCleanup': {'confirmed': True, 'forced': False},
+            'account': {'uid': 1001, 'euid': 1001, 'homeSha256': '3' * 64},
+            'session': {name: context[name] for name in ('sessionId', 'dbusAddressSha256', 'display')},
+            'storage': {'platform': 'linux', 'available': True, 'backend': 'gnome_libsecret'},
+            'secretServiceOwnerSha256': '4' * 64, 'linuxLaunch': {'status': 'PASS_LINUX_ELECTRON_LAUNCH'}}
+            for name, role in [('B-create', 'B'), ('D-disabled', 'D'), ('B-restored', 'B')]]
+        self.rewrite(proof['rawReport'], raw)
+        controller = {**identity, 'kind': 'M6_LINUX_DISABLED_CONTROLLER', 'status': 'PASS_M6_LINUX_CONTROLLER',
+            'scenario': 'B-D-B', 'sessionId': raw['sessionId'], 'taskRunId': raw['taskRunId'], 'disabledCommit': raw['disabledCommit'],
+            'harnessExitCode': 0, 'harnessStopped': True, 'fixtureCleanupConfirmed': True, 'policyCleanupConfirmed': True,
+            'inputsAndSourcesUnchanged': True, 'cleanupErrors': [], 'privateSessionClosure': 'DEFERRED_TO_M5_OUTER_GATE',
+            'actorOrder': {'status': 'PASS_LOGICAL_ACTOR_LEASE_ORDER', 'current': None,
+                          'completed': [{'stage': row['name']} for row in raw['stages']]}}
+        proof['controllerReport'] = self.put(key + '/disabled-controller.json', controller)
+        gate = self.read(proof['gateReport'])
+        gate.update(kind='M6_SAME_SESSION_LINUX_DISABLED_POLICY_ROUNDTRIP_GATE', sessionId=raw['sessionId'],
+            disabledCommit=raw['disabledCommit'], runtimeSha256=proof['rawReport']['sha256'],
+            controllerSha256=proof['controllerReport']['sha256'], preparationSha256=proof['preparationReport']['sha256'],
+            policyCleanupConfirmed=True, inputsAndSourcesUnchanged=True, cleanupErrors=[], privateSessionClosure='DEFERRED_TO_M5_OUTER_GATE')
+        self.rewrite(proof['gateReport'], gate)
+        product.update(sessionId=raw['sessionId'], privateSessionSha256=proof['privateSessionReport']['sha256'],
+            preparedRuntimeSha256=prepared_hash, m6DisabledRequested=True, m6DisabledPolicyRoundtripAcceptance=True,
+            m6DisabledRuntimeSha256=proof['rawReport']['sha256'], m6DisabledControllerSha256=proof['controllerReport']['sha256'],
+            m6DisabledGateSha256=proof['gateReport']['sha256'], m6DisabledPreparationSha256=proof['preparationReport']['sha256'])
+        self.rewrite(product_proof['rawReport'], product)
 
     def tearDown(self): self.temp.cleanup()
     def target(self, key='win32-x64'): return self.read(self.manifest['targets'][key])
-    def save_target(self, receipt): self.rewrite(self.manifest['targets'][receipt['platformKey']], receipt)
+    def save_target(self, receipt):
+        # Tests which rewrite a product report rebind both references to that
+        # same raw file; semantic validators must still reject its changed data.
+        product = receipt.get('requirements', {}).get('product', {}).get('rawReport')
+        updater = receipt.get('packagedUpdater', {})
+        if product and updater.get('productGateReport', {}).get('path') == product['path']:
+            updater['productGateReport'] = copy.deepcopy(product)
+        self.rewrite(self.manifest['targets'][receipt['platformKey']], receipt)
     def report(self): return A.aggregate(self.root, self.manifest)
     def assert_blocked(self, contains):
         report = self.report(); self.assertFalse(report['fiveTargetCandidateReady']); self.assertIn(contains, json.dumps(report)); return report
@@ -171,11 +293,50 @@ class ReleaseEvidence(unittest.TestCase):
         self.assertFalse(report['minimumOsValidationComplete']); self.assertFalse(report['publicationAuthorized'])
         self.assertEqual(report['minimumMacOS']['target'], '13'); self.assertEqual(len(report['platforms']), 5)
 
+    def test_missing_packaged_updater_evidence_blocks_every_platform(self):
+        for key in A.CONTRACT['targets']:
+            target = self.target(key); target.pop('packagedUpdater')
+            self.save_target(target)
+        report = self.assert_blocked('packagedUpdater')
+        self.assertTrue(all(row['status'] == 'BLOCKED' for row in report['platforms']))
+
+    def test_windows_requires_complete_manual_installer_evidence_without_expanding_global_scope(self):
+        target = self.target(); target['requirements'].pop('installer-semver')
+        self.save_target(target); self.assert_blocked('COMPLETE_ACCEPTANCE_REQUIREMENTS_REQUIRED')
+
+    def test_rewritten_installer_gate_cannot_claim_automatic_update(self):
+        target = self.target(); proof = target['requirements']['installer-semver']
+        gate = self.read(proof['gateReport']); gate['automaticUpdateExecuted'] = True
+        self.rewrite(proof['gateReport'], gate); self.save_target(target)
+        self.assert_blocked('MANUAL_WINDOWS_SCOPE_WIDENED')
+
     def test_linux_roundtrip_needs_original_controller_hash(self):
         target = self.target('linux-arm64'); proof = target['requirements']['data-roundtrip']
         controller = self.read(proof['controllerReport']); controller['harnessStopped'] = False
         self.rewrite(proof['controllerReport'], controller); self.save_target(target)
         self.assert_blocked('LINUX_ROUNDTRIP_CONTROLLER_BINDING_REQUIRED')
+
+    def test_linux_compatibility_fixtures_share_one_normal_session_with_separate_reports(self):
+        for key in ('linux-x64', 'linux-arm64'):
+            target = self.target(key); requirements = target['requirements']
+            hashes = {row['role']: row['sha256'] for row in target['artifacts']}
+            abab, disabled = (requirements[name] for name in ('data-roundtrip', 'platform-disabled'))
+            self.assertEqual(abab['sessionContextReport'], disabled['sessionContextReport'])
+            self.assertEqual(abab['privateSessionReport'], disabled['privateSessionReport'])
+            self.assertNotEqual(abab['controllerReport']['path'], disabled['controllerReport']['path'])
+            for name in ('data-roundtrip', 'platform-disabled'):
+                with self.subTest(target=key, requirement=name):
+                    result = A.validate_requirement(self.root, name, requirements[name], target, A.CONTRACT['targets'][key],
+                                                    hashes, self.read(self.source))
+                    self.assertEqual(result['status'], 'PASS')
+
+    def test_linux_disabled_outer_gate_hash_cannot_be_omitted(self):
+        for key in ('linux-x64', 'linux-arm64'):
+            target = self.target(key); product_ref = target['requirements']['product']['rawReport']
+            product = self.read(product_ref); product.pop('m6DisabledGateSha256'); self.rewrite(product_ref, product)
+            with self.subTest(target=key), self.assertRaisesRegex(ValueError, 'LINUX_DISABLED_OUTER_ACCEPTANCE_HASH_BINDING_REQUIRED'):
+                A.validate_requirement(self.root, 'platform-disabled', target['requirements']['platform-disabled'], target,
+                                       A.CONTRACT['targets'][key], {row['role']: row['sha256'] for row in target['artifacts']}, self.read(self.source))
 
     def test_linux_roundtrip_inner_pass_cannot_replace_normal_outer_session_close(self):
         target = self.target('linux-arm64'); proof = target['requirements']['data-roundtrip']
@@ -234,7 +395,7 @@ class ReleaseEvidence(unittest.TestCase):
 
     def test_green_workflow_and_self_declared_pass_cannot_replace_failed_raw_gate(self):
         target = self.target(); proof = target['requirements']['product']; raw = self.read(proof['rawReport']); raw['status'] = 'FAIL'
-        self.rewrite(proof['rawReport'], raw); self.save_target(target); self.assert_blocked('RAW_PRODUCT_GATE_NOT_PASSED')
+        self.rewrite(proof['rawReport'], raw); self.save_target(target); self.assert_blocked('PACKAGED_UPDATER_PRODUCT_GATE_NOT_ACCEPTED')
 
     def test_mounted_smoke_is_not_mounted_two_browser_acceptance(self):
         target = self.target('linux-arm64'); proof = target['requirements']['runtime']; raw = self.read(proof['rawReport']); raw['status'] = 'PASS_APPIMAGE_MOUNTED_SMOKE'
