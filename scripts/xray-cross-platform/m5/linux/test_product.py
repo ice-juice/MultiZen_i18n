@@ -1,0 +1,76 @@
+"""Pure Linux product contracts. No namespaces, sudo, desktop, helper or profile changes."""
+import copy
+import importlib.util
+from pathlib import Path
+import unittest
+
+BASE = Path(__file__).resolve().parent
+
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, BASE / filename)
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module); return module
+
+
+preflight = load('m5_product_preflight_test', 'preflight.py')
+observer = load('m5_product_observer_test', 'sandbox-observer.py')
+lifecycle = load('m5_product_lifecycle_test', 'lifecycle.py')
+
+
+def actor(pid, kind='main'):
+    return {'pid': pid, 'start': '100', 'sameExecutable': True, 'flags': [], 'disabledSandboxEnvironment': [],
+            'type': kind, 'seccomp': '0' if kind == 'main' else '2', 'noNewPrivs': '0' if kind == 'main' else '1',
+            'namespaces': {'user': 'user:[10]', 'pid': 'pid:[20]' if kind == 'main' else 'pid:[21]'}}
+
+
+class ProductContracts(unittest.TestCase):
+    def test_namespace_probe_requires_real_separation_and_single_host_mapping(self):
+        parent = {'device': 4, 'inode': 10}
+        proof = {'uid': 0, 'euid': 0, 'gid': 0, 'userNamespace': {'device': 4, 'inode': 11},
+                 'uidMap': ['0', '1001', '1'], 'gidMap': ['0', '1002', '1'], 'setgroups': 'deny'}
+        preflight.accept_namespace(proof, parent, 1001, 1002)
+        for field, value in [('userNamespace', parent), ('uidMap', ['0', '0', '4294967295']), ('setgroups', 'allow'), ('euid', 1001)]:
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                preflight.accept_namespace({**proof, field: value}, parent, 1001, 1002)
+
+    def test_main_observation_does_not_claim_broker_or_ui_renderer_is_sandboxed(self):
+        report = observer.validate({'readOnly': True, 'main': actor(10), 'content': [], 'executableSha256': 'a' * 64}, 'application', 'main')
+        self.assertEqual(report['status'], 'PASS_OWNED_MAIN_LAUNCH')
+        self.assertEqual(report['main']['seccomp'], '0')
+        self.assertNotIn('content', report)
+
+    def test_real_chromium_content_needs_seccomp_no_new_privs_and_namespace(self):
+        value = {'readOnly': True, 'main': actor(10), 'content': [actor(11, 'renderer')], 'executableSha256': 'a' * 64}
+        self.assertEqual(observer.validate(value, 'cloakbrowser', 'content')['status'], 'PASS_OWNED_CONTENT_SANDBOX')
+        for field, item in [('seccomp', '0'), ('noNewPrivs', '0'), ('namespaces', value['main']['namespaces'])]:
+            changed = copy.deepcopy(value); changed['content'][0][field] = item
+            with self.subTest(field=field), self.assertRaises(RuntimeError): observer.validate(changed, 'cloakbrowser', 'content')
+
+    def test_firefox_reports_namespace_fact_without_claiming_unobserved_separation(self):
+        main, content = actor(10), actor(11, 'firefox-content')
+        content['namespaces'] = dict(main['namespaces'])
+        result = observer.validate({'readOnly': True, 'main': main, 'content': [content], 'executableSha256': 'a' * 64}, 'camoufox', 'content')
+        self.assertFalse(result['content'][0]['userOrPidNamespaceSeparated'])
+        self.assertEqual(result['content'][0]['seccomp'], '2')
+
+    def test_disabled_switches_environment_and_missing_content_never_pass(self):
+        value = {'readOnly': True, 'main': actor(10), 'content': [actor(11, 'renderer')], 'executableSha256': 'a' * 64}
+        for target in ('main', 'content'):
+            for field, bad in [('flags', ['--no-sandbox']), ('disabledSandboxEnvironment', ['MOZ_DISABLE_CONTENT_SANDBOX'])]:
+                changed = copy.deepcopy(value)
+                (changed['main'] if target == 'main' else changed['content'][0])[field] = bad
+                with self.subTest(target=target, field=field), self.assertRaises(RuntimeError): observer.validate(changed, 'cloakbrowser', 'content')
+        with self.assertRaisesRegex(RuntimeError, 'UNOBSERVABLE'):
+            observer.validate({**value, 'content': []}, 'camoufox', 'content')
+
+    def test_helper_condition_requires_real_root_mode_and_unchanged_bytes_identity(self):
+        original = {'sha256': 'a' * 64, 'device': 1, 'inode': 2, 'bytes': 50, 'uid': 1001, 'gid': 1001, 'mode': '0o755'}
+        proof = {'status': 'PASS_EXACT_HELPER_CONFIGURATION', 'before': original,
+                 'after': {**original, 'uid': 0, 'gid': 0, 'mode': '0o4755'}}
+        lifecycle.LinuxLifecycle.check_helper(proof)
+        for field, value in [('uid', 1001), ('mode', '0o755'), ('sha256', 'b' * 64), ('inode', 3)]:
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                lifecycle.LinuxLifecycle.check_helper({**proof, 'after': {**proof['after'], field: value}})
+
+
+if __name__ == '__main__': unittest.main()

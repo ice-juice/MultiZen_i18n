@@ -15,9 +15,9 @@ function firefoxDocument(uri,targetUrl) {
     return {documentURI:uri,errorClass:value.searchParams.get('e'),targetMatched:true};
   }catch{return null;}
 }
-export function classifyFailClosed({engine,targetUrl,navigationResponse,extractResponse,documentResponse,originHits}) {
-  const navigation=responseValue(navigationResponse),snapshot=responseValue(extractResponse),rawDocument=responseValue(documentResponse);
-  const document=rawDocument&&typeof rawDocument.value==='object'&&rawDocument.value!==null?rawDocument.value:null;
+export function classifyFailClosed({engine,targetUrl,navigationResponse,extractResponse,originHits}) {
+  const navigation=responseValue(navigationResponse),snapshot=responseValue(extractResponse);
+  const document=snapshot.document&&typeof snapshot.document==='object'?snapshot.document:null;
   const text=typeof snapshot.text==='string'?snapshot.text:'',title=typeof snapshot.title==='string'?snapshot.title:'',url=typeof snapshot.url==='string'?snapshot.url:'';
   const failedFrames=Array.isArray(snapshot.coverage?.frames_failed)?snapshot.coverage.frames_failed.length:null;
   const errorCode=navigation.errorCode??navigation.error_code??navigation.error?.code??navigation.code??null;
@@ -27,21 +27,20 @@ export function classifyFailClosed({engine,targetUrl,navigationResponse,extractR
   let firefoxInternalError=null;
   if(engine==='camoufox'&&extractResponse?.isError!==true) {
     firefoxInternalError=firefoxDocument(url,targetUrl);
-    if(!firefoxInternalError&&documentResponse?.isError!==true&&document&&document.href===targetUrl&&url===targetUrl)
-      firefoxInternalError=firefoxDocument(document.documentURI,targetUrl);
+    if(!firefoxInternalError&&document?.status==='available'&&document.location===targetUrl&&url===targetUrl)
+      firefoxInternalError=firefoxDocument(document.uri,targetUrl);
   }
-  const firefoxErrorDocument=engine==='camoufox'&&extractResponse?.isError!==true&&url===targetUrl&&title==='Problem loading page'&&text===''&&failedFrames>0;
+  const firefoxErrorDocument=firefoxInternalError!==null;
+  const firefoxTitleMatch=engine==='camoufox'&&title==='Problem loading page';
   const explicitNetworkError=chromiumErrorDocument||firefoxInternalError!==null;
-  const successContent=/EXIT_ONE|EXIT_TWO/.test(title+'\n'+text+'\n'+(document?.title??'')+'\n'+(document?.text??''));
+  const successContent=/EXIT_ONE|EXIT_TWO/.test(title+'\n'+text);
   const positiveRefusal=knownTransportError||explicitNetworkError||firefoxErrorDocument;
   const confirmed=originHits===0&&!successContent&&positiveRefusal;
   return {confirmed,reason:originHits!==0?'ORIGIN_REACHED':successContent?'SUCCESS_CONTENT_PRESENT':!positiveRefusal?'UNRECOGNIZED_FAILURE':'POSITIVE_REFUSAL_EVIDENCE',
     navigationError:navigationResponse?.isError===true,errorCode,navigationState,navigationReason:navigation.reason??null,knownTransportError,
     snapshot:{url,title,textLength:text.length,textPreview:text.slice(0,2000),failedFrames,
       failedFrameIds:Array.isArray(snapshot.coverage?.frames_failed)?snapshot.coverage.frames_failed.slice(0,8):null,
-      extractError:extractResponse?.isError===true,explicitNetworkError,firefoxErrorDocument,firefoxInternalError},
-    document:document?{documentURI:document.documentURI??null,href:document.href??null,title:document.title??null,
-      readyState:document.readyState??null,textPreview:typeof document.text==='string'?document.text.slice(0,2000):null}:null,
-    documentError:documentResponse?.isError===true?rawDocument:null,originHitsAtObservation:originHits};
+      extractError:extractResponse?.isError===true,explicitNetworkError,firefoxErrorDocument,firefoxTitleMatch,firefoxInternalError},
+    document:document?{status:document.status??null,uri:document.uri??null,location:document.location??null,readyState:document.ready_state??document.readyState??null,
+      reason:document.reason??null}:null,originHitsAtObservation:originHits};
 }
-export const readErrorDocumentExpression='({documentURI:document.documentURI,href:location.href,title:document.title,readyState:document.readyState,text:(document.body?.innerText??"").slice(0,2000)})';

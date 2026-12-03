@@ -1,0 +1,113 @@
+"""Explicit native Linux product entry; shares M4 gates and never installs AppImages."""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[3]
+BASE = Path(__file__).resolve().parent
+TARGETS = {'linux-x64': 'x86_64', 'linux-arm64': 'aarch64'}
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec); sys.modules[name] = module; spec.loader.exec_module(module)
+    return module
+
+
+def shared():
+    if os.environ.get('PRODUCT_PHASE') != 'm5' or os.environ.get('PRODUCT_PLATFORM') not in TARGETS:
+        raise RuntimeError('EXPLICIT_NATIVE_M5_PHASE_REQUIRED')
+    return load('xray_shared_native_product', ROOT / 'scripts/xray-cross-platform/m4/run-product-ci.py')
+
+
+def prepare(runner):
+    runner.identity()
+    before = runner.read(runner.OUT / 'environment.json')
+    runner.need(runner.sources() == before['sourceSha256'], 'Source changed before native preparation')
+    capability_path = runner.OUT / 'capabilities.json'
+    capability = subprocess.run([sys.executable, str(BASE / 'linux/capabilities.py'), '--target', runner.KEY, '--output', str(capability_path)], check=False)
+    runner.need(capability.returncode in (0, 2) and capability_path.is_file(), 'Read-only capabilities did not produce evidence')
+    for name, command, timeout in [
+        ('real-sandbox-preflight', [sys.executable, BASE / 'linux/preflight.py', '--target', runner.KEY, '--capabilities', capability_path, '--output', runner.OUT / 'sandbox-preflight.json'], 90),
+        ('prepare-private-electron', [sys.executable, runner.M0 / 'prepare-ci-runtime.py', '--with-sqlite', '--node', runner.NODE, '--output', runner.OUT / 'electron-runtime.json'], 900),
+        ('configure-private-sandbox', [sys.executable, BASE / 'linux/sandbox-helpers.py', '--role', 'private-electron', '--target', runner.KEY,
+             '--electron-report', runner.OUT / 'electron-runtime.json', '--apply', '--output', runner.OUT / 'private-helper.json'], 45)]:
+        runner.need(runner.run(name, command, timeout), 'M5 native preparation failed: ' + name)
+    lifecycle = runner.linux_lifecycle_module()
+    helper = runner.read(runner.OUT / 'private-helper.json'); lifecycle.LinuxLifecycle.check_helper(helper)
+    names = ['scripts/xray-cross-platform/m0/platform-acceptance/' + name for name in
+             ('prepare-ci-runtime.py', 'configure-linux-sandbox.py', 'run-safe-storage.py', 'safe-storage.cjs')]
+    source_proof = {}
+    for name in names:
+        raw = subprocess.check_output(['git', 'show', 'HEAD:' + name], cwd=ROOT)
+        runner.need(raw == (ROOT / name).read_bytes(), 'Preparation source differs from exact commit')
+        source_proof[name] = runner.digest(ROOT / name)
+    report = {'status': 'PASS_M5_PREPARED_RUNTIME', 'platformKey': runner.KEY, 'sourceCommit': before['sourceCommit'],
+              'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'sourceSha256': before['sourceSha256'], 'preparationSources': source_proof,
+              'privateInputs': lifecycle.private_snapshot(runner.OUT / 'electron-runtime.json'),
+              'helperReceiptSha256': runner.digest(runner.OUT / 'private-helper.json'),
+              'preflightSha256': runner.digest(runner.OUT / 'sandbox-preflight.json'),
+              'scope': 'Prepared exact private runtime once; not a product or sandbox acceptance result'}
+    runner.write('prepared-runtime.json', report)
+    runner.write('prepare-commands.json', runner.COMMANDS)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mode', choices=['record', 'prepare', 'session', 'validate'])
+    parser.add_argument('--engine-auth-stdin', action='store_true')
+    args = parser.parse_args(argv)
+    if args.mode == 'session':
+        # Do not import the shared runner here: its credential boundary captures
+        # and removes the token. The session transports it solely through stdin.
+        key = os.environ['PRODUCT_PLATFORM']
+        output = ROOT / 'scripts/xray-cross-platform/evidence/m5/product-ci' / key
+        runtime = json.loads((output / 'electron-runtime.json').read_text(encoding='utf-8'))
+        m0 = ROOT / 'scripts/xray-cross-platform/m0/platform-acceptance'
+        desktop = load('xray_linux_private_session', BASE / 'linux/desktop-session.py')
+        code = desktop.main(['--target', key, '--electron', str(m0 / runtime['relativeExecutable']),
+            '--sqlite-module', str(m0 / runtime['relativeSqliteModule']), '--runtime-report', str(output / 'electron-runtime.json'),
+            '--output', str(output / 'private-session.json')])
+        runner = shared()
+        session = runner.read(output / 'private-session.json')
+        product = runner.read(output / 'gate.json') if (output / 'gate.json').is_file() else {}
+        before = runner.read(output / 'environment.json')
+        unchanged = runner.sources() == before['sourceSha256']
+        checks = [
+            {'name': 'complete shared product gates', 'passed': product.get('status') == 'PASS_LINUX_UNPACKED_PRODUCT'
+                and bool(product.get('checks')) and all(row['passed'] is True for row in product['checks'])},
+            {'name': 'same candidate commit platform and run', 'passed': product.get('platformKey') == key
+                and product.get('sourceCommit') == before['sourceCommit'] == os.environ['GITHUB_SHA']
+                and product.get('runId') == os.environ['GITHUB_RUN_ID'] and product.get('runAttempt') == os.environ['GITHUB_RUN_ATTEMPT']},
+            {'name': 'one normally closed private desktop and keyring session', 'passed': code == 0
+                and session['status'] == 'PASS_PRIVATE_DESKTOP_WRAPPER' and session.get('outerLauncherExitCode') == 0
+                and session.get('cleanup', {}).get('keyringStopped') is True and session['cleanup']['forced'] is False},
+            {'name': 'unchanged source after private session', 'passed': unchanged},
+        ]
+        passed = all(row['passed'] for row in checks)
+        runner.write('m5-gate.json', {'status': 'PASS_M5_LINUX_UNPACKED_PRODUCT' if passed else 'FAIL',
+            'platformKey': key, 'sourceCommit': before['sourceCommit'], 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+            'checks': checks, 'productGateSha256': runner.digest(output / 'gate.json') if product else None,
+            'privateSessionSha256': runner.digest(output / 'private-session.json'), 'preparedRuntimeSha256': runner.digest(output / 'prepared-runtime.json'),
+            'sameSourceAfterSession': unchanged, 'scope': 'Complete unpacked Linux suite in one successfully closed private desktop/keyring session',
+            'appImageAcceptance': False, 'uiRendererSandboxAccepted': False})
+        return 0 if passed else 2
+    if args.engine_auth_stdin:
+        message = sys.stdin.buffer.readline(16385)
+        if len(message) > 16384: raise RuntimeError('ENGINE_AUTH_PIPE_MESSAGE_TOO_LARGE')
+        token = json.loads(message or b'{}').get('engineToken', '')
+        if token: os.environ['XRAY_ENGINE_GITHUB_TOKEN'] = token
+    runner = shared()
+    if args.mode == 'record': runner.record(); return 0
+    if args.mode == 'prepare': return prepare(runner)
+    lifecycle = runner.linux_lifecycle_module().LinuxLifecycle(runner)
+    return runner.validate(prepared_runtime_report=runner.OUT / 'prepared-runtime.json', lifecycle=lifecycle)
+
+
+if __name__ == '__main__': raise SystemExit(main())

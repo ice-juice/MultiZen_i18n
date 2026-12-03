@@ -239,6 +239,10 @@ export async function runPackageNegatives(values) {
       const copyExecutable=join(copyRoot,relative(sourceRoot,source.executable));
       const cleanCopy=await stage('inspect-clean-copy',30000,()=>inspectProduct(copyExecutable,caseRoot));
       assert.deepEqual(cleanCopy.evidence,source.evidence,'Fresh copy differs from source candidate');
+      if(process.platform==='linux'&&process.env.PRODUCT_PHASE==='m5') {
+        const {prepareCopiedLinuxHelper}=await import('../../m5/linux/engine-checkpoint.mjs');
+        record.linuxHelper=await stage('configure-linux-copy-helper',45000,()=>prepareCopiedLinuxHelper(copyExecutable,caseRoot));
+      }
       const runtime=cleanCopy.runtime.directory,manifest=JSON.parse(await readFile(join(runtime,'manifest.runtime.json'),'utf8'));
       record.copy={root:relativeRepo(copyRoot),executable:relativeRepo(copyExecutable),before:cleanCopy.evidence};
       caseCandidate={...cleanCopy,runtime:source.runtime}; // Read-only OS inspections use the original verified host, never the damaged one.
@@ -282,6 +286,10 @@ export async function runPackageNegatives(values) {
       launchAttempted=true;
       app=await stage('launch',65000,()=>_electron.launch({executablePath:copyExecutable,args:[],cwd:desktopRoot,env,timeout:60000}),true);
       actors=await stage('capture-application-identities',10000,()=>captureApplicationProcesses(app,caseCandidate));record.applicationActors=actors;await checkpoint();
+      if(process.platform==='linux'&&process.env.PRODUCT_PHASE==='m5') {
+        const {observeLinuxApplication}=await import('../../m5/linux/engine-checkpoint.mjs');
+        record.linuxMain=await stage('observe-linux-main',20000,()=>observeLinuxApplication(actors,caseCandidate,caseRoot));
+      }
       await stage('renderer-network-policy',5000,()=>app.context().route(/^https?:/,route=>route.abort()));
       page=await stage('first-window',25000,()=>app.firstWindow(),true);page.setDefaultTimeout(20000);
       page.on('pageerror',error=>{

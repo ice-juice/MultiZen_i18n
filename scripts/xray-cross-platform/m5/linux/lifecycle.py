@@ -1,0 +1,113 @@
+"""The one supported Linux lifecycle for the shared native product runner."""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+
+BASE = Path(__file__).resolve().parent
+ROOT = BASE.parents[3]
+spec = importlib.util.spec_from_file_location('m5_lifecycle_helper', BASE / 'sandbox-helpers.py')
+HELPERS = importlib.util.module_from_spec(spec); spec.loader.exec_module(HELPERS)
+need = HELPERS.need
+
+
+def private_snapshot(runtime_report):
+    report = HELPERS.read(runtime_report)
+    key = 'linux-' + report['buildNode']['arch']
+    _report, _root, executable, helper = HELPERS.pinned_electron(runtime_report, key)
+    sqlite = HELPERS.M0 / report['relativeSqliteModule'] / 'build/Release/better_sqlite3.node'
+    meta = HELPERS.M0_GUARDS.metadata(helper, HELPERS.M0_GUARDS.regular_file(helper, helper.parent))
+    need(meta['uid'] == meta['gid'] == 0 and meta['mode'] == '0o4755', 'REAL_PRIVATE_ROOT_SUID_HELPER_REQUIRED')
+    return {'electronSha256': HELPERS.digest(executable), 'sqliteSha256': HELPERS.digest(sqlite), 'helper': meta,
+            'runtimeReportSha256': HELPERS.digest(runtime_report), 'privateLockSha256': report['lockSha256']}
+
+
+class LinuxLifecycle:
+    def __init__(self, runner):
+        self.runner = runner
+        need(runner.PRODUCT_PHASE == 'm5' and runner.LINUX, 'EXPLICIT_LINUX_M5_LIFECYCLE_REQUIRED')
+        self.prepared = None
+
+    def verify_prepared(self, path, before):
+        runner = self.runner
+        HELPERS.M0_GUARDS.check_context(os.environ)
+        need(path.resolve() == (runner.OUT / 'prepared-runtime.json').resolve(), 'EXACT_PREPARED_RUNTIME_PROOF_REQUIRED')
+        proof = runner.read(path)
+        need(proof['status'] == 'PASS_M5_PREPARED_RUNTIME' and proof['platformKey'] == runner.KEY
+             and proof['sourceCommit'] == before['sourceCommit'] == os.environ['GITHUB_SHA']
+             and proof['runId'] == os.environ['GITHUB_RUN_ID'] and proof['runAttempt'] == os.environ['GITHUB_RUN_ATTEMPT'], 'PREPARED_RUNTIME_RUN_OR_COMMIT_MISMATCH')
+        need(proof['sourceSha256'] == before['sourceSha256'] and runner.sources() == before['sourceSha256'], 'PREPARED_RUNTIME_SOURCE_MISMATCH')
+        for name, checksum in proof['preparationSources'].items():
+            need(runner.digest(ROOT / name) == checksum, 'PREPARATION_SOURCE_CHANGED')
+        need(private_snapshot(runner.OUT / 'electron-runtime.json') == proof['privateInputs'], 'PREPARED_NATIVE_INPUT_OR_HELPER_CHANGED')
+        need(runner.digest(runner.OUT / 'private-helper.json') == proof['helperReceiptSha256'], 'PRIVATE_HELPER_RECEIPT_CHANGED')
+        preflight = runner.read(runner.OUT / 'sandbox-preflight.json')
+        need(preflight['status'] == 'PASS_LINUX_SANDBOX_PREFLIGHT' and preflight['platformKey'] == runner.KEY
+             and preflight['sourceCommit'] == proof['sourceCommit'] and preflight['runId'] == proof['runId']
+             and runner.digest(runner.OUT / 'sandbox-preflight.json') == proof['preflightSha256'], 'REAL_SANDBOX_PREFLIGHT_REQUIRED')
+        session = runner.read(runner.OUT / 'session-context.json')
+        need(session['status'] == 'READY_PRIVATE_DESKTOP_SESSION' and session['preparedProofSha256'] == runner.digest(path)
+             and session['sessionId'] == os.environ.get('XRAY_M5_SESSION_ID')
+             and session['dbusAddressSha256'] == hashlib.sha256(os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').encode()).hexdigest()
+             and session['display'] == os.environ.get('DISPLAY'), 'SAME_PRIVATE_DESKTOP_SESSION_REQUIRED')
+        storage = session['storage']
+        need(storage['result'] == 'PASS' and storage['safeStorage']['available'] is True
+             and storage['safeStorage']['backend'] != 'basic_text' and storage['safeStorage']['roundTrip'] is True
+             and storage['nativeSqlite']['result'] == 'PASS' and storage['runtime']['modules'] == '130', 'REAL_SESSION_KEYRING_AND_SQLITE_REQUIRED')
+        self.prepared = proof
+        os.environ.update(XRAY_LINUX_RUNTIME_REPORT=str(runner.OUT / 'electron-runtime.json'),
+                          XRAY_LINUX_PREFLIGHT=str(runner.OUT / 'sandbox-preflight.json'),
+                          XRAY_LINUX_PRODUCT_CANDIDATE=str(runner.OUT / 'candidate.json'))
+
+    def after_package(self, candidate, files, phase):
+        runner = self.runner
+        passed = phase('configure-packaged-sandbox', [sys.executable, BASE / 'sandbox-helpers.py', '--role', 'packaged-electron',
+            '--target', runner.KEY, '--electron-report', runner.OUT / 'electron-runtime.json',
+            '--product-candidate', runner.OUT / 'candidate.json', '--apply', '--output', runner.OUT / 'packaged-helper.json'], 45)
+        need(passed, 'PACKAGED_ELECTRON_HELPER_CONFIGURATION_FAILED')
+        self.check_helper(runner.read(runner.OUT / 'packaged-helper.json'))
+
+    @staticmethod
+    def check_helper(report):
+        need(report['status'] in ('PASS_EXACT_HELPER_CONFIGURATION', 'PASS_COPIED_PRODUCT_HELPER')
+             and report['after']['uid'] == report['after']['gid'] == 0 and report['after']['mode'] == '0o4755'
+             and all(report['before'][field] == report['after'][field] for field in ('sha256', 'device', 'inode', 'bytes')), 'REAL_UNCHANGED_ROOT_SUID_HELPER_REQUIRED')
+
+    def validate_evidence(self, candidate, files, before):
+        runner = self.runner
+        need(self.prepared is not None and private_snapshot(runner.OUT / 'electron-runtime.json') == self.prepared['privateInputs'], 'PRIVATE_HELPER_OR_NATIVE_INPUT_REPLACED')
+        packaged = runner.read(runner.OUT / 'packaged-helper.json'); self.check_helper(packaged)
+        helper = files['executableSha256'].parent / 'chrome-sandbox'
+        current = HELPERS.M0_GUARDS.metadata(helper, HELPERS.M0_GUARDS.regular_file(helper, helper.parent))
+        need(current == packaged['after'], 'PACKAGED_HELPER_CHANGED_AFTER_PHASES')
+        negatives = runner.read(runner.OUT / 'package-negatives.json')
+        need(len(negatives['cases']) == 7, 'LINUX_FULL_NEGATIVE_PACKAGE_MATRIX_REQUIRED')
+        for row in negatives['cases']:
+            self.check_helper(row['linuxHelper'])
+            need(row['linuxHelper']['executable'] == row['copy']['executable']
+                 and row['linuxHelper']['officialHelperSha256'] == packaged['after']['sha256']
+                 and row['linuxHelper']['sourceSha256'] == before['sourceSha256']['scripts/xray-cross-platform/m5/linux/copied-product-helper.py']
+                 and row['linuxMain']['status'] == 'PASS_OWNED_MAIN_LAUNCH'
+                 and row['linuxMain']['sourceSha256'] == before['sourceSha256']['scripts/xray-cross-platform/m5/linux/sandbox-observer.py'], 'COPIED_PACKAGE_HELPER_BINDING_MISMATCH')
+        expected_sources = {name: before['sourceSha256']['scripts/xray-cross-platform/m5/linux/' + name]
+                            for name in ('engine-checkpoint.mjs', 'sandbox-observer.py', 'sandbox-helpers.py', 'apparmor-checkpoint.py', 'apparmor-policy.py')}
+        for kind in ('product', 'shared'):
+            report = runner.read(runner.OUT / kind / (kind + '.json')); proof = report['linuxSandbox']
+            need(proof['status'] == 'PASS_LINUX_ENGINE_SANDBOX' and proof['sourceSha256'] == expected_sources
+                 and proof['globalPolicyChanged'] is False and proof['preflightSha256'] == self.prepared['preflightSha256'], 'LINUX_ENGINE_SANDBOX_PROOF_MISSING')
+            self.check_helper(proof['helper'])
+            observed = {(row['pid'], row['start'], row['engine']) for row in proof['mains']}
+            expected = {(row['pid'], row['start'], row['engine']) for row in report['browserProcesses']}
+            need(observed == expected and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['mains']), 'EVERY_REAL_BROWSER_MAIN_MUST_BE_OBSERVED')
+            need({row['engine'] for row in proof['contentSamples'] if row['status'] == 'PASS_OWNED_CONTENT_SANDBOX'} == {'cloakbrowser', 'camoufox'}, 'BOTH_REAL_ENGINE_CONTENT_SANDBOXES_REQUIRED')
+            need(proof['applications'] and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['applications']), 'APPLICATION_MAIN_FLAGS_UNOBSERVED')
+            if proof['strategy'] == 'scoped-apparmor':
+                need(proof['apparmor']['status'] == 'PASS_TASK_APPARMOR_LIFECYCLE'
+                     and proof['apparmor']['cleanup']['confirmed'] is True and proof['apparmor']['worker']['observations'], 'REAL_SCOPED_APPARMOR_LIFECYCLE_REQUIRED')
+            else:
+                need(proof['strategy'] == 'native-userns' and proof['apparmor'] is None, 'UNEXPECTED_LINUX_SANDBOX_STRATEGY')
+        runner.write('linux-lifecycle.json', {'status': 'PASS_LINUX_LIFECYCLE_GATES', 'privateRuntimeReprepared': False,
+            'globalPolicyChanged': False, 'uiRendererSandbox': 'Existing sandbox=false retained and explicitly outside accepted engine sandbox evidence',
+            'scope': 'Exact helpers, same private keyring session, browser main flags, sampled content sandbox and owned profile cleanup'})

@@ -10,7 +10,7 @@ type PageState = { frames: Map<Frame, FrameState>; cleanup: () => void };
 type Entry = { frame: Frame; frameId: string; generation: string; collection: JSHandle<Collected>; index: number; state: ElementState; handle?: ElementHandle<HTMLElement | SVGElement>; ref?: string };
 type RecordSnapshot = { id: string; scope: PageScope; page: Page; created: number; entries: Entry[]; collections: JSHandle<Collected>[];
   frames: PageSnapshot["frames"]; text: string; unsupported: string[]; framesFailed: string[]; total: number; overflow: boolean; options: SnapshotOptions;
-  cursorByOffset: Map<number, string> };
+  mainFrame: Frame; mainDocumentGeneration: string; document?: PageSnapshot["document"]; cursorByOffset: Map<number, string> };
 const scopeKey = (s: PageScope) => JSON.stringify([s.serviceGeneration, s.profileId, s.launchGeneration, s.tabId]);
 const sameState = (a: ElementState, b: ElementState) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -50,6 +50,7 @@ export class SnapshotRegistry {
   private assertRecord(record: RecordSnapshot, lease: BorrowedAutomationPage, cursor = false) {
     lease.assertCurrent();
     if (!this.records.has(record.id) || scopeKey(record.scope) !== scopeKey(lease.scope) || record.page !== lease.page ||
+        record.mainFrame.isDetached() || this.pages.get(record.page)?.frames.get(record.mainFrame)?.generation !== record.mainDocumentGeneration ||
         record.entries.some(e => e.frame.isDetached() || this.pages.get(record.page)?.frames.get(e.frame)?.generation !== e.generation) ||
         record.frames.some(frame => ![...(this.pages.get(record.page)?.frames.values() ?? [])].some(actual => actual.id === frame.frameId && actual.generation === frame.documentGeneration)))
       throw new AutomationExecutionError(cursor ? "STALE_CURSOR" : "STALE_REF");
@@ -71,6 +72,25 @@ export class SnapshotRegistry {
     if (!frame || frame.isDetached()) throw new AutomationExecutionError("STALE_REF");
     return frame;
   }
+  private async readDocument(page: Page): Promise<NonNullable<PageSnapshot["document"]>> {
+    type Identity = NonNullable<PageSnapshot["document"]>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = page.evaluate(() => {
+      const uri = document.documentURI, location = window.location.href, readyState = document.readyState;
+      if (typeof uri !== "string" || typeof location !== "string" || !uri || !location || uri.length > 8192 || location.length > 8192) return null;
+      return { uri, location, readyState };
+    }).then((value): Identity => {
+      if (!value || typeof value.uri !== "string" || !value.uri || value.uri.length > 8192 || typeof value.location !== "string" || !value.location
+        || value.location.length > 8192 || !["loading", "interactive", "complete"].includes(value.readyState))
+        return { status: "unavailable", reason: "INVALID_METADATA" };
+      return { status: "available", uri: value.uri, location: value.location, readyState: value.readyState };
+    }).catch((): Identity => ({ status: "unavailable", reason: "READ_FAILED" }));
+    try {
+      return await Promise.race([read, new Promise<Identity>(resolve => {
+        timer = setTimeout(() => resolve({ status: "unavailable", reason: "READ_TIMEOUT" }), 250);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
   async snapshot(lease: BorrowedAutomationPage, options: SnapshotOptions = {}): Promise<PageSnapshot> {
     this.prune(); lease.assertCurrent();
     const maxElements = options.maxElements ?? 200, maxChars = options.maxChars ?? 24000;
@@ -88,7 +108,10 @@ export class SnapshotRegistry {
       return this.render(cursor.record, cursor.offset, maxElements, maxChars, lease);
     }
     const pageState = this.track(lease.page);
-    const record: RecordSnapshot = { id: randomUUID(), scope: { ...lease.scope }, page: lease.page, created: this.now(), entries: [], collections: [], frames: [], text: "", unsupported: [], framesFailed: [], total: 0, overflow: false, options: { ...options }, cursorByOffset: new Map() };
+    const mainFrame = lease.page.mainFrame(), mainState = pageState.frames.get(mainFrame);
+    if (!mainState || mainFrame.isDetached()) throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    const record: RecordSnapshot = { id: randomUUID(), scope: { ...lease.scope }, page: lease.page, created: this.now(), entries: [], collections: [], frames: [], text: "", unsupported: [], framesFailed: [], total: 0, overflow: false, options: { ...options },
+      mainFrame, mainDocumentGeneration: mainState.generation, cursorByOffset: new Map() };
     const frames = lease.page.frames().filter(f => !options.frameId || pageState.frames.get(f)?.id === options.frameId);
     if (!frames.length) throw new AutomationExecutionError("TARGET_NOT_FOUND");
     for (const frame of frames) {
@@ -113,6 +136,7 @@ export class SnapshotRegistry {
         record.framesFailed.push(state.id);
       }
     }
+    record.document = await this.readDocument(lease.page);
     lease.assertCurrent();
     this.records.set(record.id, record);
     const siblings = [...this.records.values()].filter(r => scopeKey(r.scope) === scopeKey(record.scope));
@@ -145,8 +169,9 @@ export class SnapshotRegistry {
     const hasMore = index < record.entries.length;
     const nextCursor = hasMore ? record.cursorByOffset.get(index) ?? randomUUID() : null;
     if (nextCursor) { this.cursors.set(nextCursor, { record, offset: index }); record.cursorByOffset.set(index, nextCursor); }
+    const title = await record.page.title();
     this.assertRecord(record, lease, true);
-    return { pageScope: { ...record.scope }, snapshotId: record.id, url: record.page.url(), title: await record.page.title(), frames: record.frames,
+    return { pageScope: { ...record.scope }, snapshotId: record.id, url: record.page.url(), title, document: record.document, frames: record.frames,
       elements, text: visibleText, coverage: { truncated: hasMore || record.overflow || visibleText.length < record.text.length,
         nextCursor, unsupported: [...new Set(record.unsupported)], framesFailed: record.framesFailed,
         returnedElements: elements.length, totalElements: record.total, returnedCharacters: characters, returnedBytes: bytes } };
