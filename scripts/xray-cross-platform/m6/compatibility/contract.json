@@ -12,7 +12,10 @@
     "windowsAsarSha256": "064d66bf4076f35f18bf2ef5c51c0aa1409a25f4b23b854376e94f8006822e4b"
   },
   "baselinePreparation": {
-    "status": "INDEPENDENT_CI_IMPLEMENTED_NOT_HOSTED_EXECUTED",
+    "status": "PASS_BASELINE_SOURCE_PACKAGE_PREPARATION",
+    "verifiedRunId": "47132627806",
+    "verificationSourceCommit": "bdaee32341fc60d9dd75b9ed5553635f913fae4f6441560109469d469f77f1e1",
+    "evidence": "scripts/xray-cross-platform/evidence/m6/baseline-ci-runs/47132627806/win32-x64/gate.json",
     "workflow": ".github/workflows/xray-compatibility.yml",
     "target": "GitHub-hosted native Windows x64 only; Node 22.23.5 and Yarn 4.5.0",
     "sourceFetch": "Exact SHA256 BASELINE_REMOTE object only; HEAD and every existing ref must remain unchanged",
@@ -29,6 +32,15 @@
     "artifactName": "xray-m6-baseline-win32-x64-<attempt>",
     "compatibilityResult": "NOT_EXECUTED",
     "futureRoundTripBinding": "A/B/A must run in the same job as the real Windows B build and gates; packages or PASS receipts from other runs cannot substitute"
+  },
+  "windowsSameJobIntegration": {
+    "status": "IMPLEMENTED_NOT_HOSTED_EXECUTED",
+    "contract": "roundtrip-contract.json",
+    "entry": "roundtrip-ci.mjs",
+    "workflow": ".github/workflows/xray-product.yml",
+    "requires": "This exact Windows product job passes all M4 and NSIS gates; the actual installed executable is selected from both browser matrices, then genuine A is rebuilt in the same job",
+    "resultName": "PASS_APPLICATION_PACKAGE_ROUNDTRIP",
+    "compatibilityResult": "NOT_EXECUTED"
   },
   "artifactRequirements": [
     "A and B are independently bound real complete application packages, with distinct app.asar hashes and true source histories",

@@ -1,6 +1,6 @@
 # M6 / T14 应用包升级、回退与平台关闭
 
-当前是源码和交付物审查及可执行验收契约，**尚未运行升级、回退或平台关闭测试**。机器可读设计见 `contract.json`，本轮只读核验见 `source-audit.json`。
+当前已完成真实 Windows A 源包的原生 CI 准备，同 job A/B/A 接入已实现，**尚未运行升级、回退或平台关闭测试**。机器可读设计见 `contract.json`，只读核验见 `source-audit.json`。
 
 macOS 13 仍是保留目标，目前列为待验，后续使用真实机器补充验证。本计划不把首版最低 macOS 提高到 15，也不以较新系统的 CI 结果代替 macOS 13 证据。
 
@@ -46,7 +46,7 @@ M4 的真实 Playwright Electron 启动、隔离路径核验、公共 `window.mu
 
 当前需解决的具体输入：
 
-1. Windows 旧包存在于显式原项目交付目录，CI 目前没有取得该 artifact。可将精确已验 SHA 的安装包传到隔离 CI，再使用既有安全提取器取得完整 A；也可按真实旧源码单独构建，但不能悄然改用当前 runtime。
+1. Windows 旧包存在于显式原项目交付目录，未把大型本机旧包上传到 CI。CI 已从确切旧源码成功构建完整 A；兼容性必须在执行 B 的同一 job 再次构建，不能使用其他 run 的临时路径或报告代替包。
 2. 没有发现与该基线绑定的现成 macOS/Linux 包。需要在原生 runner 从真正旧源码、旧 lockfile 和隔离依赖构建 A。旧公共 builder 配置固定 Electron 33.2.0，而已交付 Windows 0.4.6 使用 33.4.11；应显式选择并记录历史交付版本 33.4.11，单独构建对应 native modules。当前 schema2 packaging hooks 不能原样用于旧源码。
 3. macOS 旧源码的签名配置注释不是实际签名证据。A 的独立包装必须验证完整应用与内层原生模块，记录 ad-hoc 与正式签名边界；不能通过更换 appId/产品名制造新的加密身份来规避旧凭据读取。加密服务交互若失败或等待系统授权，必须记录确切有界阶段，不伪称密文损坏或跳过系统加密。
 4. D 需要真实构建的显式发行策略变体及独立源码/补丁/产物绑定，目前不存在。
@@ -74,7 +74,7 @@ node scripts/xray-cross-platform/m6/compatibility/inputs.mjs --role candidate --
 node scripts/xray-cross-platform/m6/compatibility/run-windows-roundtrip.mjs --baseline scripts/xray-cross-platform/m6/compatibility/.runtime/ci/baseline-input.json --candidate scripts/xray-cross-platform/m6/compatibility/.runtime/ci/candidate-input.json --output scripts/xray-cross-platform/m6/compatibility/evidence/windows-roundtrip.json
 ```
 
-准备器仅允许一次性 GitHub Windows x64 runner，校验 Node 22.23.5/Yarn 4.5.0 和真正基线 Git 对象，导出到新私有目录、锁定安装依赖，执行该基线原有 Xray/主应用/私有 package-stage 构建脚本。Electron 33.4.11/native modules 只在导出的私有目录准备，主 checkout 不构建。所有原跟踪源码在构建后重新比对；生成 `PASS_BASELINE_SOURCE_PACKAGE` 仅表示真实旧源码包已准备，不能算兼容性通过。`--core-input` 可复用与旧 manifest 精确 SHA 相同的 core 字节；不会复用当前 host 或改变旧源码/version。该构建准备尚未在 CI 执行。
+准备器仅允许一次性 GitHub Windows x64 runner，校验 Node 22.23.5/Yarn 4.5.0 和真正基线 Git 对象，导出到新私有目录、锁定安装依赖，执行该基线原有 Xray/主应用/私有 package-stage 构建脚本。Electron 33.4.11/native modules 只在导出的私有目录准备，主 checkout 不构建。所有原跟踪源码在构建后重新比对；生成 `PASS_BASELINE_SOURCE_PACKAGE` 仅表示真实旧源码包已准备，不能算兼容性通过。`--core-input` 可复用与旧 manifest 精确 SHA 相同的 core 字节；不会复用当前 host 或改变旧源码/version。原生构建证据见下文。
 
 ## 独立 Windows 基线准备 CI
 
@@ -99,6 +99,8 @@ node scripts/xray-cross-platform/m6/compatibility/run-windows-roundtrip.mjs --ba
 
 第三轮 `47127925255` 已通过 18 项纯检查、两次 240 字符路径门槛、Node SQLite、旧 Xray 和旧应用构建；最终原 package-stage 在复制 `xray.exe` 时返回 `EBUSY`。锁定的 25.1.8 会把父、子配置的 extraResources 数组合并，两份相同资源映射到同一输出，并发 `copyFile` 会发生 Windows 共享冲突。[本机真实打包器复制夹具](evidence/local/baseline-copy-race.json) 中，4 个文件工作线程三次均复现相同错误，1 个线程三次成功且摘要完全相同。准备器仅向原 package-stage 子 Node 及其 builder 后代传入 `UV_THREADPOOL_SIZE=1`，其他步骤与宿主环境不变；receipt/gate 记录检查该设置。旧源码、配置、资源内容、lock 与上限均不修改，不忽略复制错误，不自动重试。此夹具未构建或运行完整 A；下一轮托管 CI 仍需完成真正打包。
 
+第四轮原生 CI `47132627806`（验证代码 `bdaee323…`，真实旧源码仍为 `6ff86bcc…`）已通过全部 8 个构建步骤和 6 项门禁，状态为 `PASS_BASELINE_SOURCE_PACKAGE_PREPARATION`。A 的真实 main SHA256 为 `89036ffeaa6175910f37bde78f099e55cc9f67929fa056fe437a246b39fdd1d7`，与历史原版完全一致；app.asar 为 `59366bf0f893f938d39ee70f84fa5850cb7a7968b71bbf912e6e06be6386184d`。该报告仍声明 `compatibilityResult=NOT_EXECUTED`，不代表 A/B/A 已通过。
+
 上传前先验证完整证据白名单：单份 JSON 最多 2 MiB、日志最多 1 MiB、证据输入总计最多 16 MiB，再加有界索引。成功与失败命令都会保存有界日志；截断会明确标注并保留首尾。只复制这些文件到专用上传目录，禁止上传源码 zip、旧包、缓存或整个 `.runtime`。上传的 baseline-input 内含该次 runner 临时包路径，不能拿到其他任务直接当可用包。
 
 该工作流的构建报告成功只表示 `PASS_BASELINE_SOURCE_PACKAGE`，所有索引均声明 `compatibilityResult=NOT_EXECUTED`。真实 A → B → A 后续必须和当前 Windows B 的完整构建、原生门禁位于同一 job，并核对确切 B；不得拼接其他 run 的候选包或 PASS 报告。
@@ -109,4 +111,14 @@ node scripts/xray-cross-platform/m6/compatibility/run-windows-roundtrip.mjs --ba
 
 往返入口为 A-create、B-upgrade-data、A-rollback-data 三个串行阶段，每次真实执行 preflight/公共 IPC、比较稳定字段，并用 xray/chain/app/ordinary 四种已保存线路请求受控 HTTPS geo。VLESS peer 与认证 SOCKS5 的独立计数证明旧密文实际可用，普通线路作为对照。每阶段保留真实 PID/start/父链/可执行路径、关闭后端口可用和独立 peer/sentinel 存活证据。数据目录只首次创建，之后不恢复快照、不写 DB；关闭失败或未知身份不会计为通过。
 
-输入/验收 oracle、源码导出保护、小 ASAR、原生宿主限制、junction、短路径投影、精确 fetch 的 refs 保持及证据边界已有本机自动检查；完整 A/B/A 包执行仍等待 CI 的真实 A 和通过 Windows 原生门禁的 B。当前共享 runner、生产代码和发布配置未因此修改。
+输入/验收 oracle、源码导出保护、小 ASAR、原生宿主限制、junction、短路径投影、精确 fetch 的 refs 保持及证据边界已有本机自动检查；完整 A/B/A 仍待同 job 重新构建真实 A，并消费该次通过 Windows 原生门禁的 B 进行执行。
+
+## Windows 同 job A/B/A 接入
+
+[roundtrip-contract.json](roundtrip-contract.json) 及 `roundtrip-ci.mjs` 接入现有 `xray-product.yml` 的 Windows 分支。M6 验证源码与当前 CI 身份在安装依赖前冻结；只有该 job 的 M4 `PASS_PRODUCT_AND_NSIS_INSTALLATION`、14 项检查、普通 22 项、共享 9 项全部成功，才进入 A 准备。B 必须同时等于 NSIS 安装报告和两份矩阵选择的实际安装路径，不能拿源 unpacked 路径或另一安装副本替代。wrapper 重算安装器摘要、完整 B 目录清单及完整包关键摘要，并冻结 M4 receipt 的原始字节。
+
+GitHub token 仅出现在固定旧对象 fetch 步骤；构建与应用命令子进程剥离 GitHub、Actions、registry token 和 Git 注入配置。A 在本 job 从固定旧源码重建，通过独立准备门禁后才运行既有公开 IPC 的 A-create → B-upgrade-data → A-rollback-data。用户数据目录只创建一次，三阶段共 12 次真实受控线路请求；原包不修改，不恢复数据库快照，也不重放未知结果操作。
+
+`inspect-package-tree.py` 只复用现有 Windows NSIS verifier 的只读完整目录清单算法，分别核对 A 和实际已安装 B 的执行前后内容。阶段期间保留既有 PID/start、端口和独立 peer/sentinel 证据；结束后另由 B 的可信只读 observer 核对 peer 的已保存身份停止。只有完整包、持久化数据、真实凭据链路和独立清理均成立，最终 gate 才能给出 `PASS_APPLICATION_PACKAGE_ROUNDTRIP`；未进入执行或任一检查失败分别保留 `NOT_EXECUTED` / `FAIL`。
+
+新 artifact 为 `xray-m6-roundtrip-win32-x64-<attempt>`，根目录是当前验证身份与同 job 门禁，`baseline/` 保留真实旧源包准备证据。仅上传有界 JSON/log，禁止上传包、userData、凭据或生成代码。Windows 外的矩阵不进入这些步骤；现有 M4 runner、产品测试入口、参数及 45 分钟 job 预算不变。本同 job 链尚待首次托管执行；两包均为 0.4.6，只验应用包与数据往返，不验安装器语义版本升级/降级。
