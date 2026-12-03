@@ -127,29 +127,96 @@ export async function recoverFixture(context,io=recoveryIo) {
   finally{let timer;try{await Promise.race([io.writeFile(output,JSON.stringify(report,null,2)+'\n',{mode:0o600}),
     new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('RECOVERY_REPORT_WRITE_DEADLINE')),Math.max(1,totalDeadline-io.now()));})]);}finally{clearTimeout(timer);}}
 }
-async function admission(context,run) {
-  const prep=join(here,'evidence/ci',context.platformKey),aenv=await json(join(prep,'environment.json')),gate=await json(join(prep,'gate.json'));
-  sameIdentity(aenv,context);sameIdentity(gate,context);assert.equal(gate.status,'PASS_GENUINE_MAC_BASELINE_PREPARATION');
-  const build=await json(join(prep,'baseline-build.json'));validatePreparedBuild(build,context);assert.equal(await hashFile(join(prep,'baseline-build.json')),gate.baselineBuildSha256);
-  const candidatePath=join(root,'scripts/xray-cross-platform/evidence/m4/product-ci',context.platformKey,'candidate.json'),candidate=await json(candidatePath);
-  assert.equal(candidate.sourceCommit,context.sourceCommit);assert.equal(candidate.platformKey,context.platformKey);assert.equal(await hashFile(candidatePath),build.candidateB.receiptSha256);assert.deepEqual(await bInputs(candidate),build.candidateB.files);
-  const aDesktop=join(build.staging.value.sourceDirectory,'apps/desktop');assert.deepEqual(await json(build.staging.marker),build.staging.value);
-  const a=await inspectMacPackage(build.app,aDesktop,process.arch);assert.deepEqual(a.evidence,build.package);
-  const {environment,selection}=await frozenEnvironment(context),installedB=await inspectCurrentMac(resolve(root,selection.executable),run);
-  assert.equal(installedB.evidence.bundleInventorySha256,selection.inventorySha256);
-  for(const file of installedB.files)if(file.type!=='symlink')assert.equal((await lstat(join(installedB.bundle,file.path))).mode&0o222,0,'INSTALLED_B_NOT_READ_ONLY');
-  const dp=join(here,'../disabled-macos/evidence',context.platformKey,'preparation.json'),dprep=await json(dp);sameIdentity(dprep,context);
-  assert.equal(dprep.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION');validateMacPreparation({source:dprep.source,basePackage:dprep.baseBinding.package,disabledPackage:dprep.package,...dprep.validation});
-  assert.deepEqual(installedB.evidence,dprep.baseBinding.package,'ORIGINAL_INSTALLED_B_CHANGED');
-  const d=await inspectCurrentMac(dprep.app,run);assert.deepEqual(d.evidence,dprep.package);
-  // The roundtrip uses the source B while the D chain uses its identical installed copy.
-  const sourceB=await inspectCurrentMac(resolve(root,candidate.executable),run);assert.equal(sourceB.evidence.appAsarSha256,installedB.evidence.appAsarSha256);
-  assert.equal(sourceB.evidence.executableSha256,installedB.evidence.executableSha256);
-  assert.match(sourceB.evidence.bundleInventorySha256,/^[a-f0-9]{64}$/);assert.equal(sourceB.evidence.bundleInventorySha256,installedB.evidence.bundleInventorySha256);
+export async function inspectInstalledCopies(python=process.env.PRODUCT_PYTHON??'python3',execute=bounded) {
+  // Reuse the M4-format byte/symlink/execute-bit and read-only verifier as a library.
+  // Its CLI writes an exclusive D-owned evidence file; this fixed call writes only stdout.
+  const result=await execute(python,['-B','-c','import json,runpy,sys; print(json.dumps(runpy.run_path(sys.argv[1])["inspect"]()))',
+    join(here,'../disabled-macos/installed-inventory.py')],{cwd:root,timeout:180000,max:1024*1024,env:safeEnvironment()});
+  assert.equal(result.code,0,'M4_INSTALLED_COPY_INSPECTION_FAILED:'+String(result.stderr??'').slice(-2000));
+  return JSON.parse(result.stdout);
+}
+export function verifyM4InstalledCopies(observed,context,selection,installation,matrix) {
+  sameIdentity(observed,context);assert.equal(observed.kind,'M6_MAC_DISABLED_INSTALLED_B_INVENTORY','M4_INSTALLED_COPY_SCHEMA_REQUIRED');
+  assert.deepEqual(Object.keys(observed.copies).sort(),['dmg','zip']);
+  assert.match(selection.inventorySha256,/^[a-f0-9]{64}$/);assert.equal(selection.inventorySha256,installation.sourceInventorySha256,'M4_SELECTION_SOURCE_INVENTORY_CHANGED');
+  const result={schema:'m4/installation/run-macos.py:inventory_hash',sourceSha256:installation.sourceInventorySha256,copies:{}};
+  for(const [kind,phase]of [['dmg','product'],['zip','shared']]) {
+    const value=observed.copies[kind],saved=installation.installed[kind];
+    assert.match(value.inventorySha256,/^[a-f0-9]{64}$/);assert.equal(value.inventorySha256,saved.inventorySha256,'M4_'+kind.toUpperCase()+'_SAVED_INVENTORY_CHANGED');
+    assert.equal(value.inventorySha256,selection.inventorySha256,'M4_'+kind.toUpperCase()+'_SOURCE_BYTES_OR_LINKS_CHANGED');
+    assert.equal(value.executable,resolve(root,matrix[phase]),'M4_'+kind.toUpperCase()+'_EXECUTABLE_CHANGED');
+    assert.equal(value.executable,join(value.bundle,'Contents/MacOS/MultiZen'),'M4_'+kind.toUpperCase()+'_BUNDLE_PATH_CHANGED');
+    assert.equal(value.readonly,true,'M4_'+kind.toUpperCase()+'_READONLY_CHANGED');assert.ok(Number.isSafeInteger(value.entries)&&value.entries>0);
+    assert.equal(value.entries,installation.sourceInventoryEntries,'M4_'+kind.toUpperCase()+'_INVENTORY_ENTRIES_CHANGED');
+    result.copies[kind]={sha256:value.inventorySha256,entries:value.entries,readonly:true};
+  }
+  assert.equal(observed.copies.dmg.executable,resolve(root,selection.executable),'M4_SELECTED_DMG_EXECUTABLE_CHANGED');return result;
+}
+export function verifyM6BPackageEquivalence(source,installed) {
+  for(const field of ['appAsarSha256','executableSha256','bundleInventorySha256']) {
+    assert.match(source[field],/^[a-f0-9]{64}$/,'SOURCE_B_MISSING_'+field);assert.match(installed[field],/^[a-f0-9]{64}$/,'INSTALLED_B_MISSING_'+field);
+    assert.equal(source[field],installed[field],'M6_SOURCE_B_VS_INSTALLED_B_'+field+'_CHANGED');
+  }
+  return {schema:'m6/compatibility/posix/mac-package.mjs:inventoryHash',sourceB:source.bundleInventorySha256,installedB:installed.bundleInventorySha256};
+}
+export async function admissionStage(state,name,work,persist=async()=>{}) {
+  const row={name,status:'RUNNING'};state.steps.push(row);state.currentStage=name;await persist(state);
+  try {const result=await work();row.status='PASS';return result;}
+  catch(error){const failure=error instanceof Error?error:Error(String(error));row.status='FAIL';row.error=String(failure.message).slice(0,2000);failure.admissionStage=name;
+    failure.message='KEYCHAIN_ADMISSION['+name+']: '+failure.message;throw failure;}
+  finally{await persist(state);}
+}
+export async function freezeFixtureEntry(context,report,persist,freeze=bindSources) {
+  report.phase='freeze-fixture-entry-sources';await persist(report);
+  const names=SOURCES.map(name=>portable(join(here,name))),sourceSha256=await freeze(names,context);
+  assert.deepEqual(Object.keys(sourceSha256).sort(),[...names].sort(),'EARLY_FIXTURE_SOURCE_SET_CHANGED');
+  for(const hash of Object.values(sourceSha256))assert.match(hash,/^[a-f0-9]{64}$/);
+  report.sourceSha256=sourceSha256;report.sourceScope='Own fixture entry/helpers bound to current Git before admission; A/M4/D inputs are not yet admitted';
+  report.phase='admission';await persist(report);return sourceSha256;
+}
+export function requireUnchangedEarlySources(earlySources,completeSources) {
+  for(const [name,hash]of Object.entries(earlySources))assert.equal(completeSources[name],hash,'FIXTURE_SOURCE_CHANGED_DURING_ADMISSION:'+name);
+}
+async function admission(context,run,persist) {
+  const diagnostics={steps:[],inventoryBindings:{}},step=(name,work)=>admissionStage(diagnostics,name,work,persist);
+  const prep=join(here,'evidence/ci',context.platformKey),candidatePath=join(root,'scripts/xray-cross-platform/evidence/m4/product-ci',context.platformKey,'candidate.json');
+  const {aenv,gate,build}=await step('genuine-A-preparation-receipts',async()=>{
+    const aenv=await json(join(prep,'environment.json')),gate=await json(join(prep,'gate.json')),build=await json(join(prep,'baseline-build.json'));
+    sameIdentity(aenv,context);sameIdentity(gate,context);assert.equal(gate.status,'PASS_GENUINE_MAC_BASELINE_PREPARATION','A_PREPARATION_GATE_NOT_PASS');
+    validatePreparedBuild(build,context);assert.equal(await hashFile(join(prep,'baseline-build.json')),gate.baselineBuildSha256,'A_PREPARATION_RECEIPT_HASH_CHANGED');return {aenv,gate,build};});
+  const candidate=await step('candidate-B-preparation-binding',async()=>{const value=await json(candidatePath);
+    assert.equal(value.sourceCommit,context.sourceCommit,'B_CANDIDATE_SOURCE_CHANGED');assert.equal(value.platformKey,context.platformKey,'B_CANDIDATE_PLATFORM_CHANGED');
+    assert.equal(await hashFile(candidatePath),build.candidateB.receiptSha256,'B_CANDIDATE_RECEIPT_HASH_CHANGED');
+    assert.deepEqual(await bInputs(value),build.candidateB.files,'B_CANDIDATE_PREPARED_FILES_CHANGED');return value;});
+  const a=await step('genuine-A-complete-package',async()=>{const desktop=join(build.staging.value.sourceDirectory,'apps/desktop');
+    assert.deepEqual(await json(build.staging.marker),build.staging.value,'A_STAGING_OWNER_CHANGED');const actual=await inspectMacPackage(build.app,desktop,process.arch);
+    assert.deepEqual(actual.evidence,build.package,'A_COMPLETE_PACKAGE_CHANGED');return actual;});
+  const {environment,selection,values}=await step('same-job-M4-and-D-environment',()=>frozenEnvironment(context));
+  const copies=await step('installed-B-M4-inventory-and-permissions',async()=>{
+    diagnostics.inventoryBindings.expectedM4={schema:'m4/installation/run-macos.py:inventory_hash',sourceSha256:values.installation.sourceInventorySha256,
+      entries:values.installation.sourceInventoryEntries,dmg:values.installation.installed.dmg.inventorySha256,zip:values.installation.installed.zip.inventorySha256};
+    const value=await inspectInstalledCopies();
+    diagnostics.inventoryBindings.m4=verifyM4InstalledCopies(value,context,selection,values.installation,values.matrix);return value;});
+  const installedB=await step('installed-B-M6-package-and-signatures',async()=>{const value=await inspectCurrentMac(copies.copies.dmg.executable,run);
+    assert.equal(value.bundle,copies.copies.dmg.bundle,'INSTALLED_B_OBSERVED_BUNDLE_CHANGED');
+    for(const file of value.files)if(file.type!=='symlink')assert.equal((await lstat(join(value.bundle,file.path))).mode&0o222,0,'INSTALLED_B_NOT_READ_ONLY:'+file.path);
+    diagnostics.inventoryBindings.m6={schema:'m6/compatibility/posix/mac-package.mjs:inventoryHash',installedB:value.evidence.bundleInventorySha256};return value;});
+  const dp=join(here,'../disabled-macos/evidence',context.platformKey,'preparation.json');
+  const dprep=await step('disabled-D-receipt-and-original-B-snapshot',async()=>{const value=await json(dp);sameIdentity(value,context);
+    assert.equal(value.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION','D_PREPARATION_NOT_PASS');
+    validateMacPreparation({source:value.source,basePackage:value.baseBinding.package,disabledPackage:value.package,...value.validation});
+    diagnostics.inventoryBindings.m6.preparedInstalledB=value.baseBinding.package.bundleInventorySha256;
+    assert.deepEqual(installedB.evidence,value.baseBinding.package,'M6_INSTALLED_B_CHANGED_SINCE_D_PREPARATION');return value;});
+  const d=await step('disabled-D-complete-package-and-signatures',async()=>{const value=await inspectCurrentMac(dprep.app,run);
+    assert.deepEqual(value.evidence,dprep.package,'D_COMPLETE_PACKAGE_CHANGED_SINCE_PREPARATION');return value;});
+  const sourceB=await step('source-B-versus-installed-B-full-package',async()=>{const value=await inspectCurrentMac(resolve(root,candidate.executable),run);
+    Object.assign(diagnostics.inventoryBindings.m6,verifyM6BPackageEquivalence(value.evidence,installedB.evidence));return value;});
   const bundles=[{role:'A',bundle:build.app,executable:a.executable},{role:'B',bundle:sourceB.bundle,executable:sourceB.executable,aliasBundle:installedB.bundle},
     {role:'D',bundle:dprep.app,executable:d.executable}];
-  for(const row of bundles){assert.equal(await realpath(row.bundle),row.bundle);row.inventorySha256=inventoryHash(await inventory(row.bundle,process.arch));}
-  return {bundles,priorSources:{...aenv.sourceSha256,...environment.sourceSha256},receiptSha256:{a:await hashFile(join(prep,'baseline-build.json')),aGate:await hashFile(join(prep,'gate.json')),b:await hashFile(candidatePath),d:await hashFile(dp)}};
+  await step('freeze-complete-selected-bundles',async()=>{const expected={A:a.evidence,B:sourceB.evidence,D:d.evidence};
+    for(const row of bundles){assert.equal(await realpath(row.bundle),row.bundle,'BUNDLE_ALIAS:'+row.role);row.inventorySha256=inventoryHash(await inventory(row.bundle,process.arch));
+      assert.equal(row.inventorySha256,expected[row.role].bundleInventorySha256,'BUNDLE_CHANGED_DURING_ADMISSION:'+row.role);}});
+  return {bundles,diagnostics,priorSources:{...aenv.sourceSha256,...environment.sourceSha256},receiptSha256:{a:await hashFile(join(prep,'baseline-build.json')),aGate:await hashFile(join(prep,'gate.json')),b:await hashFile(candidatePath),d:await hashFile(dp)}};
 }
 export async function main(mode) {
   assert.ok(['gate','business','recover'].includes(mode));const context={...nativeContext(),arch:process.arch};
@@ -159,11 +226,14 @@ export async function main(mode) {
   const early={schemaVersion:1,kind:'M6_MAC_PREPROVISIONED_KEYCHAIN_FIXTURE',...context,status:'ADMITTING',nativeFixtureExecuted:false};
   await atomicJson(output,early);
   try {
+    const ownSources=await freezeFixtureEntry(context,early,value=>writeFile(output,JSON.stringify(value,null,2)+'\n'));
     const compile=await json(join(here,'evidence/keychain-compile',context.platformKey,'compile.json'));sameIdentity(compile,context);
     assert.equal(compile.status,'PASS_NATIVE_KEYCHAIN_COMPILE_INSPECT_ONLY');
     for(const [name,hash]of Object.entries(compile.sourceSha256))assert.equal(await hashFile(join(root,name)),hash,'EARLY_COMPILE_SOURCE_CHANGED');
-    const prepared=await admission(context,run),names=[...Object.keys(prepared.priorSources),...SOURCES.map(x=>portable(join(here,x)))];
-    const sourceSha256=await bindSources(names,context);for(const [name,hash]of Object.entries(prepared.priorSources))assert.equal(sourceSha256[name],hash);
+    const prepared=await admission(context,run,async diagnostics=>{early.admission=structuredClone(diagnostics);await writeFile(output,JSON.stringify(early,null,2)+'\n');}),
+      names=[...Object.keys(prepared.priorSources),...SOURCES.map(x=>portable(join(here,x)))];
+    const sourceSha256=await bindSources(names,context);requireUnchangedEarlySources(ownSources,sourceSha256);
+    for(const [name,hash]of Object.entries(prepared.priorSources))assert.equal(sourceSha256[name],hash,'ADMITTED_SOURCE_CHANGED:'+name);
     const helper=await compileHelper(run),python=process.env.PRODUCT_PYTHON??'python3',pythonPathResult=await bounded(python,['-c','import sys; print(sys.executable)']);
     assert.equal(pythonPathResult.code,0);const pythonExecutable=await realpath(pythonPathResult.stdout.trim());
     const body={schemaVersion:1,runDirectory:run,projectRoot:root,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID(),
@@ -173,12 +243,13 @@ export async function main(mode) {
     const config={...body,configSha256ForHooks:digest(stable(body))},configPath=join(run,'config.json');await atomicJson(configPath,config);
     const plist=await bounded(pythonExecutable,['-B','-c','import json,plistlib,os,sys; p=sys.argv[1]; v=json.load(open(p,encoding="utf-8")); f=os.open(sys.argv[2],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600); s=os.fdopen(f,"wb"); plistlib.dump(v,s); s.flush(); os.fsync(s.fileno()); s.close()',configPath,join(run,'config.plist')]);assert.equal(plist.code,0);
     await atomicJson(join(outputDir,'environment.json'),{schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',status:'PASS_NATIVE_IDENTITY',...context,sourceSha256,
-      receiptSha256:prepared.receiptSha256,helper,configSha256:config.configSha256ForHooks,runDirectory:run,nativeFixtureExecuted:false});
+      receiptSha256:prepared.receiptSha256,helper,configSha256:config.configSha256ForHooks,runDirectory:run,admission:prepared.diagnostics,nativeFixtureExecuted:false});
     // Output is deliberately bounded and contains no password, Keychain, userData or raw PTY stream.
     const execution=await bounded(pythonExecutable,['-B',join(here,'mac-keychain-lease.py'),'execute',configPath,mode],{timeout:55*60*1000,max:65536,env:safeEnvironment()});
     for(const row of prepared.bundles)assert.equal(inventoryHash(await inventory(row.bundle,process.arch)),row.inventorySha256,'PACKAGE_CHANGED_DURING_FIXTURE');
     assert.equal(execution.code,0,'NATIVE_FIXTURE_FAILED');
     const report=await json(output);assert.ok(report.status.startsWith('PASS_PREPROVISIONED_NATIVE_KEYCHAIN_'));console.log(JSON.stringify({status:report.status,...context}));
-  }catch(error){const report=await json(output);report.status='FAIL';report.entryError=String(error.message).slice(0,1000);await writeFile(output,JSON.stringify(report,null,2)+'\n');throw error;}
+  }catch(error){const report=await json(output);report.status='FAIL';report.entryError=String(error.message).slice(0,2000);if(error.admissionStage)report.admissionFailureStage=error.admissionStage;
+    await writeFile(output,JSON.stringify(report,null,2)+'\n');throw error;}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{await main(process.argv[2]);}catch(error){console.error(JSON.stringify({status:'FAIL',error:String(error.message).slice(0,1000)}));process.exitCode=1;}

@@ -19,9 +19,13 @@
     "javascriptRecoveryTests": {
       "passed": 8,
       "failed": 0
+    },
+    "javascriptAdmissionTests": {
+      "passed": 6,
+      "failed": 0
     }
   },
-  "nativeFixtureGate": "NOT_EXECUTED",
+  "nativeFixtureGate": "FAIL_ADMISSION_BEFORE_NATIVE_KEYCHAIN_OPERATIONS_RUN_47197871295",
   "nativeBusinessFixture": "NOT_EXECUTED",
   "nativeFailureInjectionMatrix": "NOT_EXECUTED",
   "firstNativeCompile": {
@@ -33,7 +37,7 @@
       "explicit_bzero undeclared"
     ],
     "keychainOperationsExecuted": false,
-    "fixNativeVerification": "PENDING"
+    "fixNativeVerification": "PASS_BOTH_MAC_ARCHITECTURES_RUN_47197871295"
   },
   "existingRunnersModified": true,
   "workflowOrReleaseModified": true,
@@ -90,8 +94,8 @@
     },
     {
       "file": "keychain-fixture-ci.mjs",
-      "bytes": 22134,
-      "sha256": "debe240a02b984f0cf8cf08ea527c263a5324baff624926b2da7abab95bfd4c1"
+      "bytes": 29100,
+      "sha256": "48258fd837c944e3dbe9d982731934950c3be9d11cbc5b5d540e9c20f40cf727"
     },
     {
       "file": "test_keychain_lease.py",
@@ -105,11 +109,11 @@
     },
     {
       "file": "keychain-fixture-ci.test.mjs",
-      "bytes": 11165,
-      "sha256": "a8ed9a892234820f3ab12bc56b7f8075c077d68e66fc08f1ca2e7bdd79ea4733"
+      "bytes": 17076,
+      "sha256": "98487a86739ed8e368f8c1ea3ec2b2e8e5f4192ecf73f632608302551d486732"
     }
   ],
-  "reviewRevision": 3,
+  "reviewRevision": 4,
   "reviewFixes": {
     "workerLaunch": "Durable pending before spawn; fixed Python launcher waits on inherited stdin pipe until exact PID/start/UID/PGID and Python-to-Node transition are durably registered; EOF never starts Node",
     "restoreLock": "LOCK_EX | LOCK_NB with absolute 10 second monotonic deadline; timeout is FAIL_CLEANUP_UNKNOWN_RESTORE_LOCK_TIMEOUT",
@@ -119,7 +123,9 @@
       "test_keychain_lease.py"
     ],
     "otherDeliveryFilesUnchanged": true,
-    "independentGuardian": "Recovery refuses a live exact guardian, reobserves it after configuration restoration and requires guardianStoppedVerified for PASS"
+    "independentGuardian": "Recovery refuses a live exact guardian, reobserves it after configuration restoration and requires guardianStoppedVerified for PASS",
+    "inventorySchemas": "Use fixed read-only M4 inspection for original M4 digest, and independently retain M6 full-bundle/signature equality; freeze own Git sources before admission and record exact diagnostic stages"
   },
-  "integrationScope": "Root hooks and fixed recovery are implemented; native workflow selects gate-only mode before business acceptance"
+  "integrationScope": "Root hooks and fixed recovery are implemented; native workflow selects gate-only mode before business acceptance",
+  "latestAdmissionFixNativeVerification": "PENDING"
 }
