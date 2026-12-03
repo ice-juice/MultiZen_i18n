@@ -18,6 +18,8 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parent
 receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
 run_id, commit = receipt['runId'], receipt['sourceCommit']
+run_attempt = receipt.get('runAttempt')
+assert run_attempt is None or type(run_attempt) is int and run_attempt > 0
 phase = receipt.get('phase', 'm0')
 assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline')
 assert type(run_id) is int and run_id > 0
@@ -27,7 +29,7 @@ rows, seen = [], set()
 evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
                   'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs',
                   'm5-product': 'm5/product-ci-runs', 'm6-baseline': 'm6/baseline-ci-runs'}.get(phase, phase + '/ci-runs')
-destination = root / 'evidence' / evidence_group / str(run_id)
+destination = root / 'evidence' / evidence_group / (str(run_id) if run_attempt is None else f'{run_id}-attempt-{run_attempt}')
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
@@ -61,12 +63,16 @@ for artifact in receipt['artifacts']:
         if gate_entries:
             gate = json.loads(bundle.read(gate_entries[0]))
             assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
+            if run_attempt is not None:
+                assert str(gate.get('runId')) == str(run_id) and str(gate.get('runAttempt')) == str(run_attempt)
             report_parent = PurePosixPath(gate_entries[0].filename).parent
         elif phase == 'm5-environment':
             capabilities = [e for e in entries if PurePosixPath(e.filename).name == 'capabilities.json']
             assert len(capabilities) == 1, 'One identified capability report required'
             capability = json.loads(bundle.read(capabilities[0]))
             assert capability['native']['sourceCommit'] == commit and capability['platformKey'] == platform
+            if run_attempt is not None:
+                assert str(capability['native'].get('runId')) == str(run_id) and str(capability['native'].get('runAttempt')) == str(run_attempt)
             report_parent = PurePosixPath(capabilities[0].filename).parent
             gate = {'status': capability['status'], 'checks': capability.get('checks', [])}
         else:
@@ -74,6 +80,8 @@ for artifact in receipt['artifacts']:
             assert len(environments) == 1, 'Incomplete artifact must still identify its exact candidate'
             environment = json.loads(bundle.read(environments[0]))
             assert environment['sourceCommit'] == commit and environment['platformKey'] == platform
+            if run_attempt is not None:
+                assert str(environment.get('runId')) == str(run_id) and str(environment.get('runAttempt')) == str(run_attempt)
             report_parent = PurePosixPath(environments[0].filename).parent
             gate = {'status': 'INCOMPLETE_MISSING_GATE', 'checks': []}
         bundle.extractall(target)
@@ -143,4 +151,5 @@ for artifact in receipt['artifacts']:
 destination.mkdir(parents=True, exist_ok=True)
 summary = {'phase': phase, 'runId': run_id, 'sourceCommit': commit,
            'source': 'Authenticated GitHub downloads; SHA256 compared with exact run page', 'artifacts': rows}
+if run_attempt is not None: summary['runAttempt'] = run_attempt
 (destination / 'verified-downloads.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')

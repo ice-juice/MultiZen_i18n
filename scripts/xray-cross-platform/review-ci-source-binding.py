@@ -35,5 +35,6 @@ for artifact in receipt['artifacts']:
 result = {'status': 'PASS_ALL_DOWNLOADED_SOURCE_BINDINGS', 'sourceCommit': commit,
           'runId': receipt['runId'], 'platforms': rows,
           'scope': 'Reported source bytes bound to committed Git blobs; does not turn failed native gates into passes'}
+if 'runAttempt' in receipt: result['runAttempt'] = receipt['runAttempt']
 (args.evidence / 'source-binding-review.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
 print(json.dumps({'status': result['status'], 'runId': result['runId'], 'platforms': len(rows), 'uniqueFiles': len(cache)}))
