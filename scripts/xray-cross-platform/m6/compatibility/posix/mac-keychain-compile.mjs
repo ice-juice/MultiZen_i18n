@@ -1,0 +1,75 @@
+/** Early SDK/ABI/metadata probe; never creates, unlocks, edits or selects a Keychain. */
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile, realpath } from 'node:fs/promises';
+import { dirname, join, resolve, relative } from 'node:path';
+import { machine } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
+export const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+export const safeEnvironment=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>!/(TOKEN|SECRET|PASSWORD)/i.test(k)&&!k.startsWith('GIT_')&&!['NODE_OPTIONS','ELECTRON_RUN_AS_NODE','ELECTRON_RENDERER_URL','MULTIZEN_XRAY_PREPARED_DIRECTORY'].includes(k)));
+export function bounded(command,args,{cwd=root,timeout=30000,max=1024*1024,env=safeEnvironment()}={}) {
+  return new Promise((res,rej)=>{
+    const child=spawn(command,args,{cwd,env,stdio:['ignore','pipe','pipe']});let out=[],err=[],size=0,failure,timer;
+    const stop=code=>{failure??=Error(code);child.kill('SIGKILL');};
+    child.on('error',error=>{clearTimeout(timer);rej(error);});
+    for(const [stream,into] of [[child.stdout,out],[child.stderr,err]])stream.on('data',bytes=>{size+=bytes.length;if(size>max)stop('COMMAND_OUTPUT_LIMIT');else into.push(bytes);});
+    timer=setTimeout(()=>stop('COMMAND_TIMEOUT'),timeout);
+    child.on('close',(code,signal)=>{clearTimeout(timer);const result={code,signal,stdout:Buffer.concat(out).toString(),stderr:Buffer.concat(err).toString()};if(failure)rej(Object.assign(failure,{result}));else res(result);});
+  });
+}
+export function nativeContext() {
+  assert.equal(process.platform,'darwin');assert.equal(process.versions.node,'22.23.5');assert.equal(process.getuid(),process.geteuid());assert.ok(process.getuid()>0);
+  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(process.env.GITHUB_JOB,'product');
+  assert.equal(process.env.GITHUB_REPOSITORY,'ice-juice/MultiZen_i18n');assert.equal(process.env.RUNNER_OS,'macOS');
+  assert.equal(machine(),process.arch==='arm64'?'arm64':'x86_64');assert.equal(process.env.RUNNER_ARCH,process.arch==='arm64'?'ARM64':'X64');
+  assert.equal(process.env.PRODUCT_PLATFORM,'darwin-'+process.arch);assert.equal(process.env.PRODUCT_PHASE,'m4');
+  assert.match(process.env.GITHUB_SHA??'',/^[a-f0-9]{64}$/);for(const n of ['GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT'])assert.match(process.env[n]??'',/^[1-9][0-9]*$/);
+  return {sourceCommit:process.env.GITHUB_SHA,platformKey:'darwin-'+process.arch,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT};
+}
+export async function bindSources(names,context) {
+  assert.equal(await realpath(process.env.GITHUB_WORKSPACE),root);
+  const git=async args=>{const r=await bounded('git',args);assert.equal(r.code,0);return r.stdout.trim();};
+  assert.equal(await git(['rev-parse','HEAD']),context.sourceCommit);
+  const sourceSha256={};
+  for(const name of [...new Set(names)].sort()) {
+    assert.ok(!name.includes('..')&&!name.includes('\\')&&!name.startsWith('/'));
+    const path=join(root,name);assert.equal(await realpath(path),path);
+    const committed=await git(['rev-parse',context.sourceCommit+':'+name]);
+    assert.equal(await git(['hash-object','--no-filters',path]),committed,'UNCOMMITTED_FIXTURE_SOURCE:'+name);
+    sourceSha256[name]=digest(await readFile(path));
+  }return sourceSha256;
+}
+export async function compileHelper(run) {
+  assert.equal(process.platform,'darwin');assert.equal(await realpath(run),run);
+  const source=join(here,'mac-keychain-fixture.c'),binary=join(run,'mac-keychain-fixture');
+  const args=['-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-deprecated-declarations',source,'-framework','Security','-framework','CoreFoundation','-o',binary];
+  const built=await bounded('/usr/bin/clang',args,{cwd:run,timeout:60000,max:65536});
+  assert.equal(built.code,0,'NATIVE_KEYCHAIN_HELPER_COMPILE_FAILED:'+built.stderr.slice(-12000));
+  const signed=await bounded('/usr/bin/codesign',['--force','--sign','-','--identifier','com.multizen.desktop',binary],{cwd:run});assert.equal(signed.code,0,'HELPER_ADHOC_SIGNATURE_FAILED');
+  const check=await bounded('/usr/bin/codesign',['--verify','--strict',binary],{cwd:run});assert.equal(check.code,0,'HELPER_SIGNATURE_VERIFY_FAILED');
+  return {binary,binarySha256:digest(await readFile(binary)),sourceSha256:digest(await readFile(source)),flags:args.slice(0,6),signature:'ad-hoc'};
+}
+const escapeXml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export async function compileOnly() {
+  const context=nativeContext(),folder=join(here,'evidence/keychain-compile',context.platformKey);await mkdir(folder,{recursive:true});
+  const output=join(folder,'compile.json'),report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_COMPILE_INSPECT_ONLY',...context,status:'RUNNING',keychainCreated:false,keychainConfigurationChanged:false,keychainItemsRead:false};
+  await writeFile(output,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+  try {
+    report.sourceSha256=await bindSources(['mac-keychain-compile.mjs','mac-keychain-fixture.c'].map(x=>relative(root,join(here,x)).split('\\').join('/')),context);
+    const run=join(here,'.runtime/keychain-compile',randomUUID());await mkdir(dirname(run),{recursive:true});await mkdir(run,{mode:0o700});
+    const helper=await compileHelper(run);report.helper=helper;
+    const config=join(run,'config.plist'),entries={runDirectory:run,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID()};
+    const xml='<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+Object.entries(entries).map(([k,v])=>'<key>'+k+'</key><string>'+escapeXml(v)+'</string>').join('')+'<key>uid</key><integer>'+process.getuid()+'</integer></dict></plist>';
+    await writeFile(config,xml,{flag:'wx',mode:0o600});
+    const processObservation=await bounded(helper.binary,['process',String(process.pid)],{cwd:run});assert.equal(processObservation.code,0);report.processObservation=JSON.parse(processObservation.stdout);
+    assert.equal(report.processObservation.pid,process.pid);assert.equal(report.processObservation.uid,process.getuid());
+    const snapshot=await bounded(helper.binary,['snapshot',config],{cwd:run});assert.equal(snapshot.code,0,'KEYCHAIN_METADATA_INSPECT_FAILED:'+snapshot.stderr.slice(-2000));
+    report.keychainConfiguration=JSON.parse(snapshot.stdout);report.status='PASS_NATIVE_KEYCHAIN_COMPILE_INSPECT_ONLY';
+  }catch(error){report.status='FAIL';report.error=String(error.message).slice(0,16000);throw error;}
+  finally{await writeFile(output,JSON.stringify(report,null,2)+'\n');}
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
+  try{assert.equal(process.argv[2],'compile');await compileOnly();}catch(error){console.error(JSON.stringify({status:'FAIL',error:String(error.message).slice(0,16000)}));process.exitCode=1;}
+}
