@@ -12,6 +12,7 @@ import { echoFixture, proxyFixture } from "./fixtures/networkServers";
 import { xrayConfig } from "../src/main/xray/config";
 import type { VerifiedXrayAssets } from "../src/main/xray/XrayAssetVerifier";
 import type { OwnedXrayProcess, XrayBuildContext, XrayConfigurationBuilder, XrayOperationOptions, XrayProcessCompletion } from "../src/main/xray/XrayProcessAdapter";
+import { assertInstanceState, assertRefusedEnableState } from "../../../scripts/xray-cross-platform/m6/compatibility/disabled/runtime-contract.mjs";
 
 const node: VlessNode = { id: "node", revision: 1, name: "Controlled TLS", type: "vless", host: "127.0.0.1", port: 443,
   uuid: "a6e30136-b46b-486f-b650-59f3c3bb9b0e", createdAt: "", updatedAt: "",
@@ -115,6 +116,23 @@ describe("Xray runtime integration", () => {
     for (const action of [() => f.runtime.inspect("instance0"), () => f.runtime.acquire("instance0", consumer), lease.assert])
       expect(action).toThrowError(expect.objectContaining({ errorCode: "XRAY_PLATFORM_DISABLED" }));
     lease.release(); await f.runtime.disable("instance0");
+  });
+
+  it.each([false, true])("records a refused enable of false intent only after the attempt without launching or persisting (Windows=%s)", async windows => {
+    const f = fixture({ windows, instances: 2 }); f.capability.availability = "disabled"; f.rows[0]!.enabled = true;
+    const saved = structuredClone(f.rows), ids = { enabledId: "instance0", disabledId: "instance1" };
+    await f.runtime.restore();
+    expect(f.runtime.states()[0]).toMatchObject({ enabled: true, status: "failed", errorCode: "XRAY_PLATFORM_DISABLED" });
+    expect(f.runtime.states()[1]).toMatchObject({ enabled: false, status: "stopped", errorCode: undefined, consumers: [] });
+    assertInstanceState({ instances: f.runtime.states() }, ids, true);
+    await expect(f.runtime.enable("instance1")).rejects.toMatchObject({ errorCode: "XRAY_PLATFORM_DISABLED" });
+    expect(assertRefusedEnableState({ instances: f.runtime.states() }, ids)).toEqual({ id: "instance1", enabled: false,
+      status: "failed", errorCode: "XRAY_PLATFORM_DISABLED", pid: null, port: null, generation: null, consumers: [] });
+    expect(f.rows).toEqual(saved); expect(f.setEnabled).not.toHaveBeenCalled();
+    for (const id of ["instance0", "instance1"]) expect(f.runtime.hasOwnedResources(id)).toBe(false);
+    expect(f.verify).not.toHaveBeenCalled(); expect(f.encryption).not.toHaveBeenCalled(); expect(f.loopback).not.toHaveBeenCalled();
+    expect(f.checkConfiguration).not.toHaveBeenCalled(); expect(f.startOwned).not.toHaveBeenCalled();
+    await f.runtime.closeAll(); expect(f.rows).toEqual(saved);
   });
 
   it("preserves specific secret and asset errors without exposing their raw messages", async () => {

@@ -62,9 +62,13 @@ export function assertPreservedFixture(saved,ids) {
   for(const profile of ids.profiles)assert.deepEqual(saved.profiles.find(row=>row.id===profile.id)?.network,expected[profile.kind]);
   assert.deepEqual(saved.references.find(row=>row.id===ids.enabledId)?.references.map(row=>row.id).sort(),ids.profiles.filter(row=>['xray','chain'].includes(row.kind)).map(row=>row.id).sort());
 }
-export function assertInstanceState(state,ids,disabled) {
+export function assertInstanceState(state,ids,disabled,{offEnableRefused=false}={}) {
   assert.equal(state.instances.length,2);const enabled=state.instances.find(row=>row.id===ids.enabledId),off=state.instances.find(row=>row.id===ids.disabledId);
-  assert.equal(enabled?.enabled,true);assert.equal(off?.enabled,false);assert.equal(off?.status,'stopped');
+  assert.ok(!offEnableRefused||disabled,'A refused enable belongs only to the declared-disabled stage');
+  // restore() visits only enabled intent. A later explicit enable(off) records
+  // its exact policy failure, but must not persist enabled=true or own runtime.
+  assert.equal(enabled?.enabled,true);assert.equal(off?.enabled,false);assert.equal(off?.status,offEnableRefused?'failed':'stopped');
+  assert.equal(off.errorCode??null,offEnableRefused?DISABLED_CODE:null);assert.deepEqual(off.consumers,[]);
   for(const field of ['pid','port','generation'])assert.ok(!off[field]);
   if(disabled) {
     assert.equal(enabled.status,'failed');assert.equal(enabled.errorCode,DISABLED_CODE);
@@ -72,6 +76,11 @@ export function assertInstanceState(state,ids,disabled) {
     assert.deepEqual(enabled.consumers,[]);
   }else {assert.equal(enabled.status,'ready');assert.ok(enabled.pid>1&&enabled.port>0&&enabled.generation);}
   return enabled;
+}
+export function assertRefusedEnableState(state,ids) {
+  assertInstanceState(state,ids,true,{offEnableRefused:true});const off=state.instances.find(row=>row.id===ids.disabledId);
+  return {id:off.id,enabled:off.enabled,status:off.status,errorCode:off.errorCode,
+    pid:off.pid??null,port:off.port??null,generation:off.generation??null,consumers:off.consumers};
 }
 export function assertProbe(row,disabled) {
   assert.ok(ROUTES.includes(row.kind));
@@ -105,6 +114,8 @@ export function validateRuntimeReport(report) {
     assert.equal(stage.capabilities.availability,isDisabled?'disabled':'supported');
     if(isDisabled) {
       assert.equal(stage.capabilities.reasonCode,DISABLED_CODE);explicitlyDisabled(stage.preflight);explicitlyDisabled(stage.enableAttempt);
+      assert.deepEqual(stage.enableRefusalState,{id:report.fixtureIds.disabledId,enabled:false,status:'failed',errorCode:DISABLED_CODE,
+        pid:null,port:null,generation:null,consumers:[]});
       assert.equal(stage.restoredState.enabled,true);assert.equal(stage.restoredState.status,'failed');assert.equal(stage.restoredState.errorCode,DISABLED_CODE);
       assert.deepEqual(stage.runtimeRoles,[]);assert.deepEqual(stage.runtimeAbsence.map(row=>row.phase),['before-requests','after-requests']);
       for(const observation of stage.runtimeAbsence){assert.equal(observation.mainIdentityVerified,true);assert.deepEqual(observation.ownedRuntimeChildren,[]);}

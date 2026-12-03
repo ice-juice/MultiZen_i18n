@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {invokePublic,successful,explicitlyDisabled,preservedState,assertInstanceState,assertProbe,observeRefusalQueue,validateRuntimeReport,STAGES,ROUTES,DISABLED_CODE} from './runtime-contract.mjs';
+import {invokePublic,successful,explicitlyDisabled,preservedState,assertInstanceState,assertRefusedEnableState,assertProbe,observeRefusalQueue,validateRuntimeReport,STAGES,ROUTES,DISABLED_CODE} from './runtime-contract.mjs';
 
 test('public IPC refusal keeps exact metadata through a serialized result',async()=>{
   const prior=globalThis.window;
@@ -54,7 +54,7 @@ function state(disabled=false) {
   return {nodes:[{id:'node',name:'node',revision:1,type:'vless',host:'localhost',port:443,hasAuth:true,vless:{security:'tls'}}],
     instances:[{id:'on',name:'enabled',proxyId:'node',revision:1,enabled:true,status:disabled?'failed':'ready',consumers:[],
       ...(disabled?{errorCode:DISABLED_CODE}:{pid:23,port:4000,generation:'generation'}),references:[{id:'xray',name:'xray'},{id:'chain',name:'chain'}]},
-      {id:'off',name:'disabled',proxyId:'node',revision:1,enabled:false,status:'stopped',references:[]}],
+      {id:'off',name:'disabled',proxyId:'node',revision:1,enabled:false,status:'stopped',references:[],consumers:[]}],
     proxies:[{id:'proxy',name:'ordinary',revision:2,type:'socks5',host:'localhost',port:4001,hasAuth:true}],
     profiles:ROUTES.map(id=>({id,name:id,engine:'cloakbrowser',network:({xray:{version:1,mode:'xray',instanceId:'on'},
       chain:{version:1,mode:'chain',upstream:{source:'xray',instanceId:'on'},exitProxyId:'proxy'},app:{version:1,mode:'app'},ordinary:{version:1,mode:'profile',proxyId:'proxy'}})[id]})),
@@ -66,6 +66,16 @@ test('D preserves enabled intent, stable references and revisions while requirin
     const value=state(true);change(value);assert.throws(()=>assertInstanceState(value,{enabledId:'on',disabledId:'off'},true));
   }
   d.instances[0].references.pop();assert.notDeepEqual(preservedState(d),preservedState(b));
+});
+test('an explicitly refused enable records failed only after the attempt and preserves false intent with no runtime',()=>{
+  const before=state(true),ids={enabledId:'on',disabledId:'off'},after=structuredClone(before),off=after.instances[1];
+  assertInstanceState(before,ids,true);off.status='failed';off.errorCode=DISABLED_CODE;
+  assert.deepEqual(assertRefusedEnableState(after,ids),{id:'off',enabled:false,status:'failed',errorCode:DISABLED_CODE,pid:null,port:null,generation:null,consumers:[]});
+  assert.deepEqual(preservedState(after),preservedState(before));assert.throws(()=>assertInstanceState(after,ids,true));
+  assert.throws(()=>assertRefusedEnableState(before,ids));assert.throws(()=>assertInstanceState(after,ids,false,{offEnableRefused:true}));
+  for(const edit of [v=>v.enabled=true,v=>v.errorCode='XRAY_NOT_READY',v=>v.pid=123,v=>v.port=1234,v=>v.generation='unexpected',v=>v.consumers=[{id:'unexpected'}]]){
+    const bad=structuredClone(after);edit(bad.instances[1]);assert.throws(()=>assertRefusedEnableState(bad,ids));
+  }
 });
 function reportFixture() {
   const packageB={manifestSourceCommit:'b',mainSha256:'main-b'},packageD={manifestSourceCommit:'d',mainSha256:'main-d'};
@@ -83,6 +93,7 @@ function reportFixture() {
         capabilities:{availability:disabled?'disabled':'supported',...(disabled?{reasonCode:DISABLED_CODE}:{})},
         preflight:disabled?{ok:false,errorCode:DISABLED_CODE}:{ok:true,value:{integrity:true,storage:true}},
         enableAttempt:disabled?{ok:false,errorCode:DISABLED_CODE}:undefined,restoredState:disabled?{enabled:true,status:'failed',errorCode:DISABLED_CODE}:undefined,
+        enableRefusalState:disabled?{id:'off',enabled:false,status:'failed',errorCode:DISABLED_CODE,pid:null,port:null,generation:null,consumers:[]}:undefined,
         runtimeRoles:disabled?[]:[{kind:'host'},{kind:'core',port:2000}],runtimeAbsence:disabled?['before-requests','after-requests'].map(phase=>({phase,mainIdentityVerified:true,ownedRuntimeChildren:[]})):[],
         requests:ROUTES.map(kind=>route(kind,disabled)),ciphertext:structuredClone(ciphertext),independentBefore:structuredClone(witness),independentAfter:structuredClone(witness)};
     })};
@@ -97,6 +108,7 @@ test('state loss, unknown refusal, wrong B return, unconfirmed cleanup and cosme
     r=>r.stages[2].generation=r.stages[0].generation,r=>r.stages[1].savedState.instances.find(row=>row.id==='on').enabled=false,
     r=>r.stages[1].applicationCleanup.forced=true,r=>r.stages[1].applicationCleanup.confirmed=null,
     r=>r.stages[1].runtimeAbsence[0].mainIdentityVerified=false,r=>r.stages[1].runtimeRoles.push({kind:'host'}),
+    r=>delete r.stages[1].enableRefusalState,r=>r.stages[1].enableRefusalState.enabled=true,r=>r.stages[1].enableRefusalState.errorCode='XRAY_NOT_READY',
     r=>r.stages[2].ciphertext.credentials[0].ciphertextSha256='rewritten',r=>r.stages[1].ciphertext.decryptionExecuted=true,
     r=>r.stages[1].independentAfter.roles[0].observation.status='unknown',r=>r.fixtureReclamation.confirmed=false,
     r=>r.packageInventories.after.D='tampered',r=>r.sourceGuardsVerified=false,r=>r.secretEditingCalled=true];
