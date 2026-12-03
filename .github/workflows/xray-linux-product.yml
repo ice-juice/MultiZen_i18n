@@ -6,11 +6,7 @@ on:
     paths:
       - '.github/workflows/xray-linux-product.yml'
       - 'scripts/xray-cross-platform/m5/**'
-      - 'scripts/xray-cross-platform/m6/compatibility/linux/**'
-      - 'scripts/xray-cross-platform/m6/compatibility/posix/contract.mjs'
-      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-package.mjs'
-      - 'scripts/xray-cross-platform/m6/compatibility/posix/prepare-macos-baseline.mjs'
-      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs'
+      - 'scripts/xray-cross-platform/m6/compatibility/**'
       - 'scripts/xray-cross-platform/m4/run-product-ci.py'
       - 'scripts/xray-cross-platform/m4/product/**'
       - 'apps/desktop/scripts/test-network-app.mjs'
@@ -55,8 +51,8 @@ concurrency:
 jobs:
   linux-product:
     name: M5 UNPACKED + APPIMAGE ${{ matrix.platform }}
-    # Native budget: 95 min smoke / 132 min dual; add 60 min genuine-A preparation and 20 min receipt retention.
-    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 175 || 212 }}
+    # Add 60 min genuine-A preparation, 20 min retention, and 21 min same-session roundtrip in dual mode.
+    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 175 || 233 }}
     strategy:
       fail-fast: false
       matrix:
@@ -73,6 +69,7 @@ jobs:
       PRODUCT_PLATFORM: ${{ matrix.platform }}
       PRODUCT_MACHINE: ${{ matrix.machine }}
       XRAY_M5_APPIMAGE_MODE: ${{ inputs.appimage_mode || 'dual-browser' }}
+      XRAY_M6_LINUX_ROUNDTRIP: ${{ inputs.appimage_mode == 'smoke' && '0' || '1' }}
       PYTHONDONTWRITEBYTECODE: '1'
       YARN_ENABLE_SCRIPTS: 'false'
       YARN_ENABLE_GLOBAL_CACHE: 'false'
@@ -146,6 +143,9 @@ jobs:
         run: |
           node --test scripts/xray-cross-platform/m6/compatibility/linux/contract.test.mjs
           python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/linux -p test_helper.py
+          python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/linux -p 'test_roundtrip*.py'
+          node --test scripts/xray-cross-platform/m6/compatibility/linux/roundtrip-contract.test.mjs
+          node --test scripts/xray-cross-platform/m6/compatibility/disabled/ciphertext-source.test.mjs
       - name: Fetch only the immutable genuine Linux A source object
         id: linux_a_fetch
         timeout-minutes: 5

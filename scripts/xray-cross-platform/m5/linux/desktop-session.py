@@ -177,6 +177,8 @@ def main(argv=None):
                        'dbusAddressSha256': hashlib.sha256(environment['DBUS_SESSION_BUS_ADDRESS'].encode()).hexdigest(),
                        'display': environment['DISPLAY'], 'storage': result, 'sourceSha256': digest(Path(__file__))}
             (output.parent / 'session-context.json').write_text(json.dumps(context, indent=2) + '\n', encoding='utf-8')
+            report['sessionId'] = context['sessionId']
+            report['sessionContextSha256'] = digest(output.parent / 'session-context.json')
             command = [sys.executable, str(RUNNER), 'validate', '--engine-auth-stdin']
             child = subprocess.Popen(command, cwd=ROOT, env=environment, stdin=subprocess.PIPE)
             child.stdin.write((json.dumps({'engineToken': engine_token}) + '\n').encode()); child.stdin.close()

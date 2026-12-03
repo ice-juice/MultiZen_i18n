@@ -118,4 +118,4 @@
 
 因此 M6 内层不得宣称 session 已关闭，也不能先等待尚不存在的 `m5-gate.json`。release 集成应同时验证同 run/attempt/source 的 M5 外层 gate、private-session 以及上述内层 gate/raw/controller 哈希，缺少任一项就保持 INCOMPLETE/FAIL。此关闭顺序已做源码与本地回归检查，原生联合执行仍须验证。
 
-root 接入项：显式环境开关、job 预算增加 21 分钟、retention 读取 `<M5 OUT>/m6-roundtrip`、release 使用 Linux 独立 gate/hash 规则（Mac 的 same-raw 规则不变）。本目录不修改 workflow、release producer 或其它平台执行器。
+root 已接入：完整 dual-browser 模式显式启用往返、job 预算增加 21 分钟；smoke 模式保留往返关闭。retention 读取 `<M5 OUT>/m6-roundtrip`，保留 raw、gate、controller、private-session 和 session-context。最终 private-session 记录同一 `sessionId` 和 `sessionContextSha256`，M5 外层 gate 继续以 `privateSessionSha256` 绑定正常关闭结果。release 独立核验这条摘要链、四阶段结果和正常清理；Mac 的 same-raw 规则不变。此接入仍需下一候选的原生验证。

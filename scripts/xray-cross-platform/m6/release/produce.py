@@ -210,6 +210,10 @@ class Producer:
                         proof['rawReport'] = self.keep(A.owned_file(directory, raw_name), 'raw/' + name + '/' + raw_name)
                         proof['gateReport'] = proof['rawReport'] if self.target.startswith('darwin-') and name == 'data-roundtrip' else self.keep(A.owned_file(directory, 'gate.json'), 'raw/' + name + '/gate.json')
                         proof['scenario'] = self.spec['roundTripScenario'] if name == 'data-roundtrip' else 'B-D-B'
+                        if name == 'data-roundtrip' and self.target.startswith('linux-'):
+                            proof['controllerReport'] = self.keep(A.owned_file(directory, 'controller.json'), 'raw/data-roundtrip/controller.json')
+                            proof['privateSessionReport'] = self.raw('private-session.json')
+                            proof['sessionContextReport'] = self.raw('session-context.json')
                         if name == 'platform-disabled': proof['preparationReport'] = self.keep(A.owned_file(directory, 'preparation.json'), 'raw/' + name + '/preparation.json')
                     if name == 'runtime':
                         proof['startupReport'] = self.raw(self.paths['startup'])

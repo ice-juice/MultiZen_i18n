@@ -130,6 +130,50 @@ def validate_runtime_reports(root, proof, receipt):
                          and (not row.get('port') or row.get('portBindable') is True) for row in cleanup['roles']), 'OBSERVED_RUNTIME_CLEANUP_REQUIRED')
 
 
+def validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source):
+    controller = referenced(root, proof['controllerReport'])
+    session = referenced(root, proof['privateSessionReport'])
+    context = referenced(root, proof['sessionContextReport'])
+    product = referenced(root, receipt['requirements']['product']['rawReport'])
+    need(gate.get('kind') == 'M6_LINUX_SAME_SESSION_ROUNDTRIP_GATE'
+         and gate.get('controllerSha256') == proof['controllerReport']['sha256'], 'LINUX_ROUNDTRIP_CONTROLLER_BINDING_REQUIRED')
+    for document in (raw, controller):
+        need(all(document.get(key) == gate[key] for key in ('platformKey', 'sourceCommit', 'runId', 'runAttempt', 'sessionId')),
+             'LINUX_ROUNDTRIP_SAME_SESSION_REQUIRED')
+        need(document.get('privateSessionClosure') == 'DEFERRED_TO_M5_OUTER_GATE'
+             and document.get('cleanupErrors') == [], 'LINUX_ROUNDTRIP_INNER_CLEANUP_REQUIRED')
+        if source is not None:
+            CANONICAL.validate_checkout({'sourceCommit': gate['sourceCommit'], 'platformKey': receipt['platformKey'],
+                                         'sourceSha256': document['sourceSha256']}, source)
+    need(isinstance(gate.get('sessionId'), str) and gate['sessionId']
+         and gate['sessionId'] == session.get('sessionId') == context.get('sessionId')
+         and context.get('status') == 'READY_PRIVATE_DESKTOP_SESSION'
+         and session.get('sessionContextSha256') == proof['sessionContextReport']['sha256']
+         and product.get('privateSessionSha256') == proof['privateSessionReport']['sha256']
+         and product.get('sameSourceAfterSession') is True, 'LINUX_ROUNDTRIP_OUTER_HASH_BINDING_REQUIRED')
+    need(session.get('status') == 'PASS_PRIVATE_DESKTOP_WRAPPER' and session.get('outerLauncherExitCode') == 0
+         and session.get('privateDbusSession') is True and session.get('privateXdgKeyring') is True
+         and session.get('secretServiceOwnerConfirmed') is True and session.get('forcedPasswordStore') is False
+         and session.get('sandboxBypassed') is False and session.get('globalPolicyChanged') is False
+         and session.get('userKeyringOpened') is False and session.get('policyBefore') == session.get('policyAfter')
+         and session.get('cleanup', {}).get('keyringStopped') is True
+         and session['cleanup'].get('forced') is False, 'LINUX_ROUNDTRIP_NORMAL_OUTER_CLOSURE_REQUIRED')
+    need(controller.get('status') == 'PASS_M6_LINUX_CONTROLLER'
+         and controller.get('harnessExitCode') == 0 and controller.get('harnessStopped') is True
+         and controller.get('fixtureCleanupConfirmed') is True and controller.get('policyCleanupConfirmed') is True
+         and controller.get('inputsAndSourcesUnchanged') is True
+         and not controller.get('forcedHarnessCleanup') and not controller.get('forcedActorCleanup')
+         and gate.get('policyCleanupConfirmed') is True and gate.get('inputsAndSourcesUnchanged') is True,
+         'LINUX_ROUNDTRIP_CONTROLLER_CLEANUP_REQUIRED')
+    need(raw.get('dataResetBetweenStages') is False and raw.get('fixtureCleanup', {}).get('confirmed') is True
+         and raw.get('taskRunId') == controller.get('taskRunId') and raw.get('taskRunId')
+         and [row.get('packageRole') for row in raw.get('stages', [])] == ['baseline', 'candidate', 'baseline', 'candidate']
+         and all(row.get('result') == 'PASS_LINUX_APPLICATION_STAGE' for row in raw['stages'])
+         and raw.get('acceptance', {}).get('stageCount') == 4
+         and raw['acceptance'].get('authenticatedRequestCount') == 10
+         and raw['acceptance'].get('unsupportedRouteRefusals') == 3, 'LINUX_FOUR_STAGE_ACCEPTANCE_REQUIRED')
+
+
 def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, source=None):
     need(proof.get('status') == 'PASS', 'REQUIREMENT_NOT_PASSED:' + name)
     need(proof['sourceCommit'] == receipt['candidate']['sourceCommit'] and proof['run'] == receipt['run']
@@ -199,13 +243,15 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
         if source is not None:
             CANONICAL.validate_checkout({'sourceCommit': gate['sourceCommit'], 'platformKey': receipt['platformKey'], 'sourceSha256': gate['sourceSha256']}, source)
         if 'checks' in gate: need(gate['checks'] and all(row['passed'] is True for row in gate['checks']), 'COMPATIBILITY_NATIVE_GATE_FAILED')
-        if receipt['platformKey'] == 'win32-x64' or name == 'platform-disabled':
+        if receipt['platformKey'] == 'win32-x64' or receipt['platformKey'].startswith('linux-') or name == 'platform-disabled':
             key = 'roundtripSha256' if name == 'data-roundtrip' else 'runtimeSha256'
             if name == 'platform-disabled' and receipt['platformKey'].startswith('darwin-'):
                 need(gate.get('kind') == 'M6_SAME_JOB_MAC_DISABLED_POLICY_ROUNDTRIP_GATE'
                      and gate.get('disabledCommit') == raw['disabledCommit']
                      and raw.get('cryptoBackendChanged') is False and raw.get('keychainOrAclModified') is False, 'MAC_DISABLED_POLICY_GATE_REQUIRED')
             need(gate[key] == proof['rawReport']['sha256'] and gate['fixtureReclamation']['confirmed'] is True, 'COMPATIBILITY_RAW_HASH_OR_CLEANUP_CHANGED')
+            if receipt['platformKey'].startswith('linux-') and name == 'data-roundtrip':
+                validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source)
         else:
             need(gate == raw and raw.get('dataResetBetweenStages') is False, 'POSIX_SAME_RUN_RAW_REPORT_REQUIRED')
     return {'status': 'PASS', 'rawReportSha256': proof['rawReport']['sha256'], 'rawResult': raw[field]}
