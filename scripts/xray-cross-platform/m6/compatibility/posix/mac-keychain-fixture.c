@@ -23,6 +23,8 @@
 static CFMutableDictionaryRef config;
 static char root[PATH_MAX], kcpath[PATH_MAX], label[128];
 static unsigned subject_nodes;
+/* SDK-independent erasure: observable volatile stores cannot be optimized out. */
+static void erase_secret(void *bytes,size_t length) { volatile unsigned char *p=bytes;while(length--)*p++=0; }
 static void fail(const char *code, long status) { fprintf(stderr,"KEYCHAIN_FIXTURE:%s:%ld\n",code,status); exit(1); }
 static void ok(OSStatus value,const char *code) { if(value!=errSecSuccess)fail(code,value); }
 static void require(int value,const char *code) { if(!value)fail(code,0); }
@@ -108,7 +110,7 @@ static unsigned items(SecKeychainRef kc,const char *account,int with_label,SecKe
   SecKeychainAttributeList list={(UInt32)(with_label?3:2),attrs};SecKeychainSearchRef search=NULL;ok(SecKeychainSearchCreateFromAttributes(kc,kSecGenericPasswordItemClass,&list,&search),"ITEM_METADATA_SEARCH");unsigned count=0;SecKeychainItemRef item=NULL;OSStatus status;
   while((status=SecKeychainSearchCopyNext(search,&item))==0){require(++count<=4,"TOO_MANY_ITEMS");if(first&&count==1)*first=item;else CFRelease(item);}require(status==errSecItemNotFound,"ITEM_SEARCH_INCOMPLETE");CFRelease(search);return count;
 }
-static CFDictionaryRef audit(int lookup) {
+static CFDictionaryRef audit_private(int lookup) {
   SecKeychainRef kc=privatekc();SecKeychainItemRef item=NULL;unsigned count=items(kc,"MultiZen Key",0,&item);require(count==1&&items(kc,"MultiZen Key",1,NULL)==1,"UNIQUE_PRIVATE_ITEM_REQUIRED");CFMutableDictionaryRef d=dict();number(d,"itemCount",count);number(d,"legacyItemCount",items(kc,"MultiZen",0,NULL));textv(d,"service","MultiZen Safe Storage");textv(d,"account","MultiZen Key");textv(d,"label",label);boolean(d,"passwordDataRead",0);CFDictionaryRef id=kcid(kc);set(d,"keychain",id);CFRelease(id);
   CFDictionaryRef acl=aclof(item);set(d,"acl",acl);CFRelease(acl);CFRelease(item);if(lookup){item=NULL;ok(SecKeychainFindGenericPassword(NULL,21,"MultiZen Safe Storage",12,"MultiZen Key",NULL,NULL,&item),"NULL_METADATA_FIRST_MATCH");SecKeychainRef found=NULL;ok(SecKeychainItemCopyKeychain(item,&found),"ITEM_KEYCHAIN");id=kcid(found);set(d,"firstMatchKeychain",id);CFRelease(id);CFRelease(found);CFRelease(item);}
   CFDictionaryRef state=snapshot();set(d,"snapshot",state);CFRelease(state);CFRelease(kc);return d;
@@ -122,7 +124,7 @@ static CFDictionaryRef create(void) {
     if(!apps){require(CFArrayGetCount(rights)==1&&CFEqual(CFArrayGetValueAtIndex(rights,0),kSecACLAuthorizationEncrypt),"UNEXPECTED_INITIAL_UNLIMITED");ok(SecACLRemove(acl),"REMOVE_UNLIMITED_ENCRYPT");removed++;}
     else{require(CFArrayGetCount(apps)==3,"INITIAL_APP_COUNT");const void *v[]={kSecACLAuthorizationDecrypt};CFArrayRef only=CFArrayCreate(NULL,v,1,&kCFTypeArrayCallBacks);ok(SecACLUpdateAuthorizations(acl,only),"NARROW_DECRYPT");CFRelease(only);limited++;CFRelease(apps);}if(desc)CFRelease(desc);CFRelease(rights);}
   require(limited==1&&removed==1,"INITIAL_ACL_SHAPE");CFRelease(acls);SecKeychainRef kc=NULL;ok(SecKeychainCreate(kcpath,plen,password,false,NULL,&kc),"CREATE_PRIVATE_KEYCHAIN");ok(SecKeychainUnlock(kc,plen,password,true),"UNLOCK_PRIVATE_KEYCHAIN");SecKeychainSettings settings={SEC_KEYCHAIN_SETTINGS_VERS1,false,false,INT_MAX};ok(SecKeychainSetSettings(kc,&settings),"PRIVATE_KEYCHAIN_TIMEOUT");
-  char service[]="MultiZen Safe Storage",account[]="MultiZen Key";SecKeychainAttribute attrs[]={{kSecServiceItemAttr,(UInt32)strlen(service),service},{kSecAccountItemAttr,(UInt32)strlen(account),account},{kSecLabelItemAttr,(UInt32)strlen(label),label}};SecKeychainAttributeList list={3,attrs};SecKeychainItemRef item=NULL;ok(SecKeychainItemCreateFromContent(kSecGenericPasswordItemClass,&list,klen,key,kc,access,&item),"CREATE_PRIVATE_ITEM");explicit_bzero(password,sizeof(password));explicit_bzero(key,sizeof(key));CFRelease(item);CFRelease(access);CFRelease(kc);return audit(0);
+  char service[]="MultiZen Safe Storage",account[]="MultiZen Key";SecKeychainAttribute attrs[]={{kSecServiceItemAttr,(UInt32)strlen(service),service},{kSecAccountItemAttr,(UInt32)strlen(account),account},{kSecLabelItemAttr,(UInt32)strlen(label),label}};SecKeychainAttributeList list={3,attrs};SecKeychainItemRef item=NULL;ok(SecKeychainItemCreateFromContent(kSecGenericPasswordItemClass,&list,klen,key,kc,access,&item),"CREATE_PRIVATE_ITEM");erase_secret(password,sizeof(password));erase_secret(key,sizeof(key));CFRelease(item);CFRelease(access);CFRelease(kc);return audit_private(0);
 }
 static void load(const char *path) {config=(CFMutableDictionaryRef)readplist(path);stringbuf(get(config,"runDirectory"),root,sizeof(root));char actual[PATH_MAX];require(realpath(root,actual)&&!strcmp(actual,root),"RUN_DIRECTORY_ALIAS");struct stat st;require(!lstat(root,&st)&&S_ISDIR(st.st_mode)&&st.st_uid==getuid()&&(st.st_mode&077)==0,"RUN_DIRECTORY_PERMISSIONS");char expected[PATH_MAX];snprintf(expected,sizeof(expected),"%s/config.plist",root);require(!strcmp(path,expected),"CONFIG_PATH");stringbuf(get(config,"keychainPath"),kcpath,sizeof(kcpath));snprintf(expected,sizeof(expected),"%s/private.keychain-db",root);require(!strcmp(kcpath,expected),"KEYCHAIN_PATH");stringbuf(get(config,"label"),label,sizeof(label));require(!strncmp(label,"m6-keychain-",12),"LABEL");int64_t uid=-1;require(CFNumberGetValue(get(config,"uid"),kCFNumberSInt64Type,&uid)&&uid==(int64_t)getuid()&&getuid()==geteuid()&&getuid()!=0,"UID_CHANGED");}
 static CFDictionaryRef original(void) {char p[PATH_MAX];snprintf(p,sizeof(p),"%s/original.plist",root);return readplist(p);}
@@ -134,8 +136,8 @@ int main(int argc,char **argv) {
   if(!strcmp(argv[1],"snapshot"))result=snapshot();
   else if(!strcmp(argv[1],"identities"))result=identities();
   else if(!strcmp(argv[1],"create"))result=create();
-  else if(!strcmp(argv[1],"audit"))result=audit(1);
-  else if(!strcmp(argv[1],"inspect-item"))result=audit(0);
+  else if(!strcmp(argv[1],"audit"))result=audit_private(1);
+  else if(!strcmp(argv[1],"inspect-item"))result=audit_private(0);
   else if(!strcmp(argv[1],"select-default")){SecKeychainRef kc=privatekc();ok(SecKeychainSetDomainDefault(kSecPreferencesDomainUser,kc),"SELECT_DEFAULT");CFRelease(kc);result=snapshot();}
   else if(!strcmp(argv[1],"select-search")){SecKeychainRef kc=privatekc();const void *v[]={kc};CFArrayRef a=CFArrayCreate(NULL,v,1,&kCFTypeArrayCallBacks);ok(SecKeychainSetDomainSearchList(kSecPreferencesDomainUser,a),"SELECT_SEARCH");CFRelease(a);CFRelease(kc);result=snapshot();}
   else if(!strcmp(argv[1],"restore-default")){CFDictionaryRef saved=original();SecKeychainRef kc=fromid(get(saved,"userDefault"));ok(SecKeychainSetDomainDefault(kSecPreferencesDomainUser,kc),"RESTORE_DEFAULT");CFRelease(kc);CFRelease(saved);result=snapshot();}

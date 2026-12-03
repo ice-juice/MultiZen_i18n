@@ -16,6 +16,7 @@ import { uiErrorCode } from '../../../m4/product/package-negatives.mjs';
 import { packagedMetadata } from '../inputs.mjs';
 import { credentialFreeChildEnvironment } from '../roundtrip-contract.mjs';
 import { BASELINE, requireNativeContext, ROUNDTRIP, ordinaryGitEntry } from './contract.mjs';
+import { attachKeychainFixture, FIXTURE_SOURCE_FILES } from './keychain-fixture-hooks.mjs';
 import { hashFile, hashBytes, inventory, inventoryHash, inspectMacPackage, inside } from './mac-package.mjs';
 import { bInputs } from './prepare-macos-baseline.mjs';
 import { childEnvironment, sameIdentity, validatePreparedBuild } from './mac-baseline-ci.mjs';
@@ -296,7 +297,7 @@ export async function runMacRoundtrip(output) {
     const candidatePath = join(projectRoot, 'scripts/xray-cross-platform/evidence/m4/product-ci', platformKey, 'candidate.json'), candidate = JSON.parse(await readFile(candidatePath, 'utf8'));
     assert.equal(candidate.sourceCommit, ctx.sourceCommit); assert.equal(candidate.platformKey, platformKey); assert.equal(await hashFile(candidatePath), build.candidateB.receiptSha256);
     assert.deepEqual(await bInputs(candidate), build.candidateB.files);
-    const additionalSources = [fileURLToPath(import.meta.url), join(here, 'roundtrip-contract.mjs'), join(here, 'ciphertext-snapshot.py'),
+    const additionalSources = [fileURLToPath(import.meta.url), ...FIXTURE_SOURCE_FILES.map(name => join(here, name)), join(here, 'roundtrip-contract.mjs'), join(here, 'ciphertext-snapshot.py'),
       join(here, 'roundtrip-contract.test.mjs'), join(here, 'test_ciphertext.py'),
       join(here, 'mac-storage-diagnostics.mjs'), join(here, 'mac-storage-diagnostics.test.mjs'), join(here, 'mac-auth-windows.c'),
       join(projectRoot, 'scripts/xray-cross-platform/m4/product/package-negatives.mjs'), join(projectRoot, 'scripts/xray-cross-platform/m4/product/process-observer.c'),
@@ -349,7 +350,13 @@ export async function runMacRoundtrip(output) {
     // business nodes, instances, routes and settings are created by public IPC.
     await writeFile(join(data, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', startupInitialized: true, closeToTray: false, autoUpdate: false,
       engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: false, appProxyMode: 'direct' }), { flag: 'wx' });
-    for (const [index, plan] of ROUNDTRIP.entries()) await stage(plan, index % 2 === 0 ? a : b, index);
+    const keychainHooks = await attachKeychainFixture(report, ROUNDTRIP.map(plan => plan.name));
+    for (const [index, plan] of ROUNDTRIP.entries()) {
+      await keychainHooks.beforeStage(plan.name);
+      await stage(plan, index % 2 === 0 ? a : b, index);
+      await keychainHooks.afterStage(plan.name);
+    }
+    await keychainHooks.finish();
     assertFourStages(report.stages); await packageSame(a); await packageSame(b);
     for (const [name, expected] of Object.entries(report.sourceSha256)) assert.equal(await hashFile(join(projectRoot, name)), expected);
     assert.equal(await hashFile(environmentPath), report.environmentSha256);
