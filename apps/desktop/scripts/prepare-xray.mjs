@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { prepareAssets, finalizeRuntimeManifest, verifyDirectory } from './xray/assets.mjs';
+import { prepareRuntime } from './xray/runtime-preparation.mjs';
 
 try {
   const { values, positionals } = parseArgs({ allowPositionals: true, strict: true, options: {
@@ -12,10 +13,13 @@ try {
     'allow-legacy-windows': { type: 'boolean', default: false },
   } });
   const [command] = positionals;
-  const usage = () => { throw Object.assign(new Error('Use prepare --target --stage, finalize --stage --host-protocol --entry-protocol, or verify --directory --target'), { errorCode: 'XRAY_ARGUMENT_INVALID' }); };
+  const usage = () => { throw Object.assign(new Error('Use prepare/runtime --target --stage, finalize --stage --host-protocol --entry-protocol, or verify --directory --target'), { errorCode: 'XRAY_ARGUMENT_INVALID' }); };
   if (positionals.length !== 1) usage();
   let result;
-  if (command === 'prepare') {
+  if (command === 'runtime') {
+    if (!values.target || !values.stage) usage();
+    result = await prepareRuntime({ target: values.target, stage: resolve(values.stage), offline: values.offline, sourceCommit: values['source-commit'] });
+  } else if (command === 'prepare') {
     if (!values.target || !values.stage) usage();
     result = await prepareAssets({ target: values.target, stage: resolve(values.stage),
       ...(values.cache ? { cache: resolve(values.cache) } : {}), ...(values.manifest ? { manifest: resolve(values.manifest) } : {}),

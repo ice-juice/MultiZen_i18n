@@ -144,10 +144,13 @@ class NativeHost:
 
 
 def reclamation_snapshot(owner):
+    # Reap only the Popen child created by this test. Darwin may hide zombie
+    # proc_pidinfo while kill(pid, 0) still succeeds; unknown remains a failure.
+    host_exit = owner.process.poll()
     roles = {role: owner.inspect(actor)['status'] for role, actor in owner.prepared.items()
              if role in ('host', 'core', 'guardian') and actor}
     result = {'roles': roles, 'rolesStopped': all(status in ('missing', 'different', 'same-stopped') for status in roles.values()),
-              'portBindable': owner.port is None, 'bindErrno': None, 'connectErrno': None}
+              'hostExitCode': host_exit, 'portBindable': owner.port is None, 'bindErrno': None, 'connectErrno': None}
     if owner.port:
         try:
             with socket.socket() as stream:

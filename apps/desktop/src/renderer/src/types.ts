@@ -119,6 +119,7 @@ export interface MultizenApi {
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
   };
   xray: {
+    capabilities():Promise<XrayCapabilities>;
     testNode(input:VlessInput,id?:string):Promise<{geo:ProxyGeoResult}>;
     onChanged(callback:()=>void):()=>void;
     nodes():Promise<VlessSummary[]>;
@@ -129,7 +130,7 @@ export interface MultizenApi {
     create(name:string,proxyId:string):Promise<XrayInstance>;
     delete(id:string):Promise<void>;
     action(id:string,action:"enable"|"disable"|"restart"):Promise<void>;
-    preflight():Promise<{version:string;platform:string;integrity:boolean;loopback:boolean;storage:boolean}>;
+    preflight():Promise<XrayPreflightResult>;
     test(id:string):Promise<{geo:ProxyGeoResult}>;
   };
   network: {
@@ -242,4 +243,4 @@ export type {
   BrowserEngine,
   SandboxStatus,
 };
-import type {VlessInput,VlessSummary,XrayInstance,XrayState} from "@multizen/types";
+import type {VlessInput,VlessSummary,XrayInstance,XrayState,XrayCapabilities,XrayPreflightResult} from "@multizen/types";

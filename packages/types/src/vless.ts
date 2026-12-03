@@ -48,6 +48,18 @@ export interface XrayConsumer {
   name: string;
   kind: "environment" | "application" | "test";
 }
+export interface XrayCapabilities {
+  platformKey: string;
+  availability: "supported" | "unsupported" | "disabled";
+  reasonCode?: string;
+}
+export interface XrayPreflightResult {
+  version: string;
+  platform: string;
+  integrity: boolean;
+  loopback: boolean;
+  storage: boolean;
+}
 export interface XrayState extends XrayInstance {
   status: "stopped" | "starting" | "ready" | "stopping" | "failed";
   generation?: string;

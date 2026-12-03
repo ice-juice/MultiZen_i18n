@@ -1,10 +1,14 @@
 import type { VlessNode } from "@multizen/types";
-export function xrayConfig(node: VlessNode, port: number): object {
+export type XrayInbound = { entryProtocol: "socks5"; port: number } | { entryProtocol: "http"; udsPath: string };
+export function xrayConfig(node: VlessNode, inbound: XrayInbound | number): object {
   const c = node.vless;
+  const entry = typeof inbound === "number" ? { entryProtocol: "socks5" as const, port: inbound } : inbound;
   return {
     log: { loglevel: "none", access: "none", error: "none" },
     inbounds: [
-      { listen: "127.0.0.1", port, protocol: "socks", settings: { auth: "noauth", udp: false } },
+      entry.entryProtocol === "http"
+        ? { listen: `${entry.udsPath},0600`, protocol: "http", settings: { allowTransparent: false } }
+        : { listen: "127.0.0.1", port: entry.port, protocol: "socks", settings: { auth: "noauth", udp: false } },
     ],
     outbounds: [
       {

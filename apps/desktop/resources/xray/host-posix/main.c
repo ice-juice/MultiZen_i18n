@@ -271,6 +271,16 @@ static int uds_connect(Host *h,bool *connecting) {
   if(!directory_same(h) || lstat(h->uds,&value)<0 || !S_ISSOCK(value.st_mode) || value.st_uid!=geteuid() || (value.st_mode&0777)!=0600) {errno=ENOENT;return -1;}
   int fd=socket(AF_UNIX,SOCK_STREAM,0);if(fd<0)return -1;
   if(descriptor_flags(fd,true)<0) {close(fd);return -1;}
+#ifdef __APPLE__
+  /* Darwin checks the peer's receive space against this send low-water mark.
+     Its default can exceed a small peer buffer and suppress POLLOUT forever. */
+  int low_water=1,observed=0;socklen_t option_size=sizeof observed;
+  if(setsockopt(fd,SOL_SOCKET,SO_SNDLOWAT,&low_water,sizeof low_water)<0
+    ||getsockopt(fd,SOL_SOCKET,SO_SNDLOWAT,&observed,&option_size)<0
+    ||option_size!=sizeof observed||observed!=low_water) {
+    close(fd);errno=EINVAL;return -1;
+  }
+#endif
   struct sockaddr_un address={0};address.sun_family=AF_UNIX;memcpy(address.sun_path,h->uds,strlen(h->uds)+1);
   int result=connect(fd,(struct sockaddr*)&address,sizeof address);
   if(result<0 && errno!=EINPROGRESS && errno!=EAGAIN) {int saved=errno;close(fd);errno=saved;return -1;}

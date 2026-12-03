@@ -11,7 +11,7 @@ afterEach(cleanup);
 const node={id:"n",revision:3,type:"vless",name:"Fixture",host:"node.invalid",port:443,hasAuth:true,vless:{version:1,transport:"tcp",security:"tls",serverName:"node.invalid",fingerprint:"chrome",flow:"",alpn:[]}};
 async function fixture(){
  const i18n=createInstance();await i18n.init({lng:"zh-CN",resources});
- const xray={nodes:vi.fn().mockResolvedValue([node]),list:vi.fn().mockResolvedValue([{id:"ready",name:"Shared",nodeName:"Fixture",proxyId:"n",status:"ready",enabled:true,consumers:[{id:"p",name:"Environment",kind:"environment"}],references:[]},{id:"stopped",name:"Disabled",nodeName:"Fixture",proxyId:"n",status:"stopped",enabled:false,consumers:[],references:[]}]),action:vi.fn(),create:vi.fn(),saveNode:vi.fn().mockRejectedValue({errorCode:"PROXY_REVISION_CONFLICT"}),onChanged:()=>()=>{}};
+ const xray={capabilities:vi.fn().mockResolvedValue({platformKey:"win32-x64",availability:"supported"}),preflight:vi.fn().mockResolvedValue({version:"26.11.9",platform:"win32-x64",integrity:true,loopback:true,storage:true}),testNode:vi.fn(),nodes:vi.fn().mockResolvedValue([node]),list:vi.fn().mockResolvedValue([{id:"ready",name:"Shared",nodeName:"Fixture",proxyId:"n",status:"ready",enabled:true,consumers:[{id:"p",name:"Environment",kind:"environment"}],references:[]},{id:"stopped",name:"Disabled",nodeName:"Fixture",proxyId:"n",status:"stopped",enabled:false,consumers:[],references:[]}]),action:vi.fn(),create:vi.fn(),saveNode:vi.fn().mockRejectedValue({errorCode:"PROXY_REVISION_CONFLICT"}),onChanged:()=>()=>{}};
  Object.defineProperty(window,"multizen",{configurable:true,value:{xray,network:{onChanged:()=>()=>{}}}});
  return {xray,mount:(element:React.ReactNode)=>render(<I18nextProvider i18n={i18n}>{element}</I18nextProvider>)};
 }
@@ -31,4 +31,54 @@ it("never backfills UUID and keeps the edit draft after a revision conflict",asy
  expect((screen.getByLabelText("UUID 凭据") as HTMLInputElement).value).toBe("");
  fireEvent.change(screen.getByLabelText("代理名称"),{target:{value:"Edited"}});fireEvent.click(screen.getByRole("button",{name:"保存代理"}));
  await screen.findByRole("alert");expect(xray.saveNode).toHaveBeenCalledWith(expect.objectContaining({name:"Edited",uuid:""}),"n",3);expect(saved).not.toHaveBeenCalled();expect((screen.getByLabelText("代理名称") as HTMLInputElement).value).toBe("Edited");
+});
+
+it("shows platform support separately from self-check and uses the returned platform in success text",async()=>{
+ const {xray,mount}=await fixture();
+ xray.capabilities.mockResolvedValue({platformKey:"darwin-arm64",availability:"supported"});
+ xray.preflight.mockResolvedValue({version:"26.11.9",platform:"darwin-arm64",integrity:true,loopback:true,storage:true});
+ mount(<XrayPanel/>);
+ await screen.findByText("运行平台：macOS（Apple 芯片）");
+ expect(screen.getByText("尚未自检")).toBeTruthy();expect(xray.preflight).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole("button",{name:"环境自检"}));
+ await screen.findByText("Xray 26.11.9，macOS（Apple 芯片）：完整性、系统加密和回环检查通过。");
+ expect(screen.getByText("自检通过")).toBeTruthy();
+});
+it.each(["unsupported","disabled"])("keeps nodes and instances visible while %s blocks execution",async availability=>{
+ const {xray,mount}=await fixture();
+ xray.capabilities.mockResolvedValue({platformKey:"linux-arm64",availability,reasonCode:availability==="disabled"?"XRAY_PLATFORM_DISABLED":"XRAY_PLATFORM_UNSUPPORTED"});
+ mount(<XrayPanel/>);await screen.findByRole("article",{name:"Disabled"});
+ await screen.findByText("运行平台：Linux ARM64");
+ expect((screen.getByRole("button",{name:"环境自检"}) as HTMLButtonElement).disabled).toBe(true);
+ expect(screen.getAllByRole("button",{name:"启用",exact:true}).every(b=>(b as HTMLButtonElement).disabled)).toBe(true);
+ expect(screen.getAllByRole("button",{name:"重启",exact:true}).every(b=>(b as HTMLButtonElement).disabled)).toBe(true);
+ expect(screen.getByRole("article",{name:"Shared"})).toBeTruthy();expect(xray.action).not.toHaveBeenCalled();
+ expect((screen.getByRole("button",{name:"新增 VLESS 节点"}) as HTMLButtonElement).disabled).toBe(false);
+});
+it("retains a saved instance selection when its platform is unavailable",async()=>{
+ const {xray,mount}=await fixture(),changed=vi.fn();
+ xray.capabilities.mockResolvedValue({platformKey:"freebsd-x64",availability:"unsupported",reasonCode:"XRAY_PLATFORM_UNSUPPORTED"});
+ mount(<XraySelector value="ready" onChange={changed}/>);await screen.findByRole("option",{name:/Shared/});
+ const select=screen.getByRole("combobox") as HTMLSelectElement;
+ expect(select.disabled).toBe(true);expect(select.value).toBe("ready");expect(changed).not.toHaveBeenCalled();
+});
+it("blocks draft execution on an unavailable platform without discarding editing",async()=>{
+ const {xray,mount}=await fixture();
+ xray.capabilities.mockResolvedValue({platformKey:"linux-arm64",availability:"disabled",reasonCode:"XRAY_PLATFORM_DISABLED"});
+ mount(<VlessEditor node={node as any} onClose={()=>{}} onSaved={()=>{}}/>);
+ await screen.findByText("运行平台：Linux ARM64");
+ expect((screen.getByRole("button",{name:"测试当前填写的线路"}) as HTMLButtonElement).disabled).toBe(true);
+ fireEvent.change(screen.getByLabelText("代理名称"),{target:{value:"Preserved edit"}});
+ expect((screen.getByLabelText("代理名称") as HTMLInputElement).value).toBe("Preserved edit");
+ expect((screen.getByRole("button",{name:"保存代理"}) as HTMLButtonElement).disabled).toBe(false);expect(xray.testNode).not.toHaveBeenCalled();
+});
+it("fails closed on capability lookup failure and supports retry",async()=>{
+ const {xray,mount}=await fixture();
+ xray.capabilities.mockRejectedValueOnce({errorCode:"UNKNOWN"});
+ mount(<XrayPanel/>);
+ await screen.findByRole("button",{name:"重新读取平台状态"});
+ expect((screen.getByRole("button",{name:"环境自检"}) as HTMLButtonElement).disabled).toBe(true);
+ fireEvent.click(screen.getByRole("button",{name:"重新读取平台状态"}));
+ await waitFor(()=>expect((screen.getByRole("button",{name:"环境自检"}) as HTMLButtonElement).disabled).toBe(false));
+ expect(xray.preflight).not.toHaveBeenCalled();
 });

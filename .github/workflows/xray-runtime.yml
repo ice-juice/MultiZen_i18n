@@ -1,0 +1,117 @@
+name: Xray M3 native runtime integration validation
+
+on:
+  push:
+    branches: [ci/xray-m0-validation]
+    paths:
+      - '.github/workflows/xray-runtime.yml'
+      - 'scripts/xray-cross-platform/m3/**'
+      - 'scripts/xray-cross-platform/m0/asset-lock.json'
+      - 'apps/desktop/src/main/xray/**'
+      - 'apps/desktop/src/main/index.ts'
+      - 'apps/desktop/src/main/automation/**'
+      - 'apps/desktop/src/main/ProfileNetworkService.ts'
+      - 'apps/desktop/src/main/AppNetwork.ts'
+      - 'apps/desktop/src/main/network/**'
+      - 'apps/desktop/src/main/socks5Bridge.ts'
+      - 'apps/desktop/src/shared/xray/**'
+      - 'apps/desktop/src/preload/index.ts'
+      - 'apps/desktop/src/renderer/src/types.ts'
+      - 'apps/desktop/src/renderer/src/components/network/**'
+      - 'apps/desktop/src/shared/i18n/**'
+      - 'apps/desktop/resources/xray/**'
+      - 'apps/desktop/scripts/build-xray-host.mjs'
+      - 'apps/desktop/scripts/prepare-xray.mjs'
+      - 'apps/desktop/scripts/xray/**'
+      - 'apps/desktop/scripts/test-network.mjs'
+      - 'apps/desktop/scripts/test-xray-protocols.mjs'
+      - 'apps/desktop/scripts/fixtures/xray-app-peers.mjs'
+      - 'apps/desktop/tests/network*'
+      - 'apps/desktop/tests/automation-network.test.ts'
+      - 'apps/desktop/tests/fixtures/network*'
+      - 'apps/desktop/vitest*.config.ts'
+      - 'apps/desktop/tsconfig.json'
+      - 'apps/desktop/electron.vite.config.ts'
+      - 'packages/types/**'
+      - 'packages/profile-manager/**'
+      - 'packages/settings-store/**'
+      - 'packages/browser-automation/**'
+      - 'packages/cdp-driver/**'
+      - 'packages/mcp-server/**'
+      - 'apps/desktop/package.json'
+      - 'package.json'
+      - '.yarnrc.yml'
+      - 'tsconfig.base.json'
+      - 'yarn.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    name: M3 ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+            machine: arm64
+          - os: macos-15-intel
+            platform: darwin-x64
+            machine: x86_64
+          - os: ubuntu-22.04
+            platform: linux-x64
+            machine: x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            machine: aarch64
+          - os: windows-latest
+            platform: win32-x64
+            machine: AMD64
+    defaults:
+      run:
+        shell: bash
+    env:
+      M3_PLATFORM: ${{ matrix.platform }}
+      M3_MACHINE: ${{ matrix.machine }}
+      M3_PYTHON: ${{ matrix.platform == 'win32-x64' && 'python' || 'python3' }}
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Record native identity and frozen source before install
+        run: |
+          "$M3_PYTHON" scripts/xray-cross-platform/m3/run-ci.py record
+          corepack yarn --version | tee "scripts/xray-cross-platform/evidence/m3/ci/$M3_PLATFORM/yarn-version.log"
+          test "$(cat "scripts/xray-cross-platform/evidence/m3/ci/$M3_PLATFORM/yarn-version.log")" = '4.5.0'
+      - name: Install locked dependencies without native rebuilds
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Build native candidate and require complete M3 evidence
+        run: '"$M3_PYTHON" scripts/xray-cross-platform/m3/run-ci.py validate'
+      - name: Upload scoped reports including failures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m3-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/evidence/m3/ci/${{ matrix.platform }}/*.json
+            scripts/xray-cross-platform/evidence/m3/ci/${{ matrix.platform }}/*.log
+          if-no-files-found: error
+          retention-days: 14
