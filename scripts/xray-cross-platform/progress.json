@@ -51,7 +51,7 @@
       ],
       "gatePassed": true,
       "work": "Runtime adapter integration and platform-aware UI; five native targets accepted",
-      "evidence": "evidence/m3/ci-runs/47033572392/verified-downloads.json"
+      "evidence": "evidence/m3/ci-runs/47071439406/verified-downloads.json"
     },
     {
       "id": "M4",
@@ -64,7 +64,7 @@
     },
     {
       "id": "M5",
-      "status": "preparation",
+      "status": "in_progress",
       "dependsOn": [
         "M3"
       ]
@@ -186,8 +186,8 @@
   },
   "m3": {
     "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
-    "ciCommit": "8c6e694dbf78b0b2e0e9c134fcd0c629cc191428fa7ae42f831f8ce465c7dfe3",
-    "windowsNetworkPassed": 167,
+    "ciCommit": "aa4ea17644583360e2009f661c9d6fe0daf782bc4962493f193b835b1fb5e8e1",
+    "windowsNetworkPassed": 170,
     "windowsPlatformSkips": 6,
     "windowsAutomationNetworkPassed": 18,
     "windowsNativeRuntimePassed": 6,
@@ -195,10 +195,13 @@
     "windowsRealProtocolPassed": 55,
     "nativeFiveTargetGatePassed": true,
     "productAccepted": false,
-    "runId": 47033572392,
-    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572392",
-    "evidence": "evidence/m3/ci-runs/47033572392/verified-downloads.json",
-    "sourceBinding": "evidence/m3/ci-runs/47033572392/source-binding-review.json"
+    "runId": 47071439406,
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47071439406",
+    "evidence": "evidence/m3/ci-runs/47071439406/verified-downloads.json",
+    "sourceBinding": "evidence/m3/ci-runs/47071439406/source-binding-review.json",
+    "previousRunId": 47033572392,
+    "posixNetworkPassed": 176,
+    "regressionReason": "Asset validation precedes unchanged encryption preflight; stop-time reset requires confirmed closure and exclusive port rebind"
   },
   "m4": {
     "status": "IN_PROGRESS",
@@ -222,18 +225,23 @@
     "windowsElectronComponentChecks": 7,
     "productGatePassed": false,
     "actualProductCi": {
-      "runId": 47050083401,
-      "ciCommit": "20acd8dfe4563ad5c7c82abeaecac91147994911e940d2be3cc1d620a4d97af7",
-      "status": "FAIL_WINDOWS_TEST_FIXTURE_AND_MAC_BROWSER_RELEASE_DISCOVERY",
-      "evidence": "evidence/m4/product-ci-runs/47050083401/verified-downloads.json",
-      "sourceBinding": "evidence/m4/product-ci-runs/47050083401/source-binding-review.json",
+      "runId": 47065343804,
+      "ciCommit": "1da2eb449e3a76ad5e1da98ee1739e1edd791f3bab76af6a9d5ea666cb47e127",
+      "status": "FAIL_WINDOWS_ARCHIVE_FIXTURE_CREATION_AND_MAC_FAILURE_OBSERVATION",
+      "evidence": "evidence/m4/product-ci-runs/47065343804/verified-downloads.json",
+      "sourceBinding": "evidence/m4/product-ci-runs/47065343804/source-binding-review.json",
       "macSmokeChecks": 3,
       "macComponentChecks": 7,
       "macReadyFaultChecks": 5,
-      "macDmgZipDirectoryInstallation": "PASS",
-      "browserMatricesExecuted": false,
+      "macDmgZipDirectoryInstallation": "PASS_PRE_MATRIX_ONLY_POST_MATRIX_GATE_PENDING",
+      "macFreshEngines": "PASS",
+      "macSharedChecks": 9,
+      "macOrdinaryChecksBeforeFailure": 20,
+      "macPackageNegatives": "PASS_1_BASELINE_AND_6_RUNTIME_REJECTIONS",
       "windowsProductExecuted": false,
-      "previousRunId": 47042351097
+      "previousRunId": 47057278265,
+      "windowsFailure": "System tar access violation while creating ZIP test fixture, before production extraction",
+      "macOrdinaryFailure": "Camoufox failure observation did not satisfy strict network-error oracle; old harness omitted its failure snapshot"
     },
     "windowsProductMatrix": {
       "status": "FAIL_FIREFOX_UNKNOWN_PID_OBSERVATION",
@@ -241,18 +249,21 @@
       "preparationExceeded900SecondBudget": true,
       "positiveChecksBeforeFailure": 6,
       "fix": "OS direct-child identity observation; targeted diagnostic passed, full CI pending"
-    },
-    "pendingProductCi": {
-      "runId": 47053421327,
-      "ciCommit": "de780702dcacb879947d5e1a5e776dcfb970b84dccf7a5872809d4f1a8b28dd1",
-      "status": "IN_PROGRESS",
-      "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47053421327",
-      "scope": "Mac DMG/ZIP and Windows NSIS installation, ready faults, native double-browser matrices; bounded historical public browser discovery"
     }
   },
   "m5": {
-    "status": "PREPARATION_ONLY",
+    "status": "LINUX_PRODUCT_INTEGRATION_IN_PROGRESS",
     "nativeProductGatePassed": false,
-    "linuxPlan": "m5/linux/README.md"
+    "linuxPlan": "m5/linux/README.md",
+    "readOnlyProbe": {
+      "runId": 47062599539,
+      "ciCommit": "621080ebbf1da4c3cc13354a5783f63974ad70ffa5bcf0aba316aba4fa17d35d",
+      "status": "READ_ONLY_PROBE_COMPLETE_NO_PRODUCT_ACCEPTANCE",
+      "evidence": "evidence/m5/environment-ci-runs/47062599539/verified-downloads.json",
+      "sourceBinding": "evidence/m5/environment-ci-runs/47062599539/source-binding-review.json",
+      "linuxArm64": "PASS_READ_ONLY_ENVIRONMENT_CAPABILITIES; scoped AppArmor lifecycle ready but untested",
+      "linuxX64": "AppArmor4-only capability blockers; checkpoint not required under recorded policy; actual userns remains untested",
+      "nativeProductLaunched": false
+    }
   }
 }

@@ -1,6 +1,8 @@
 # M3 runtime, UI and native protocol integration
 
-Status: complete for M3. All five native targets passed run [47033572392](https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572392), commit `8c6e694dbf78b0b2e0e9c134fcd0c629cc191428fa7ae42f831f8ce465c7dfe3`. M2 passed its independent five-platform gate on the same commit. Packaged application, browser and installation acceptance remain M4–M6.
+Status: complete for M3, with the latest five-target regression passing run [47071439406](https://github.com/ice-juice/MultiZen_i18n/actions/runs/47071439406), commit `aa4ea17644583360e2009f661c9d6fe0daf782bc4962493f193b835b1fb5e8e1`. This regression includes asset validation before the unchanged encryption preflight and a stop-time reset test that still requires observed socket closure and an exclusive port rebind. Each POSIX target passed 176 network tests; Windows passed 170 with six named POSIX-only skips. All targets passed 18 automation, six native runtime and 55 real protocol checks. Download hashes and 270 source paths were verified in [the source-binding report](../evidence/m3/ci-runs/47071439406/source-binding-review.json).
+
+The original M3 acceptance was run [47033572392](https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572392), commit `8c6e694dbf78b0b2e0e9c134fcd0c629cc191428fa7ae42f831f8ce465c7dfe3`; M2 passed its independent five-platform gate on that same original commit. Packaged application, browser and installation acceptance remain M4–M6; the latest regression is not a final common-candidate release gate.
 
 | Platform | Network tests | Automation network | Native runtime | Actual VLESS protocols |
 | --- | --- | --- | --- | --- |

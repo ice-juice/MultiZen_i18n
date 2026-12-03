@@ -1,6 +1,6 @@
 # Xray 跨平台需求评估
 
-日期：2026-12-03。评估基线：本地 `47a84bd`，对应远端 `main` 的 `6ff86bc`。状态：需求与设计评估完成；M0 已通过并完成入口设计修订，进入 M1；M2–M6 尚未实施。本文初始评估证据保留，新增原生结果与否证见 [M0 结果记录](../scripts/xray-cross-platform/m0/RESULTS.md)。
+日期：2026-12-03。评估基线：本地 `47a84bd`，对应远端 `main` 的 `6ff86bc`。状态：需求与设计评估完成；M0–M3 已通过五平台原生门禁，M4 产品验收和 M5 扩展验证进行中，M6 尚未完成。本文保留初始评估依据；当前实施状态见 [阶段记录](../scripts/xray-cross-platform/progress.json)，M0 对初始方案的修订见 [M0 结果记录](../scripts/xray-cross-platform/m0/RESULTS.md)。
 
 输入：[原始方案 A](xray-cross-platform-plan.md)。实施分解见 [开发方案](xray-cross-platform-development-plan.md)。本评估保留原方案作为输入记录；存在差异时，以本评估及开发方案中的明确决策为实施建议。
 

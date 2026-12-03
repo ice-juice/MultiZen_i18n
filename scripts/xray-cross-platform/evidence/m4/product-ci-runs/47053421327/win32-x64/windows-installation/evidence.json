@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "status": "FAIL_WINDOWS_NSIS_INSTALLATION",
+  "platformKey": "win32-x64",
+  "sourceCommit": "de780702dcacb879947d5e1a5e776dcfb970b84dccf7a5872809d4f1a8b28dd1",
+  "candidateSha256": "85a8ed9b85f70109c9b9b4a48c73cdb80fa7564a82d154c92ad4ac528686b5cb",
+  "sourceInventorySha256": "f601bc319236ffbe41d302658f6109977be96142bc70bb61554ade26e6b2ea31",
+  "sourceSqliteBindings": [
+    {
+      "path": "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
+      "type": "file",
+      "bytes": 1720320,
+      "sha256": "b66a0400ccfda4cc16479381d21f7426b82b9b88e0256061935a76cdaa766c03"
+    }
+  ],
+  "registryBefore": [
+    {
+      "hive": "HKCU",
+      "view": "32",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKCU",
+      "view": "32",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKCU",
+      "view": "64",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKCU",
+      "view": "64",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "32",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "32",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "64",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "64",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    }
+  ],
+  "preflight": {
+    "checkedKnownLocations": 15,
+    "allRegistryViews": true,
+    "scope": "Hosted disposable image, product registrations and known locations; arbitrary unrelated portable copies are not enumerated"
+  },
+  "commands": [
+    {
+      "name": "existing-process-check-0",
+      "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter \"Name='MultiZen.exe'\"); if($p.Count -ne 0){exit 23}"
+      ],
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/existing-process-check-0.log",
+      "pid": 9920,
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupConfirmed": true,
+      "containedProcesses": 2,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 2203
+    },
+    {
+      "name": "build-nsis",
+      "executable": "C:\\hostedtoolcache\\windows\\node\\22.23.5\\x64\\node.EXE",
+      "arguments": [
+        "<repo>\\apps\\desktop\\scripts\\xray\\entry.mjs",
+        "repackage",
+        "--target",
+        "win32-x64",
+        "--prepackaged",
+        "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\661e961c-3bbc-4f62-9623-18a1ca201e84\\producer\\prepackaged",
+        "--config",
+        "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\661e961c-3bbc-4f62-9623-18a1ca201e84\\producer\\builder.json",
+        "--publish",
+        "never"
+      ],
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/build-nsis.log",
+      "pid": 3200,
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupConfirmed": true,
+      "containedProcesses": 14,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 30203
+    },
+    {
+      "name": "existing-process-check-2",
+      "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter \"Name='MultiZen.exe'\"); if($p.Count -ne 0){exit 23}"
+      ],
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/existing-process-check-2.log",
+      "pid": 9984,
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupConfirmed": true,
+      "containedProcesses": 2,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 406
+    },
+    {
+      "name": "install-nsis",
+      "executable": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\661e961c-3bbc-4f62-9623-18a1ca201e84\\producer\\artifacts\\MultiZen-windows-x64-task-setup.exe",
+      "arguments": [
+        "/S",
+        "/currentuser",
+        "/D=<repo>\\apps\\desktop\\release\\xray-installation\\windows\\661e961c-3bbc-4f62-9623-18a1ca201e84\\MultiZen \u5b89\u88c5 \u526f\u672c"
+      ],
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/install-nsis.log",
+      "pid": 9724,
+      "exitCode": 0,
+      "timedOut": false,
+      "cleanupConfirmed": true,
+      "containedProcesses": 5,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 6234
+    }
+  ],
+  "checks": [],
+  "cleanupErrors": [],
+  "installed": null,
+  "scope": "Disposable hosted-runner fresh per-user NSIS install and cold startup; no user installation, upgrade, rollback, signing trust or release approval",
+  "producer": {
+    "publish": "never",
+    "candidateSha256": "85a8ed9b85f70109c9b9b4a48c73cdb80fa7564a82d154c92ad4ac528686b5cb",
+    "sourceCommit": "de780702dcacb879947d5e1a5e776dcfb970b84dccf7a5872809d4f1a8b28dd1",
+    "configSha256": "b7086cf1ddee0e876bcae781d89175c1306c7aa3d229cd9eaaaf28ffe2c5e1c0",
+    "installerSha256": "3bbc0c90f01f87d224744655ca056ca8e2957f343360e8de4cfde0934a7e7416",
+    "installer": "apps/desktop/release/xray-installation/windows/661e961c-3bbc-4f62-9623-18a1ca201e84/producer/artifacts/MultiZen-windows-x64-task-setup.exe",
+    "prepackagedInventorySha256": "363fa82d6a355821fbc54ba5abb651393aad205098bd71c57a05e03522346918",
+    "builderAddedFiles": [
+      {
+        "path": "resources/elevate.exe",
+        "type": "file",
+        "bytes": 107520,
+        "sha256": "9b1fbf0c11c520ae714af8aa9af12cfd48503eedecd7398d8992ee94d1b4dc37"
+      }
+    ],
+    "builder": "25.1.8",
+    "sourceCandidateUnmodified": true
+  },
+  "error": {
+    "type": "RuntimeError",
+    "message": "INSTALL_LOCATION_MISMATCH"
+  },
+  "sourceAppUnchanged": true,
+  "cleanupPolicy": "No uninstaller, registry deletion, application-directory deletion, profile cleanup or process-name kill. Private jobs contain only owned processes; runner disposal removes installation side effects.",
+  "sourceSha256": {
+    "scripts/xray-cross-platform/m4/installation/windows/run-windows.py": "ba98df6d2ca40a6fd98bca033d0e5bea2ad00a839075f7710289390be56b6050",
+    "scripts/xray-cross-platform/m4/installation/windows/smoke-system-path.mjs": "c489f710423d56daebb1979ba0e5a408a24a580743a80579094855a96492fc18",
+    "apps/desktop/scripts/xray/tests/product-package-smoke.mjs": "734c5b847657bb03dddea241f7b39f05b03df8387f66f2d0532b93f7a95fc773",
+    "scripts/xray-cross-platform/m4/product/support.mjs": "02041b231420f0046b881b59a941a6b760b7c67feeec54962c63fd05eba7e72f",
+    "apps/desktop/scripts/xray/entry.mjs": "c5a48f2babe893a6a034cf5fb81d163a7cd7c4524a8d60729b2b0e0256a9e540",
+    "apps/desktop/packaging/windows/x64.json": "1bd261e7e586519534c08217607bdcff6d5203562aaec7b5354c9cb5abdcea1f",
+    "apps/desktop/packaging/windows/x64.nsh": "a8bad1d4a5f27c9a33fa1f00c4621837cb749f6dcf5ea4bc9b90f1676bc4c223",
+    "apps/desktop/electron-builder.yml": "aa26b0e671b17de7e57cad1952590bca25a8d0ac211286f4f664aacdd6fbdd25",
+    "apps/desktop/node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js": "6718c37bf31ed80a1ff7ecf5bda243bc3c7e4df7fb667ab3a2327c7617799146",
+    "apps/desktop/node_modules/app-builder-lib/out/targets/nsis/nsisUtil.js": "2530c6a90104a9d7b3de56c0102a43b3bebda1b5c4c73b305524d4914840766c",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/installSection.nsh": "74c4dbb4163cdd90ca4850b75d304e916235c882d6af7b5cdad63bffbc977072",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/assistedInstaller.nsh": "8aa1230e9717b428664d613fcc5c6a060883410b34cb7853b517fe11b4ee0a76",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/multiUser.nsh": "afa9046492317e72e79e022cdb1f42edba4687ea605300bfc01c002f3106201c",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/include/installer.nsh": "83c821c0f5b8a9c157af000b97f06b7ee99ab852fc2c9ccf7e5ad62dd8acc87a",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/include/installUtil.nsh": "97bd546b5cd2aaf16b77bc9e2be8a18962dd74ab5c4d23b35b163ca89bf4dd2a"
+  }
+}

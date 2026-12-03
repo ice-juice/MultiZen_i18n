@@ -19,20 +19,21 @@ root = Path(__file__).resolve().parent
 receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
 run_id, commit = receipt['runId'], receipt['sourceCommit']
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product')
+assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
 rows, seen = [], set()
 evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
-                  'm4-product': 'm4/product-ci-runs'}.get(phase, phase + '/ci-runs')
+                  'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs'}.get(phase, phase + '/ci-runs')
 destination = root / 'evidence' / evidence_group / str(run_id)
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
     assert re.fullmatch('[0-9a-f]{64}', expected)
     seen.add(platform)
-    matches = [p for p in args.downloads.glob(f'xray-{phase}-{platform}-*.zip')
+    prefix = 'xray-linux-environment' if phase == 'm5-environment' else f'xray-{phase}'
+    matches = [p for p in args.downloads.glob(f'{prefix}-{platform}-*.zip')
                if p.is_file() and p.stat().st_size < 50_000_000
                and hashlib.sha256(p.read_bytes()).hexdigest() == expected]
     assert len(matches) == 1, f'{platform}: expected exactly one digest-matching download'
@@ -58,6 +59,13 @@ for artifact in receipt['artifacts']:
             gate = json.loads(bundle.read(gate_entries[0]))
             assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
             report_parent = PurePosixPath(gate_entries[0].filename).parent
+        elif phase == 'm5-environment':
+            capabilities = [e for e in entries if PurePosixPath(e.filename).name == 'capabilities.json']
+            assert len(capabilities) == 1, 'One identified capability report required'
+            capability = json.loads(bundle.read(capabilities[0]))
+            assert capability['native']['sourceCommit'] == commit and capability['platformKey'] == platform
+            report_parent = PurePosixPath(capabilities[0].filename).parent
+            gate = {'status': capability['status'], 'checks': capability.get('checks', [])}
         else:
             environments = [e for e in entries if PurePosixPath(e.filename).name == 'environment.json']
             assert len(environments) == 1, 'Incomplete artifact must still identify its exact candidate'
@@ -116,7 +124,11 @@ for artifact in receipt['artifacts']:
     if phase == 'm4-product':
         row['m4Product'] = {'candidate': report('candidate.json'),
                             'commands': report('commands.json'),
-                            'scope': 'Actual unpacked product only; installation and full M4 gate remain separate'}
+                            'scope': 'Native product and installation phases as reported; full M4 acceptance remains separate'}
+    if phase == 'm5-environment':
+        capability = report('capabilities.json')
+        row['environment'] = {**capability['native'], 'sourceSha256': capability.get('sourceSha256')}
+        row['m5Environment'] = {key: capability.get(key) for key in ('scope', 'sourceUnchanged', 'usernsRoute', 'canonicalCheckpoint', 'blockers', 'productAcceptance', 'm5Enabled')}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)

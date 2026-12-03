@@ -2,6 +2,8 @@
 
 Status: in progress. The package/signature mechanism gate has passed on macOS arm64 and Windows x64. This is separate from the complete product gate: actual browsers, installed artifacts, minimum OS and upgrade/rollback remain required.
 
+Latest actual product evidence: [run 47065343804 review](review-47065343804.md). macOS passed all six package-runtime rejections and the shared nine-check matrix; ordinary validation completed twenty checks before failing the Camoufox network-error observation. Windows stopped while its test fixture writer created a ZIP. Neither result completes M4. The five-target M3 regression subsequently passed run 47071439406; it does not replace installed product acceptance.
+
 ## Package/signature mechanism
 
 Final mechanism run [47037806063](https://github.com/ice-juice/MultiZen_i18n/actions/runs/47037806063) passed on commit `56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9`. Both targets passed eleven packaging unit tests. Windows passed two native fixture checks; macOS passed four, including strict inner/outer signature verification and the negative seal check. The modified copy differs by one whitespace byte in its runtime manifest: parsed metadata and executable hashes remain the same, while outer signature verification fails. The original candidate still verifies and starts in real Electron 33.4.11.
