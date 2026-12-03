@@ -98,22 +98,13 @@ def read_as_owner(uid, operation):
     return value
 
 
-def worker_main():
-    S.need(sys.platform == 'linux' and os.geteuid() == 0 and sys.argv[1:] == ['--mounted-worker'], 'PRIVILEGED_MOUNTED_WORKER_REQUIRED')
-    native = {'__name__': 'appimage_reviewed_lease'}
-    exec(compile(_APPIMAGE_BASE_SOURCE, '<frozen-reviewed-policy-lease>', 'exec'), native)
-    reader = native['JsonLines'](sys.stdin)
-    request = reader.receive(time.monotonic() + 15)
-    S.need(type(request.get('maxSeconds')) is int and 60 <= request['maxSeconds'] <= 600, 'BOUNDED_MOUNTED_LEASE_REQUIRED')
+def mounted_ops(native, request, root, source_commit):
     name = S.profile_name(request['taskRunId'])
-    # Retain the canonical worker's same flock: mounted Electron is sequential
-    # with CloakBrowser, never an overlapping independent namespace mutation.
-    native.update(PROFILE=name, PROFILE_PATH=Path('/etc/apparmor.d') / name)
-    native['canonical_text'] = lambda attach: S.policy_text(request['taskRunId'], attach)
 
     class Ops(native['NativeOps']):
         def __init__(self, value):
-            self.request = value; self.root = ROOT; self.chrome = Path(value['executable']); self.data = self.chrome.parent
+            self.request = value; self.root = root; self.chrome = Path(value['executable']); self.data = self.chrome.parent
+            self._profile_spec = native['ProfileSpec'](name, lambda attach: S.policy_text(value['taskRunId'], attach))
             self.attach = str(self.chrome); self.lock_fd = self.profile_fd = None; self.parser = Path('/usr/sbin/apparmor_parser')
 
         def as_owner(self, operation):
@@ -130,11 +121,11 @@ def worker_main():
             loaded = native['read_text'](native['SECURITY'] / 'profiles', 1024 * 1024).splitlines()
             S.need(not any(line.startswith('multizen-cloakbrowser (') or line.startswith('multizen-cloakbrowser//') for line in loaded),
                    'CANONICAL_CLOAK_KERNEL_PROFILE_NOT_RELEASED')
-            S.need(self.request['schemaVersion'] == 1 and self.request['root'] == str(ROOT)
-                   and self.request['sourceCommit'] == _APPIMAGE_SOURCE_COMMIT, 'MOUNTED_POLICY_SOURCE_MISMATCH')
+            S.need(self.request['schemaVersion'] == 1 and self.request['root'] == str(root)
+                   and self.request['sourceCommit'] == source_commit, 'MOUNTED_POLICY_SOURCE_MISMATCH')
             target = self.request['target']
             S.need(target in S.TARGETS and os.uname().machine == S.TARGETS[target][0], 'NATIVE_MOUNTED_ARCH_REQUIRED')
-            task = ROOT / 'apps/desktop/release/xray-appimage-installation' / self.request['taskRunId']
+            task = root / 'apps/desktop/release/xray-appimage-installation' / self.request['taskRunId']
             temp = task / '挂载 路径'; image = task / 'AppImage 安装/MultiZen.AppImage'
             S.need(Path(self.request['image']) == image and self.chrome.parent.parent == temp
                    and re.fullmatch(r'[A-Za-z0-9@._-]+', self.chrome.name), 'EXACT_OWNED_MOUNTED_PATH_REQUIRED')
@@ -158,7 +149,7 @@ def worker_main():
             S.need(native['read_text']('/proc/self/attr/current') == 'unconfined', 'ROOT_POLICY_NAMESPACE_CONTEXT_REQUIRED')
             parser = self.parser.resolve(strict=True); mode = parser.stat()
             S.need(stat.S_ISREG(mode.st_mode) and mode.st_uid == 0 and not mode.st_mode & 0o022, 'ROOT_OWNED_PARSER_REQUIRED')
-            directory = native['PROFILE_PATH'].parent; mode = directory.stat()
+            directory = self.profile_spec.path.parent; mode = directory.stat()
             S.need(directory.resolve(strict=True) == directory and mode.st_uid == 0 and not mode.st_mode & 0o022, 'ROOT_PROFILE_DIRECTORY_REQUIRED')
 
         def observe_browser(self, pid, start):
@@ -166,7 +157,18 @@ def worker_main():
             return {**result, 'status': 'PASS_MOUNTED_ELECTRON_APPARMOR_ATTACHMENT',
                     'scope': 'Exact mounted Electron main PID/start/executable/kernel label; not a renderer sandbox claim'}
 
-    ops = Ops(request); lease = native['PolicyLease'](ops, ops.attach)
+    return Ops(request)
+
+
+def worker_main():
+    S.need(sys.platform == 'linux' and os.geteuid() == 0 and sys.argv[1:] == ['--mounted-worker'], 'PRIVILEGED_MOUNTED_WORKER_REQUIRED')
+    native = {'__name__': 'appimage_reviewed_lease'}
+    exec(compile(_APPIMAGE_BASE_SOURCE, '<frozen-reviewed-policy-lease>', 'exec'), native)
+    reader = native['JsonLines'](sys.stdin)
+    request = reader.receive(time.monotonic() + 15)
+    S.need(type(request.get('maxSeconds')) is int and 60 <= request['maxSeconds'] <= 600, 'BOUNDED_MOUNTED_LEASE_REQUIRED')
+    ops = mounted_ops(native, request, ROOT, _APPIMAGE_SOURCE_COMMIT); name = ops.profile_spec.name
+    lease = native['PolicyLease'](ops, ops.attach)
     worker_identity = {'pid': os.getpid(), 'start': native['stat_identity'](native['read_text']('/proc/self/stat'))['start'],
                        'uid': os.getuid(), 'euid': os.geteuid()}
     report = {'schemaVersion': 1, 'status': 'FAIL', 'profile': name, 'sourceCommit': request['sourceCommit'],

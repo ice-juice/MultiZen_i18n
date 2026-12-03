@@ -1,6 +1,6 @@
-# AppImage 原生挂载与冷启动阶段
+# AppImage 原生挂载、冷启动与双浏览器矩阵
 
-当前实现已接入 `xray-linux-product.yml` 和 `m5/run-linux-ci.py`，待 root 发布后由原生 CI 执行。本地仅完成逻辑/语法验证，尚无本阶段的真实 FUSE / AppArmor / 产品冷启动通过证据。此阶段只接受 mounted smoke，**mounted 双浏览器完整验收仍未完成**，聚合报告始终保持 `appImageDualBrowserAcceptance=false` 与 `appImageAcceptance=false`。
+当前实现已接入 `xray-linux-product.yml` 和 `m5/run-linux-ci.py`，提供 `smoke` 和显式 `dual-browser` 两种模式。原生 run `47127925270` 已证明两架构完整 unpacked 矩阵通过；x64 的真实挂载/AppRun smoke 两项通过，但普通卸载失败；ARM64 在策略创建前因 FUSE owner 身份读取失败。六 ID/FIFO keepalive 修正已独立发布，待新原生结果；本轮双矩阵扩展仍只有本地逻辑/语法证据，**mounted 双浏览器完整验收尚未完成**。只有同轮原始矩阵、策略、挂载及外层私有会话的完整证据通过，聚合报告才允许 `appImageDualBrowserAcceptance=true`；`appImageAcceptance=false` 与 UI renderer 未验收范围保持独立。
 
 ## 已确定的生产行为
 
@@ -18,7 +18,9 @@ AppRun 自身不解析 `.desktop`；它保留 argv，并通过 EXIT trap 执行�
 
 一次正常统一 `package` 入口产生 AppImage 和 unpacked candidate。验证器消费该 candidate、同输出目录唯一 AppImage，以及统一入口和资源 receipt；不追加第二次打包，不使用 `--appimage-extract`，不扩展 Windows repackage 绕过入口。
 
-CI 顺序固定为：现有普通/共享矩阵及所有 unpacked 门禁完整通过 → 核实两轮 canonical policy 的 worker/cleanup receipt → `ci-stage.py` 在同一 `XRAY_M5_SESSION_ID`、DISPLAY、D-Bus/keyring 会话中执行真实挂载 smoke → 全部 owned controller、产品、policy、mount 收尾 → 外层私有会话关闭 → `m5-gate.json` 聚合原 gate、stage、candidate、源码和 session 的摘要。AppImage 阶段不修改原 shared COMMANDS/PHASES 计数，不用它替代任何现有矩阵。
+CI 顺序固定为：现有普通/共享矩阵及所有 unpacked 门禁完整通过 → 核实两轮 canonical policy 的 worker/cleanup receipt → `ci-stage.py` 在同一 `XRAY_M5_SESSION_ID`、DISPLAY、D-Bus/keyring 会话中执行真实挂载 smoke → 按请求模式在同一只读中文路径挂载内执行普通 22 项及共享 9 项 → 全部 owned controller、产品、policy、mount 收尾 → 外层私有会话关闭 → `m5-gate.json` 聚合原 gate、stage、candidate、源码和 session 的摘要。AppImage 阶段保留原 shared COMMANDS/PHASES 计数及全部 unpacked 前置门禁。
+
+直接 CLI/env 未选择模式时仍为 `smoke`；`--dual-browser --engine-cache <本次已封存源cache>` 才启动额外矩阵。原生 workflow 的 dispatch 默认及 push 选择 `dual-browser`，也可明确选 `smoke`。`budgets.py` 统一约束：smoke stage/session/job 原限额为 420 秒/4200 秒/95 分钟；双矩阵增加 `2×(900+120)+90+70=2200` 秒，得到 2620 秒/6400 秒/132 分钟。每轮 900 秒测试和 120 秒清理，coordinator 启动 90 秒、最终回执与退出合计 70 秒；不会通过逐条消息重置结束期限。
 
 workflow 只在明确的 hosted job 中安装 Ubuntu 22.04 的 `libfuse2` 或 Ubuntu 24.04 的 `libfuse2t64`，以及 `fuse3` 卸载工具，使用 `apt --no-remove` 避免隐含移除既有包，并检查 `/dev/fuse` 是普通 runner 可读写的字符设备。缺失真实 FUSE 能力直接失败，不切换到解包或降低系统设置。
 
@@ -39,9 +41,11 @@ AppImage 复制到任务 UUID 下的中文空格路径；用该 UUID 下的 `挂
 
 固定 app-builder 的 `mksquashfs -all-root` 会让挂载 payload 归 root 所有。Chromium 130 优先选择相邻 chrome-sandbox；当前镜像包含它，所以 `CHROME_DEVEL_SANDBOX` 不能作为有效替代。验证器使用 user namespace 路径；restricted userns 时添加单个精确挂载 Electron 路径的 AppArmor `userns,` profile，名称含任务 UUID，路径带引号且不含通配符。
 
-`mounted-policy.py` 复用 `m5/linux/apparmor-policy.py` 的严格 PolicyLease 和同一个 canonical flock。拿锁后还须确认 canonical Cloak profile 的文件与 live kernel profile 均不存在，才创建本次 mounted profile。sudo root interpreter 只执行父进程传入的冻结源码，不从可变 workspace import；读取 FUSE 文件时临时切回挂载者 UID，并在 finally 恢复 root。现有 profile、文件 inode/hash 或内核 attach/hash/revision 不匹配均保留现场并失败。完整 root worker JSONL、PID/start、stderr 单独保存，startup 失败也保留最终 cleanup receipt；不能用 pure fake 内核数据推断真实 securityfs attach 的格式。
+`mounted-policy.py` 复用 `m5/linux/apparmor-policy.py` 的严格 PolicyLease 和同一个 canonical flock。拿锁后还须确认 canonical Cloak profile 的文件与 live kernel profile 均不存在，才创建本次 mounted profile。sudo root interpreter 只执行父进程传入的冻结源码，不从可变 workspace import；读取 FUSE 文件使用受控只读子进程永久设置 mount owner 的六个 UID/GID，root 父进程始终保持原身份。现有 profile、文件 inode/hash 或内核 attach/hash/revision 不匹配均保留现场并失败。完整 root worker JSONL、PID/start、stderr 单独保存，startup 失败也保留最终 cleanup receipt；不能用 pure fake 内核数据推断真实 securityfs attach 的格式。
 
-目前 **禁止嵌套策略变更**。完整双浏览器集成若要同时使用 canonical Cloak profile，必须先与 M5 Linux 负责人设计绑定同一运行的嵌套 lifecycle receipt，明确允许的 namespace revision 序列；不能忽略 revision 或扩大现有 sandbox helper 的路径白名单。
+legacy smoke 的单 profile 模式继续禁止嵌套变更。双矩阵采用单独的 `matrix-policy.py` root coordinator，同一 canonical flock 下用内部 `ProfileSpec` 和 `RevisionLedger` 执行固定六步：add E、add C1、remove C1、add C2、remove C2、remove E。E 精确绑定本次 mounted Electron，C1/C2 使用两轮全新 UUID 缓存的 canonical Cloak 路径。每次 mutation 恰推进一个 namespace revision；全部仍 active 的 file/kernel/compiled identity 必须保持。账本以连续序号、前项 SHA 和完整状态绑定，由外层重放；外部 revision、未知 load outcome、现存 profile 或活进程都失败。无策略需求的 x64 路线不启动 root coordinator，明确记录零 mutation。
+
+`matrix-controller.py` 复用原 `test-network-app.mjs`、`app_report_gate()` 和 `LinuxLifecycle.validate_matrix()`；不复制普通/共享业务测试。`matrix-session.mjs` 只适配已绑定 AppRun 启动、真实 mounted 主程序身份及 checkpoint 通道。继承 socketpair 仅服务当前保存的 harness，固定 token/seq、消息大小与期限；标记在读取后删除，不传给产品子进程。每轮仍由原 harness copy/seal 新缓存、核原 helper/absence 合同、观察两 engine 的 main/content sandbox，普通两次加共享一次 Electron launch 均保留原始 spawnargs 和独立 CommandLine 六开关检查。
 
 ## 收尾与协议
 
@@ -51,11 +55,13 @@ smoke 收尾先停止其拥有的 harness，随后按保存的产品 PID/start/g
 
 `--serve` 仅提供一个有界 mount lease：输出 `ready` 后，只接受一条 `{"op":"smoke"}` 和最终 `{"op":"release"}`；重复 smoke、未知命令、EOF、超时都失败并进入同一收尾。mounted-candidate 只在该 mount lease 活跃时有效。此接口还不能用于外部双浏览器测试或长期保留策略。
 
-挂载报告状态为 `PASS_APPIMAGE_MOUNTED_SMOKE`、`FAIL_APPIMAGE_MOUNTED_SMOKE` 或构造期的 `REFUSED_APPIMAGE_INSTALLATION`；CI wrapper 另产出 `PASS_APPIMAGE_MOUNTED_SMOKE_STAGE` / `FAIL_APPIMAGE_MOUNTED_SMOKE_STAGE`。只有 smoke、进程/策略/mount 清理、上游 gate 不变及原制品不变均确认才允许 PASS。新输出路径、原始错误、源码 hash、mount/process/policy receipts 和 smoke logs 一同保留，不覆盖已有报告。
+smoke 挂载报告状态保留 `PASS_APPIMAGE_MOUNTED_SMOKE` / `FAIL_APPIMAGE_MOUNTED_SMOKE`；双矩阵使用 `PASS_APPIMAGE_MOUNTED_DUAL_BROWSER` / `FAIL_APPIMAGE_MOUNTED_DUAL_BROWSER`，对应 CI stage 增加 `_STAGE`。构造期仍为 `REFUSED_APPIMAGE_INSTALLATION`。额外原始汇总为 `product-matrices.json`，成功状态 `PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES`，绑定 `matrices/product/product.json`、`matrices/shared/shared.json` 及实际 SHA。只有请求范围的全部测试、正常消费者/策略/mount 清理、上游 gate 不变及原制品不变均确认才允许 PASS；请求 dual 的 gate 拒绝 smoke 替代。
+
+coordinator 的 ready/final 绑定同一 root worker PID/start；EOF 无 final、乱序、错误 token、过大消息和超时均失败。收尾使用一个最终回执绝对期限，始终保存已有失败回执并独立尝试关闭 handles 和有限等待。各 suite 先确认 owned harness 停止，再处理保存身份的 actors；harness 退出未知时保留 mount。每项清理错误独立保留，不覆盖原始失败。policy 清理证据可与验收失败分别记录，但不能把清理成功转换为矩阵通过。workflow 递归归档 matrix JSON/JSONL/log 与截图。
 
 ## 本地证据和仍待原生确认的项目
 
-本地 29 项纯逻辑测试通过，涵盖 mount/path/ELF/desktop/payload guards、实际 scoped package 的 `@multizendesktop` 名称、精确策略、FUSE UID finally、严格 policy lifecycle、编译/内核哈希绑定与 opaque attach 拒绝、未知进程/策略状态、cleanup 异常链，以及先前完整矩阵/两轮策略释放/同一 candidate/session/source 的聚合拒绝测试。Python AST 与 MJS 语法通过。真实 builder 的两项桌面入口测试通过；Linux 专属的两项 Electron launch 拦截测试在 Windows 本地跳过，交原生 CI 执行。测试不触发本机 mount、sudo、AppArmor、keyring 或产品进程。
+本地逻辑测试覆盖原 mount/path/ELF/desktop/payload guards、六 UID/GID 只读 reader、严格单 profile 生命周期、编译/内核哈希与未知状态拒绝，以及普通 FIFO keepalive/卸载顺序。新增 `test_matrix.py` 覆盖六步共享内核账本、外部 revision/其它 active 身份变化、活进程阻止删除、回执 EOF/截止时间/worker 身份、独立故障清理及原 smoke 预算；`test_matrix_session.mjs` 覆盖分片、乱序、token、过大/畸形消息、写失败、EOF、超时及并发拒绝。测试不触发本机 mount、sudo、AppArmor、keyring 或产品进程。Windows 下 Linux 专属 launch 拦截测试仍跳过，交原生 CI 验证。
 
 原生 CI 仍须确认：真实 FUSE runtime 能力与 daemon 生命周期；真实 builder AppRun 字节与固定模板渲染完全一致；中文挂载目录中的冷启动；restricted userns profile 添加/进程 attach/精确卸载；私有 keyring 下的 safeStorage；SQLite ABI 与 Xray host；卸载后无残留且原制品未变。静态模板检查和逻辑测试不能代替这些结果。
 

@@ -65,13 +65,14 @@ def verify_installer(data):
     need('PROFILE_PATH="/etc/apparmor.d/multizen-cloakbrowser"' in body and 'PROFILE_NAME="multizen-cloakbrowser"' in body, 'PRODUCTION_PROFILE_IDENTITY_CHANGED')
 
 
-def matching_loaded(text):
+def matching_loaded(text, profile_name=None):
+    expected = PROFILE if profile_name is None else profile_name
     matches = []
     for line in text.splitlines():
         match = re.fullmatch(r'(.+) \(([^()]+)\)', line)
         need(match is not None, 'LIVE_PROFILE_LIST_MALFORMED')
         name, mode = match.groups()
-        if name == PROFILE or name.startswith(PROFILE + '//'):
+        if name == expected or name.startswith(expected + '//'):
             matches.append({'name': name, 'mode': mode})
     return matches
 
@@ -256,43 +257,139 @@ def compiled_policy_proof(data, source_text, profile_name=PROFILE):
             'hashRecipe': 'Linux aa_calc_profile_hash: original interface u32 little-endian followed by exact serialized profile body'}
 
 
-def exact_profile(state, attach, compiled):
-    need(state['loaded'] == [{'name': PROFILE, 'mode': 'unconfined'}], 'EXACT_LIVE_PROFILE_REQUIRED')
+def exact_profile(state, attach, compiled, profile_name=None):
+    expected = PROFILE if profile_name is None else profile_name
+    need(state['loaded'] == [{'name': expected, 'mode': 'unconfined'}], 'EXACT_LIVE_PROFILE_REQUIRED')
     value = state['policy']
-    need(value and value['name'] == PROFILE and value['mode'] == 'unconfined' and value['attach'] in (attach, '<unknown>'), 'KERNEL_PROFILE_ATTACHMENT_MISMATCH')
+    need(value and value['name'] == expected and value['mode'] == 'unconfined' and value['attach'] in (attach, '<unknown>'), 'KERNEL_PROFILE_ATTACHMENT_MISMATCH')
     need(re.fullmatch(r'[0-9a-f]{64}', value['sha256']), 'KERNEL_PROFILE_HASH_REQUIRED')
-    need(compiled['status'] == 'PASS_SINGLE_COMPILED_POLICY' and compiled['profileName'] == PROFILE
+    need(compiled['status'] == 'PASS_SINGLE_COMPILED_POLICY' and compiled['profileName'] == expected
          and value['sha256'] == compiled['kernelProfileSha256'], 'COMPILED_KERNEL_POLICY_HASH_MISMATCH')
+
+
+class ProfileSpec:
+    """Internal, frozen-code role specification; never deserialized from JSON."""
+    def __init__(self, name, render):
+        need(bool(re.fullmatch(r'multizen-cloakbrowser|multizen-xray-appimage-[0-9a-f-]{36}', name)), 'FIXED_PROFILE_ROLE_REQUIRED')
+        self.name, self.path, self.render = name, Path('/etc/apparmor.d') / name, render
+
+
+class RevisionLedger:
+    """One lock holder owns every authorized namespace revision transition."""
+    ORDER = [('add', 'electron'), ('add', 'product'), ('remove', 'product'),
+             ('add', 'shared'), ('remove', 'shared'), ('remove', 'electron')]
+
+    def __init__(self, root=None):
+        self.expected = self.initial = None
+        self.root = str(root) if root is not None else None
+        self.active, self.entries = {}, []
+        self.pending = None; self.aborting = False
+
+    @staticmethod
+    def identity(state): return {key: value for key, value in state.items() if key != 'revision'}
+
+    def portable(self, value):
+        if isinstance(value, str): return value.replace(self.root, '<repo>') if self.root else value
+        if isinstance(value, list): return [self.portable(item) for item in value]
+        if isinstance(value, dict): return {key: self.portable(item) for key, item in value.items()}
+        return value
+
+    def snapshot(self, revision=None, exclude=None):
+        expected = self.expected if revision is None else revision
+        result = {}
+        for role, lease in self.active.items():
+            if role == exclude: continue
+            state = lease.ops.kernel_state()
+            need(state['revision'] == expected, 'LEDGER_UNEXPECTED_NAMESPACE_REVISION')
+            need(self.identity(state) == self.identity(lease.kernel)
+                 and lease.ops.current_file_identity() == lease.owned_file, 'LEDGER_ACTIVE_PROFILE_CHANGED')
+            result[role] = {'kernelIdentity': state, 'fileIdentity': lease.owned_file, 'compiledPolicy': lease.compiled}
+        return result
+
+    def begin(self, operation, lease):
+        need(self.pending is None, 'LEDGER_OPERATION_ALREADY_PENDING')
+        if not self.aborting:
+            need(len(self.entries) < len(self.ORDER) and (operation, lease.role) == self.ORDER[len(self.entries)], 'LEDGER_OPERATION_OUT_OF_ORDER')
+        else:
+            need(operation == 'remove' and list(self.active)[-1:] == [lease.role], 'LEDGER_ABORT_REMOVAL_ORDER')
+        current = lease.ops.kernel_state()
+        if operation == 'add': need(current == lease.before, 'LEDGER_NEW_PROFILE_BASELINE_CHANGED')
+        if self.expected is None:
+            need(operation == 'add' and lease.role == 'electron' and not self.active, 'LEDGER_INITIAL_ROLE_REQUIRED')
+            self.initial = self.expected = current['revision']
+        need(current['revision'] == self.expected, 'LEDGER_UNEXPECTED_NAMESPACE_REVISION')
+        before = self.snapshot()
+        need((operation == 'add' and lease.role not in self.active) or
+             (operation == 'remove' and self.active.get(lease.role) is lease), 'LEDGER_ROLE_GENERATION_MISMATCH')
+        self.pending = {'operation': operation, 'role': lease.role, 'beforeRevision': self.expected, 'before': before}
+
+    def commit(self, operation, lease, state):
+        pending = self.pending
+        need(pending and (pending['operation'], pending['role']) == (operation, lease.role), 'LEDGER_OPERATION_NOT_PENDING')
+        revision = self.expected + 1
+        need(state['revision'] == revision, 'LEDGER_MUTATION_NOT_EXACTLY_ONE_REVISION')
+        self.snapshot(revision, exclude=lease.role if operation == 'remove' else None)
+        if operation == 'add':
+            need(lease.ready and lease.ops.current_file_identity() == lease.owned_file, 'LEDGER_NEW_PROFILE_NOT_VERIFIED')
+            self.active[lease.role] = lease
+        else:
+            need(not state['loaded'] and state['policy'] is None and not lease.ops.profile_exists(), 'LEDGER_REMOVAL_NOT_VERIFIED')
+            del self.active[lease.role]
+        after = self.snapshot(revision)
+        entry = self.portable({**pending, 'seq': len(self.entries) + 1, 'afterRevision': revision, 'after': after,
+                 'profileName': lease.spec.name, 'attachPath': lease.attach,
+                 'aborting': self.aborting, 'previousSha256': self.entries[-1]['sha256'] if self.entries else '0' * 64}
+        )
+        entry['sha256'] = sha(json.dumps(entry, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode())
+        self.entries.append(entry); self.expected = revision; self.pending = None
+
+    def cancel_absent(self, lease):
+        if self.pending and self.pending['role'] == lease.role:
+            state = lease.ops.kernel_state()
+            need(state['revision'] == self.expected and not state['loaded'] and state['policy'] is None, 'LEDGER_LOAD_OUTCOME_UNKNOWN')
+            self.snapshot(); self.pending = None
+
+    def report(self):
+        return {'status': 'PASS_POLICY_REVISION_LEDGER' if not self.aborting and self.pending is None and not self.active
+                and [(v['operation'], v['role']) for v in self.entries] == self.ORDER else 'FAIL_POLICY_REVISION_LEDGER',
+                'initialRevision': self.initial, 'finalRevision': self.expected, 'entries': self.entries,
+                'activeRoles': list(self.active), 'pending': self.pending, 'globalPolicyChanged': False}
 
 
 class PolicyLease:
     """The same lifecycle is exercised by pure fake-OS tests and the native worker."""
-    def __init__(self, ops, attach):
+    def __init__(self, ops, attach, authority=None, role=None):
         self.ops, self.attach = ops, attach
+        self.spec = getattr(ops, 'profile_spec', ProfileSpec(PROFILE, canonical_text))
+        self.authority, self.role = authority, role
+        need(authority is None or isinstance(authority, RevisionLedger) and role in ('electron', 'product', 'shared'), 'INTERNAL_REVISION_AUTHORITY_REQUIRED')
         self.before = self.owned_file = self.kernel = self.after_load = self.compiled = None
         self.observed = {}
         self.ready = False
 
     def start(self):
-        self.ops.acquire_lock()
+        if self.authority is None: self.ops.acquire_lock()
+        else: self.ops.verify_lock()
         self.ops.verify_inputs()
         need(not self.ops.profile_exists(), 'PREEXISTING_PROFILE_FILE_REFUSED')
         self.before = self.ops.kernel_state()
         need(not self.before['loaded'] and self.before['policy'] is None, 'PREEXISTING_LOADED_PROFILE_REFUSED')
-        body = canonical_text(self.attach).encode('utf-8')
+        body = self.spec.render(self.attach).encode('utf-8')
         self.compiled = self.ops.syntax_check(body)
         need(self.compiled['sourceTextSha256'] == sha(body), 'COMPILED_POLICY_SOURCE_MISMATCH')
         # Re-observe immediately before exclusive creation and add-only load.
         need(not self.ops.profile_exists() and self.ops.kernel_state() == self.before, 'PROFILE_STATE_CHANGED_BEFORE_CREATE')
+        if self.authority: self.authority.begin('add', self)
         self.owned_file = self.ops.create_profile(body)
         self.ops.load_profile()
         current = self.ops.kernel_state()
         self.after_load = current
-        exact_profile(current, self.attach, self.compiled)
+        exact_profile(current, self.attach, self.compiled, self.spec.name)
         need(current['revision'] == self.before['revision'] + 1, 'POLICY_REVISION_CHANGED_DURING_LOAD')
         self.kernel = current
         need(self.ops.current_file_identity() == self.owned_file, 'CREATED_PROFILE_IDENTITY_CHANGED')
         self.ready = True
+        if self.authority: self.authority.commit('add', self, current)
         return {'status': 'ACTIVE_TASK_APPARMOR', 'preexistingFile': False, 'preexistingProfile': False,
                 'attachPath': self.attach, 'fileIdentity': self.owned_file, 'kernelIdentity': self.kernel,
                 'compiledPolicy': self.compiled, 'attachmentProof': 'Exact locally compiled policy hash; securityfs attach may be opaque'}
@@ -300,7 +397,9 @@ class PolicyLease:
     def observe(self, pid, start):
         need(self.ready and type(pid) is int and pid > 1 and isinstance(start, str) and re.fullmatch(r'[1-9][0-9]*', start), 'SAVED_BROWSER_IDENTITY_REQUIRED')
         need(len(self.observed) < 64 or (pid, start) in self.observed, 'CHECKPOINT_OBSERVATION_LIMIT')
-        need(self.ops.current_file_identity() == self.owned_file and self.ops.kernel_state() == self.kernel, 'ACTIVE_POLICY_IDENTITY_CHANGED')
+        if self.authority:
+            need(self.authority.active.get(self.role) is self, 'LEDGER_ROLE_GENERATION_MISMATCH'); self.authority.snapshot()
+        else: need(self.ops.current_file_identity() == self.owned_file and self.ops.kernel_state() == self.kernel, 'ACTIVE_POLICY_IDENTITY_CHANGED')
         observed = self.ops.observe_browser(pid, start)
         self.observed[(pid, start)] = observed
         return observed
@@ -308,6 +407,7 @@ class PolicyLease:
     def cleanup(self):
         if self.owned_file is None:
             need(not self.ops.creation_started(), 'PARTIAL_PROFILE_CREATION_UNVERIFIED')
+            if self.authority: self.authority.cancel_absent(self)
             return {'confirmed': True, 'profileMutated': False}
         need(self.ops.current_file_identity() == self.owned_file, 'CLEANUP_PROFILE_FILE_IDENTITY_CHANGED')
         current = self.ops.kernel_state()
@@ -316,21 +416,28 @@ class PolicyLease:
             # retry it or infer that another writer's same-name policy is ours.
             need(current == self.before and not current['loaded'] and current['policy'] is None, 'LOAD_OUTCOME_OR_KERNEL_OWNERSHIP_UNKNOWN')
         else:
-            need(current == self.kernel, 'CLEANUP_KERNEL_POLICY_IDENTITY_CHANGED')
+            if not self.authority: need(current == self.kernel, 'CLEANUP_KERNEL_POLICY_IDENTITY_CHANGED')
             need(all(self.ops.process_stopped(pid, start) for pid, start in self.observed), 'OBSERVED_BROWSER_STILL_RUNNING')
             need(not self.ops.active_attached(), 'ATTACHED_PROCESSES_STILL_RUNNING')
+            if self.authority: self.authority.begin('remove', self)
             self.ops.unload_profile()
             after = self.ops.kernel_state()
-            need(not after['loaded'] and after['policy'] is None and after['revision'] == self.kernel['revision'] + 1, 'PROFILE_UNLOAD_NOT_CONFIRMED')
+            need(not after['loaded'] and after['policy'] is None and after['revision'] == current['revision'] + 1, 'PROFILE_UNLOAD_NOT_CONFIRMED')
         need(self.ops.current_file_identity() == self.owned_file, 'CLEANUP_PROFILE_FILE_REPLACED')
         self.ops.remove_profile()
         need(not self.ops.profile_exists(), 'PROFILE_FILE_REMOVAL_NOT_CONFIRMED')
+        if self.authority:
+            if self.kernel is None: self.authority.cancel_absent(self)
+            else: self.authority.commit('remove', self, after)
         return {'confirmed': True, 'profileMutated': True, 'onlyOwnedFileRemoved': True,
                 'kernelUnloaded': self.kernel is not None, 'observedBrowserCount': len(self.observed),
                 'forcedBrowserTermination': False}
 
 
 class NativeOps:
+    @property
+    def profile_spec(self): return getattr(self, '_profile_spec', None) or ProfileSpec(PROFILE, canonical_text)
+
     def __init__(self, request):
         self.request = request
         self.root, self.data = Path(request['root']), Path(request['userData'])
@@ -409,11 +516,11 @@ class NativeOps:
         need(read_text('/proc/self/attr/current') == 'unconfined', 'ROOT_POLICY_NAMESPACE_CONTEXT_REQUIRED')
         parser = self.parser.resolve(strict=True); mode = parser.stat()
         need(stat.S_ISREG(mode.st_mode) and mode.st_uid == 0 and not (mode.st_mode & 0o022), 'ROOT_OWNED_PARSER_REQUIRED')
-        directory = PROFILE_PATH.parent
+        directory = self.profile_spec.path.parent
         need(directory.resolve(strict=True) == directory and directory.stat().st_uid == 0 and not (directory.stat().st_mode & 0o022), 'ROOT_PROFILE_DIRECTORY_REQUIRED')
 
     def profile_exists(self):
-        return os.path.lexists(PROFILE_PATH)
+        return os.path.lexists(self.profile_spec.path)
 
     def verify_lock(self):
         need(self.lock_fd is not None, 'OWNED_LOCK_DESCRIPTOR_REQUIRED')
@@ -429,12 +536,12 @@ class NativeOps:
         self.verify_lock()
         revision = read_text(SECURITY / 'revision', 64)
         need(re.fullmatch(r'[0-9]+', revision), 'KERNEL_POLICY_REVISION_UNREADABLE')
-        loaded = matching_loaded(read_text(SECURITY / 'profiles', 1024 * 1024))
+        loaded = matching_loaded(read_text(SECURITY / 'profiles', 1024 * 1024), self.profile_spec.name)
         policies = []
         # These are kernel-provided policy directories, reached through the
         # kernel's documented magic policy symlink, never caller-supplied paths.
         for directory in (SECURITY / 'policy/profiles').iterdir():
-            if read_text(directory / 'name') != PROFILE: continue
+            if read_text(directory / 'name') != self.profile_spec.name: continue
             item = directory.stat()
             policies.append({'directory': directory.name, 'device': item.st_dev, 'inode': item.st_ino,
                              **{name: read_text(directory / name) for name in ('name', 'mode', 'attach', 'sha256')}})
@@ -460,11 +567,11 @@ class NativeOps:
         child = subprocess.run([str(self.parser), '-S', '-K'], input=body, capture_output=True, timeout=12, check=False)
         need(child.returncode == 0, 'APPARMOR_PARSER_COMPILE_FAILED')
         self.compiled_bytes = child.stdout
-        self.compiled_proof = compiled_policy_proof(self.compiled_bytes, body, PROFILE)
+        self.compiled_proof = compiled_policy_proof(self.compiled_bytes, body, self.profile_spec.name)
         return self.compiled_proof
 
     def create_profile(self, body):
-        self.profile_fd = os.open(PROFILE_PATH, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        self.profile_fd = os.open(self.profile_spec.path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         os.fchmod(self.profile_fd, 0o644)
         written = 0
         while written < len(body):
@@ -479,7 +586,7 @@ class NativeOps:
     def current_file_identity(self):
         self.verify_lock()
         need(self.profile_fd is not None, 'OWNED_PROFILE_DESCRIPTOR_REQUIRED')
-        held = os.fstat(self.profile_fd); current = file_identity(PROFILE_PATH, expected_uid=0)
+        held = os.fstat(self.profile_fd); current = file_identity(self.profile_spec.path, expected_uid=0)
         need((held.st_dev, held.st_ino) == (current['device'], current['inode']), 'PROFILE_PATH_REPLACED')
         return current
 
@@ -493,9 +600,9 @@ class NativeOps:
 
     def remove_profile(self):
         self.current_file_identity()
-        os.unlink(PROFILE_PATH)
+        os.unlink(self.profile_spec.path)
 
-    def observe_browser(self, pid, start):
+    def observe_owned_main(self, pid, start):
         directory = Path('/proc') / str(pid)
         before = stat_identity(read_text(directory / 'stat'))
         need(before['start'] == start and before['state'] not in ('Z', 'X') and directory.stat().st_uid == self.request['requestingUid'], 'SAVED_BROWSER_IDENTITY_CHANGED')
@@ -506,12 +613,16 @@ class NativeOps:
         need((process_exe.st_dev, process_exe.st_ino) == (expected['device'], expected['inode']), 'RUNNING_BROWSER_EXECUTABLE_REPLACED')
         verify_argv(read_bounded(directory / 'cmdline', 128 * 1024))
         label = read_text(directory / 'attr/current')
-        need(label == PROFILE + ' (unconfined)', 'BROWSER_NOT_ATTACHED_TO_TASK_PROFILE')
         after = stat_identity(read_text(directory / 'stat'))
         need(after['start'] == before['start'] and after['state'] not in ('Z', 'X'), 'BROWSER_CHANGED_DURING_OBSERVATION')
-        return {'status': 'PASS_OWNED_CHROMIUM_APPARMOR_ATTACHMENT', 'pid': pid, 'start': start,
+        return {'status': 'PASS_OWNED_MAIN_LAUNCH', 'pid': pid, 'start': start,
                 'executableSha256': expected['sha256'], 'apparmorLabel': label, 'sandboxDisableSwitchPresent': False,
-                'scope': 'Saved Chromium main identity and current kernel label only; no renderer/GPU confinement claim'}
+                'scope': 'Saved main identity and supplementary proc flags/label only; original launch and content confinement are separate'}
+
+    def observe_browser(self, pid, start):
+        result = self.observe_owned_main(pid, start)
+        need(result['apparmorLabel'] == self.profile_spec.name + ' (unconfined)', 'BROWSER_NOT_ATTACHED_TO_TASK_PROFILE')
+        return {**result, 'status': 'PASS_OWNED_CHROMIUM_APPARMOR_ATTACHMENT'}
 
     def process_stopped(self, pid, start):
         try: observed = stat_identity(read_text(Path('/proc') / str(pid) / 'stat'))
@@ -529,7 +640,7 @@ class NativeOps:
                 # attached task-owned Chromium process. Avoid their attr reads.
                 os.readlink(path / 'exe')
                 label = read_text(path / 'attr/current')
-                if label.startswith(PROFILE + ' (') or label.startswith(PROFILE + '//'):
+                if label.startswith(self.profile_spec.name + ' (') or label.startswith(self.profile_spec.name + '//'):
                     active.append(int(path.name))
             except (FileNotFoundError, ProcessLookupError): continue
         return active

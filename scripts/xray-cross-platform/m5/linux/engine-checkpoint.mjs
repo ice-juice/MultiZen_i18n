@@ -71,7 +71,7 @@ export async function observeLinuxApplication(actors,candidate,directory) {
   return await observation(main,'application',candidate.executable,candidate.evidence.executableSha256,directory);
 }
 
-export async function openLinuxEngineCheckpoint({data,engineSource,candidate,evidence}) {
+export async function openLinuxEngineCheckpoint({data,engineSource,candidate,evidence,mountedSession}) {
   context();const directory=join(evidence,'linux-sandbox');await mkdir(directory,{recursive:true});
   const preflight=await read(process.env.XRAY_LINUX_PREFLIGHT),source=await read(join(engineSource,'engine-cache.json'));
   assert.equal(preflight.status,'PASS_LINUX_SANDBOX_PREFLIGHT');assert.equal(preflight.sourceCommit,process.env.GITHUB_SHA);
@@ -84,8 +84,12 @@ export async function openLinuxEngineCheckpoint({data,engineSource,candidate,evi
   proof.helper=await runPython('sandbox-helpers.py',['--role','copied-chromium','--target',preflight.platformKey,
     '--engine-cache',engineSource,'--copied-user-data',data,'--preflight',process.env.XRAY_LINUX_PREFLIGHT,'--apply'],join(directory,'copied-helper.json'));
   assert.ok(['PASS_EXACT_HELPER_CONFIGURATION','VERIFIED_CHROMIUM_USERNS_INPUTS'].includes(proof.helper.status));
+  assert.ok(['native-userns','scoped-apparmor'].includes(proof.strategy));
   let child,pipe,failed=false;const mains=new Map();
-  if(proof.strategy==='scoped-apparmor') {
+  if(mountedSession) {
+    proof.mountedSession=mountedSession.evidence.receiptSha256;
+    proof.coordinatedLease=await mountedSession.call('begin-suite',{data,engineSource});
+  }else if(proof.strategy==='scoped-apparmor') {
     child=spawn(python,[join(base,'apparmor-checkpoint.py'),'--target',preflight.platformKey,'--engine-cache',engineSource,
       '--copied-user-data',data,'--preflight',process.env.XRAY_LINUX_PREFLIGHT,'--output',join(directory,'apparmor.json'),'--max-seconds','1800','--apply'],
       {env:process.env,stdio:['pipe','pipe','pipe']});
@@ -95,13 +99,19 @@ export async function openLinuxEngineCheckpoint({data,engineSource,candidate,evi
   }else assert.equal(proof.strategy,'native-userns');
   return {
     proof,
-    async application(actors){try{proof.applications.push(await observeLinuxApplication(actors,candidate,directory));}catch(error){failed=true;throw error;}},
+    async application(actors){try{
+      const main=actors.find(value=>value.kind==='product-main');assert.ok(main);
+      proof.applications.push(mountedSession?await mountedSession.call('observe-electron',{pid:main.pid,start:main.start}):await observeLinuxApplication(actors,candidate,directory));
+    }catch(error){failed=true;throw error;}},
     async main(record){
       try {
         const engine=record.engine,input=source.provenance.engines[engine],executable=join(data,input.binaryRelative);
+        if(mountedSession)await mountedSession.call('register-browser',{pid:record.pid,start:record.start,engine});
         const observed=await observation(record,engine,executable,input.binarySha256,directory);
         if(!proof.mains.some(row=>row.pid===observed.pid&&row.start===observed.start))proof.mains.push(observed);
         mains.set(record.profileId,{...record,executable,checksum:input.binarySha256});
+        if(mountedSession&&proof.strategy==='scoped-apparmor'&&engine==='cloakbrowser')
+          await mountedSession.call('observe-cloak',{pid:record.pid,start:record.start});
         if(pipe&&engine==='cloakbrowser'){pipe.send({op:'observe',pid:record.pid,start:record.start});const value=await pipe.next();assert.equal(value.event,'observed');}
       }catch(error){failed=true;throw error;}
     },
@@ -114,7 +124,10 @@ export async function openLinuxEngineCheckpoint({data,engineSource,candidate,evi
     },
     async close(){
       try {
-        if(pipe){pipe.send({op:'release'});const value=await pipe.next(50000);assert.equal(value.event,'finished');
+        if(mountedSession) {
+          proof.coordinatedCleanup=await mountedSession.call('end-suite');
+          assert.equal(proof.coordinatedCleanup.confirmed,true);
+        }else if(pipe){pipe.send({op:'release'});const value=await pipe.next(50000);assert.equal(value.event,'finished');
           proof.apparmor=await read(join(directory,'apparmor.json'));assert.equal(proof.apparmor.status,'PASS_TASK_APPARMOR_LIFECYCLE');assert.equal(proof.apparmor.cleanup.confirmed,true);}
         proof.status=failed?'FAIL':'PASS_LINUX_ENGINE_SANDBOX';return proof;
       }catch(error){proof.status='FAIL';throw error;}finally{child?.stdin.end();}

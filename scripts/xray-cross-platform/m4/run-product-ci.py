@@ -268,7 +268,7 @@ LINUX_FORBIDDEN_ELECTRON_SWITCHES = {'no-sandbox', 'disable-setuid-sandbox', 'di
     'disable-namespace-sandbox', 'disable-gpu-sandbox', 'no-zygote-sandbox'}
 
 
-def linux_launch_gate(record, actors, executable):
+def linux_launch_gate(record, actors, executable, launch_entry=None):
     """Require both original spawn-vector and independent runtime switch proof."""
     mains = [actor for actor in actors if actor['kind'] == 'product-main']
     need(len(mains) == 1 and record['schemaVersion'] == 1 and record['status'] == 'PASS_LINUX_ELECTRON_LAUNCH', 'Linux launch evidence missing')
@@ -285,7 +285,8 @@ def linux_launch_gate(record, actors, executable):
          and 0 < spawn['originalBytes'] <= 65536, 'Linux spawn evidence digest or bounds differ')
     expected = '<repo>/' + executable
     flags = {arg.split('=', 1)[0].lstrip('-') for arg in args[1:]}
-    need(args[0] == expected and {'inspect', 'remote-debugging-port'} <= flags
+    entry = expected if launch_entry is None else '<repo>/' + launch_entry
+    need(args[0] == entry and {'inspect', 'remote-debugging-port'} <= flags
          and not (flags & LINUX_FORBIDDEN_ELECTRON_SWITCHES), 'Linux spawn executable differs or sandbox was disabled')
     need(command['source'] == 'Electron.app.commandLine.hasSwitch' and command['status'] == 'OBSERVED'
          and command['platform'] == 'linux' and command['pid'] == actor['pid'] and command['executable'] == expected
@@ -294,7 +295,7 @@ def linux_launch_gate(record, actors, executable):
          and all(value is False for value in command['switches'].values()), 'Linux independent Electron CommandLine unobserved or disabled')
 
 
-def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, executable=None):
+def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, executable=None, mounted=None):
     expected = SHARED_NAMES if shared else ORDINARY_NAMES
     need(report['result'] == 'PASS' and report['platformKey'] == KEY and report['packaged'] is True, 'Actual product matrix did not pass')
     need(executable is not None and report['applicationExecutable'] == executable.relative_to(ROOT).as_posix(), 'Actual product execution path differs')
@@ -310,13 +311,18 @@ def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, exe
     expected_sources['failClosedOracle'] = frozen['scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs']
     expected_sources['snapshotRegistry'] = frozen['packages/browser-automation/src/execution/SnapshotRegistry.ts']
     expected_sources['snapshotTypes'] = frozen['packages/browser-automation/src/execution/types.ts']
+    if mounted is not None:
+        need(LINUX and report['mountedSession'] == mounted and mounted['suite'] == ('shared' if shared else 'product')
+             and mounted['executable'] == report['applicationExecutable'], 'EXACT_MOUNTED_MATRIX_SESSION_REQUIRED')
+        expected_sources['mountedMatrixSession'] = frozen['scripts/xray-cross-platform/m5/installation/matrix-session.mjs']
     need(report['sourceSha256'] == expected_sources, 'Product harness source binding differs')
     if LINUX:
         launches = report['linuxLaunches']
         need(len(launches) == (1 if shared else 2), 'Every actual Linux matrix launch needs independent evidence')
-        linux_launch_gate(launches[0], report['applicationActors'], report['applicationExecutable'])
+        launch_entry = mounted['appRun'] if mounted is not None else None
+        linux_launch_gate(launches[0], report['applicationActors'], report['applicationExecutable'], launch_entry)
         if not shared:
-            linux_launch_gate(launches[1], report['restartedApplicationActors'], report['applicationExecutable'])
+            linux_launch_gate(launches[1], report['restartedApplicationActors'], report['applicationExecutable'], launch_entry)
             need((launches[0]['actor']['pid'], launches[0]['actor']['start']) !=
                  (launches[1]['actor']['pid'], launches[1]['actor']['start']), 'Linux restart reused launch evidence')
     need(report['isolation'] == {'userDataVerified': True, 'sessionDataVerified': True, 'userProfilesReused': False}, 'Product data isolation not verified')

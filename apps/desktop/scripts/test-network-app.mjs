@@ -29,6 +29,7 @@ import { classifyFailClosed } from "../../../scripts/xray-cross-platform/m4/prod
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const { values } = parseArgs({ strict: true, options: { executable: { type: "string" }, output: { type: "string" },
+  "mounted-session": { type: "string" },
   "engines-directory": { type: "string" }, "reuse-engines": { type: "string" }, xray: { type: "boolean" }, "shared-matrix": { type: "boolean" } } });
 if (!values.executable || !values.output) throw Error("Required: --executable <product> --output <report.json>");
 if (!!values["engines-directory"] === !!values["reuse-engines"]) throw Error("Supply exactly one owned --engines-directory or --reuse-engines run UUID");
@@ -68,6 +69,8 @@ let app;
 let applicationActors = [];
 let browserIdentityObserver;
 let linuxCheckpoint;
+let mountedSession;
+const launchApplication = options => mountedSession ? mountedSession.launch(_electron, options) : _electron.launch(options);
 let page;
 let stage = "prepare";
 const errors = [];
@@ -198,6 +201,12 @@ async function waitMcpText(client, id, expected, phase) {
 try {
   candidate = await inspectProduct(values.executable, run);
   executablePath = candidate.executable;
+  if (values["mounted-session"]) {
+    assert.ok(xrayRun && !reuseId && process.platform === "linux" && process.env.PRODUCT_PHASE === "m5");
+    const { openMountedMatrixSession } = await import("../../../scripts/xray-cross-platform/m5/installation/matrix-session.mjs");
+    mountedSession = await openMountedMatrixSession(values["mounted-session"], candidate, sharedMatrix);
+    report.mountedSession = mountedSession.evidence;
+  }
   report.candidate = candidate.evidence;
   report.sourceSha256 = Object.fromEntries(await Promise.all([
     "scripts/test-network-app.mjs", "scripts/fixtures/xray-app-peers.mjs", "src/main/xray/VlessRuntimeService.ts",
@@ -210,6 +219,7 @@ try {
   report.sourceSha256.failClosedOracle = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs"));
   report.sourceSha256.snapshotRegistry = await hashFile(resolve(root, "../../packages/browser-automation/src/execution/SnapshotRegistry.ts"));
   report.sourceSha256.snapshotTypes = await hashFile(resolve(root, "../../packages/browser-automation/src/execution/types.ts"));
+  if (mountedSession) report.sourceSha256.mountedMatrixSession = mountedSession.evidence.adapterSha256;
   console.log("Preparing isolated browser engine copies...");
   const engineSource = reuseId ? resolve(root, "release/network-acceptance/runs", reuseId, "userData") : resolve(values["engines-directory"]);
   report.engines = await copyVerifiedEngines(engineSource, data);
@@ -225,7 +235,7 @@ try {
   await sealOwnedEngineCache(data, { verified: true, source: "copied-owned-cache", sourceReceiptSha256: report.engines.sourceReceiptSha256 });
   if (process.platform === "linux" && process.env.PRODUCT_PHASE === "m5") {
     const { openLinuxEngineCheckpoint } = await import("../../../scripts/xray-cross-platform/m5/linux/engine-checkpoint.mjs");
-    linuxCheckpoint = await openLinuxEngineCheckpoint({ data, engineSource, candidate, evidence });
+    linuxCheckpoint = await openLinuxEngineCheckpoint({ data, engineSource, candidate, evidence, mountedSession });
     report.linuxSandbox = linuxCheckpoint.proof;
   }
   browserIdentityObserver = await createBrowserIdentityObserver({ candidate, data, stage: run });
@@ -347,7 +357,7 @@ try {
   delete env.MULTIZEN_SKIP_ENGINE_BOOTSTRAP;
   stage = "launch";
   console.log("Launching isolated desktop application...");
-  app = await _electron.launch({
+  app = await launchApplication({
     ...(process.platform === "linux" ? { chromiumSandbox: true } : {}),
     executablePath,
     args: packaged ? [] : [root],
@@ -906,7 +916,7 @@ try {
       app = undefined;
       report.restartApplicationCleanup = await waitApplicationProcessesStopped(candidate.runtime.assets, applicationActors);
       report.restartCleanup = await waitProductCoresStopped(candidate.runtime.assets, previousRoles);
-      app = await _electron.launch({
+      app = await launchApplication({
         ...(process.platform === "linux" ? { chromiumSandbox: true } : {}),
         executablePath,
         args: packaged ? [] : [root],
@@ -996,6 +1006,7 @@ try {
     try { report.linuxSandbox = await linuxCheckpoint.close(); }
     catch (error) { report.cleanupErrors.push({ stage: "linux-sandbox-checkpoint", errorCode: error.errorCode ?? error.name }); }
   }
+  mountedSession?.dispose();
   if (report.cleanupErrors.length || errors.length) { report.result = "FAIL";process.exitCode = 1; }
   report.pageErrors = errors;
   report.finishedAt = new Date().toISOString();

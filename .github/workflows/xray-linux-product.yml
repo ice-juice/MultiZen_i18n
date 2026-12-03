@@ -1,4 +1,4 @@
-name: Xray M5 native Linux product and AppImage smoke
+name: Xray M5 native Linux product and AppImage matrices
 
 on:
   push:
@@ -19,6 +19,11 @@ on:
       - 'packages/**'
       - 'yarn.lock'
   workflow_dispatch:
+    inputs:
+      appimage_mode:
+        type: choice
+        options: [dual-browser, smoke]
+        default: dual-browser
 
 permissions:
   contents: read
@@ -29,8 +34,9 @@ concurrency:
 
 jobs:
   linux-product:
-    name: M5 UNPACKED + APPIMAGE SMOKE ${{ matrix.platform }}
-    timeout-minutes: 95
+    name: M5 UNPACKED + APPIMAGE ${{ matrix.platform }}
+    # Existing 95 min + ceil((2*(900+120)+90+70)/60) = 132 min for dual mode.
+    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 95 || 132 }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +52,7 @@ jobs:
       PRODUCT_PHASE: m5
       PRODUCT_PLATFORM: ${{ matrix.platform }}
       PRODUCT_MACHINE: ${{ matrix.machine }}
+      XRAY_M5_APPIMAGE_MODE: ${{ inputs.appimage_mode || 'dual-browser' }}
       PYTHONDONTWRITEBYTECODE: '1'
       YARN_ENABLE_SCRIPTS: 'false'
       YARN_ENABLE_GLOBAL_CACHE: 'false'
@@ -102,6 +109,8 @@ jobs:
           node --test scripts/xray-cross-platform/m4/product/package-negatives.test.mjs
           node --test scripts/xray-cross-platform/m5/installation/test_desktop.mjs
           python3 -B scripts/xray-cross-platform/m5/installation/test_appimage.py
+          python3 -B scripts/xray-cross-platform/m5/installation/test_matrix.py
+          node --test scripts/xray-cross-platform/m5/installation/test_matrix_session.mjs
           node --test scripts/xray-cross-platform/m5/installation/test_electron_launch.mjs
       - name: Regress read-only document identity without unblocking writes
         working-directory: apps/desktop
@@ -124,7 +133,8 @@ jobs:
           path: |
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.json
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.log
-            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/*.jsonl
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/**/*.jsonl
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/matrices/**/*.png
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/product/*.png
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/shared/*.png
           if-no-files-found: error
