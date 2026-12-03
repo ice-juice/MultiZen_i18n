@@ -9,3 +9,5 @@ x64 attempt 1 failed its unchanged twenty-second initial unpacked page-readiness
 Receipts: `product-run-47149816497.json` and `product-run-47149816497-attempt-2.json`. Earlier smoke-only acceptance is retained separately in [review-47140704475.md](review-47140704475.md).
 
 This scoped milestone does not prove macOS 13, the application's existing UI renderer sandbox, upgrade/rollback, trusted signing or a complete release candidate. macOS 13 remains the user's explicitly deferred real-machine target. M6 still requires its own compatibility results and five targets from the same final source/toolchain and retained tested bytes. No release, tag or main merge has occurred.
+
+A later same-candidate revalidation on `72c16908354f107f72b1828f68781f71013f982ad71774b35bc3a0bb315b557d`, run 47161264086 attempt 1, passes both complete native Linux matrices with 365 bound source paths. Genuine old-A package preparation and retention of the actual tested AppImage bytes also pass separately; this does not grant Linux data-roundtrip acceptance. See [the M6 review](../m6/review-47161264206.md).
