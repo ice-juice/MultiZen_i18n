@@ -2,7 +2,7 @@
 
 本目录提供离线发布计划、更新器元数据派生、GitHub 草稿上传和最终发布 transport，以及待评审的工作流副本。它不创建或移动 tag，不构建产品，不删除或覆盖 Release 资产。
 
-`release-workflow.proposed.yml` 只是评审文件；真实 `.github/workflows/release.yml` 尚未修改。本轮没有运行 GitHub 写入，也没有执行真实产品安装或升级。
+`release-workflow.proposed.yml` 和 `release-workflow.patch` 保留评审副本；根任务已将评审后的流程接入 `.github/workflows/release.yml`。推送 tag 默认只做构建、验收和离线发布计划；草稿及最终发布仍须显式输入授权并满足门禁。本轮没有运行 GitHub 发布写入，也没有执行真实产品更新器升级。
 
 ## 执行顺序与权限
 

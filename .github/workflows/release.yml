@@ -1,137 +1,121 @@
-name: Release
-
-# Triggered by pushing a tag like v0.2.1. The tag value should match the
-# version in apps/desktop/package.json — electron-builder reads from there.
-#
-# workflow_dispatch is supported too, but the jobs only do work when the run's
-# ref is a tag (i.e. re-running a release by dispatching against `vX.Y.Z`).
-# Dispatching against a branch is a no-op, so it can't create a stray public
-# release or an accidental tag.
+# REVIEW COPY ONLY. This file does not activate a GitHub workflow.
+name: Release accepted native candidate
 on:
   push:
-    tags:
-      - "v*"
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      authorize_draft:
+        description: Upload the exact accepted candidate as a draft
+        type: boolean
+        default: false
+      authorize_publish:
+        description: Publish only after all release qualifications pass
+        type: boolean
+        default: false
 
 permissions:
-  contents: write # needed to create GitHub Releases
+  contents: read
+  actions: read
+
+concurrency:
+  group: accepted-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # Create the GitHub Release ONCE, up front. Without this, the three parallel
-  # build jobs each run electron-builder with `releaseType: release`, so they
-  # all POST /releases at nearly the same moment — one wins and the others fail
-  # with HTTP 422 "already_exists", killing that platform's build. Pre-creating
-  # the release means every build just uploads assets into an existing release.
-  prepare-release:
+  preflight:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Create the release if it doesn't exist yet
+      - uses: actions/checkout@v5
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="v$(node -p "require('./apps/desktop/package.json').version")"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists — nothing to create."
-          else
-            # --target is only used if the tag ref doesn't exist yet; on a tag
-            # push the tag already exists and gh attaches the release to it.
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "${TAG#v}" --notes "Build in progress…"
-          fi
-
-  build:
-    needs: prepare-release
-    if: startsWith(github.ref, 'refs/tags/v')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Build each macOS arch on a runner of THAT arch so the native
-          # better-sqlite3 .node is compiled for the right architecture. A single
-          # arm64 runner (macos-latest) building both archs shipped the arm64
-          # binary inside the x64 app → Intel Macs crashed on startup (no window).
-          # macos-15-intel is the last free GitHub-hosted Intel (x86_64) image —
-          # macos-13 was retired 2025-12-04. Intel Actions support ends ~Aug 2027;
-          # after that, revisit (universal2 build / self-hosted / drop Intel).
-          - os: macos-15-intel # Intel runner → x64 native module
-            script: build:mac:x64:publish
-          - os: macos-14 # Apple-silicon runner → arm64 native module
-            script: build:mac:arm64:publish
-          - os: windows-latest
-            script: build:win:publish
-          - os: ubuntu-latest
-            script: build:linux:publish
-
-    runs-on: ${{ matrix.os }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v5
+          GIT_DEFAULT_HASH: sha256
         with:
-          node-version: "24"
-          # setup-node@v5 enables package-manager caching by default, which runs
-          # the global Yarn 1.x before Corepack is activated and chokes on the
-          # project's "packageManager": "yarn@4.5.0". We cache Yarn ourselves
-          # below, so turn it off.
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require exact existing tag, version, source and committed publisher
+        run: python3 scripts/xray-cross-platform/m6/publish/publish.py preflight
+
+  native-desktop:
+    needs: preflight
+    uses: ./.github/workflows/xray-product.yml
+    with:
+      require_release_receipt: true
+
+  native-linux:
+    needs: preflight
+    uses: ./.github/workflows/xray-linux-product.yml
+    with:
+      require_release_receipt: true
+      appimage_mode: dual-browser
+
+  accepted-candidate:
+    needs: [preflight, native-desktop, native-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
           package-manager-cache: false
-
-      - name: Enable Corepack (Yarn 4)
+      - name: Install only locked metadata tools; no native rebuild
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Download this exact run and attempt through the existing authenticated intake
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/xray-cross-platform/m6/intake-native-artifacts.py --output "$RUNNER_TEMP/xray-intake"
+      - name: Assemble the five accepted native bundles without changing payload bytes
         run: |
-          corepack enable
-          corepack prepare yarn@4.5.0 --activate
-
-      - name: Cache Yarn
-        uses: actions/cache@v5
+          python3 scripts/xray-cross-platform/m6/release/assemble.py \
+            --target "win32-x64=$RUNNER_TEMP/xray-intake/targets/win32-x64" \
+            --target "darwin-arm64=$RUNNER_TEMP/xray-intake/targets/darwin-arm64" \
+            --target "darwin-x64=$RUNNER_TEMP/xray-intake/targets/darwin-x64" \
+            --target "linux-x64=$RUNNER_TEMP/xray-intake/targets/linux-x64" \
+            --target "linux-arm64=$RUNNER_TEMP/xray-intake/targets/linux-arm64" \
+            --output "$RUNNER_TEMP/xray-release"
+      - name: Derive and verify the fourteen-asset updater plan
+        run: |
+          python3 scripts/xray-cross-platform/m6/publish/publish.py plan \
+            --root "$RUNNER_TEMP/xray-release" --intake "$RUNNER_TEMP/xray-intake"
+      - name: Upload or resume the exact draft after explicit authorization
+        if: github.event_name == 'workflow_dispatch' && inputs.authorize_draft && !inputs.authorize_publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/xray-cross-platform/m6/publish/publish.py draft --authorize-draft \
+            --root "$RUNNER_TEMP/xray-release" --intake "$RUNNER_TEMP/xray-intake" \
+            > "$RUNNER_TEMP/xray-release/publication-result.json"
+      - name: Publish only with explicit authorization and complete release qualification
+        if: github.event_name == 'workflow_dispatch' && inputs.authorize_publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/xray-cross-platform/m6/publish/publish.py promote --authorize-publish \
+            --root "$RUNNER_TEMP/xray-release" --intake "$RUNNER_TEMP/xray-intake" \
+            > "$RUNNER_TEMP/xray-release/publication-result.json"
+      - name: Retain the publication plan and exact remote verification result
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
+          name: xray-publication-audit-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: warn
           path: |
-            ~/.yarn/berry/cache
-            .yarn/cache
-          key: yarn-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
-          restore-keys: |
-            yarn-${{ runner.os }}-
-
-      - name: Install dependencies
-        run: yarn install --immutable
-
-      - name: Build & publish
-        env:
-          # electron-builder uploads assets to the pre-created Release.
-          # Provided automatically by Actions.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Skip mac code signing / notarization — open-source MVP runs
-          # unsigned. Users get a Gatekeeper warning on first launch.
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: yarn workspace @multizen/desktop ${{ matrix.script }}
-
-  # The release starts with a placeholder body. Once the builds finish, generate
-  # a grouped changelog from Conventional Commits since the previous tag and set
-  # it as the release notes. Runs on tag pushes even if a build failed (so the
-  # notes + succeeded platforms still land), just not when the run is cancelled.
-  release-notes:
-    needs: build
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0 # full history + tags so we can diff against the previous tag
-
-      - name: Generate & set release notes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          notes="$(bash scripts/release-notes.sh "${GITHUB_REF_NAME}")"
-          if [ -z "$notes" ]; then
-            echo "No conventional commits found for ${GITHUB_REF_NAME}; leaving notes as-is."
-            exit 0
-          fi
-          printf '%s\n' "$notes"
-          gh release edit "${GITHUB_REF_NAME}" --notes "$notes"
+            ${{ runner.temp }}/xray-intake/intake.json
+            ${{ runner.temp }}/xray-release/candidate.json
+            ${{ runner.temp }}/xray-release/aggregate.json
+            ${{ runner.temp }}/xray-release/publish/
+            ${{ runner.temp }}/xray-release/publication-result.json
