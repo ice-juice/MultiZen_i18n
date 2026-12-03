@@ -1,0 +1,78 @@
+{
+  "status": "FAIL",
+  "platformKey": "darwin-arm64",
+  "sourceCommit": "20acd8dfe4563ad5c7c82abeaecac91147994911e940d2be3cc1d620a4d97af7",
+  "runId": "47050083401",
+  "runAttempt": "1",
+  "checks": [
+    {
+      "name": "same frozen source and commit",
+      "passed": true
+    },
+    {
+      "name": "exact tools and private ABI inputs unchanged",
+      "passed": true
+    },
+    {
+      "name": "all bounded phases executed successfully",
+      "passed": false,
+      "errorType": "AssertionError",
+      "error": "A required phase failed or was not executed"
+    },
+    {
+      "name": "same app and resources across every product phase",
+      "passed": false,
+      "errorType": "AssertionError",
+      "error": "Product phase bindings differ"
+    },
+    {
+      "name": "engine metadata authorization scope and child environment",
+      "passed": true
+    },
+    {
+      "name": "real isolated build, native module guard and package receipts",
+      "passed": true
+    },
+    {
+      "name": "actual product startup, storage, ABI and normal exit",
+      "passed": true
+    },
+    {
+      "name": "private real Electron component and exact package Xray",
+      "passed": true
+    },
+    {
+      "name": "actual ready-phase faults and independent witnesses",
+      "passed": true
+    },
+    {
+      "name": "fresh system-route browser engines and immutable inventory",
+      "passed": false,
+      "errorType": "FileNotFoundError",
+      "error": "[Errno 2] No such file or directory: '<repo>/scripts/xray-cross-platform/m4/.runtime/product-ci-47050083401-1/darwin-arm64/engines/engine-cache.json'"
+    },
+    {
+      "name": "actual two-engine product routes and fail closed",
+      "passed": false,
+      "errorType": "FileNotFoundError",
+      "error": "[Errno 2] No such file or directory: '<repo>/scripts/xray-cross-platform/evidence/m4/product-ci/darwin-arm64/product/product.json'"
+    },
+    {
+      "name": "actual three-instance six-browser shared matrix",
+      "passed": false,
+      "errorType": "FileNotFoundError",
+      "error": "[Errno 2] No such file or directory: '<repo>/scripts/xray-cross-platform/evidence/m4/product-ci/darwin-arm64/shared/shared.json'"
+    },
+    {
+      "name": "same DMG and ZIP installed product after browser matrices",
+      "passed": true
+    }
+  ],
+  "scope": "Actual product with DMG/ZIP task-directory installation on macOS; unpacked product on Windows. Full M4 remains separate.",
+  "limitations": [
+    "NSIS installation, upgrade/rollback and minimum OS remain unverified; macOS directory installation does not prove Gatekeeper trust",
+    "Controlled peers and task-owned engines; no user settings or profiles reused",
+    "Test certificate trust is confined to disposable fixtures; system TLS and sandbox remain enabled",
+    "Browser main identities and published control ports are inspected; renderer/GPU descendants rely on production driver lifecycle"
+  ]
+}

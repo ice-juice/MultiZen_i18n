@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_NATIVE_PACKAGING_FIXTURE",
+  "platformKey": "darwin-arm64",
+  "startedAtUtc": "2026-12-03T04:48:06.474Z",
+  "checks": [
+    {
+      "name": "real builder copied exactly five verified target resources",
+      "passed": true
+    },
+    {
+      "name": "real Electron outer and nested signatures verify strictly",
+      "passed": true
+    },
+    {
+      "name": "one changed manifest whitespace byte breaks the outer seal while inner digests still match",
+      "passed": true,
+      "changedBytes": 1
+    },
+    {
+      "name": "packaged Electron starts and verifies actual resource digests and native host identity",
+      "passed": true,
+      "runtime": {
+        "status": "PASS_PACKAGED_ELECTRON_FIXTURE",
+        "electron": "33.4.11",
+        "platformKey": "darwin-arm64",
+        "packaged": true
+      }
+    }
+  ],
+  "scope": "Real Electron 33.4.11 packaging/signing fixture with actual Xray resources; no main application, database, browser routing or installation acceptance",
+  "runtime": {
+    "schemaVersion": 2,
+    "platformKey": "darwin-arm64",
+    "version": "26.11.9",
+    "sourceCommit": "56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9",
+    "sourceManifestSha256": "565704b547bf9141a5478de855444d35b53fc9b197b18113e0c4e396adfe3d3f",
+    "core": {
+      "file": "xray",
+      "sha256": "ad32b46bf992ec9142b089de53065c263cc3b9f9988022c02d85fea42113c5e9",
+      "upstreamSha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2"
+    },
+    "host": {
+      "file": "xray-host",
+      "sha256": "f95a57fa54f439e9aec1adc4185ac62fce03e82def3e21552001694473751d0c",
+      "protocolVersion": 2
+    },
+    "entryProtocol": "http",
+    "signing": {
+      "mode": "ad-hoc"
+    }
+  },
+  "resourceDirectory": "apps/desktop/release/xray-packaging-fixtures/568b8b7a-778d-435f-abe0-cc3a76ac0f50/output/mac-arm64/Xray Packaging Fixture.app/Contents/Resources/xray",
+  "packageReceipt": "apps/desktop/release/xray-staging/entry-ef5b9df2-0be5-48da-b893-09f57f1a3ab8/darwin-arm64/package-receipt.json",
+  "finishedAtUtc": "2026-12-03T04:48:38.462Z",
+  "fixtureDirectory": "apps/desktop/release/xray-packaging-fixtures/568b8b7a-778d-435f-abe0-cc3a76ac0f50"
+}

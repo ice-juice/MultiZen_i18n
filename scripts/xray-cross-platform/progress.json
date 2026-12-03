@@ -50,7 +50,7 @@
         "M2"
       ],
       "gatePassed": true,
-      "work": "Runtime adapter integration and platform-aware UI; native integration acceptance pending M2",
+      "work": "Runtime adapter integration and platform-aware UI; five native targets accepted",
       "evidence": "evidence/m3/ci-runs/47033572392/verified-downloads.json"
     },
     {
@@ -64,7 +64,7 @@
     },
     {
       "id": "M5",
-      "status": "not_started",
+      "status": "preparation",
       "dependsOn": [
         "M3"
       ]
@@ -176,9 +176,9 @@
     ],
     "gatePassed": true,
     "latestMacFindings": [
-      "All non-relay gates pass",
-      "Faulted host remains unreaped by Python harness, native inspection correctly returns unknown",
-      "Darwin AF_UNIX send low-water mark exceeds controlled peer receive capacity; candidate explicitly sets and reads back one byte"
+      "All native host, relay, adapter and unit gates passed on both Macs",
+      "Test parent explicitly reaps its owned host before identity inspection; unknown remains a failure",
+      "Darwin UDS SO_SNDLOWAT=1 removes the reproduced small-receive-buffer stall"
     ],
     "evidence": "evidence/m2/ci-runs/47033572361/verified-downloads.json",
     "sourceBinding": "evidence/m2/ci-runs/47033572361/source-binding-review.json",
@@ -199,5 +199,60 @@
     "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572392",
     "evidence": "evidence/m3/ci-runs/47033572392/verified-downloads.json",
     "sourceBinding": "evidence/m3/ci-runs/47033572392/source-binding-review.json"
+  },
+  "m4": {
+    "status": "IN_PROGRESS",
+    "packagingMechanisms": {
+      "firstRunId": 47036489815,
+      "firstCiCommit": "75ff0b12edbab359d3b58c4a3b9312408b2561335be97b6815ef26f1def2ded5",
+      "evidence": "evidence/m4/packaging-ci-runs/47037806063/verified-downloads.json",
+      "firstResults": {
+        "win32-x64": "PASS_M4_PACKAGING_MECHANISMS",
+        "darwin-arm64": "FAIL_PRE_SIGNING_FILE_VALIDATION"
+      },
+      "nextCiCommit": "56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9",
+      "correction": "Builder child explicitly disables CI hardlink optimization; runtime nlink checks stay strict",
+      "status": "PASS_MAC_ARM64_AND_WINDOWS_MECHANISMS",
+      "runId": 47037806063,
+      "ciCommit": "56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9",
+      "sourceBinding": "evidence/m4/packaging-ci-runs/47037806063/source-binding-review.json",
+      "revalidateFinalEntryRequired": true
+    },
+    "windowsProductPackage": "PASS_LOCAL3_PACKAGE_ENTRY_SMOKE_AND_28_BINDING_NATIVE_ISOLATION",
+    "windowsElectronComponentChecks": 7,
+    "productGatePassed": false,
+    "actualProductCi": {
+      "runId": 47050083401,
+      "ciCommit": "20acd8dfe4563ad5c7c82abeaecac91147994911e940d2be3cc1d620a4d97af7",
+      "status": "FAIL_WINDOWS_TEST_FIXTURE_AND_MAC_BROWSER_RELEASE_DISCOVERY",
+      "evidence": "evidence/m4/product-ci-runs/47050083401/verified-downloads.json",
+      "sourceBinding": "evidence/m4/product-ci-runs/47050083401/source-binding-review.json",
+      "macSmokeChecks": 3,
+      "macComponentChecks": 7,
+      "macReadyFaultChecks": 5,
+      "macDmgZipDirectoryInstallation": "PASS",
+      "browserMatricesExecuted": false,
+      "windowsProductExecuted": false,
+      "previousRunId": 47042351097
+    },
+    "windowsProductMatrix": {
+      "status": "FAIL_FIREFOX_UNKNOWN_PID_OBSERVATION",
+      "evidence": "m4/product/evidence/windows-product-final.json",
+      "preparationExceeded900SecondBudget": true,
+      "positiveChecksBeforeFailure": 6,
+      "fix": "OS direct-child identity observation; targeted diagnostic passed, full CI pending"
+    },
+    "pendingProductCi": {
+      "runId": 47053421327,
+      "ciCommit": "de780702dcacb879947d5e1a5e776dcfb970b84dccf7a5872809d4f1a8b28dd1",
+      "status": "IN_PROGRESS",
+      "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47053421327",
+      "scope": "Mac DMG/ZIP and Windows NSIS installation, ready faults, native double-browser matrices; bounded historical public browser discovery"
+    }
+  },
+  "m5": {
+    "status": "PREPARATION_ONLY",
+    "nativeProductGatePassed": false,
+    "linuxPlan": "m5/linux/README.md"
   }
 }

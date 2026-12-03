@@ -1,0 +1,30 @@
+F.............................
+======================================================================
+FAIL: test_app_inventory_rejects_escaping_symlink (__main__.InstallationGuards.test_app_inventory_rejects_escaping_symlink)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "D:\a\MultiZen_i18n\MultiZen_i18n\scripts\xray-cross-platform\m4\installation\run-macos.py", line 85, in visit
+    try: resolved = path.resolve(strict=True)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\hostedtoolcache\windows\Python\3.12.10\x64\Lib\pathlib.py", line 1240, in resolve
+    s = self._flavour.realpath(self, strict=strict)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen ntpath>", line 727, in realpath
+OSError: [WinError 123] The filename, directory name, or volume label syntax is incorrect: 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m4\\installation\\.runtime\\logic-2rbj6trj\\MultiZen.app\\link'
+
+During handling of the above exception, another exception occurred:
+
+RuntimeError: APP_DANGLING_OR_CYCLIC_SYMLINK
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "D:\a\MultiZen_i18n\MultiZen_i18n\scripts\xray-cross-platform\m4\installation\test_installation.py", line 112, in test_app_inventory_rejects_escaping_symlink
+    with self.assertRaisesRegex(RuntimeError, 'APP_SYMLINK_ESCAPE'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "APP_SYMLINK_ESCAPE" does not match "APP_DANGLING_OR_CYCLIC_SYMLINK"
+
+----------------------------------------------------------------------
+Ran 30 tests in 0.155s
+
+FAILED (failures=1)

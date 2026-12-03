@@ -19,12 +19,14 @@ root = Path(__file__).resolve().parent
 receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
 run_id, commit = receipt['runId'], receipt['sourceCommit']
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1', 'm2', 'm3')
+assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
 rows, seen = [], set()
-destination = root / 'evidence' / ('ci-runs' if phase == 'm0' else phase + '/ci-runs') / str(run_id)
+evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
+                  'm4-product': 'm4/product-ci-runs'}.get(phase, phase + '/ci-runs')
+destination = root / 'evidence' / evidence_group / str(run_id)
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
@@ -105,6 +107,16 @@ for artifact in receipt['artifacts']:
                      'protocolStatus': protocols.get('status'),
                      'protocolPassed': sum(check.get('passed') is True for check in protocols.get('checks', [])),
                      'cleanupErrors': protocols.get('cleanupErrors'), 'sqlite': report('sqlite-load.json')}
+    if phase == 'm4-packaging':
+        fixture = report('native-packaging.json')
+        row['m4Packaging'] = {'fixtureStatus': fixture.get('status'),
+                              'passed': sum(check.get('passed') is True for check in fixture.get('checks', [])),
+                              'candidate': report('candidate.json'),
+                              'scope': 'Package/signature mechanisms only; full M4 product gate remains separate'}
+    if phase == 'm4-product':
+        row['m4Product'] = {'candidate': report('candidate.json'),
+                            'commands': report('commands.json'),
+                            'scope': 'Actual unpacked product only; installation and full M4 gate remain separate'}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)

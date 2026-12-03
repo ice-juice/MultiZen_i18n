@@ -8,6 +8,7 @@ import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/pro
 import { join } from "node:path";
 import { promisify } from "node:util";
 import extract from "extract-zip";
+import { resolvePublicCloakBrowserManifest, type CloakBrowserReleaseEvidence } from "./CloakBrowserReleaseResolver";
 
 /**
  * Extract a zip or tar.gz archive preserving all attributes the OS cares
@@ -64,25 +65,12 @@ interface BootstrapEvents {
   status: (status: ChromiumStatus) => void;
 }
 
-// /releases (not /releases/latest) — CloakBrowser ships per-platform
-// builds at different cadences (Linux/Win on 146.x, macOS still on 145.x).
-// We walk newest → oldest looking for the first release that has an
-// asset for the current platform.
-const CLOAKBROWSER_API = "https://api.github.com/repos/CloakHQ/CloakBrowser/releases?per_page=30";
-
-interface CloakBrowserAsset {
-  name: string;
-  browser_download_url: string;
-}
-interface CloakBrowserRelease {
-  tag_name: string;
-  assets: CloakBrowserAsset[];
-}
-
 export interface BrowserDownloadManifest {
   version: string;
   url: string;
   sha256?: string;
+  /** Present for a fresh public-channel resolution; exposes historical age. */
+  release?: CloakBrowserReleaseEvidence;
 }
 
 /**
@@ -108,6 +96,7 @@ export class ChromiumBootstrap extends EventEmitter {
   private ensureInFlight: Promise<ChromiumStatus> | null = null;
   private readonly cacheDir: string;
   private readonly engine: BrowserEngine;
+  private resolvedRelease: CloakBrowserReleaseEvidence | undefined;
 
   constructor(opts: BootstrapOptions = {}) {
     super();
@@ -139,6 +128,11 @@ export class ChromiumBootstrap extends EventEmitter {
    */
   getEngine(): BrowserEngine {
     return this.engine;
+  }
+
+  /** Fresh resolution evidence; undefined when ensure() only reused a cache. */
+  getResolvedRelease(): CloakBrowserReleaseEvidence | undefined {
+    return this.resolvedRelease ? { ...this.resolvedRelease } : undefined;
   }
 
   /**
@@ -245,6 +239,7 @@ export class ChromiumBootstrap extends EventEmitter {
   }
 
   private async doEnsure(): Promise<ChromiumStatus> {
+    this.resolvedRelease = undefined;
     await mkdir(this.cacheDir, { recursive: true });
 
     // Cached version available?
@@ -689,38 +684,10 @@ export class ChromiumBootstrap extends EventEmitter {
   // ─── CloakBrowser-specific resolvers ────────────────────────────────
 
   private async fetchCloakBrowserManifest(): Promise<BrowserDownloadManifest> {
-    const res = await appFetch(CLOAKBROWSER_API, {
-      headers: { accept: "application/vnd.github+json" },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      await res.body?.cancel().catch(()=>{});
-      throw new Error(`HTTP ${res.status} fetching CloakBrowser releases`);
-    }
-    const releases = (await res.json()) as CloakBrowserRelease[];
-    if (!Array.isArray(releases) || releases.length === 0) {
-      throw new Error("CloakBrowser releases list is empty");
-    }
-    const assetName = cloakBrowserAssetName();
-    // Walk newest → oldest, return first release that has our platform's
-    // asset. Releases are listed sorted by created_at desc by GitHub.
-    for (const release of releases) {
-      const asset = release.assets.find((a) => a.name === assetName);
-      if (asset) {
-        const sums = release.assets.find((a) => a.name === "SHA256SUMS");
-        return {
-          // Tags look like "chromium-v146.0.7680.177.4" — strip prefix.
-          version: release.tag_name.replace(/^chromium-v?|^v/, ""),
-          url: asset.browser_download_url,
-          sha256: sums
-            ? await fetchCloakBrowserSha256(sums.browser_download_url, assetName)
-            : undefined,
-        };
-      }
-    }
-    throw new Error(
-      `No CloakBrowser release has asset ${assetName}. Latest tag: ${releases[0]?.tag_name ?? "?"}`,
-    );
+    this.resolvedRelease = undefined;
+    const manifest = await resolvePublicCloakBrowserManifest(appFetch, cloakBrowserAssetName());
+    this.resolvedRelease = manifest.release;
+    return manifest;
   }
 
   private async locateCloakBrowserBinary(rootDir: string): Promise<string | null> {
@@ -859,22 +826,6 @@ function cloakBrowserAssetName(): string {
   return process.arch === "arm64"
     ? "cloakbrowser-linux-arm64.tar.gz"
     : "cloakbrowser-linux-x64.tar.gz";
-}
-
-async function fetchCloakBrowserSha256(sumsUrl: string, assetName: string): Promise<string> {
-  const res = await appFetch(sumsUrl, { signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) {
-    await res.body?.cancel().catch(()=>{});
-    throw new Error(`HTTP ${res.status} fetching CloakBrowser SHA256SUMS`);
-  }
-  const text = await res.text();
-  for (const line of text.split(/\r?\n/)) {
-    const [hash, name] = line.trim().split(/\s+/, 2);
-    if (hash && name?.replace(/^\*/, "") === assetName && /^[a-f0-9]{64}$/i.test(hash)) {
-      return hash.toLowerCase();
-    }
-  }
-  throw new Error(`CloakBrowser SHA256SUMS has no checksum for ${assetName}`);
 }
 
 /**
