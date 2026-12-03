@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 
-from acceptance import NativeHost, ROOT, digest, local_400, need, wait_reclaimed
+from acceptance import NativeHost, ROOT, digest, local_400, need, wait_reclaimed, reclamation_snapshot
 
 
 def fnv64(payload):
@@ -64,16 +64,39 @@ def record_matches(path, mode, payload):
     return wanted
 
 
-def round_trip(owner, payload, mode=b'C', stream=None):
+def round_trip(owner, payload, mode=b'C', stream=None, progress=None):
     owned = stream is None
     stream = stream or socket.create_connection(('127.0.0.1', owner.port), timeout=15)
     try:
-        stream.sendall(mode + payload)
+        if progress is None:
+            stream.sendall(mode + payload)
+        else:
+            progress.update(phase='upload', uploadBytes=0, responseBytes=0)
+            frame = mode + payload
+            while progress['uploadBytes'] < len(frame):
+                sent = stream.send(frame[progress['uploadBytes']:progress['uploadBytes'] + 65536])
+                need(sent > 0, 'UPLOAD_ZERO_WRITE')
+                progress['uploadBytes'] += sent
+                progress['lastProgressAt'] = time.monotonic()
         stream.shutdown(socket.SHUT_WR)
+        if progress is not None:
+            progress['phase'] = 'response_header'
         size = struct.unpack('!I', exact(stream, 4))[0]
         need(size == len(payload), 'RESPONSE_LENGTH_MISMATCH')
-        received = exact(stream, size)
+        if progress is None:
+            received = exact(stream, size)
+        else:
+            progress['phase'] = 'download'
+            received = bytearray()
+            while len(received) < size:
+                block = stream.recv(min(65536, size - len(received)))
+                need(block, 'RESPONSE_EARLY_EOF')
+                received.extend(block)
+                progress['responseBytes'] = len(received)
+                progress['lastProgressAt'] = time.monotonic()
         need(received == payload and stream.recv(1) == b'', 'RESPONSE_PAYLOAD_OR_FIN_MISMATCH')
+        if progress is not None:
+            progress['phase'] = 'complete'
         return {'bytes': size, 'sha256': hashlib.sha256(received).hexdigest()}
     finally:
         if owned:
@@ -157,21 +180,32 @@ def run_case(name, host, fixture):
                 stream = socket.create_connection(('127.0.0.1', owner.port), timeout=20)
                 streams.append(stream)
                 stream.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+                stream.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                progress = {'phase': 'created', 'uploadBytes': 0, 'responseBytes': 0}
+                transfer_started = time.monotonic()
                 def exchange():
                     try:
-                        answers.append(round_trip(owner, payload, b'B', stream))
+                        answers.append(round_trip(owner, payload, b'B', stream, progress))
                     except Exception as error:
                         errors.append(repr(error))
                 worker = threading.Thread(target=exchange, daemon=True)
                 worker.start()
                 peak, probes = start_rss, 0
-                deadline = time.monotonic() + 25
+                deadline = transfer_started + 20
                 while worker.is_alive() and time.monotonic() < deadline:
                     peak = max(peak, rss_kib(owner.process.pid))
                     local_400(owner.port)
                     probes += 1
                     worker.join(timeout=.02)
-                need(not worker.is_alive() and not errors and len(answers) == 1, 'BACKPRESSURE_TRANSFER_FAILED:' + str(errors))
+                details['transfer'] = {key: value for key, value in progress.items() if key != 'lastProgressAt'}
+                details['transfer'].update(elapsedMs=round((time.monotonic() - transfer_started) * 1000, 3),
+                                           sndbuf=stream.getsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF),
+                                           tcpNoDelay=stream.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY),
+                                           lastProgressMs=round((progress.get('lastProgressAt', transfer_started) - transfer_started) * 1000, 3),
+                                           fixtureRecords=fixture_records(report_path), errors=errors)
+                if worker.is_alive() or errors or len(answers) != 1:
+                    stream.close();worker.join(timeout=1)
+                    raise RuntimeError('BACKPRESSURE_TRANSFER_FAILED:' + json.dumps(details['transfer']))
                 need(peak < 32 * 1024, 'HOST_MEMORY_UNBOUNDED')
                 details.update(response=answers[0], fixture=record_matches(report_path, 'B', payload),
                                rssStartKiB=start_rss, rssPeakKiB=peak, concurrentControlProbes=probes)
@@ -219,8 +253,15 @@ def run_case(name, host, fixture):
                     role = name.split('_')[1]
                     need(owner.prepared[role], 'MISSING_TARGET_ROLE')
                     os.kill(owner.prepared[role]['pid'], signal.SIGKILL)
-                wait_for(lambda: active_closed(stream), 'ACTIVE_CONNECTION_SURVIVED', 5)
-                need(wait_reclaimed(owner), 'ACTOR_OR_ENTRY_SURVIVED')
+                wait_for(lambda: active_closed(stream), 'ACTIVE_CONNECTION_SURVIVED', max(.01, started + 5 - time.monotonic()))
+                details['connectionClosedMs'] = round((time.monotonic() - started) * 1000, 3)
+                details['beforeClientClose'] = reclamation_snapshot(owner)
+                # EOF/RST proves the host side closed. Release the test client's
+                # remaining half before testing reuse of this same TCP port.
+                stream.close()
+                reclaimed = wait_reclaimed(owner, since=started, deadline=started + 5)
+                details['reclamation'] = owner.reclamation
+                need(reclaimed, 'ACTOR_OR_ENTRY_SURVIVED:' + json.dumps(details))
                 details['faultCleanupMs'] = round((time.monotonic() - started) * 1000, 3)
                 need(details['faultCleanupMs'] < 5000, 'FAULT_DEADLINE_EXCEEDED')
             elif name == 'wrong_peer_replaced_socket':

@@ -143,21 +143,46 @@ class NativeHost:
         need(not self.thread.is_alive() and self.reader_error is None, 'PROTOCOL_READER_FAILED')
 
 
-def wait_reclaimed(owner):
-    deadline = time.monotonic() + 5
+def reclamation_snapshot(owner):
+    roles = {role: owner.inspect(actor)['status'] for role, actor in owner.prepared.items()
+             if role in ('host', 'core', 'guardian') and actor}
+    result = {'roles': roles, 'rolesStopped': all(status in ('missing', 'different', 'same-stopped') for status in roles.values()),
+              'portBindable': owner.port is None, 'bindErrno': None, 'connectErrno': None}
+    if owner.port:
+        try:
+            with socket.socket() as stream:
+                stream.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                stream.bind(('127.0.0.1', owner.port));stream.listen(1)
+                result['portBindable'] = True
+        except OSError as error:
+            result['bindErrno'] = error.errno
+            with socket.socket() as probe:
+                probe.settimeout(.05)
+                result['connectErrno'] = probe.connect_ex(('127.0.0.1', owner.port))
+    return result
+
+
+def wait_reclaimed(owner, since=None, deadline=None):
+    started = time.monotonic() if since is None else since
+    deadline = started + 5 if deadline is None else deadline
+    evidence = {'rolesStoppedMs': None, 'portBindableMs': None, 'firstBindErrno': None, 'lastBindErrno': None, 'checks': 0}
     while time.monotonic() < deadline:
-        if owner.identities_stopped():
-            if owner.port:
-                try:
-                    with socket.socket() as stream:
-                        stream.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                        stream.bind(('127.0.0.1', owner.port))
-                        stream.listen(1)
-                except OSError:
-                    time.sleep(0.01)
-                    continue
+        state = reclamation_snapshot(owner)
+        elapsed = round((time.monotonic() - started) * 1000, 3)
+        evidence.update(state);evidence['checks'] += 1;evidence['elapsedMs'] = elapsed
+        if state['rolesStopped'] and evidence['rolesStoppedMs'] is None:
+            evidence['rolesStoppedMs'] = elapsed
+        if state['portBindable'] and evidence['portBindableMs'] is None:
+            evidence['portBindableMs'] = elapsed
+        if state['bindErrno'] is not None:
+            if evidence['firstBindErrno'] is None:
+                evidence['firstBindErrno'] = state['bindErrno']
+            evidence['lastBindErrno'] = state['bindErrno']
+        owner.reclamation = evidence
+        if state['rolesStopped'] and state['portBindable'] and time.monotonic() <= deadline:
             return True
         time.sleep(0.01)
+    owner.reclamation = evidence
     return False
 
 
