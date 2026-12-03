@@ -23,11 +23,11 @@ function harness() {
     helper:{binary:paths.helper,binarySha256:config.helperSha256,sourceSha256:sources[relative(layout.root,join(layout.here,'mac-keychain-fixture.c')).split('\\').join('/')]}};
   put(paths.environment,environment);
   const original={userDefault:{path:'/login.keychain-db'},effectiveDefault:{path:'/login.keychain-db'},user:[{path:'/login.keychain-db'}],effective:[{path:'/login.keychain-db'}],common:[],system:[],dynamic:[]};
-  const owner={pid:500,start:'1000',uid:501,executable:paths.python},actor={pid:600,start:'2000',uid:501,executable:paths.node};
-  put(paths.original,original);put(paths.journal,{owner,original,actors:{'600:2000':actor},ownedGroups:[600]});
+  const owner={pid:500,start:'1000',uid:501,executable:paths.python},guardian={pid:550,start:'1500',uid:501,executable:paths.python},actor={pid:600,start:'2000',uid:501,executable:paths.node};
+  put(paths.original,original);put(paths.journal,{owner,guardian,original,actors:{'600:2000':actor},ownedGroups:[600]});
   const cleanup={restoreVerified:true,privateKeychainDeletionVerified:true,allOwnedActorsStopped:true,restoredConfiguration:original};
   put(paths.fixture,{status:'FAIL',originalFailure:'must remain unchanged'});put(paths.keychain,Buffer.from('inert private file'));
-  let clock=0,ownerAlive=false,actorAlive=false,pythonCalls=0,gitHead=context.sourceCommit;const calls=[];
+  let clock=0,ownerAlive=false,guardianAlive=false,actorAlive=false,pythonCalls=0,gitHead=context.sourceCommit;const calls=[];
   const enoent=()=>Object.assign(Error('missing simulated file'),{code:'ENOENT'});
   const io={uid:()=>501,node:()=>paths.node,now:()=>clock,workspace:()=>layout.root,server:()=>'https://github.com',
     mkdir:async path=>{dirs.add(path);},realpath:async path=>{if(!files.has(path)&&!dirs.has(path))throw enoent();return path;},
@@ -43,8 +43,8 @@ function harness() {
         assert.ok(files.has(path));return {code:0,stdout:digest(Buffer.concat([Buffer.from('git-object:'),files.get(path)]))+'\n'};
       }
       if(command===paths.helper&&args[0]==='process') {
-        const pid=Number(args[1]),alive=pid===500?ownerAlive:actorAlive;
-        return {code:0,stdout:JSON.stringify(alive?{status:'running',...(pid===500?owner:actor)}:{status:'absent',pid})};
+        const pid=Number(args[1]),alive=pid===500?ownerAlive:pid===550?guardianAlive:actorAlive;
+        return {code:0,stdout:JSON.stringify(alive?{status:'running',...(pid===500?owner:pid===550?guardian:actor)}:{status:'absent',pid})};
       }
       if(command===paths.python){assert.deepEqual(args,['-B',join(layout.here,'mac-keychain-lease.py'),'recover',paths.config]);pythonCalls++;
         put(paths.cleanup,cleanup);files.delete(paths.keychain);return {code:0,stdout:''};}
@@ -53,7 +53,7 @@ function harness() {
       assert.fail('Unexpected command: '+command);
     }};
   return {context,layout,run,paths,files,put,get,io,calls,config,environment,cleanup,original,
-    pythonCalls:()=>pythonCalls,setClock:value=>{clock=value;},setOwnerAlive:value=>{ownerAlive=value;},setActorAlive:value=>{actorAlive=value;},setGitHead:value=>{gitHead=value;}};
+    pythonCalls:()=>pythonCalls,setClock:value=>{clock=value;},setOwnerAlive:value=>{ownerAlive=value;},setGuardianAlive:value=>{guardianAlive=value;},setActorAlive:value=>{actorAlive=value;},setGitHead:value=>{gitHead=value;}};
 }
 
 test('absent environment is NOT_REQUIRED and cannot upgrade the original fixture failure',async()=>{
@@ -87,9 +87,15 @@ test('only fixed Python recovery with rechecked native restoration/deletion/acto
   const h=harness(),oldFixture=h.files.get(h.paths.fixture);const report=await recoverFixture(h.context,h.io);
   assert.equal(report.status,'PASS_INDEPENDENT_KEYCHAIN_RECOVERY');assert.equal(h.pythonCalls(),1);assert.deepEqual(h.files.get(h.paths.fixture),oldFixture);
   assert.equal(report.originalConfigurationVerified,true);assert.equal(report.privateKeychainAbsenceVerified,true);assert.equal(report.ownedActorsStoppedVerified,true);
+  assert.equal(report.guardianStoppedVerified,true);
   assert.equal(report.actorObservations.length,1);assert.equal(h.get(h.paths.recovery).status,report.status);
   assert.deepEqual(fixedRecoveryInvocation(h.config,300000),{command:h.paths.python,args:['-B',join(h.layout.here,'mac-keychain-lease.py'),'recover',h.paths.config],timeout:300000});
   assert.throws(()=>fixedRecoveryInvocation(h.config,300001));assert.throws(()=>fixedRecoveryInvocation(h.config,0));
+});
+test('a live independent guardian prevents competing recovery and cannot be omitted from cleanup',async()=>{
+  const h=harness();h.setGuardianAlive(true);
+  await assert.rejects(recoverFixture(h.context,h.io),/REFUSE_RECOVERY_WHILE_GUARDIAN_RUNNING/);
+  assert.equal(h.pythonCalls(),0);assert.equal(h.get(h.paths.recovery).status,'FAIL_CLEANUP_UNKNOWN');
 });
 test('a false cleanup success with a surviving actor cannot earn PASS',async()=>{
   const h=harness();h.setActorAlive(true);await assert.rejects(recoverFixture(h.context,h.io),/OWNED_ACTOR_STILL_RUNNING/);

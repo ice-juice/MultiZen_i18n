@@ -94,6 +94,10 @@ export async function recoverFixture(context,io=recoveryIo) {
       assert.ok(['running','absent'].includes(value.status));if(value.status==='running')assert.match(value.start,/^[1-9][0-9]*$/);return value;};
     report.ownerObservation=await observe(owner);
     assert.ok(report.ownerObservation.status==='absent'||report.ownerObservation.start!==owner.start,'REFUSE_RECOVERY_WHILE_OWNER_RUNNING');
+    const guardian=journal.guardian;assert.ok(guardian&&Number.isSafeInteger(guardian.pid)&&guardian.pid>1);
+    assert.match(guardian.start,/^[1-9][0-9]*$/);assert.equal(guardian.uid,config.uid);assert.equal(guardian.executable,config.pythonExecutable);
+    report.guardianObservation=await observe(guardian);
+    assert.ok(report.guardianObservation.status==='absent'||report.guardianObservation.start!==guardian.start,'REFUSE_RECOVERY_WHILE_GUARDIAN_RUNNING');
     try{checkCleanup(await record(join(run,'cleanup.json'),true),original);}catch(error){if(error.code!=='ENOENT')throw Error('RECOVERY_PREVIOUS_CLEANUP_FAILED');}
     report.runDirectory=run;report.environmentSha256=environmentHash;report.configSha256=environment.configSha256;report.helperSha256=config.helperSha256;report.sourceSha256=sourceBytes;
     const invocation=fixedRecoveryInvocation(config,remaining());report.recoveryInvoked=true;
@@ -111,10 +115,13 @@ export async function recoverFixture(context,io=recoveryIo) {
     for(const line of listing.trim().split('\n').filter(Boolean)){assert.match(line.trim(),/^\d+\s+\d+\s+\d+$/);const [pid,pgid,uid]=line.trim().split(/\s+/).map(Number);
       assert.ok(!(groups.has(pgid)&&uid===config.uid),'RECOVERY_PRIVATE_GROUP_STILL_OCCUPIED:'+pid);}
     const restored=JSON.parse(await command(binding.helper,['snapshot',join(run,'config.plist')],20000));assert.deepEqual(restored,original,'RECOVERY_ORIGINAL_CONFIGURATION_NOT_RESTORED');
+    assert.deepEqual(journal.guardian,guardian,'RECOVERY_GUARDIAN_IDENTITY_CHANGED');
+    report.guardianFinalObservation=await observe(guardian);
+    assert.ok(report.guardianFinalObservation.status==='absent'||report.guardianFinalObservation.start!==guardian.start,'RECOVERY_GUARDIAN_STILL_RUNNING');
     try{await timed(io.lstat(config.keychainPath));throw Error('RECOVERY_PRIVATE_KEYCHAIN_STILL_PRESENT');}catch(error){if(error.code!=='ENOENT')throw error;}
     assert.equal(digest(await bytes(environmentPath,true)),environmentHash);assert.equal(digest(await bytes(binding.configPath,true)),configHash);
     assert.equal(digest(await bytes(binding.helper)),config.helperSha256);for(const [name,hash]of Object.entries(sourceBytes))assert.equal(digest(await bytes(join(root,name))),hash);
-    report.cleanup=cleanup;report.originalConfigurationVerified=true;report.privateKeychainAbsenceVerified=true;report.ownedActorsStoppedVerified=true;
+    report.cleanup=cleanup;report.originalConfigurationVerified=true;report.privateKeychainAbsenceVerified=true;report.ownedActorsStoppedVerified=true;report.guardianStoppedVerified=true;
     report.status='PASS_INDEPENDENT_KEYCHAIN_RECOVERY';return report;
   }catch(error){report.error=String(error.message).slice(0,2000);report.status='FAIL_CLEANUP_UNKNOWN';throw error;}
   finally{let timer;try{await Promise.race([io.writeFile(output,JSON.stringify(report,null,2)+'\n',{mode:0o600}),

@@ -17,7 +17,7 @@
     "pythonSyntax": "PASS",
     "entryImportsWithoutNativeActions": "PASS",
     "javascriptRecoveryTests": {
-      "passed": 7,
+      "passed": 8,
       "failed": 0
     }
   },
@@ -90,8 +90,8 @@
     },
     {
       "file": "keychain-fixture-ci.mjs",
-      "bytes": 21331,
-      "sha256": "476331d5b0abacc6c9558601a8333a90d52b042690c42a780484453268e71d20"
+      "bytes": 22134,
+      "sha256": "debe240a02b984f0cf8cf08ea527c263a5324baff624926b2da7abab95bfd4c1"
     },
     {
       "file": "test_keychain_lease.py",
@@ -105,11 +105,11 @@
     },
     {
       "file": "keychain-fixture-ci.test.mjs",
-      "bytes": 10570,
-      "sha256": "9b37e9eea6e8ca67040d0a6654d615335d8301208493ebf133f09da6ed1aa698"
+      "bytes": 11165,
+      "sha256": "a8ed9a892234820f3ab12bc56b7f8075c077d68e66fc08f1ca2e7bdd79ea4733"
     }
   ],
-  "reviewRevision": 2,
+  "reviewRevision": 3,
   "reviewFixes": {
     "workerLaunch": "Durable pending before spawn; fixed Python launcher waits on inherited stdin pipe until exact PID/start/UID/PGID and Python-to-Node transition are durably registered; EOF never starts Node",
     "restoreLock": "LOCK_EX | LOCK_NB with absolute 10 second monotonic deadline; timeout is FAIL_CLEANUP_UNKNOWN_RESTORE_LOCK_TIMEOUT",
@@ -118,7 +118,8 @@
       "mac-keychain-lease.py",
       "test_keychain_lease.py"
     ],
-    "otherDeliveryFilesUnchanged": true
+    "otherDeliveryFilesUnchanged": true,
+    "independentGuardian": "Recovery refuses a live exact guardian, reobserves it after configuration restoration and requires guardianStoppedVerified for PASS"
   },
   "integrationScope": "Root hooks and fixed recovery are implemented; native workflow selects gate-only mode before business acceptance"
 }
