@@ -247,7 +247,7 @@ jobs:
         if: ${{ startsWith(matrix.platform, 'darwin-') && success() && steps.mac_a_gate.outcome == 'success' }}
         timeout-minutes: 3
         run: |
-          node --test scripts/xray-cross-platform/m6/compatibility/posix/roundtrip-contract.test.mjs
+          node --test scripts/xray-cross-platform/m6/compatibility/posix/roundtrip-contract.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/mac-storage-diagnostics.test.mjs
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/compatibility/posix/test_ciphertext.py
       - name: Run genuine Mac A B A B with one account and preserved credentials
         id: mac_roundtrip

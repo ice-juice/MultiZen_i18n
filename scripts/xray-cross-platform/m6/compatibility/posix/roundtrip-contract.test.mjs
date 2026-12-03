@@ -22,7 +22,8 @@ function stages() {
     const supported = plan.xraySupported;
     return { name: plan.name, packageRole: plan.role, package: { appAsarSha256: plan.role, mainSha256: plan.role }, result: 'PASS_POSIX_APPLICATION_STAGE', packageUnchanged: true,
       savedState: state(index > 0), isolation: { userData: 'owned', userDataVerified: true, sessionDataVerified: true, userProfilesReused: false },
-      account: { uid: 501, euid: 501, homeSha256: 'same-owned-account' }, storage: { available: true, platform: 'darwin' }, runtime: { electron: '33.4.11', modules: '130' },
+      account: { uid: 501, euid: 501, homeSha256: 'same-owned-account' }, storage: { available: true, platform: 'darwin', status: 'OBSERVED', requestCount: 1, outcome: 'returned' }, runtime: { electron: '33.4.11', modules: '130' },
+      launchArguments: { args: ['/owned/MultiZen', '--inspect=0', '--remote-debugging-port=0'] }, runtimeStorageSwitches: { mockKeychain: false, passwordStorePresent: false, passwordStoreValue: '' },
       preflight: supported ? { ok: true } : { ok: false, errorCode: 'XRAY_PLATFORM_UNSUPPORTED' },
       unsupportedEnable: supported ? undefined : { ok: false, errorCode: 'XRAY_PLATFORM_UNSUPPORTED' },
       unsupportedObservations: supported ? [] : Array.from({ length: 3 }, () => ({ runtimeRoles: [] })),
@@ -44,6 +45,7 @@ test('same credential digest cannot substitute for traffic, rejection, cleanup o
     v => { v[1].allApplicationActorsStopped.confirmed = false; }, v => { v[2].runtimeRoles.push({ kind: 'host' }); },
     v => { v[2].unsupportedObservations[0].runtimeRoles.push({ kind: 'core' }); }, v => { v[1].storage.available = false; }, v => { v[2].account.uid = 502; },
     v => { v[3].independentAfter.roles[0].start = 'different'; }, v => { v[3].steps.push({ name: 'ipc-xray.saveNode' }); },
+    v => { v[0].storage.status = 'TIMED_OUT'; }, v => { v[1].storage.requestCount = 2; }, v => { v[2].runtimeStorageSwitches.mockKeychain = true; },
     v => { v[3].ciphertext.credentials[0].ciphertextSha256 = 'unexpected-rewrite-in-no-edit-scenario'; }]) {
     const value = stages(); change(value); assert.throws(() => assertFourStages(value));
   }

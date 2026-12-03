@@ -170,3 +170,53 @@ replaced witnesses and unexpected credential rewrites in this no-edit scenario.
 The four-stage native Mac runner itself remains **NOT_EXECUTED** until a new
 same-job candidate is committed, integrated and run. The already successful
 Mac ARM A preparation on 0bd81e3 does not change that status.
+
+## First native roundtrip feedback and bounded follow-up
+
+Run `47151034795`, candidate `c5a75471c34ba8676cdbc670ab7a20672a39d1158e6ff6244519cb739bdde287`,
+executed both native Mac targets. Both genuinely launched A, obtained the first
+window and observed the public bridge. Both then timed out at the original
+combined `actual-runtime-account-storage` probe, before any fixture node/profile
+creation. Normal close also timed out; saved owned actors were ultimately
+observed stopped after forced cleanup. Intel additionally retained an individual
+`PRODUCT_APPLICATION_IDENTITY_UNOBSERVABLE` observation. Both runs remain FAIL;
+neither established credential interoperability or a completed four-stage cycle.
+
+The follow-up separates pure account/runtime identity from a single native
+`safeStorage.isEncryptionAvailable()` request. Original spawnargs and independently
+read Electron command-line switches must both exclude `use-mock-keychain` and any
+forced `password-store`. A timeout leaves availability null/unknown, records FAIL,
+and is never automatically retried. A known unresponsive main skips another
+normal-close request and proceeds to bounded owned cleanup; normal-exit outcome,
+the forced-cleanup attempt and final independent stop observations remain separate.
+
+Read-only diagnostics run on failure: `/usr/bin/sample` targets only the saved
+PID/start/executable, with identity checked before and after; it samples call
+stacks for one second and retains at most 64 KiB, never heap memory. A small
+`CGWindowListCopyWindowInfo` helper records only visible windows belonging to the
+owned application or a fixed authentication-agent allowlist. Titles can be
+redacted/unavailable by macOS. It takes no screenshots, requests no permissions,
+uses no accessibility automation and clicks nothing. `security` is restricted
+to `list-keychains -d user`, `default-keychain -d user` and `show-keychain-info`;
+there are no item/password reads, unlocks or configuration changes.
+
+The existing M0 policy remains binding: CI uses its normal account Keychain, and
+unavailable storage or an unanswered access prompt must remain a failure. The
+Keychain-ACL explanation is still a hypothesis pending the separated probe and
+native stack/window evidence. Playwright 1.60's generic loader contains mock/basic
+switches, but its launcher injects that loader only without `executablePath`; this
+runner passes a packaged executable explicitly. The new actual-switch observations
+verify the executed path instead of treating the unused loader constants as proof.
+
+Follow-up local checks:
+
+```sh
+node --test scripts/xray-cross-platform/m6/compatibility/posix/roundtrip-contract.test.mjs \
+  scripts/xray-cross-platform/m6/compatibility/posix/mac-storage-diagnostics.test.mjs
+```
+
+The native CoreGraphics helper has not been compiled or executed locally on
+Windows; its native compile result and hash will be retained by the next Mac job.
+No old A source, ASAR, keychain ACL, global authentication policy or trust identity
+is modified by this diagnostic change. A fix that requires interactive Keychain
+authorization or another signing policy remains a separate evidence-based decision.
