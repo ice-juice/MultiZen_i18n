@@ -204,7 +204,7 @@
     "regressionReason": "Native five-platform regression after bounded public snapshot/title reads; full product and compatibility gates remain independent"
   },
   "m4": {
-    "status": "IN_PROGRESS",
+    "status": "NATIVE_PRODUCT_GATES_PASSED_PACKAGING_RUNNER_RETRY_PENDING",
     "packagingMechanisms": {
       "firstRunId": 47036489815,
       "firstCiCommit": "75ff0b12edbab359d3b58c4a3b9312408b2561335be97b6815ef26f1def2ded5",
@@ -219,21 +219,33 @@
       "runId": 47037806063,
       "ciCommit": "56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9",
       "sourceBinding": "evidence/m4/packaging-ci-runs/47037806063/source-binding-review.json",
-      "revalidateFinalEntryRequired": true
+      "revalidateFinalEntryRequired": true,
+      "latestAttempt": {
+        "runId": 47119070293,
+        "ciCommit": "338531f9f2a33bb3a3b617b84f7f8302375138966e4e3cd6f070946e6b66eda6",
+        "windows": "PASS_M4_PACKAGING_MECHANISMS",
+        "macArm64": "NOT_EXECUTED_GITHUB_HOSTED_RUNNER_CAPACITY_FAILURE",
+        "evidence": "evidence/m4/packaging-ci-runs/47119070293/verified-downloads.json",
+        "sourceBinding": "evidence/m4/packaging-ci-runs/47119070293/source-binding-review.json",
+        "sameCommitFailedJobRerun": {
+          "attempt": 2,
+          "status": "IN_PROGRESS"
+        }
+      }
     },
     "windowsProductPackage": "PASS_LOCAL3_PACKAGE_ENTRY_SMOKE_AND_28_BINDING_NATIVE_ISOLATION",
     "windowsElectronComponentChecks": 7,
-    "productGatePassed": false,
+    "productGatePassed": true,
     "actualProductCi": {
       "runId": 47119070198,
       "ciCommit": "338531f9f2a33bb3a3b617b84f7f8302375138966e4e3cd6f070946e6b66eda6",
-      "status": "PASS_WINDOWS_AND_MAC_ARM64_INTEL_COLD_START_FAILED",
+      "status": "PASS_ALL_THREE_NATIVE_PRODUCT_GATES_INTEL_ATTEMPT_2",
       "evidence": "evidence/m4/product-ci-runs/47119070198/verified-downloads.json",
       "sourceBinding": "evidence/m4/product-ci-runs/47119070198/source-binding-review.json",
       "macSmokeChecks": 3,
       "macComponentChecks": 7,
       "macReadyFaultChecks": 5,
-      "macDmgZipDirectoryInstallation": "ARM64 PASS including post-matrix; Intel first install PASS, post-matrix FAIL",
+      "macDmgZipDirectoryInstallation": "PASS_BOTH_ARCHITECTURES_INCLUDING_POST_MATRIX",
       "macFreshEngines": "PASS",
       "macSharedChecks": 9,
       "macPackageNegatives": "PASS_1_BASELINE_AND_6_RUNTIME_REJECTIONS",
@@ -241,16 +253,19 @@
       "previousRunId": 47098603969,
       "windowsFailure": null,
       "macIntel": {
-        "gate": "FAIL",
+        "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
         "smokeChecks": 3,
         "componentChecks": 7,
         "readyFaultChecks": 5,
         "packageRuntimeRejections": 6,
         "sharedChecks": 9,
-        "ordinaryChecks": 3,
-        "dmgZipDirectoryInstallation": "PASS_INITIAL_INSTALLATION; ordinary post-matrix acceptance failed",
+        "ordinaryChecks": 22,
+        "dmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
         "osRelease": "24.6.0",
-        "failure": "First Chromium launch exhausted the existing CDP page readiness budget; same-commit failed-job rerun attempt 2 is pending"
+        "failure": null,
+        "attempt": 2,
+        "evidence": "evidence/m4/product-ci-runs/47119070198-attempt-2/verified-downloads.json",
+        "sourceBinding": "evidence/m4/product-ci-runs/47119070198-attempt-2/source-binding-review.json"
       },
       "macOrdinaryChecks": 22,
       "macArm64": {
@@ -271,9 +286,11 @@
       "sameCommitRerun": {
         "attempt": 2,
         "scope": "Failed Intel Mac job only",
-        "status": "IN_PROGRESS",
-        "priorAttemptEvidencePreserved": true
-      }
+        "status": "PASS_NATIVE_INTEL_PRODUCT",
+        "priorAttemptEvidencePreserved": true,
+        "firstAttemptCauseResolved": false
+      },
+      "startupReliabilityNote": "Intel first cold launch missed the existing CDP page readiness budget; unchanged-source rerun passed. First failure retained; no reliability fix is inferred."
     },
     "windowsProductMatrix": {
       "status": "PASS_NATIVE_INSTALLED_PRODUCT",
@@ -282,13 +299,13 @@
       "sharedChecks": 9,
       "cleanupErrors": []
     },
-    "macProductGatePassed": false,
+    "macProductGatePassed": true,
     "windowsProductGatePassed": true,
     "macArm64ProductGatePassed": true,
-    "macIntelProductGatePassed": false
+    "macIntelProductGatePassed": true
   },
   "m5": {
-    "status": "NATIVE_CONTENT_ROLE_TITLE_FIX_READY",
+    "status": "PASS_BOTH_NATIVE_UNPACKED_GATES_APPIMAGE_CLEANUP_AND_POLICY_REPAIR",
     "nativeProductGatePassed": false,
     "linuxPlan": "m5/linux/README.md",
     "readOnlyProbe": {
@@ -301,23 +318,28 @@
       "linuxX64": "AppArmor4-only capability blockers; checkpoint not required under recorded policy; actual userns remains untested",
       "nativeProductLaunched": false
     },
-    "intelProductEvidence": "evidence/m4/product-ci-runs/47119070198/verified-downloads.json",
+    "intelProductEvidence": "evidence/m4/product-ci-runs/47119070198-attempt-2/verified-downloads.json",
     "nativeProductAttempt": {
-      "previousRunId": 47098603985,
-      "runId": 47119070259,
-      "ciCommit": "338531f9f2a33bb3a3b617b84f7f8302375138966e4e3cd6f070946e6b66eda6",
-      "status": "FAIL_CONTENT_ROLE_UNOBSERVABLE",
-      "evidence": "evidence/m5/product-ci-runs/47119070259/verified-downloads.json",
-      "sourceBinding": "evidence/m5/product-ci-runs/47119070259/source-binding-review.json",
-      "linuxArm64AppArmorLifecycle": "PASS_BOTH_REAL_SCOPED_LIFECYCLES_AND_CONFIRMED_CLEANUP",
-      "bothTargets": "Ordinary 6 checks before Camoufox content identity failure; shared 1 check before Chromium content identity failure",
-      "diagnosis": "Both engines collapse full argv into a single space-joined process title; exact executable and documented role placement required for classification",
-      "uidFiltering": "Observed actual UID and proc owner match; no UID relaxation required",
-      "appImageStage": "NOT_RUN_UNPACKED_GATE_FAILED",
+      "previousRunId": 47119070259,
+      "runId": 47127925270,
+      "ciCommit": "b56c343151d41a566f5aac0792c2a79f43b76aa61ce8f666633597062ced963a",
+      "status": "PASS_LINUX_UNPACKED_PRODUCT_BOTH_TARGETS_OUTER_APPIMAGE_GATE_FAILED",
+      "evidence": "evidence/m5/product-ci-runs/47127925270/verified-downloads.json",
+      "sourceBinding": "evidence/m5/product-ci-runs/47127925270/source-binding-review.json",
+      "bothTargets": {
+        "unpackedGates": 14,
+        "ordinaryChecks": 22,
+        "sharedChecks": 9,
+        "realBrowserSandbox": "PASS",
+        "actualAppImageMountAndPayload": "PASS"
+      },
+      "linuxX64": "Real AppRun cold start PASS and harness/product cleanup confirmed; exact FUSE unmount failed",
+      "linuxArm64": "Mounted policy worker denied reading owner FUSE directory before policy mutation; exact FUSE unmount also failed",
       "appImageAcceptance": false,
       "nativeProductGatePassed": false
     },
-    "intelProductGatePassed": false
+    "intelProductGatePassed": true,
+    "nativeUnpackedGatePassed": true
   },
   "minimumOperatingSystemDecision": {
     "macOS": "13 remains the target; pending real-machine runtime validation",
@@ -352,17 +374,40 @@
     "installerVersionAcceptance": false,
     "minimumMacOS13": "DEFERRED_BY_USER_FOR_REAL_MACHINE_VALIDATION",
     "baselinePreparation": {
-      "runId": 47119070217,
-      "ciCommit": "338531f9f2a33bb3a3b617b84f7f8302375138966e4e3cd6f070946e6b66eda6",
-      "status": "FAIL_FINAL_PAYLOAD_PATH_PROJECTION",
-      "evidence": "evidence/m6/baseline-ci-runs/47119070217/verified-downloads.json",
-      "sourceBinding": "evidence/m6/baseline-ci-runs/47119070217/source-binding-review.json",
-      "fix": "Prove original builder exclusions for final payload only; retain complete source/copy measurements and shorten owned staging prefix by one character; 240 limit unchanged",
+      "runId": 47127925255,
+      "ciCommit": "b56c343151d41a566f5aac0792c2a79f43b76aa61ce8f666633597062ced963a",
+      "status": "FAIL_ORIGINAL_PACKAGE_RESOURCE_COPY_EBUSY",
+      "evidence": "evidence/m6/baseline-ci-runs/47127925255/verified-downloads.json",
+      "sourceBinding": "evidence/m6/baseline-ci-runs/47127925255/source-binding-review.json",
+      "fix": "Investigating duplicate old-builder extraResources copy to the same destination; no baseline source/config change or package retry applied",
       "localRegression": "m6/compatibility/evidence/local/temp-alias-regression.json",
       "localTestsPassed": 18,
-      "nativeBaselineBuildExecuted": false,
-      "previousRunId": 47098604013,
-      "nativePureTestsPassed": 17
+      "nativeBaselineBuildExecuted": true,
+      "previousRunId": 47119070217,
+      "nativePureTestsPassed": 18,
+      "baselinePackagePrepared": false,
+      "pathBudgets": {
+        "beforeNative": 240,
+        "beforeStage": 240,
+        "limit": 240
+      },
+      "completed": [
+        "genuine source export",
+        "locked dependencies",
+        "private Electron",
+        "native Node SQLite",
+        "original Xray preparation",
+        "original application build"
+      ]
     }
+  },
+  "pendingValidationCandidate": {
+    "ciCommit": "b56c343151d41a566f5aac0792c2a79f43b76aa61ce8f666633597062ced963a",
+    "implementationSourceCommit": "483f87cd02f3bf7b66b9748b4ec56e607bc966c7",
+    "runs": {
+      "linuxProduct": 47127925270,
+      "baselinePreparation": 47127925255
+    },
+    "scope": "Only narrow role observer and baseline payload projection corrections; mounted dual-browser WIP not published"
   }
 }
