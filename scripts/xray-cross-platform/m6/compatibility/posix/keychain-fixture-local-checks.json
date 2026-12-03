@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_MAC_PRIVATE_KEYCHAIN_LOCAL_DELIVERY",
+  "sourceScope": "Uncommitted task files plus root-frozen compile helper; root owns integration",
+  "checks": {
+    "nodeVersion": "22.23.5",
+    "javascriptContractTests": {
+      "passed": 5,
+      "failed": 0
+    },
+    "pythonLeaseDecisionTests": {
+      "passed": 12,
+      "failed": 0,
+      "faultInjectionScope": "Logic-only interrupted launch/registration boundaries, fixed exec transition and nonblocking absolute restore-lock deadline; not native OS fault injection"
+    },
+    "javascriptSyntax": "PASS",
+    "pythonSyntax": "PASS",
+    "entryImportsWithoutNativeActions": "PASS"
+  },
+  "nativeFixtureGate": "NOT_EXECUTED",
+  "nativeBusinessFixture": "NOT_EXECUTED",
+  "nativeFailureInjectionMatrix": "NOT_EXECUTED",
+  "firstNativeCompile": {
+    "runId": "47186164575",
+    "target": "darwin-x64",
+    "status": "FAIL",
+    "errors": [
+      "audit name conflict with SDK bsm/audit.h",
+      "explicit_bzero undeclared"
+    ],
+    "keychainOperationsExecuted": false,
+    "fixNativeVerification": "PENDING"
+  },
+  "existingRunnersModified": false,
+  "workflowOrReleaseModified": false,
+  "files": [
+    {
+      "file": "mac-keychain-fixture.c",
+      "bytes": 24407,
+      "sha256": "766f313aa63fd41546066ef316bbbbc637ce107ac5a7a31b31fabe9c7447f96e"
+    },
+    {
+      "file": "mac-keychain-compile.mjs",
+      "bytes": 7170,
+      "sha256": "16cc2fb81eb95873112e17baaff945471cb2c18472d8c93759cfa4ba52f2b00e"
+    },
+    {
+      "file": "mac-keychain-lease.py",
+      "bytes": 31663,
+      "sha256": "99a2786bad4f8c6528a1f71e37efad91cf6ad8b028608b5d85864afa7c94567c"
+    },
+    {
+      "file": "mac-keychain-partition-pty.py",
+      "bytes": 4503,
+      "sha256": "32cf61d56dc08be9c2712128ee3a8f1abe2683b134a1ca26554ef94fc0ca9bf5"
+    },
+    {
+      "file": "mac-keychain-child.py",
+      "bytes": 2565,
+      "sha256": "68c73bb28afb723eb092f7234298d9b97a0cd69406470ec034231fc7054b47a8"
+    },
+    {
+      "file": "keychain-fixture-contract.mjs",
+      "bytes": 8144,
+      "sha256": "337757575e7f2f3cb2f42d7235db3cfb34c7d07a6ce3930244d8dbfb95b3f1a0"
+    },
+    {
+      "file": "keychain-fixture-contract.test.mjs",
+      "bytes": 5910,
+      "sha256": "9daefba7f0e0dcd0dfac1323071dd5ee5002f6ea5a47b4630fd5bdb8ed90d14a"
+    },
+    {
+      "file": "keychain-fixture-verify.mjs",
+      "bytes": 1304,
+      "sha256": "91c5c0d37ffdea60fa1aa34d2e31bb23083d35a6f5cecbe36e0964b7eb291589"
+    },
+    {
+      "file": "keychain-fixture-probe.mjs",
+      "bytes": 6201,
+      "sha256": "b9f47cd094dafaaa9a1136df8a2081e00a70afda356c4639fcfda2bac44709f8"
+    },
+    {
+      "file": "keychain-fixture-hooks.mjs",
+      "bytes": 3374,
+      "sha256": "ea8152de902e787f6cb0093a09629bd128a2909ecffb792037cf772cea617477"
+    },
+    {
+      "file": "keychain-fixture-ci.mjs",
+      "bytes": 8711,
+      "sha256": "d68f73c0a8ad6e4db4723f01136dc71523bf91baa2778e05197cb1ed99aef83e"
+    },
+    {
+      "file": "test_keychain_lease.py",
+      "bytes": 14850,
+      "sha256": "cafaa88b7eab7437012d21aafe65c3af809b489dc2e8bac09847828276c788f5"
+    },
+    {
+      "file": "KEYCHAIN-FIXTURE-INTEGRATION.md",
+      "bytes": 8226,
+      "sha256": "da0a335bedf5a772c51373c4ab1cda96661937abbd580ee893629ddb1fd939eb"
+    }
+  ],
+  "reviewRevision": 2,
+  "reviewFixes": {
+    "workerLaunch": "Durable pending before spawn; fixed Python launcher waits on inherited stdin pipe until exact PID/start/UID/PGID and Python-to-Node transition are durably registered; EOF never starts Node",
+    "restoreLock": "LOCK_EX | LOCK_NB with absolute 10 second monotonic deadline; timeout is FAIL_CLEANUP_UNKNOWN_RESTORE_LOCK_TIMEOUT",
+    "modifiedFiles": [
+      "mac-keychain-child.py",
+      "mac-keychain-lease.py",
+      "test_keychain_lease.py"
+    ],
+    "otherDeliveryFilesUnchanged": true
+  }
+}

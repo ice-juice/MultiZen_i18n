@@ -1,0 +1,566 @@
+"""Owns the disposable native fixture; independent guardian restores after owner death.
+
+All business commands are fixed below. No general shell runner or login-item editor.
+"""
+import base64
+import copy
+import errno
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import signal
+import stat
+import struct
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+SCENARIO = 'm6-macos-preprovisioned-private-keychain-v1'
+RESTORE_LOCK_WAIT_SECONDS = 10
+
+
+def demand(value, code):
+    if not value:
+        raise RuntimeError(code)
+
+
+def acquire_restore_lock(fd, deadline, locking, clock=time.monotonic, pause=time.sleep):
+    """An absolute deadline, including EINTR; never enter a blocking flock."""
+    while True:
+        remaining = deadline - clock()
+        demand(remaining > 0, 'FAIL_CLEANUP_UNKNOWN_RESTORE_LOCK_TIMEOUT')
+        try:
+            locking.flock(fd, locking.LOCK_EX | locking.LOCK_NB)
+            return
+        except OSError as error:
+            if error.errno not in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EINTR):
+                raise
+        remaining = deadline - clock()
+        demand(remaining > 0, 'FAIL_CLEANUP_UNKNOWN_RESTORE_LOCK_TIMEOUT')
+        pause(min(0.05, remaining))
+
+
+def read(path):
+    data = Path(path).read_bytes()
+    demand(len(data) < 8 * 1024 * 1024, 'JSON_LIMIT')
+    return json.loads(data)
+
+
+def durable(path, value):
+    path = Path(path)
+    temp = path.with_name(path.name + '.next-' + str(os.getpid()))
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(json.dumps(value, sort_keys=True, separators=(',', ':')).encode() + b'\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
+def private_plist(path, value):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        plistlib.dump(value, stream, fmt=plistlib.FMT_XML, sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def state_paths(snapshot):
+    return {k: [x['path'] for x in v] if isinstance(v, list) else v['path'] for k, v in snapshot.items()}
+
+
+def owned_transition(original, current, private, allowed):
+    """Detect external drift; this is NOT an atomic OS compare-and-swap."""
+    for name in ('dynamic', 'common', 'system'):
+        demand(current[name] == original[name], 'UNOWNED_DOMAIN_CHANGED')
+    old_ids = {x['path']: x for key, rows in original.items() for x in (rows if isinstance(rows, list) else [rows])}
+    for rows in current.values():
+        for item in rows if isinstance(rows, list) else [rows]:
+            if item['path'] != private:
+                demand(item == old_ids.get(item['path']), 'UNOWNED_KEYCHAIN_IDENTITY_CHANGED')
+    demand(state_paths(current) in allowed, 'UNOWNED_ACCOUNT_SETTINGS_CHANGED')
+
+
+class Lease:
+    def __init__(self, config_path):
+        self.config_path = Path(config_path).resolve()
+        self.config = read(self.config_path)
+        demand(plistlib.loads((self.config_path.parent / 'config.plist').read_bytes()) == self.config, 'CONFIG_REPRESENTATION_CHANGED')
+        self.run = Path(self.config['runDirectory'])
+        demand(self.config_path == self.run / 'config.json', 'CONFIG_LOCATION')
+        demand(self.run.resolve() == self.run, 'RUN_ALIAS')
+        info = self.run.lstat()
+        demand(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and info.st_mode & 0o077 == 0, 'RUN_OWNERSHIP')
+        demand(sys.platform == 'darwin' and os.getuid() != 0 and os.geteuid() == os.getuid() == self.config['uid'], 'NATIVE_ACCOUNT_REQUIRED')
+        self.helper = self.run / 'mac-keychain-fixture'
+        demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
+        self.journal_path = self.run / 'journal.json'
+        self.tracking = None
+        self.last_observation = None
+        self.native_failure = None
+        self.contract_failure = None
+        self.failed_probe = None
+        self.env = {k: v for k, v in os.environ.items() if not any(x in k.upper() for x in ('TOKEN', 'SECRET', 'PASSWORD')) and
+                    not k.startswith(('GIT_', 'NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'MULTIZEN_XRAY_PREPARED_DIRECTORY'))}
+        self.env['M6_KEYCHAIN_FIXTURE_CONFIG'] = str(self.config_path)
+
+    def helper_call(self, operation, secret=None, argument=None):
+        demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
+        demand(read(self.config_path) == self.config and plistlib.loads((self.run / 'config.plist').read_bytes()) == self.config, 'CONFIG_CHANGED')
+        if self.tracking is not None and operation != 'process':
+            journal = self.tracking
+            journal['nativeHelperLaunchPending'] = operation
+            durable(self.journal_path, journal)
+            child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-child.py'),
+                                      str(self.config_path), operation], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, env=self.env, start_new_session=True)
+            actor = self.helper_call('process', argument=child.pid)
+            demand(actor['status'] == 'running' and actor['ppid'] == os.getpid(), 'NATIVE_HELPER_BARRIER_IDENTITY')
+            demand(actor['executable'] == self.config['pythonExecutable'], 'NATIVE_HELPER_BARRIER_EXECUTABLE')
+            actor['allowedExecutables'] = [self.config['pythonExecutable'], '/usr/bin/security' if operation == 'settings' else str(self.helper)]
+            demand(actor['pgid'] == child.pid, 'HELPER_PRIVATE_GROUP_REQUIRED')
+            journal.setdefault('ownedGroups', []).append(child.pid)
+            journal['actors'][str(actor['pid']) + ':' + actor['start']] = actor
+            journal['nativeHelperLaunchPending'] = None
+            durable(self.journal_path, journal)
+            try:
+                stdout, stderr = child.communicate(b'1' + (secret or b''), timeout=20)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.communicate(timeout=5)
+                raise RuntimeError('NATIVE_HELPER_TIMEOUT_' + operation)
+            code = child.returncode
+        else:
+            args = ['/usr/bin/security', 'show-keychain-info', self.config['keychainPath']] if operation == 'settings' else [str(self.helper), operation, str(argument or self.run / 'config.plist')]
+            value = subprocess.run(args,
+                                   input=secret, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env, timeout=20)
+            stdout, stderr, code = value.stdout, value.stderr, value.returncode
+        demand(len(stdout) < 1024 * 1024 and len(stderr) < 32768, 'HELPER_OUTPUT_LIMIT')
+        # Error labels contain only operation/status, never raw stderr or item data.
+        if code != 0:
+            self.native_failure = {'operation': operation, 'exitCode': code,
+                                   'diagnostic': stderr.decode('utf-8', errors='replace')[:4096]}
+        demand(code == 0, 'NATIVE_HELPER_FAILED_' + operation + '_' + str(code))
+        if operation == 'settings':
+            text = (stdout + stderr).decode('utf-8').strip()
+            demand(re.fullmatch(r'Keychain "' + re.escape(self.config['keychainPath']) + r'": no-timeout', text), 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN')
+            return {'noTimeout': True, 'lockOnSleep': False, 'rawTextSha256': hashlib.sha256(text.encode()).hexdigest(), 'exitCode': code}
+        result = json.loads(stdout)
+        if operation != 'process':
+            self.last_observation = {'operation': operation, 'result': result}
+        return result
+
+    def verify(self, kind, path):
+        result = subprocess.run([self.config['nodeExecutable'], str(HERE / 'keychain-fixture-verify.mjs'), kind,
+                                 str(self.config_path), str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                env=self.env, timeout=20)
+        if result.returncode != 0:
+            # Inputs to this verifier are non-secret identity/ACL/restore metadata only.
+            self.contract_failure = {'kind': kind, 'diagnostic': result.stderr.decode('utf-8', errors='replace')[:8192]}
+        demand(result.returncode == 0, 'FIXTURE_CONTRACT_FAILED_' + kind)
+
+    def same_actor(self, actor):
+        current = self.helper_call('process', argument=actor['pid'])
+        if current['status'] == 'absent':
+            return False
+        if current['start'] != actor['start']:
+            return False
+        demand(all(current[key] == actor[key] for key in ('pid', 'uid')) and
+               current['executable'] in actor.get('allowedExecutables', [actor['executable']]), 'LIVE_ACTOR_IDENTITY_CHANGED')
+        return True
+
+    def observe_tree(self, initial, journal):
+        pending, seen = [(initial['pid'], None)], set()
+        while pending:
+            pid, parent = pending.pop()
+            if pid in seen:
+                continue
+            seen.add(pid)
+            demand(len(seen) <= 128, 'OWNED_PROCESS_TREE_LIMIT')
+            actor = self.helper_call('process', argument=pid)
+            if actor['status'] == 'absent':
+                continue
+            if pid == initial['pid']:
+                demand(all(actor[k] == initial[k] for k in ('pid', 'start', 'uid', 'pgid')) and
+                       actor['executable'] in initial.get('allowedExecutables', [initial['executable']]), 'OWNED_PROCESS_IDENTITY_CHANGED')
+                if initial.get('finalExecutable'):
+                    # Once Node was observed, the launcher's Python identity is no longer allowed.
+                    if actor['executable'] == initial['finalExecutable']:
+                        initial['allowedExecutables'] = [initial['finalExecutable']]
+                        initial['execTransitionComplete'] = True
+                    actor.update({key: initial[key] for key in ('allowedExecutables', 'finalExecutable', 'execTransitionComplete')})
+            if parent is not None:
+                demand(actor['ppid'] == parent, 'OBSERVED_CHILD_PARENT_CHANGED')
+            demand(actor['uid'] == os.getuid(), 'OWNED_PROCESS_UID_CHANGED')
+            journal['actors'][str(pid) + ':' + actor['start']] = actor
+            pending.extend((child, pid) for child in actor['children'])
+        durable(self.journal_path, journal)
+
+    def stop_actors(self, journal, force):
+        demand(not journal.get('workerLaunchPending'), 'UNREGISTERED_WORKER_IDENTITY_UNKNOWN')
+        demand(not journal.get('nativeHelperLaunchPending') and not journal.get('partitionLaunchPending'), 'UNREGISTERED_NATIVE_IDENTITY_UNKNOWN')
+        groups = set(journal.get('ownedGroups', []))
+        if groups:
+            # Never signal by group. Detect an orphan missed by a parent/child scan.
+            listing = subprocess.run(['/bin/ps', '-axo', 'pid=,pgid=,uid='], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+            demand(listing.returncode == 0 and len(listing.stdout) < 1024 * 1024, 'OWNED_GROUP_OBSERVATION_UNKNOWN')
+            for line in listing.stdout.decode('ascii').splitlines():
+                pid, group, uid = map(int, line.split())
+                if group not in groups or uid != os.getuid():
+                    continue
+                current = self.helper_call('process', argument=pid)
+                if current['status'] == 'absent':
+                    continue
+                demand(str(pid) + ':' + current['start'] in journal.get('actors', {}), 'UNREGISTERED_GROUP_ACTOR_UNKNOWN')
+        rows = list(journal.get('actors', {}).values())
+        if force:
+            for sig in (signal.SIGTERM, signal.SIGKILL):
+                for actor in reversed(rows):
+                    if self.same_actor(actor):
+                        os.kill(actor['pid'], sig)
+                deadline = time.monotonic() + 3
+                while time.monotonic() < deadline:
+                    if not any(self.same_actor(x) for x in rows):
+                        break
+                    time.sleep(0.1)
+        demand(not any(self.same_actor(x) for x in rows), 'OWNED_ACTOR_STILL_RUNNING')
+
+    def audit(self, name):
+        value = self.helper_call('audit')
+        # Fixed read-only system metadata command; no password, unlock or item access.
+        value['nativeSettings'] = self.helper_call('settings')
+        path = self.run / ('audit-' + name + '.json')
+        durable(path, value)
+        self.verify('seal' if name == 'sealed' else 'audit', path)
+        return value
+
+    def mutate(self, operation, journal, expected_paths, secret=None):
+        before = self.helper_call('snapshot')
+        owned_transition(journal['original'], before, self.config['keychainPath'], journal['allowedStates'])
+        journal['intent'] = operation
+        if expected_paths not in journal['allowedStates']:
+            journal['allowedStates'].append(expected_paths)
+        durable(self.journal_path, journal)
+        result = self.helper_call(operation, secret)
+        after = result['snapshot'] if operation == 'create' else result
+        owned_transition(journal['original'], after, self.config['keychainPath'], journal['allowedStates'])
+        demand(state_paths(after) == expected_paths, 'MUTATION_POSTCONDITION_' + operation)
+        journal['intent'] = None
+        journal['lastSnapshot'] = after
+        journal['completed'].append(operation)
+        if operation == 'create':
+            journal['privateIdentity'] = result['keychain']
+        durable(self.journal_path, journal)
+        return result
+
+    def restore(self, abnormal=False):
+        import fcntl
+        lock = os.open(self.run / 'restore.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        try:
+            acquire_restore_lock(lock, time.monotonic() + RESTORE_LOCK_WAIT_SECONDS, fcntl)
+            if (self.run / 'cleanup.json').exists():
+                result = read(self.run / 'cleanup.json')
+                demand(result.get('restoreVerified') and result.get('privateKeychainDeletionVerified'), 'EARLIER_CLEANUP_FAILED')
+                demand(self.helper_call('snapshot') == read(self.run / 'original.json'), 'RESTORED_STATE_DRIFT')
+                return result
+            journal = read(self.journal_path)
+            self.tracking = journal
+            result = {'restoreVerified': False, 'privateKeychainDeletionVerified': False,
+                      'allOwnedActorsStopped': False, 'abnormalOwnerExit': abnormal}
+            try:
+                self.stop_actors(journal, abnormal)
+                result['allOwnedActorsStopped'] = True
+                current = self.helper_call('snapshot')
+                owned_transition(journal['original'], current, self.config['keychainPath'], journal['allowedStates'])
+                wanted = state_paths(current)
+                wanted['userDefault'] = state_paths(journal['original'])['userDefault']
+                wanted['effectiveDefault'] = state_paths(journal['original'])['effectiveDefault']
+                self.mutate('restore-default', journal, copy.deepcopy(wanted))
+                wanted = state_paths(journal['original'])
+                restored = self.mutate('restore-search', journal, wanted)
+                demand(restored == journal['original'], 'EXACT_RESTORATION_FAILED')
+                result['restoreVerified'] = True
+                result['restoredConfiguration'] = restored
+                private = Path(self.config['keychainPath'])
+                if private.exists():
+                    info = private.lstat()
+                    expected = journal.get('privateIdentity')
+                    # A killed create before a returned identity cannot be silently called deleted.
+                    demand(expected and not private.is_symlink() and str(info.st_dev) == expected['dev'] and
+                           str(info.st_ino) == expected['ino'], 'PRIVATE_DELETE_IDENTITY_UNKNOWN')
+                    demand(all(private.as_posix() not in json.dumps(x) for x in restored.values()), 'PRIVATE_STILL_SELECTED')
+                    self.helper_call('delete')
+                demand(not private.exists() and self.helper_call('snapshot') == journal['original'], 'DELETE_OR_FINAL_RESTORE_UNKNOWN')
+                result['privateKeychainDeletionVerified'] = True
+            except Exception as error:
+                result['error'] = str(error)[:160]
+                durable(self.run / 'cleanup.json', result)
+                raise
+            durable(self.run / 'cleanup.json', result)
+            return result
+        finally:
+            os.close(lock)
+
+    def start_worker(self, name, journal, role=None, sequence=0):
+        """Durable intent -> blocked Python -> exact registration -> release to fixed Node."""
+        if name == 'probe':
+            demand(type(sequence) is int and 0 <= sequence <= 3 and role == ('A', 'B', 'D', 'A')[sequence], 'WORKER_PROBE_ORDER_REFUSED')
+            output = self.run / ('probe-' + str(sequence) + '-' + role + '.json')
+            extra = [role, str(sequence)]
+            timeout = 100
+        elif name == 'roundtrip':
+            output = Path(self.config['roundtripOutput'])
+            extra = []
+            timeout = 1500
+        elif name == 'disabled':
+            output = Path(self.config['disabledOutput'])
+            extra = []
+            timeout = 1000
+        else:
+            raise RuntimeError('WORKER_REFUSED')
+        journal['workerLaunchPending'] = {'name': name, 'role': role, 'sequence': sequence, 'phase': 'before-spawn'}
+        durable(self.journal_path, journal)
+        child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-child.py'),
+                                  str(self.config_path), 'worker-' + name, *extra], stdin=subprocess.PIPE,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env,
+                                 start_new_session=True, cwd=self.config['projectRoot'])
+        try:
+            journal['workerLaunchPending'].update({'pid': child.pid, 'phase': 'spawned-awaiting-registration'})
+            durable(self.journal_path, journal)
+            actor = self.helper_call('process', argument=child.pid)
+            demand(actor['status'] == 'running' and actor['ppid'] == os.getpid(), 'WORKER_IDENTITY_MISSING')
+            demand(actor['uid'] == self.config['uid'] and actor['executable'] == self.config['pythonExecutable'], 'WORKER_BARRIER_EXECUTABLE_CHANGED')
+            demand(actor['pgid'] == child.pid, 'WORKER_PRIVATE_GROUP_REQUIRED')
+            actor['finalExecutable'] = os.path.realpath(self.config['nodeExecutable'])
+            actor['allowedExecutables'] = [self.config['pythonExecutable'], actor['finalExecutable']]
+            actor['execTransitionComplete'] = False
+            journal.setdefault('ownedGroups', []).append(child.pid)
+            journal['actors'][str(actor['pid']) + ':' + actor['start']] = actor
+            journal['workerLaunchPending'] = None
+            durable(self.journal_path, journal)
+            child.stdin.write(b'1')
+            child.stdin.flush()
+        finally:
+            # EOF before release makes the blocked launcher exit without executing Node.
+            child.stdin.close()
+        return child, actor, output, timeout
+
+    def worker(self, name, journal, role=None, sequence=0):
+        self.audit('before-' + name + '-' + str(sequence))
+        child, actor, output, timeout = self.start_worker(name, journal, role, sequence)
+        deadline = time.monotonic() + timeout
+        while child.poll() is None and time.monotonic() < deadline:
+            demand(self.same_actor(journal['guardian']), 'GUARDIAN_LOST')
+            self.observe_tree(actor, journal)
+            time.sleep(0.25)
+        if child.poll() is None:
+            self.stop_actors(journal, True)
+            child.wait(timeout=5)
+            raise RuntimeError('WORKER_TIMEOUT_' + name)
+        self.stop_actors(journal, False)
+        if name == 'probe' and child.returncode != 0 and output.exists():
+            self.failed_probe = read(output)
+        demand(child.returncode == 0, 'WORKER_FAILED_' + name + '_' + str(child.returncode))
+        self.audit('after-' + name + '-' + str(sequence))
+        report = read(output)
+        if name == 'probe':
+            demand(report['status'] == 'PASS_REAL_SAFESTORAGE', 'PROBE_FAILED')
+            return report
+        hook = report.get('keychainFixture')
+        demand(hook and hook.get('scenario') == SCENARIO and hook.get('sealedPolicyUnchanged') is True and
+               hook.get('configSha256') == self.config['configSha256ForHooks'], 'BUSINESS_FIXTURE_HOOKS_MISSING')
+        return {'name': name, 'exitCode': 0, 'fixtureHooksVerified': True,
+                'reportSha256': hashlib.sha256(output.read_bytes()).hexdigest()}
+
+
+def guardian(config_path):
+    lease = Lease(config_path)
+    original_owner = read(lease.journal_path)['owner']
+    durable(lease.run / 'guardian-ready.json', lease.helper_call('process', argument=os.getpid()))
+    while True:
+        if (lease.run / 'done.json').exists():
+            result = lease.restore()
+            durable(lease.run / 'guardian.json', {'status': 'PASS_INDEPENDENT_RESTORE_OBSERVATION', 'cleanup': result})
+            return
+        if not lease.same_actor(original_owner):
+            try:
+                result = lease.restore(abnormal=True)
+                durable(lease.run / 'guardian.json', {'status': 'OWNER_EXITED_RECOVERY_ONLY', 'cleanup': result})
+            except Exception as error:
+                durable(lease.run / 'guardian.json', {'status': 'FAIL_CLEANUP_UNKNOWN', 'error': str(error)[:160]})
+            return
+        if time.monotonic() > read(lease.journal_path)['deadline']:
+            if lease.same_actor(original_owner):
+                os.kill(original_owner['pid'], signal.SIGTERM)
+            time.sleep(3)
+            if lease.same_actor(original_owner):
+                os.kill(original_owner['pid'], signal.SIGKILL)
+        time.sleep(0.2)
+
+
+def execute(config_path, mode):
+    import fcntl
+    lease = Lease(config_path)
+    demand(mode in ('gate', 'business'), 'MODE_REFUSED')
+    lock_path = Path(os.environ['HOME']) / 'Library/Keychains/.multizen-m6-keychain-fixture.lock'
+    lock = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    info = os.fstat(lock)
+    demand(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1 and info.st_mode & 0o077 == 0, 'ACCOUNT_LEASE_FILE')
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    report = {'schemaVersion': 1, 'scenario': SCENARIO, 'mode': mode, 'status': 'RUNNING', **lease.config['context'],
+              'preprovisionedBeforeBusiness': True, 'applicationFirstSystemItemCreateCovered': False,
+              'existingLoginItemUpgradeCovered': False, 'developerIdNoPromptCovered': False,
+              'nativeGate': {'status': 'NOT_EXECUTED', 'probes': []}, 'business': [], 'cleanupErrors': [],
+              'policyUnchangedWhileSealed': False, 'sourceSha256': lease.config['sourceSha256']}
+    report_path = Path(lease.config['output'])
+    durable(report_path, report)
+    guard = None
+    original = lease.helper_call('snapshot')
+    report['originalKeychainConfiguration'] = original
+    demand(original['dynamic'] == [], 'DYNAMIC_PRECEDENCE_NOT_SUPPORTED')
+    durable(lease.run / 'original.json', original)
+    private_plist(lease.run / 'original.plist', original)
+    journal = {'owner': lease.helper_call('process', argument=os.getpid()), 'original': original, 'allowedStates': [state_paths(original)],
+               'completed': [], 'actors': {}, 'intent': None, 'deadline': time.monotonic() + 3300}
+    durable(lease.journal_path, journal)
+    # Inherited flock FD keeps the account lease held if the owner is killed.
+    guard = subprocess.Popen([sys.executable, '-B', str(HERE / 'mac-keychain-lease.py'), 'guardian', str(lease.config_path)],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True, pass_fds=(lock,), env=lease.env)
+    def interrupted(_signum, _frame):
+        raise RuntimeError('LEASE_OWNER_INTERRUPTED')
+    signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
+    password, key = bytearray(base64.b64encode(os.urandom(32))), bytearray(base64.b64encode(os.urandom(16)))
+    try:
+        deadline = time.monotonic() + 10
+        while not (lease.run / 'guardian-ready.json').exists() and time.monotonic() < deadline:
+            demand(guard.poll() is None, 'GUARDIAN_START_FAILED')
+            time.sleep(0.05)
+        journal['guardian'] = read(lease.run / 'guardian-ready.json')
+        demand(lease.same_actor(journal['guardian']), 'GUARDIAN_NOT_ARMED')
+        durable(lease.journal_path, journal)
+        lease.tracking = journal
+        ids = lease.helper_call('identities')
+        durable(lease.run / 'identities.json', ids)
+        lease.verify('identities', lease.run / 'identities.json')
+        report['identities'] = ids
+        before = state_paths(original)
+        expected = copy.deepcopy(before)
+        # SecKeychainCreate normally appends its new file to the saved user list.
+        expected['user'].append(lease.config['keychainPath'])
+        expected['effective'] = expected['dynamic'] + expected['user'] + expected['common']
+        secret = struct.pack('!I', len(password)) + password + struct.pack('!I', len(key)) + key
+        lease.mutate('create', journal, expected, secret)
+        report['nativeFixtureExecuted'] = True
+        secret = None
+        spec = importlib.util.spec_from_file_location('owned_partition_pty', HERE / 'mac-keychain-partition-pty.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        journal['intent'] = 'configure-private-item-partitions'
+        journal['partitionLaunchPending'] = True
+        durable(lease.journal_path, journal)
+        def register_partition(pid):
+            actor = lease.helper_call('process', argument=pid)
+            demand(actor['status'] == 'running' and actor['ppid'] == os.getpid(), 'PARTITION_CHILD_IDENTITY')
+            demand(actor['executable'] == lease.config['pythonExecutable'], 'PARTITION_BARRIER_EXECUTABLE')
+            actor['allowedExecutables'] = [lease.config['pythonExecutable'], '/usr/bin/security']
+            demand(actor['pgid'] == pid, 'PARTITION_PRIVATE_GROUP_REQUIRED')
+            journal.setdefault('ownedGroups', []).append(pid)
+            journal['actors'][str(pid) + ':' + actor['start']] = actor
+            journal['partitionLaunchPending'] = None
+            durable(lease.journal_path, journal)
+        report['partitionPreparation'] = module.set_partitions(lease.config['keychainPath'], lease.config['label'], [x['cdhash'] for x in ids], password, register_partition)
+        journal['intent'] = None
+        journal['completed'].append('configure-private-item-partitions')
+        durable(lease.journal_path, journal)
+        expected['userDefault'] = expected['effectiveDefault'] = lease.config['keychainPath']
+        lease.mutate('select-default', journal, copy.deepcopy(expected))
+        expected['user'] = [lease.config['keychainPath']]
+        expected['effective'] = expected['user'] + expected['common']
+        lease.mutate('select-search', journal, expected)
+        report['sealedAudit'] = lease.audit('sealed')
+        durable(lease.run / 'sealed-ready.json', {'status': 'SEALED', 'scenario': SCENARIO,
+                'configSha256': lease.config['configSha256ForHooks'], 'sealedSha256': hashlib.sha256((lease.run / 'sealed.json').read_bytes()).hexdigest(),
+                'owner': journal['owner'], 'guardian': journal['guardian']})
+        for index, role in enumerate(('A', 'B', 'D')):
+            report['nativeGate']['probes'].append(lease.worker('probe', journal, role, index))
+            durable(report_path, report)
+        denied = lease.helper_call('deny')
+        demand(denied['status'] == 'PASS_UNAUTHORIZED_READ_DENIED' and denied['returnedBytes'] == 0, 'UNAUTHORIZED_READ_NOT_DENIED')
+        report['nativeGate']['denied'] = denied
+        report['nativeGate']['probes'].append(lease.worker('probe', journal, 'A', 3))
+        report['nativeGate']['status'] = 'PASS_NATIVE_FIXTURE_GATE'
+        if mode == 'business':
+            for name in ('roundtrip', 'disabled'):
+                report['business'].append(lease.worker(name, journal))
+                durable(report_path, report)
+        lease.audit('final-business')
+        report['policyUnchangedWhileSealed'] = True
+    except Exception as error:
+        report['error'] = str(error)[:200]
+        report['diagnostics'] = {'lastNativeObservation': lease.last_observation, 'nativeFailure': lease.native_failure,
+                                 'contractFailure': lease.contract_failure, 'failedNativeProbe': lease.failed_probe}
+        report['status'] = 'FAIL'
+    finally:
+        for value in (password, key):
+            value[:] = b'\x00' * len(value)
+        try:
+            report['cleanup'] = lease.restore(abnormal=report['status'] == 'FAIL')
+        except Exception as error:
+            report['cleanupErrors'].append(str(error)[:200])
+        durable(lease.run / 'done.json', {'completed': True})
+        try:
+            guard.wait(timeout=15)
+            independent = read(lease.run / 'guardian.json')
+            demand(independent['status'] == 'PASS_INDEPENDENT_RESTORE_OBSERVATION', 'GUARDIAN_RESTORE_NOT_CONFIRMED')
+            report['guardianEvidence'] = independent
+            report.setdefault('cleanup', {})['guardianObservedCompletion'] = True
+        except Exception as error:
+            report['cleanupErrors'].append(str(error)[:200])
+        durable(report_path, report)
+        os.close(lock)
+    if report['status'] != 'FAIL':
+        try:
+            lease.verify('final', report_path)
+            report['status'] = 'PASS_PREPROVISIONED_NATIVE_KEYCHAIN_' + mode.upper()
+        except Exception as error:
+            report['status'] = 'FAIL'
+            report['error'] = str(error)[:200]
+    durable(report_path, report)
+    demand(report['status'].startswith('PASS_'), 'FIXTURE_FAILED')
+
+
+if __name__ == '__main__':
+    try:
+        operation, config_path = sys.argv[1:3]
+        if operation == 'guardian':
+            guardian(config_path)
+        elif operation == 'execute':
+            execute(config_path, sys.argv[3])
+        elif operation == 'audit':
+            Lease(config_path).audit('hook-' + str(os.getpid()) + '-' + str(time.monotonic_ns()))
+        elif operation == 'recover':
+            lease = Lease(config_path)
+            owner = read(lease.journal_path)['owner']
+            demand((lease.run / 'done.json').exists() or not lease.same_actor(owner), 'REFUSE_RECOVERY_WHILE_OWNER_RUNNING')
+            lease.restore(abnormal=True)
+        else:
+            raise RuntimeError('OPERATION_REFUSED')
+    except Exception as error:
+        print(json.dumps({'status': 'FAIL', 'error': str(error)[:200]}))
+        sys.exit(1)
