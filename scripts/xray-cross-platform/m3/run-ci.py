@@ -393,7 +393,7 @@ def validate():
 
     def network_gate():
         report = read(OUT / 'network-tests.json')
-        test_gate(report, 173, WINDOWS_SKIPS if WINDOWS else set(), 14)
+        test_gate(report, 175, WINDOWS_SKIPS if WINDOWS else set(), 14)
         expected_files = {Path(name).name for name in before['sourceSha256'] if name.startswith('apps/desktop/tests/network') and name.endswith(('.test.ts', '.test.tsx'))}
         actual_files = [suite['name'].replace('\\', '/').split('/')[-1] for suite in report['testResults']]
         need(len(actual_files) == len(set(actual_files)) and set(actual_files) == expected_files, 'Wrong network test files executed')
