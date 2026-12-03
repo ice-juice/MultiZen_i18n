@@ -14,7 +14,7 @@
     },
     {
       "id": "M1",
-      "status": "in_progress",
+      "status": "complete",
       "dependsOn": [
         "M0"
       ],
@@ -22,15 +22,23 @@
         "m0_assets_signing",
         "m0_platform_acceptance"
       ],
-      "work": "Shared source/runtime asset contract, isolated preparation, platform and read-only runtime verification"
+      "work": "Shared source/runtime asset contract, isolated preparation, platform and read-only runtime verification",
+      "gatePassed": true,
+      "evidence": "evidence/m1/ci-runs/47017992156/verified-downloads.json"
     },
     {
       "id": "M2",
-      "status": "not_started",
+      "status": "in_progress",
       "dependsOn": [
         "M0",
         "M1"
-      ]
+      ],
+      "owners": [
+        "m0_process_host",
+        "m0_platform_acceptance",
+        "m0_assets_signing"
+      ],
+      "work": "Native POSIX host, supervised Windows check/version, shared process adapter, native build and failure matrix"
     },
     {
       "id": "M3",
@@ -118,4 +126,29 @@
       "relayFinCases": 10,
       "upstreamBaselineObservations": 20,
       "officialCoreEndToEndHalfCloseSupported": false,
-      "gateNegativeEvidence": "
+      "gateNegativeEvidence": "evidence/m0/private-entry/gate-negative-checks.json",
+      "gateNegativeCases": 11
+    }
+  },
+  "publication": {
+    "releaseCreated": false,
+    "versionTagCreated": false,
+    "mainMerged": false
+  },
+  "m1": {
+    "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
+    "ciCommit": "eea6b326f689b58630671adb4e49161d9f46756aa5eb5571cc8027c3f76153a9",
+    "verifierEvidence": "m1/platform-verifier-evidence.json",
+    "windowsActualAssets": "m1/windows-verifier-smoke.json",
+    "sourceCandidate": "m1/ci-source-candidate.json",
+    "developerIdFinalize": "EXPLICITLY_UNSUPPORTED_PENDING_INDEPENDENT_VALIDATION",
+    "productEntryPointsIntegrated": false,
+    "note": "All native gates pass; Git LF/CRLF checkout hashes explicitly bound to commit. Product entry integration remains M3/M4.",
+    "previousRunId": 47016926067,
+    "faultFixtureFix": "m1/platform-verifier-canonical-fixture-fix.json",
+    "runId": 47017992156,
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47017992156",
+    "evidence": "evidence/m1/ci-runs/47017992156/verified-downloads.json",
+    "sourceBinding": "evidence/m1/ci-runs/47017992156/source-binding-review.json"
+  }
+}

@@ -1,6 +1,6 @@
 # Xray 跨平台实施与验收
 
-本工作包按 [开发方案](../../docs/xray-cross-platform-development-plan.md) 执行 M0–M6。当前处于 M0；其通过后，先依据原生验证结果修订方案，再开始后续生产实现。阶段状态见 [progress.json](progress.json)。
+本工作包按 [开发方案](../../docs/xray-cross-platform-development-plan.md) 执行 M0–M6。M0 已在 [CI #7](https://github.com/ice-juice/MultiZen_i18n/actions/runs/47010528271) 通过，方案已据实际结果修订，M1资产与校验也已通过五平台原生CI，当前进入M2原生宿主与进程适配器实现。阶段状态见 [progress.json](progress.json)。
 
 使用独立开发分支 `feat/xray-cross-platform`，保留搜索功能工作区的进行中改动。三个子任务分别负责进程监管、官方资产与签名、平台与系统加密；根代理负责交叉审查、Windows 基线、CI 及门禁汇总。
 

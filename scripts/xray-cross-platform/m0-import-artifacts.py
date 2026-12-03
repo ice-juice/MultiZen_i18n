@@ -18,17 +18,19 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parent
 receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
 run_id, commit = receipt['runId'], receipt['sourceCommit']
+phase = receipt.get('phase', 'm0')
+assert phase in ('m0', 'm1')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
 rows, seen = [], set()
-destination = root / 'evidence' / 'ci-runs' / str(run_id)
+destination = root / 'evidence' / ('ci-runs' if phase == 'm0' else 'm1/ci-runs') / str(run_id)
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
     assert re.fullmatch('[0-9a-f]{64}', expected)
     seen.add(platform)
-    matches = [p for p in args.downloads.glob(f'xray-m0-{platform}-*.zip')
+    matches = [p for p in args.downloads.glob(f'xray-{phase}-{platform}-*.zip')
                if p.is_file() and p.stat().st_size < 50_000_000
                and hashlib.sha256(p.read_bytes()).hexdigest() == expected]
     assert len(matches) == 1, f'{platform}: expected exactly one digest-matching download'
@@ -49,11 +51,20 @@ for artifact in receipt['artifacts']:
             if resolved.is_file():
                 assert resolved.read_bytes() == bundle.read(entry)
         gate_entries = [e for e in entries if PurePosixPath(e.filename).name == 'gate.json']
-        assert len(gate_entries) == 1
-        gate = json.loads(bundle.read(gate_entries[0]))
-        assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
+        assert len(gate_entries) <= 1
+        if gate_entries:
+            gate = json.loads(bundle.read(gate_entries[0]))
+            assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
+            report_parent = PurePosixPath(gate_entries[0].filename).parent
+        else:
+            environments = [e for e in entries if PurePosixPath(e.filename).name == 'environment.json']
+            assert len(environments) == 1, 'Incomplete artifact must still identify its exact candidate'
+            environment = json.loads(bundle.read(environments[0]))
+            assert environment['sourceCommit'] == commit and environment['platformKey'] == platform
+            report_parent = PurePosixPath(environments[0].filename).parent
+            gate = {'status': 'INCOMPLETE_MISSING_GATE', 'checks': []}
         bundle.extractall(target)
-    directory = target / PurePosixPath(gate_entries[0].filename).parent
+    directory = target / report_parent
 
     def report(name):
         path = directory / name
@@ -61,7 +72,7 @@ for artifact in receipt['artifacts']:
 
     host, storage, entry = report('process-host.json'), report('storage.json'), report('private-entry.json')
     row = {'platform': platform, 'artifact': archive.name, 'sha256': expected,
-           'gate': gate['status'], 'failedChecks': [c['name'] for c in gate['checks'] if not c['passed']],
+           'gate': gate['status'], 'failedChecks': [c['name'] for c in gate.get('checks', []) if not c['passed']],
            'environment': report('environment.json'), 'lifecycle': host.get('summary', host.get('status')),
            'signing': report('signing.json').get('status'), 'storage': storage.get('safeStorage'),
            'sqlite': storage.get('nativeSqlite'),
@@ -70,9 +81,14 @@ for artifact in receipt['artifacts']:
     row['privateEntry']['upstreamLimitationStatus'] = entry.get('upstreamLimitations', {}).get('status')
     row['privateEntry']['officialCoreEndToEndHalfCloseSupported'] = entry.get('officialCoreEndToEndHalfClose', {}).get('supported')
     row['privateEntry']['relayHalfCloseStatus'] = entry.get('relayHalfClose', {}).get('status')
+    if phase == 'm1':
+        tests = report('runtime-verifier-tests.json')
+        row['m1'] = {'nativeTargetPrepared': gate.get('nativeTargetPrepared'),
+                     'verifierSuccess': tests.get('success'), 'passed': tests.get('numPassedTests'),
+                     'failed': tests.get('numFailedTests'), 'pending': tests.get('numPendingTests')}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)
-summary = {'runId': run_id, 'sourceCommit': commit,
+summary = {'phase': phase, 'runId': run_id, 'sourceCommit': commit,
            'source': 'Authenticated GitHub downloads; SHA256 compared with exact run page', 'artifacts': rows}
 (destination / 'verified-downloads.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
