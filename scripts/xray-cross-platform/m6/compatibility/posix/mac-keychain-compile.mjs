@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile, realpath } from 'node:fs/promises';
 import { dirname, join, resolve, relative } from 'node:path';
 import { machine } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {validateMemoryAccessProbe} from './keychain-fixture-contract.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
 export const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const safeEnvironment=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>!/(TOKEN|SECRET|PASSWORD)/i.test(k)&&!k.startsWith('GIT_')&&!['NODE_OPTIONS','ELECTRON_RUN_AS_NODE','ELECTRON_RENDERER_URL','MULTIZEN_XRAY_PREPARED_DIRECTORY'].includes(k)));
@@ -57,12 +58,15 @@ export async function compileOnly() {
   const output=join(folder,'compile.json'),report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_COMPILE_INSPECT_ONLY',...context,status:'RUNNING',keychainCreated:false,keychainConfigurationChanged:false,keychainItemsRead:false};
   await writeFile(output,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   try {
-    report.sourceSha256=await bindSources(['mac-keychain-compile.mjs','mac-keychain-fixture.c'].map(x=>relative(root,join(here,x)).split('\\').join('/')),context);
+    report.sourceSha256=await bindSources(['mac-keychain-compile.mjs','mac-keychain-fixture.c','keychain-fixture-contract.mjs'].map(x=>relative(root,join(here,x)).split('\\').join('/')),context);
     const run=join(here,'.runtime/keychain-compile',randomUUID());await mkdir(dirname(run),{recursive:true});await mkdir(run,{mode:0o700});
     const helper=await compileHelper(run);report.helper=helper;
     const config=join(run,'config.plist'),entries={runDirectory:run,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID()};
     const xml='<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+Object.entries(entries).map(([k,v])=>'<key>'+k+'</key><string>'+escapeXml(v)+'</string>').join('')+'<key>uid</key><integer>'+process.getuid()+'</integer></dict></plist>';
     await writeFile(config,xml,{flag:'wx',mode:0o600});
+    const template=await bounded(helper.binary,['memory-access-template',config],{cwd:run,max:65536});
+    assert.equal(template.code,0,'MEMORY_ACCESS_TEMPLATE_FAILED:'+template.stderr.slice(-4096));
+    report.memoryAccessTemplate=JSON.parse(template.stdout);validateMemoryAccessProbe(report.memoryAccessTemplate);
     const processObservation=await bounded(helper.binary,['process',String(process.pid)],{cwd:run});assert.equal(processObservation.code,0);report.processObservation=JSON.parse(processObservation.stdout);
     assert.equal(report.processObservation.pid,process.pid);assert.equal(report.processObservation.uid,process.getuid());
     const snapshot=await bounded(helper.binary,['snapshot',config],{cwd:run});assert.equal(snapshot.code,0,'KEYCHAIN_METADATA_INSPECT_FAILED:'+snapshot.stderr.slice(-2000));

@@ -520,9 +520,12 @@ def execute(config_path, mode):
         expected['user'].append(lease.config['keychainPath'])
         expected['effective'] = expected['dynamic'] + expected['user'] + expected['common']
         secret = struct.pack('!I', len(password)) + password + struct.pack('!I', len(key)) + key
-        lease.mutate('create', journal, expected, secret)
+        created = lease.mutate('create', journal, expected, secret)
         report['nativeFixtureExecuted'] = True
         secret = None
+        report['accessTemplate'] = created['accessTemplate']
+        durable(lease.run / 'access-template.json', report['accessTemplate'])
+        lease.verify('access-template', lease.run / 'access-template.json')
         spec = importlib.util.spec_from_file_location('owned_partition_pty', HERE / 'mac-keychain-partition-pty.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
