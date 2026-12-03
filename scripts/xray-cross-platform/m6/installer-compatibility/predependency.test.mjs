@@ -13,7 +13,7 @@ const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../.
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const clean=()=>Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^GIT_|TOKEN|SECRET|PASSWORD|^NODE_OPTIONS$|^NODE_PATH$|^GITHUB_|^PRODUCT_|^RUNNER_/i.test(key)));
 
-test('predependency record imports, exact source freeze and failure collection need no node_modules',{timeout:180000},async t=>{
+for(const autocrlf of ['false','true'])test('predependency source freeze and failure collection without npm, private global core.autocrlf='+autocrlf,{timeout:180000},async t=>{
   const temporaryRoot=await realpath(tmpdir()),fixture=await realpath(await mkdtemp(join(temporaryRoot,'m6-predeps-')));
   t.after(async()=>{const suffix=relative(temporaryRoot,fixture);assert.ok(suffix&&!isAbsolute(suffix)&&suffix!=='..'&&!suffix.startsWith('..'+sep));await rm(fixture,{recursive:true,force:true});});
   const paths=['.github/workflows/xray-compatibility.yml','package.json','yarn.lock','.yarnrc.yml','apps/desktop/package.json',
@@ -26,13 +26,29 @@ test('predependency record imports, exact source freeze and failure collection n
   // Include this just-created regression before its first source commit as well.
   const names=[...new Set([...listed,relative(root,fileURLToPath(import.meta.url)).split(sep).join('/')])].sort();
   assert.ok(names.length>100);assert.ok(names.every(name=>!name.split('/').includes('node_modules')&&!name.split('/').includes('.runtime')));
-  for(const name of names){assert.ok(!name.startsWith('/')&&!name.split('/').includes('..'));const target=join(fixture,name);await mkdir(dirname(target),{recursive:true});await copyFile(join(root,name),target);}
+  for(const name of names){assert.ok(!name.startsWith('/')&&!name.split('/').includes('..'));const target=join(fixture,name);await mkdir(dirname(target),{recursive:true});await copyFile(join(root,name),target);
+    if(/\.(?:mjs|py|json|yml|yaml|ts|tsx|c|h|txt|pem|md|css|svg)$/.test(name)) {
+      const raw=await readFile(target),text=raw.toString('utf8');if(Buffer.from(text).equals(raw))await writeFile(target,text.replaceAll('\r\n','\n'));
+    }
+  }
   for(let folder=fixture;;folder=dirname(folder)){await assert.rejects(lstat(join(folder,'node_modules')),{code:'ENOENT'});if(dirname(folder)===folder)break;}
-  const environment={...clean(),GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',GIT_TERMINAL_PROMPT:'0'};
+  // Only subprocesses use this task-owned Git profile. Real user/system Git
+  // configuration is never edited; the regression covers a global EOL setting.
+  const gitProfile=join(fixture,'test-git-profile');await mkdir(gitProfile);
+  await writeFile(join(gitProfile,'.gitconfig'),'[core]\n\tautocrlf = '+autocrlf+'\n');
+  const environment={...clean(),HOME:gitProfile,USERPROFILE:gitProfile,XDG_CONFIG_HOME:join(gitProfile,'.config'),
+    GIT_CONFIG_NOSYSTEM:'1',GIT_TERMINAL_PROMPT:'0',M6_FIXTURE_AUTOCRLF:autocrlf};
   const git=async args=>(await execute('git',args,{cwd:fixture,env:environment,maxBuffer:4*1024*1024,timeout:30000})).stdout.trim();
-  await git(['init','-q']);await git(['config','core.autocrlf','false']);await git(['config','core.hooksPath',join(fixture,'.git/disabled-hooks')]);
+  await git(['init','-q']);await git(['config','core.hooksPath',join(fixture,'.git/disabled-hooks')]);
+  assert.equal(await git(['config','--get','core.autocrlf']),autocrlf);
   for(let offset=0;offset<names.length;offset+=48)await git(['add','--force','--',...names.slice(offset,offset+48)]);
   await git(['-c','user.name=M6 dependency boundary test','-c','user.email=m6@example.invalid','-c','commit.gpgsign=false','commit','-q','-m','isolated source fixture']);
+  // Materialize the checkout representation after the index has LF bytes/stat
+  // information, so an unchanged-index shortcut cannot conceal the old bug.
+  if(autocrlf==='true')for(const name of names)if(/\.(?:mjs|py|json|yml|yaml|ts|tsx|c|h|txt|pem|md|css|svg)$/.test(name)) {
+    const target=join(fixture,name),raw=await readFile(target),text=raw.toString('utf8');
+    if(Buffer.from(text).equals(raw))await writeFile(target,text.replaceAll('\r\n','\n').replaceAll('\n','\r\n'));
+  }
   const commit=await git(['rev-parse','HEAD']),ctx={sourceCommit:commit,runId:'123',runAttempt:'1'};
   const m4=join(fixture,'scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/environment.json');
   const source='scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs';
@@ -48,6 +64,8 @@ test('predependency record imports, exact source freeze and failure collection n
   const driver=String.raw`
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {readFile,writeFile,unlink} from 'node:fs/promises';
 import {join} from 'node:path';
 const req=createRequire(new URL('./apps/desktop/package.json',import.meta.url));
@@ -60,8 +78,18 @@ const before=await support.sources();assert.ok(Object.keys(before).length>100);
 assert.ok(before['scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs']);
 assert.ok(before['scripts/xray-cross-platform/m6/installer-compatibility/predependency.test.mjs']);
 const target=join(support.projectRoot,'scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs'),bytes=await readFile(target);
+if(process.env.M6_FIXTURE_AUTOCRLF==='true') {
+  const legacy=await promisify(execFile)('git',['diff','--name-only','--exit-code','HEAD','--','scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs'],
+    {cwd:support.projectRoot,env:support.cleanEnvironment(),timeout:30000}).then(()=>assert.fail('The old sanitized environment must reproduce the CRLF false positive'),error=>error);
+  assert.equal(legacy.code,1);assert.match(legacy.stdout,/source-variant[.]mjs/);
+}
 await writeFile(target,Buffer.concat([bytes,Buffer.from('\n// changed tracked source\n')]));
-await assert.rejects(support.sources());await writeFile(target,bytes);
+await assert.rejects(support.sources(),error=>error.message.startsWith('SOURCE_GIT_CHECK_FAILED ')&&error.diagnostic.operation==='clean-worktree'&&
+  error.diagnostic.changedPaths.includes('scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs')&&error.message.length<1500);
+const diagnostics=JSON.parse(await readFile(join(support.evidence,'commands.json'))),failure=diagnostics.at(-1);
+assert.equal(failure.status,'FAIL');assert.equal(failure.lineEndings['core.autocrlf'],process.env.M6_FIXTURE_AUTOCRLF);
+assert.ok(failure.stderr.length<=2048&&failure.checkedPaths.length<=48);assert.ok(!JSON.stringify(failure).includes('// changed tracked source'));
+await writeFile(target,bytes);
 const untracked=join(support.here,'untracked-freeze-source.mjs');await writeFile(untracked,'export const changed=true;\n');
 await assert.rejects(support.sources());await unlink(untracked);
 const m4=join(support.projectRoot,'scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/environment.json'),saved=await readFile(m4);
