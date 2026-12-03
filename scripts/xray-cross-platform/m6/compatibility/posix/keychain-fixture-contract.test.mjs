@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sha256, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal } from './keychain-fixture-contract.mjs';
+import { sha256, stable, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal } from './keychain-fixture-contract.mjs';
 const identities = ['A','B','D'].map((role,i) => { const cdhash = String(i+1).repeat(40), requirementHex = 'abcd' + String(i+1).repeat(8);
   return { role, bundle: '/owned/'+role+'.app', signatureValid: true, adHoc: true, identifier: 'com.multizen.desktop', cdhash,
     requirementHex, requirementSha256: sha256(Buffer.from(requirementHex,'hex')), requirementText: `cdhash H"${cdhash}"` }; });
@@ -9,6 +9,10 @@ const threshold = rows => ({kind:'THRESHOLD',slots:[{word:1},{word:1},{word:rows
   slots:[{word:2},{word:1},{data:'11'.repeat(20)},{data:'2f4100'},{data:x.requirementHex}]}})), {list:prompt}]});
 const acl = () => ({owner:{delegate:false,subject:threshold([])},entries:[{delegate:false,authorizations:['DECRYPT'],subject:threshold(identities)},
   {delegate:false,authorizations:['PARTITION_ID'],subject:{kind:'PARTITION',slots:[],payload:{Partitions:identities.map(x=>'cdhash:'+x.cdhash)}}}]});
+test('normalized fixture digests use fixed ASCII key order independent of ICU locale',()=>{
+  const value={'a_path':4,'a-path':3,'Z/path':2,'A/path':1,'nested':{'z':2,'A':1}};
+  assert.equal(stable(value),'{"A/path":1,"Z/path":2,"a-path":3,"a_path":4,"nested":{"A":1,"z":2}}');
+});
 test('accept exact native DR and partition identities and reject broad requirements',()=>{
   validateIdentities(identities); validateAcl(acl(),identities);
   const bad=structuredClone(identities);bad[0].requirementText='identifier "com.multizen.desktop"'; assert.throws(()=>validateIdentities(bad));

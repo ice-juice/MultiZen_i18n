@@ -4,9 +4,23 @@ import assert from 'node:assert/strict';
 import { join, relative, resolve } from 'node:path';
 import { recoverFixture, recoveryLayout, SOURCES, RECOVERY_TIMEOUT_MS, fixedRecoveryInvocation,
   inspectInstalledCopies,verifyM4InstalledCopies,verifyM6BPackageEquivalence,admissionStage,freezeFixtureEntry,requireUnchangedEarlySources,
-  validatePythonBinding,discoverPythonIdentity } from './keychain-fixture-ci.mjs';
+  validatePythonBinding,discoverPythonIdentity,postAdmissionStage,plistFailureDiagnostic } from './keychain-fixture-ci.mjs';
 import { digest } from './mac-keychain-compile.mjs';
 import { stable } from './keychain-fixture-contract.mjs';
+
+test('post-admission failures preserve the exact phase and only bounded non-secret diagnostics',async()=>{
+  const report={status:'ADMITTING',phase:'admission'},snapshots=[];
+  const native={code:1,stderr:'Traceback with /private/config/path and synthetic secret\nTypeError: unsupported type: <class \'NoneType\'>\n'};
+  const safe=plistFailureDiagnostic(native);
+  await assert.rejects(postAdmissionStage(report,'serialize-bound-config-plist',async()=>{
+    throw Object.assign(Error('CONFIG_PLIST_SERIALIZATION_FAILED'),{safeDiagnostic:safe});
+  },async value=>snapshots.push(structuredClone(value))),/CONFIG_PLIST_SERIALIZATION_FAILED/);
+  assert.equal(report.phase,'serialize-bound-config-plist');assert.equal(report.postAdmissionFailureStage,report.phase);
+  assert.equal(snapshots[0].postAdmissionSteps[0].status,'RUNNING');assert.equal(report.postAdmissionSteps[0].status,'FAIL');
+  assert.equal(safe.exitCode,1);assert.equal(safe.errorClass,'TypeError');assert.ok(!JSON.stringify(report).includes('/private/config/path'));
+  const unknown=plistFailureDiagnostic({code:2,stderr:'ValueError: secret='+('s'.repeat(100000))});
+  assert.equal(unknown.errorClass,'ValueError');assert.ok(JSON.stringify(unknown).length<250);assert.ok(!unknown.diagnostic.includes('secret='));
+});
 
 function harness() {
   const context={sourceCommit:'a'.repeat(64),platformKey:'darwin-x64',runId:'123',runAttempt:'1',arch:'x64'},layout=recoveryLayout(context);
@@ -21,7 +35,7 @@ function harness() {
   const proof=pid=>{const actor={status:'running',pid,ppid:900,pgid:900,uid:501,start:String(pid*10),executable:paths.pythonRuntime};
     return {schemaVersion:1,kind:'M6_NATIVE_PYTHON_IDENTITY_PROBE',status:'PASS_NATIVE_PYTHON_IDENTITY_PROBE',launcher,runtime,observations:[actor,{...actor}],
       helperSha256:digest(files.get(paths.helper)),probeSha256:sources[relative(layout.root,join(layout.here,'mac-python-identity.py')).split('\\').join('/')],
-      platform:'darwin',machine:'x86_64',expectedLauncher:pid===700?null:paths.python,keychainAccessed:false};};
+      platform:'darwin',machine:'x86_64',...(pid===700?{}:{expectedLauncher:paths.python}),keychainAccessed:false};};
   const pythonIdentity={schemaVersion:1,kind:'M6_PYTHON_LAUNCHER_RUNTIME_BINDING',launcher,runtime,probes:[proof(700),proof(701)]};
   const body={schemaVersion:1,context,runDirectory:run,projectRoot:layout.root,keychainPath:paths.keychain,output:paths.fixture,
     uid:501,nodeExecutable:paths.node,pythonExecutable:paths.python,pythonIdentity,sourceSha256:sources,helperSha256:digest(files.get(paths.helper))};

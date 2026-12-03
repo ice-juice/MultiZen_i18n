@@ -5,20 +5,21 @@ import {mkdir,readFile,readdir,copyFile,realpath} from 'node:fs/promises';
 import {join,resolve,dirname,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {sameIdentity} from '../posix/mac-baseline-ci.mjs';
+import {fixtureChildEnvironment} from '../posix/keychain-fixture-hooks.mjs';
 import {waitProductCoresStopped} from '../../../m4/product/support.mjs';
 import {CIPHERTEXT_HELPER_SHA256} from '../disabled/runtime-contract.mjs';
 import {recordEnvironment,frozenEnvironment,inspectAdmittedB,M4_FILES} from './admission.mjs';
 import {assertPrimaryUnchanged,assertMacDerivedSource} from './source-variant.mjs';
 import {inspectCurrentMac,validateMacPreparation} from './package-contract.mjs';
 import {validateMacRuntimeReport} from './runtime-contract.mjs';
-import {root,here,paths,nativeContext,json,writeJson,hashFile,ordinary,command,writeLog,MAX_JSON,MAX_LOG,MAX_TOTAL} from './mac-support.mjs';
+import {root,here,paths,nativeContext,json,writeJson,hashFile,ordinary,command,writeLog,childEnvironment,MAX_JSON,MAX_LOG,MAX_TOTAL} from './mac-support.mjs';
 
 export const TESTS=['source-variant.test.mjs','package-contract.test.mjs','runtime-contract.test.mjs','admission.test.mjs','ci.test.mjs','../disabled/ciphertext-source.test.mjs'];
 export const PREPARATION_STEPS=['yarn-version','locked-dependencies','private-electron-download','unchanged-unified-package-entry','packaged-electron-sqlite-abi'];
-async function runCommand(ctx,name,executable,args,timeout) {
+async function runCommand(ctx,name,executable,args,timeout,env) {
   const {evidence}=paths(ctx),path=join(evidence,'commands.json');let rows=[];try{rows=await json(path);}catch(error){if(error.code!=='ENOENT')throw error;}
   const row={name,status:'RUNNING',credentialEnvironmentAbsent:true,startedAt:new Date().toISOString()};rows.push(row);await writeJson(path,rows);
-  try{const result=await command(executable,args,{timeout});row.log=await writeLog(join(evidence,name+'.log'),result);row.status='PASS';return result;}
+  try{const result=await command(executable,args,{timeout,...(env?{env}:{})});row.log=await writeLog(join(evidence,name+'.log'),result);row.status='PASS';return result;}
   catch(error){row.status='FAIL';row.code=error.code??null;row.log=await writeLog(join(evidence,name+'.log'),{stdout:error.stdout??'',stderr:error.stderr??error.message});throw error;}
   finally{row.finishedAt=new Date().toISOString();await writeJson(path,rows);}
 }
@@ -109,7 +110,8 @@ export async function main(mode) {
   await frozenEnvironment(ctx);
   if(mode==='test')return runCommand(ctx,'pure-tests',process.execPath,['--test',...TESTS.map(name=>join(here,name))],180000);
   if(mode==='prepare')return runCommand(ctx,'prepare-mac-disabled',process.execPath,[join(here,'prepare-macos.mjs')],35*60*1000);
-  if(mode==='run')return runCommand(ctx,'run-mac-disabled',process.execPath,[join(here,'run-macos.mjs')],15*60*1000);
+  if(mode==='run')return runCommand(ctx,'run-mac-disabled',process.execPath,[join(here,'run-macos.mjs')],15*60*1000,
+    await fixtureChildEnvironment(ctx,childEnvironment(process.env)));
   throw new Error('Expected record, test, prepare, run, gate or collect');
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

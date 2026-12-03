@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 export const SCENARIO = 'm6-macos-preprovisioned-private-keychain-v1';
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export const stable = value => JSON.stringify(value, (_, entry) => entry && typeof entry === 'object' && !Array.isArray(entry)
-  ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b))) : entry);
+  ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a<b?-1:a>b?1:0)) : entry);
 const sorted = values => [...values].sort();
 const hex = (value, max = 65536) => typeof value === 'string' && value.length > 0 && value.length <= max && /^(?:[0-9a-f]{2})+$/.test(value);
 
