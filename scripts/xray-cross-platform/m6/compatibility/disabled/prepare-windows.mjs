@@ -9,7 +9,7 @@ import {join,resolve,dirname,relative,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hostedContext,noLinks,writeJson,writeLog,MAX_JSON_BYTES} from '../baseline-support.mjs';
 import {compatibilityRoot,readBoundInput,inspectWindowsPackage} from '../inputs.mjs';
-import {validateM4Admission,requireRunIdentity} from '../roundtrip-contract.mjs';
+import {validateM4Admission,verifyM4AdmissionFiles,requireRunIdentity} from '../roundtrip-contract.mjs';
 import {projectRoot,hashFile,inside} from '../../../m4/product/support.mjs';
 import {deriveDisabledSource,git,cleanEnvironment,TARGET} from './source-variant.mjs';
 import {validatePreparation} from './contract.mjs';
@@ -31,8 +31,7 @@ async function admittedB(context,inspection) {
   }
   receipts.candidateRaw=await readFile(join(m4Root,'candidate.json'));
   assert.deepEqual(validateM4Admission(receipts),admission.selectedB);
-  const installer=resolve(projectRoot,receipts.installation.producer.installer);assert.ok(inside(projectRoot,installer));
-  assert.equal(await hashFile(await noLinks(installer)),admission.selectedB.installerSha256,'Admitted B installer changed');
+  assert.deepEqual(await verifyM4AdmissionFiles(projectRoot,receipts),admission.selectedB);
   const candidatePath=join(bRoot,'candidate-input.json');assert.equal(await hashFile(candidatePath),admission.candidateInputSha256);
   const bound=await readBoundInput(candidatePath,inspection);
   assert.equal(bound.input.provenance.sourceCommit,context.sourceCommit);assert.equal(bound.input.role,'candidate');

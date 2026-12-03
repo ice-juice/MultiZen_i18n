@@ -1,7 +1,11 @@
 /** Same-job receipt admission; no application launch or native preparation. */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFile,lstat} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
 import {BASELINE_REMOTE,assertDistinctPackages,assertRoundTripStages} from './inputs.mjs';
+import {noLinks} from './baseline-support.mjs';
+import {hashFile} from '../../m4/product/support.mjs';
 
 export const M4_WINDOWS_CHECKS=[
   'same frozen source and commit','exact tools and private ABI inputs unchanged','all bounded phases executed successfully',
@@ -35,13 +39,16 @@ export function candidateBeforeEnginesSha256(raw) {
 }
 
 export function validateM4Admission({context,environment,gate,candidate,candidateRaw,installation,matrix,product,shared}) {
+  for(const name of ['runId','runAttempt'])assert.match(context[name],/^[1-9][0-9]*$/);
   requireRunIdentity(environment,context,'M4 environment');requireRunIdentity(gate,context,'M4 gate');
   assert.equal(environment.status,'PASS_NATIVE_IDENTITY');
   assert.deepEqual(environment.node,{version:'v22.23.5',platform:'win32',arch:'x64',abi:'127'});
   assert.equal(gate.status,'PASS_PRODUCT_AND_NSIS_INSTALLATION','A preparation requires the complete same-job Windows B gate');
   assert.deepEqual(gate.checks.map(value=>value.name),M4_WINDOWS_CHECKS);assert.ok(gate.checks.every(value=>value.passed===true));
   assert.equal(candidate.platformKey,'win32-x64');assert.equal(candidate.sourceCommit,context.sourceCommit);
-  requirePortablePath(candidate.executable,`apps/desktop/release/xray-product-ci/product-ci-${context.runId}-${context.runAttempt}/win32-x64`);
+  assert.deepEqual(JSON.parse(candidateRaw.toString()),candidate,'Candidate object differs from its original raw receipt');
+  const output=`apps/desktop/release/xray-product-ci/product-ci-${context.runId}-${context.runAttempt}/win32-x64`;
+  assert.equal(candidate.executable,output+'/win-unpacked/MultiZen.exe','NORMAL_SOURCE_EXECUTABLE_PATH_REQUIRED');
   assert.equal(installation.status,'PASS_WINDOWS_NSIS_INSTALLATION');assert.equal(installation.platformKey,'win32-x64');
   assert.equal(installation.sourceCommit,context.sourceCommit);assert.equal(installation.sourceAppUnchanged,true);
   assert.deepEqual(installation.cleanupErrors,[]);
@@ -55,8 +62,22 @@ export function validateM4Admission({context,environment,gate,candidate,candidat
   assert.equal(producer.candidateSha256,installation.candidateSha256);assert.equal(installation.candidateSha256,candidateBeforeEnginesSha256(candidateRaw));
   assert.equal(installed.installerSha256,producer.installerSha256);
   assert.match(installed.inventorySha256??'',/^[a-f0-9]{64}$/);assert.match(installed.installerSha256??'',/^[a-f0-9]{64}$/);
-  const installationRoot=installed.executable.split('/').slice(0,6).join('/');
-  requirePortablePath(producer.installer,installationRoot+'/producer');
+  const artifact=candidate.nsisInstaller,version=product.appVersion;
+  assert.match(version??'',/^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$/,'MATRIX_PACKAGE_VERSION_REQUIRED');
+  assert.equal(shared.appVersion,version,'Browser matrices used different package versions');
+  assert.deepEqual(Object.keys(artifact??{}).sort(),['bytes','config','configSha256','path','publish','sha256']);
+  assert.equal(artifact.path,output+'/MultiZen-'+version+'-windows-x64-setup.exe','CURRENT_NORMAL_NSIS_OUTPUT_REQUIRED');
+  assert.equal(artifact.config,`scripts/xray-cross-platform/m4/.runtime/product-ci-${context.runId}-${context.runAttempt}/win32-x64/builder.json`,'CURRENT_NORMAL_BUILDER_PATH_REQUIRED');
+  assert.match(artifact.sha256,/^[a-f0-9]{64}$/);assert.match(artifact.configSha256,/^[a-f0-9]{64}$/);
+  assert.ok(Number.isSafeInteger(artifact.bytes)&&artifact.bytes>0,'EXACT_NORMAL_NSIS_SIZE_REQUIRED');assert.equal(artifact.publish,'never');
+  assert.equal(producer.mode,'normal-package-existing-installer','NORMAL_NSIS_MUST_NOT_BE_REPACKAGED');assert.equal(producer.builder,'25.1.8');
+  assert.equal(producer.installer,artifact.path);assert.equal(producer.installerSha256,artifact.sha256);
+  assert.equal(producer.configSha256,artifact.configSha256,'NORMAL_PRODUCER_CONFIGURATION_CHANGED');
+  assert.deepEqual(installed.nsisInstaller,artifact,'Installed B came from another normal installer');
+  assert.match(candidate.updaterConfigSha256??'',/^[a-f0-9]{64}$/);assert.equal(installed.updaterConfigSha256,candidate.updaterConfigSha256);
+  assert.equal(installation.updaterConfiguration?.status,'PASS_PACKAGED_UPDATER_CONFIGURATION');
+  assert.equal(installation.updaterConfiguration.automaticUpdateExecuted,false);
+  assert.equal(installation.updaterConfiguration.sha256,candidate.updaterConfigSha256,'Installed updater metadata differs');
   for(const field of PACKAGE_HASH_FIELDS) {
     assert.match(candidate[field]??'',/^[a-f0-9]{64}$/);assert.equal(installed[field],candidate[field],'Installed B differs: '+field);
   }
@@ -68,7 +89,25 @@ export function validateM4Admission({context,environment,gate,candidate,candidat
     assert.equal(report.applicationCleanup.confirmed,true);assert.equal(report.productCleanup.confirmed,true);assert.equal(report.browserCleanup.confirmed,true);
   }
   return {executable:installed.executable,packageHashes:Object.fromEntries(PACKAGE_HASH_FIELDS.map(key=>[key,candidate[key]])),
-    installedInventorySha256:installed.inventorySha256,installerSha256:installed.installerSha256,sourceCommit:context.sourceCommit};
+    installedInventorySha256:installed.inventorySha256,installerSha256:installed.installerSha256,sourceCommit:context.sourceCommit,
+    normalInstaller:{...artifact},updaterConfigSha256:candidate.updaterConfigSha256};
+}
+
+/** Re-read the exact same-job NSIS/config originals. Never create or repackage. */
+export async function verifyM4AdmissionFiles(root,receipts) {
+  const selected=validateM4Admission(receipts),artifact=selected.normalInstaller;root=await noLinks(resolve(root));
+  const observe=async(path,limit)=>{path=await noLinks(path);const stat=await lstat(path);
+    assert.ok(stat.isFile()&&stat.nlink===1&&stat.size>0&&stat.size<=limit,'NORMAL_PACKAGE_REGULAR_ORIGINAL_REQUIRED');return {path,stat};};
+  const unchanged=async value=>{const after=await lstat(value.path);for(const key of ['dev','ino','size','mtimeMs','nlink'])assert.equal(after[key],value.stat[key],'Normal package input changed during inspection');};
+  const installer=await observe(join(root,artifact.path),2*1024*1024*1024);
+  assert.equal(installer.stat.size,artifact.bytes,'NORMAL_NSIS_SIZE_CHANGED');assert.equal(await hashFile(installer.path),artifact.sha256,'NORMAL_NSIS_BYTES_CHANGED');await unchanged(installer);
+  const builder=await observe(join(root,artifact.config),65536),raw=await readFile(builder.path);
+  assert.equal(createHash('sha256').update(raw).digest('hex'),artifact.configSha256,'NORMAL_BUILDER_BYTES_CHANGED');await unchanged(builder);
+  const config=JSON.parse(raw.toString('utf8'));
+  assert.deepEqual(Object.keys(config).sort(),['electronDist','electronVersion','extends'],'NORMAL_BUILDER_OVERRIDES_REFUSED');
+  assert.equal(config.extends,join(root,'apps/desktop/packaging/windows/x64.json'),'NORMAL_X64_CONFIGURATION_REQUIRED');
+  assert.equal(config.electronDist,join(root,'scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/electron/dist'),'NORMAL_PRIVATE_ELECTRON_REQUIRED');
+  assert.equal(config.electronVersion,'33.4.11');return selected;
 }
 
 export function validateRoundTripReport(report,{baseline,candidate,baselineInventory,candidateInventory,finalBaselineInventory,finalCandidateInventory}) {

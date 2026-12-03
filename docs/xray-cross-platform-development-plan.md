@@ -259,6 +259,6 @@ macOS 13 继续保留为首版目标并暂列待验，后续补真实机器验�
 
 候选 `b3e6145` 的 M3 五目标均通过；Linux run `47213254141` 两架构完整 M5、ABAB、BDB 与私有会话关闭均通过。原始 retained 收据、真实 AppImage 和 packaged updater 配置已按该候选源码独立复核；具体边界和哈希见[Linux 原生审查](../scripts/xray-cross-platform/m6/review-47213254141.md)。这使 Linux BDB 从“已实现待验”转为“当前候选范围通过”，仍不能替代其余平台或自动更新资格。
 
-同候选 Mac 两架构产品、A/D 准备及 10 项准入检查通过，但 fixture 在配置序列化时失败；Windows 在依赖安装前的源码冻结入口提前加载 npm 包而失败。原始错误、修复和源码绑定见[Mac/Windows 审查](../scripts/xray-cross-platform/m6/review-47213254024.md)。新候选 `4b59930` 已越过这两处实现缺陷；ARM Mac 真实创建阶段的 ACL 模板分类仍失败，独立恢复、删除私有资源与进程回收已确认。Windows 的 sanitized Git 读取缺失 EOL 配置已在隔离仓库复现，须在不放宽源码一致性检查的前提下修复并重验。
+同候选 Mac 两架构产品、A/D 准备及 10 项准入检查通过，但 fixture 在配置序列化时失败；Windows 在依赖安装前的源码冻结入口提前加载 npm 包而失败。原始错误、修复和源码绑定见[Mac/Windows 审查](../scripts/xray-cross-platform/m6/review-47213254024.md)。新候选 `4b59930` 已越过这两处实现缺陷；两种 Mac 在 SecKeychainCreate 之前的 ACL 模板检查失败；独立复核确认原配置一致、私有文件不存在和所属进程回收，尚未验证已创建或已选定 Keychain 后的恢复。Windows 的 sanitized Git 读取缺失 EOL 配置已在隔离仓库复现，须在不放宽源码一致性检查的前提下修复并重验。
 
 后续顺序仍为：完成 K2 原生访问与恢复 → 两种 Mac 架构 K3 业务及故障注入 → 完成 Windows 手动 NSIS 升降级与原 B 恢复 → 对最终同源五目标及被测原包汇总。K3 采集和只读聚合已实现：绑定原 fixture、独立 recovery、原始 sealed/final 审计、18 份业务审计以及 ABAB/BDB raw，单独复核实际网络请求、签名、账户、密文和清理。工作流保留 gate 模式，只有 K2 原生成功后才启用 business；失败后恢复成功不能改写原业务失败。
