@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm,readdir,symlink,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
+import {createRequire} from 'node:module';
 import {shortStaging,verifyStaging,noLinks,writeLog,MAX_LOG_BYTES,measureDependencyPaths,measureApplicationPaths} from './baseline-support.mjs';
 import {fetchEnvironment,fetchBaseline,collectEvidence,validateSourceIdentities} from './baseline-ci.mjs';
 import {BASELINE_REMOTE} from './inputs.mjs';
+import {desktopRoot} from '../../m4/product/support.mjs';
 
 async function fixture(t) {
   // Hosted Windows TEMP may contain RUNNER~1. Canonicalize only the new owned
@@ -17,7 +19,7 @@ async function fixture(t) {
 
 test('short staging is newly owned, canonical, and rejects a changed owner marker',async t=>{
   const temp=await fixture(t),owned=await shortStaging({temp,runId:'12',runAttempt:'1'},BASELINE_REMOTE);
-  assert.equal(dirname(owned.directory),temp);assert.match(owned.directory,/m6a-[A-Za-z0-9]{6}$/);
+  assert.equal(dirname(owned.directory),temp);assert.match(owned.directory,/m6-[A-Za-z0-9]{6}$/);
   assert.equal(owned.checkout,join(owned.directory,'s'));await verifyStaging(owned);
   await writeFile(owned.marker,'changed');await assert.rejects(()=>verifyStaging(owned),/ownership changed/);
 });
@@ -41,6 +43,27 @@ test('installed-tree path measurement includes a not-yet-created SQLite binding 
   await mkdir(join(desktop,'resources/companion'),{recursive:true});await writeFile(join(desktop,'resources/companion/manifest.json'),'{}');
   const application=await measureApplicationPaths(temp);assert.equal(application.observedFiles,2);
   assert.ok(application.longest.includes('output\\win-unpacked\\resources\\companion'));
+});
+
+test('the real pinned builder excludes map and declaration payloads but retains the long JavaScript path and native bindings',async t=>{
+  const temp=await fixture(t),app=join(temp,'app'),camoufox=join(app,'node_modules/camoufox-js');
+  const lru=join(camoufox,'node_modules/lru-cache'),browser=join(lru,'dist/commonjs/browser');await mkdir(browser,{recursive:true});
+  await writeFile(join(camoufox,'package.json'),'{"name":"camoufox-js"}');
+  const names=['diagnostics-channel-browser.d.ts.map','diagnostics-channel-browser.js.map','diagnostics-channel.d.ts','diagnostics-channel.js','binding.node'];
+  for(const name of names)await writeFile(join(browser,name),'fixture');
+  const require=createRequire(join(desktopRoot,'package.json'));
+  assert.equal(require('app-builder-lib/package.json').version,'25.1.8');
+  const {getNodeModuleFileMatcher}=require('app-builder-lib/out/fileMatcher.js');
+  const {computeNodeModuleFileSets}=require('app-builder-lib/out/util/appFileCopier.js'),{Platform}=require('app-builder-lib/out/core.js');
+  const config={files:['out/**/*','package.json','!**/*.map','!node_modules/@multizen/**']};
+  const info={config,appInfo:{type:'commonjs'},getNodeDependencyInfo:()=>({value:Promise.resolve([
+    {name:'camoufox-js',dir:camoufox,conflictDependency:[{name:'lru-cache',dir:lru}]},
+  ])})};
+  const matcher=getNodeModuleFileMatcher(app,join(temp,'output'),value=>value,{}, {config,debugLogger:{isEnabled:false}});
+  const sets=await computeNodeModuleFileSets({config,info,platform:Platform.WINDOWS},matcher);
+  const actual=new Set(sets.flatMap(set=>set.files));
+  for(const name of names)assert.equal(actual.has(join(browser,name)),['diagnostics-channel.js','binding.node'].includes(name),name);
+  assert.deepEqual((await readdir(browser)).sort(),[...names].sort(),'Payload selection must not delete source or staging files');
 });
 
 test('fetch authentication is scoped to child environment with trace and inherited Git injection removed',()=>{

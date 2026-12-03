@@ -87,6 +87,12 @@ export async function preparationGate(context) {
     assert.equal(owner.runId,context.runId);assert.equal(owner.runAttempt,context.runAttempt);assert.equal(owner.checkout,build.staging.checkout);
     assert.equal(await hashFile(join(build.staging.directory,'baseline-source.zip')),build.sourceArchiveSha256);
     assertPathBudget(build.pathBudgetBeforeNative);assertPathBudget(build.pathBudgetBeforeStage);
+    assert.deepEqual(build.pathBudgetBeforeStage.payloadPolicy,build.pathBudgetBeforeNative.payloadPolicy,'Baseline payload selection rules changed');
+    assert.equal(build.pathBudgetBeforeStage.payloadPolicy?.kind,'PINNED_BASELINE_PAYLOAD_FILTERS');
+    for(const [name,expected]of Object.entries(build.pathBudgetBeforeStage.payloadPolicy.sources)) {
+      const path=resolve(build.staging.checkout,name);assert.ok(inside(build.staging.checkout,path));
+      assert.equal(await hashFile(await noLinks(path)),expected,'Baseline payload filter source changed: '+name);
+    }
     for(const value of [build.sourcePathBudget,build.applicationPathBudget])assert.ok(value.maximum>0&&value.maximum<=WINDOWS_PATH_BUDGET);
     assert.ok(build.sourceFiles.length>0&&build.sourceFiles.length===build.sourcePathBudget.files);
     for(const item of build.sourceFiles) {

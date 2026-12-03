@@ -8,7 +8,7 @@ import {parseArgs,promisify} from 'node:util';
 import {execFile} from 'node:child_process';
 import {BASELINE_LOCAL,BASELINE_REMOTE,compatibilityRoot,inspectWindowsPackage,bindInput} from './inputs.mjs';
 import {hashFile,inside,desktopRoot} from '../../m4/product/support.mjs';
-import {hostedContext,noLinks,shortStaging,verifyStaging,writeJson,writeLog,measureDependencyPaths,measureApplicationPaths,assertPathBudget,fixedHostedPathModel,WINDOWS_PATH_BUDGET} from './baseline-support.mjs';
+import {hostedContext,noLinks,shortStaging,verifyStaging,writeJson,writeLog,measureDependencyPaths,measureApplicationPaths,assertPathBudget,fixedHostedPathModel,WINDOWS_PATH_BUDGET,baselinePayloadPolicy} from './baseline-support.mjs';
 export {requireHostedBuild} from './baseline-support.mjs';
 
 export function requireBaselineCommit(commit) {assert.ok([BASELINE_LOCAL,BASELINE_REMOTE].includes(commit),'Source must be the genuine pinned baseline commit');}
@@ -75,7 +75,8 @@ export async function prepareBaseline(values) {
     await command('private-electron-download',process.execPath,[sourceRequire.resolve('electron/install.js')],baseDesktop,300000);
     const sqliteDirectory=dirname(sourceRequire.resolve('better-sqlite3/package.json')),prebuild=sourceRequire.resolve('prebuild-install/bin.js');
     assert.equal(JSON.parse(await readFile(join(sqliteDirectory,'package.json'),'utf8')).version,'11.10.0');
-    report.pathBudgetBeforeNative=await measureDependencyPaths(checkout);await save();assertPathBudget(report.pathBudgetBeforeNative);
+    const payloadPolicy=await baselinePayloadPolicy(checkout);
+    report.pathBudgetBeforeNative=await measureDependencyPaths(checkout,payloadPolicy);await save();assertPathBudget(report.pathBudgetBeforeNative);
     await command('private-node-sqlite',process.execPath,[prebuild,'--runtime=node','--target='+process.versions.node,'--arch=x64'],sqliteDirectory,300000);
     if(values['core-input']) {
       const manifest=JSON.parse(await readFile(join(baseDesktop,'resources/xray/manifest.json'),'utf8')),core=resolve(values['core-input']);
@@ -84,7 +85,7 @@ export async function prepareBaseline(values) {
     }
     await command('original-baseline-xray-preparation',process.execPath,[join(baseDesktop,'scripts/prepare-xray.mjs')],baseDesktop,240000);
     await command('original-baseline-application-build',process.execPath,[join(baseDesktop,'node_modules/electron-vite/bin/electron-vite.js'),'build'],baseDesktop,300000);
-    report.pathBudgetBeforeStage=await measureDependencyPaths(checkout);await save();assertPathBudget(report.pathBudgetBeforeStage);
+    report.pathBudgetBeforeStage=await measureDependencyPaths(checkout,await baselinePayloadPolicy(checkout));await save();assertPathBudget(report.pathBudgetBeforeStage);
     report.applicationPathBudget=await measureApplicationPaths(checkout);await save();
     assert.ok(report.applicationPathBudget.maximum<=WINDOWS_PATH_BUDGET,'Generated application path budget exceeded');
     await command('original-baseline-private-package-stage',process.execPath,[join(checkout,'scripts/automation-implementation/package-stage.mjs')],checkout,600000);
