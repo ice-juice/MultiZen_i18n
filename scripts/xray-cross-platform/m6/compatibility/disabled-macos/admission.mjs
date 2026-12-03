@@ -6,13 +6,14 @@ import {join,resolve} from 'node:path';
 import {sameIdentity,validateM4} from '../posix/mac-baseline-ci.mjs';
 import {ordinaryGitEntry} from '../posix/contract.mjs';
 import {candidateBeforeEnginesSha256} from '../roundtrip-contract.mjs';
+import {FIXTURE_SOURCE_FILES} from '../posix/keychain-fixture-hooks.mjs';
 import {git} from './source-variant.mjs';
 import {inspectCurrentMac} from './package-contract.mjs';
 import {root,here,paths,portable,json,writeJson,hashFile,hashBytes,ordinary,inside,command} from './mac-support.mjs';
 
 export const M4_FILES={environment:'environment.json',gate:'gate.json',candidate:'candidate.json',product:'product/product.json',shared:'shared/shared.json',
   installation:'installation/evidence.json',matrix:'matrix-executables.json'};
-export const DEPENDENCIES=['scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs',
+export const DEPENDENCIES=[...FIXTURE_SOURCE_FILES.map(name=>'scripts/xray-cross-platform/m6/compatibility/posix/'+name),'scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs',
   'scripts/xray-cross-platform/m6/compatibility/disabled/runtime-contract.mjs','scripts/xray-cross-platform/m6/compatibility/posix/contract.mjs',
   'scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs','scripts/xray-cross-platform/m6/compatibility/posix/mac-package.mjs',
   'scripts/xray-cross-platform/m6/compatibility/posix/ciphertext-snapshot.py','scripts/xray-cross-platform/m6/compatibility/inputs.mjs',

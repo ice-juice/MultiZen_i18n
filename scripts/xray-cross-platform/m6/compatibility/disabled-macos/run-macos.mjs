@@ -12,6 +12,7 @@ import {ownedServer,xrayAppPeer,within} from '../../../../../apps/desktop/script
 import {inspectProcess,captureApplicationProcesses,captureProductCores,waitApplicationProcessesStopped,terminateApplicationProcesses,waitProductCoresStopped} from '../../../m4/product/support.mjs';
 import {invokePublic,successful,explicitlyDisabled,preservedState,assertPreservedFixture,assertInstanceState,assertRefusedEnableState,assertProbe,observeRefusalQueue,CIPHERTEXT_HELPER_SHA256} from '../disabled/runtime-contract.mjs';
 import {sameIdentity} from '../posix/mac-baseline-ci.mjs';
+import {attachKeychainFixture} from '../posix/keychain-fixture-hooks.mjs';
 import {assertMacDerivedSource,assertPrimaryUnchanged} from './source-variant.mjs';
 import {inspectAdmittedB,frozenEnvironment} from './admission.mjs';
 import {inspectCurrentMac,validateMacPreparation} from './package-contract.mjs';
@@ -188,7 +189,12 @@ export async function runMacDisabled(values={}) {
     const sentinel=await ownedServer(tcpServer(socket=>socket.pipe(socket)),managed),caPath=join(run,'fixture-ca.pem');await writeFile(caPath,await readFile(join(desktopRoot,'tests/fixtures/network-test-cert.pem')));
     fixture={uri:peer.uri,username,password,exit,front,sentinel,caPath};
     await writeFile(join(data,'settings.json'),JSON.stringify({uiLanguage:'zh-CN',startupInitialized:true,closeToTray:false,autoUpdate:false,engineAutoUpdate:false,usageReporting:false,mcpHttpEnabled:false,appProxyMode:'direct'}),{flag:'wx'});
-    report.runtimeResult='RUNNING';await stage('B-create',b,true,false);await stage('D-disabled',d,false,true);await stage('B-restored',b,false,false);
+    report.runtimeResult='RUNNING';
+    const keychainHooks=await attachKeychainFixture(report,['B-create','D-disabled','B-restored']);
+    await keychainHooks.beforeStage('B-create');await stage('B-create',b,true,false);await keychainHooks.afterStage('B-create');
+    await keychainHooks.beforeStage('D-disabled');await stage('D-disabled',d,false,true);await keychainHooks.afterStage('D-disabled');
+    await keychainHooks.beforeStage('B-restored');await stage('B-restored',b,false,false);await keychainHooks.afterStage('B-restored');
+    await keychainHooks.finish();
     const finalB=await inspectAdmittedB(ctx,run,'runtime-after'),finalD=await inspectCurrentMac(prepared.app,run);assert.deepEqual(finalB.binding,prepared.baseBinding);assert.deepEqual(finalD.evidence,prepared.package);
     report.packageInventories.after={B:finalB.observed.evidence.bundleInventorySha256,D:finalD.evidence.bundleInventorySha256};await guards();report.sourceGuardsVerified=true;
     report.result='AWAITING_FIXTURE_CLEANUP';
