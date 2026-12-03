@@ -117,14 +117,129 @@ Exec=AppRun -- %U
         for path in [EXE + '/*', EXE + '"', EXE.replace('/multizen', '/../other'), EXE.replace('/multizen', '//multizen'), EXE + '\n']:
             with self.assertRaises(RuntimeError): S.policy_text(UUID, path)
 
-    def test_fuse_owner_read_restores_root_identity_even_on_failure(self):
-        change = Mock()
-        self.assertEqual(POLICY.read_as_owner(1001, lambda: 'read only', change), 'read only')
-        self.assertEqual([call.args[0] for call in change.call_args_list], [1001, 0])
-        change.reset_mock()
-        with self.assertRaisesRegex(OSError, 'fixture'):
-            POLICY.read_as_owner(1001, lambda: (_ for _ in ()).throw(OSError('fixture')), change)
-        self.assertEqual([call.args[0] for call in change.call_args_list], [1001, 0])
+    def test_fuse_reader_drops_all_six_ids_and_groups_in_required_order(self):
+        system = Mock(); system.getresuid.return_value = (1001,) * 3; system.getresgid.return_value = (1002,) * 3
+        POLICY.drop_reader_identity(1001, 1002, system)
+        self.assertEqual([(call[0], call[1]) for call in system.mock_calls[:3]],
+            [('setgroups', ([],)), ('setresgid', (1002, 1002, 1002)), ('setresuid', (1001, 1001, 1001))])
+        system.getresuid.return_value = (0, 1001, 0)
+        with self.assertRaisesRegex(RuntimeError, 'IDENTITY_MISMATCH'): POLICY.drop_reader_identity(1001, 1002, system)
+
+    def test_fuse_reader_parent_never_executes_the_read_or_drops_its_own_ids(self):
+        operation = Mock(side_effect=AssertionError('must run only in fork'))
+        result = json.dumps({'ok': True, 'uid': [1001] * 3, 'gid': [1002] * 3, 'value': {'sha256': 'a' * 64}}).encode()
+        with patch.object(POLICY.sys, 'platform', 'linux'), patch.dict(os.environ, {'SUDO_UID': '1001', 'SUDO_GID': '1002'}), \
+             patch.object(POLICY.os, 'getresuid', return_value=(0, 0, 0), create=True), patch.object(POLICY.os, 'pipe', return_value=(10, 11)), \
+             patch.object(POLICY.os, 'fork', return_value=1234, create=True), patch.object(POLICY.os, 'close'), \
+             patch.object(POLICY.select, 'select', return_value=([10], [], [])), patch.object(POLICY.os, 'read', side_effect=[result, b'']), \
+             patch.object(POLICY.os, 'waitpid', return_value=(1234, 0), create=True), patch.object(POLICY.os, 'WNOHANG', 1, create=True), \
+             patch.object(POLICY.signal, 'SIGKILL', 9, create=True), patch.object(POLICY.os, 'kill') as kill, patch.object(POLICY.os, 'setresuid', create=True) as change:
+            self.assertEqual(POLICY.read_as_owner(1001, operation), {'sha256': 'a' * 64})
+        operation.assert_not_called(); change.assert_not_called(); kill.assert_not_called()
+
+    def test_fuse_reader_timeout_keeps_original_error_and_bounds_unknown_child_exit(self):
+        with patch.object(POLICY.sys, 'platform', 'linux'), patch.dict(os.environ, {'SUDO_UID': '1001', 'SUDO_GID': '1002'}), \
+             patch.object(POLICY.os, 'getresuid', return_value=(0, 0, 0), create=True), patch.object(POLICY.os, 'pipe', return_value=(10, 11)), \
+             patch.object(POLICY.os, 'fork', return_value=1234, create=True), patch.object(POLICY.os, 'close'), \
+             patch.object(POLICY.select, 'select', return_value=([], [], [])), patch.object(POLICY.os, 'kill') as kill, \
+             patch.object(POLICY.signal, 'SIGKILL', 9, create=True), \
+             patch.object(POLICY.time, 'monotonic', side_effect=[0, 0, 1, 7]):
+            with self.assertRaisesRegex(RuntimeError, 'FUSE_OWNER_READ_TIMEOUT; FUSE_OWNER_READER_CLEANUP_UNCONFIRMED'):
+                POLICY.read_as_owner(1001, Mock())
+        kill.assert_called_once_with(1234, 9)
+
+    def test_normal_unmount_records_stderr_and_never_accepts_unknown_disappearance(self):
+        expected = S.mounts(mount_line())[0]
+        command = Mock(returncode=1, stdout='', stderr='fixture busy mount')
+        with patch.object(RUN, 'table', side_effect=[[expected], [expected]]), patch.object(RUN.subprocess, 'run', return_value=command) as run:
+            with self.assertRaisesRegex(RuntimeError, 'EXACT_FUSE_UNMOUNT_FAILED') as caught:
+                RUN.normal_fuse_unmount(expected, '/usr/bin/fusermount3')
+        self.assertEqual(run.call_args.args[0], ['/usr/bin/fusermount3', '-u', '--', MOUNT])
+        self.assertEqual(caught.exception.unmount_record['stderr'], 'fixture busy mount')
+        self.assertFalse(caught.exception.unmount_record['forced']); self.assertFalse(caught.exception.unmount_record['lazy'])
+        with patch.object(RUN, 'table', return_value=[]), patch.object(RUN.subprocess, 'run') as run:
+            with self.assertRaisesRegex(RuntimeError, 'NOT_PRESENT_BEFORE'): RUN.normal_fuse_unmount(expected, '/usr/bin/fusermount3')
+            run.assert_not_called()
+
+    def test_successful_unmount_needs_actual_absence_and_rejects_replacement_mount(self):
+        expected = S.mounts(mount_line())[0]; command = Mock(returncode=0, stdout='', stderr='')
+        with patch.object(RUN, 'table', side_effect=[[expected], []]), patch.object(RUN.subprocess, 'run', return_value=command):
+            self.assertTrue(RUN.normal_fuse_unmount(expected, '/usr/bin/fusermount3')['confirmed'])
+        with patch.object(RUN, 'table', side_effect=[[expected], [{**expected, 'id': 99}]]), patch.object(RUN.subprocess, 'run', return_value=command):
+            with self.assertRaisesRegex(RuntimeError, 'REMOVAL_UNCONFIRMED'): RUN.normal_fuse_unmount(expected, '/usr/bin/fusermount3')
+
+    def test_keepalive_requires_one_same_owner_read_write_fifo_and_exact_mount_root_descriptor(self):
+        reader = {'fd': 3, 'device': 5, 'inode': 6, 'uid': 1001, 'access': os.O_RDONLY}
+        writer = {**reader, 'fd': 4, 'access': os.O_WRONLY}
+        controller = {'pipes': [reader], 'mounted': [{'fd': 1023, 'mountId': 44, 'directory': True, 'access': os.O_RDONLY, 'device': 9, 'inode': 10}]}
+        daemon = {'pipes': [writer], 'mounted': []}
+        self.assertEqual(RUN.select_runtime_keepalive(controller, daemon, 44, (9, 10), 1001), (reader, writer))
+        cases = [(dict(controller, pipes=[reader, {**reader, 'fd': 7}]), daemon),
+                 (dict(controller, pipes=[{**reader, 'access': os.O_WRONLY}]), daemon),
+                 (controller, dict(daemon, pipes=[{**writer, 'uid': 0}])),
+                 (controller, dict(daemon, pipes=[{**writer, 'inode': 99}])),
+                 (dict(controller, mounted=[{**controller['mounted'][0], 'fd': 1022}]), daemon),
+                 (controller, dict(daemon, mounted=controller['mounted']))]
+        for first, second in cases:
+            with self.subTest(first=first, second=second), self.assertRaises(RuntimeError):
+                RUN.select_runtime_keepalive(first, second, 44, (9, 10), 1001)
+
+    def test_keepalive_copy_must_remain_readonly_cloexec_and_the_same_fifo(self):
+        keeper = RUN.RuntimeKeepalive({'uid': 1001}, [], S.mounts(mount_line())[0]); keeper.fd = 9
+        keeper.daemon = {'pid': 1234}; keeper.reader = {'device': 5, 'inode': 6}; keeper.writer = {'fd': 4}
+        module = Mock(); module.F_GETFL = 3; module.fcntl.return_value = os.O_RDONLY
+        metadata = Mock(st_mode=RUN.stat.S_IFIFO | 0o600, st_uid=1001, st_dev=5, st_ino=6)
+        with patch.dict('sys.modules', {'fcntl': module}), patch.object(RUN.S, 'same_process', return_value=True), \
+             patch.object(RUN.os, 'O_ACCMODE', 3, create=True), \
+             patch.object(RUN.os, 'fstat', return_value=metadata), patch.object(RUN.os, 'get_inheritable', return_value=False) as inherited, \
+             patch.object(RUN, 'runtime_fd_snapshot', return_value={'pipes': [keeper.writer]}):
+            keeper.verify()
+            module.fcntl.return_value = os.O_WRONLY
+            with self.assertRaisesRegex(RuntimeError, 'COPY_IDENTITY_CHANGED'): keeper.verify()
+            module.fcntl.return_value = os.O_RDONLY; inherited.return_value = True
+            with self.assertRaisesRegex(RuntimeError, 'COPY_IDENTITY_CHANGED'): keeper.verify()
+            inherited.return_value = False; metadata.st_ino = 99
+            with self.assertRaisesRegex(RuntimeError, 'COPY_IDENTITY_CHANGED'): keeper.verify()
+
+    def test_keepalive_cannot_be_released_before_exact_mount_disappears(self):
+        expected = S.mounts(mount_line())[0]; keeper = RUN.RuntimeKeepalive({}, [], expected); keeper.fd = 9
+        with patch.object(RUN, 'table', return_value=[expected]), patch.object(RUN.os, 'close') as close:
+            with self.assertRaisesRegex(RuntimeError, 'BEFORE_UNMOUNT_REFUSED'): keeper.release_after_unmount()
+            close.assert_not_called()
+        with patch.object(RUN, 'table', return_value=[]), patch.object(RUN.os, 'close') as close:
+            keeper.release_after_unmount(); close.assert_called_once_with(9)
+        self.assertIsNone(keeper.fd); self.assertTrue(keeper.evidence['releasedAfterNormalUnmount'])
+
+    def test_cleanup_releases_controller_handle_but_holds_daemon_through_normal_unmount(self):
+        verifier = RUN.Verifier.__new__(RUN.Verifier); order = []
+        verifier.close_policy = Mock(); verifier.policy_cleanup_confirmed = True; verifier.matrix_cleanup_confirmed = True
+        verifier.verify_mount = Mock()
+        verifier.report = {'cleanupErrors': [], 'commands': [], 'productCleanup': {'confirmed': True}, 'harnessCleanup': {'confirmed': True}}
+        verifier.controller = Mock(); verifier.controller.poll.return_value = None; verifier.controller_identity = {'pid': 1234}
+        def stopped(): order.append('controller-stop'); verifier.controller.poll.return_value = 0
+        verifier.controller.terminate.side_effect = stopped
+        verifier.mount = S.mounts(mount_line())[0]; verifier.fuse = {'unmounter': '/usr/bin/fusermount3'}
+        verifier.runtime_processes = []; verifier.temp = self.root / 'mounts'; verifier.mount_errors = None
+        verifier.source = verifier.candidate_path = verifier.source_image = verifier.image = self.root / 'fixture'
+        verifier.original = []; verifier.original_permissions = {}; verifier.permissions = Mock(return_value={})
+        verifier.candidate_sha = verifier.image_sha = 'a' * 64
+        verifier.source_image_identity = verifier.image_identity = {}; verifier.frozen_sources = {}
+        keeper = Mock(); keeper.evidence = {}; keeper.fd = 9
+        keeper.acquire.side_effect = lambda: order.append('hold-read-pipe')
+        keeper.verify.side_effect = lambda: order.append('verify-daemon')
+        def released(): order.append('release-pipe'); keeper.fd = None
+        keeper.release_after_unmount.side_effect = released
+        def unmount(_expected, _tool):
+            self.assertEqual(verifier.controller.poll(), 0); self.assertEqual(keeper.fd, 9); order.append('unmount')
+            return {'confirmed': True, 'exitCode': 0, 'forced': False, 'lazy': False}
+        with patch.object(RUN, 'normal_fuse_unmount', side_effect=unmount), patch.object(RUN, 'table', return_value=[]), \
+             patch.object(RUN, 'RuntimeKeepalive', return_value=keeper), \
+             patch.object(RUN.S, 'same_process', return_value=True), patch.object(RUN, 'same_image_processes', return_value=[]), \
+             patch.object(RUN.MAC, 'inventory', return_value=[]), patch.object(RUN, 'digest', return_value='a' * 64), \
+             patch.object(RUN, 'file_metadata', return_value={}):
+            verifier.cleanup()
+        self.assertEqual(order, ['hold-read-pipe', 'controller-stop', 'verify-daemon', 'unmount', 'release-pipe'])
+        self.assertEqual(verifier.report['cleanupErrors'], []); self.assertTrue(verifier.report['mountCleanup']['confirmed'])
 
     def test_local_context_refuses_before_any_native_command(self):
         with patch.object(RUN.sys, 'platform', 'win32'), patch.object(RUN.subprocess, 'check_output') as command:

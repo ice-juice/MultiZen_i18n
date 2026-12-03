@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "sourceUrl": "https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/v7.0/fs/fuse/dir.c?format=TEXT",
+  "completeSourceSha256": "d8c94e904ff27e4138365f81ddaa071e421decdf2a66420c9c702fb831671f8a",
+  "completeSourceBytes": 63265,
+  "startLine": 1655,
+  "endLine": 1692,
+  "excerpt": "static inline bool fuse_permissible_uidgid(struct fuse_conn *fc)\n{\n\tconst struct cred *cred = current_cred();\n\n\treturn (uid_eq(cred->euid, fc->user_id) &&\n\t\tuid_eq(cred->suid, fc->user_id) &&\n\t\tuid_eq(cred->uid,  fc->user_id) &&\n\t\tgid_eq(cred->egid, fc->group_id) &&\n\t\tgid_eq(cred->sgid, fc->group_id) &&\n\t\tgid_eq(cred->gid,  fc->group_id));\n}\n\n/*\n * Calling into a user-controlled filesystem gives the filesystem\n * daemon ptrace-like capabilities over the current process.  This\n * means, that the filesystem daemon is able to record the exact\n * filesystem operations performed, and can also control the behavior\n * of the requester process in otherwise impossible ways.  For example\n * it can delay the operation for arbitrary length of time allowing\n * DoS against the requester.\n *\n * For this reason only those processes can call into the filesystem,\n * for which the owner of the mount has ptrace privilege.  This\n * excludes processes started by other users, suid or sgid processes.\n */\nbool fuse_allow_current_process(struct fuse_conn *fc)\n{\n\tbool allow;\n\n\tif (fc->allow_other)\n\t\tallow = current_in_userns(fc->user_ns);\n\telse\n\t\tallow = fuse_permissible_uidgid(fc);\n\n\tif (!allow && allow_sys_admin_access && capable(CAP_SYS_ADMIN))\n\t\tallow = true;\n\n\treturn allow;",
+  "finding": "Owner-only FUSE requires real/effective/saved UID and GID equality. An effective-UID-only root reader is still refused. A separate read-only child permanently drops all six IDs; the root parent keeps its identity.",
+  "runtimeSource": {
+    "file": "scripts/xray-cross-platform/m5/installation/research/runtime-AppImageKit-12.c",
+    "sourceTag": "AppImageKit 12",
+    "completeGitSourceSha256": "7bd6f2b95ff85d9cd96a6494be521cb039fea020490a3bd7ee63fa399d1820c4",
+    "excerpts": [
+      {
+        "startLine": 137,
+        "endLine": 155,
+        "text": "static void *\nwrite_pipe_thread (void *arg)\n{\n    char c[32];\n    int res;\n    //  sprintf(stderr, \"Called write_pipe_thread\");\n    memset (c, 'x', sizeof (c));\n    while (1) {\n        /* Write until we block, on broken pipe, exit */\n        res = write (keepalive_pipe[1], c, sizeof (c));\n        if (res == -1) {\n            kill (fuse_pid, SIGTERM);\n            break;\n        }\n    }\n    return NULL;\n}\n\nvoid"
+      },
+      {
+        "startLine": 868,
+        "endLine": 901,
+        "text": "        dir_fd = open (mount_dir, O_RDONLY);\n        if (dir_fd == -1) {\n            perror (\"open dir error\");\n            exit (EXIT_EXECERROR);\n        }\n\n        res = dup2 (dir_fd, 1023);\n        if (res == -1) {\n            perror (\"dup2 error\");\n            exit (EXIT_EXECERROR);\n        }\n        close (dir_fd);\n\n        real_argv = malloc (sizeof (char *) * (argc + 1));\n        for (i = 0; i < argc; i++) {\n            real_argv[i] = argv[i];\n        }\n        real_argv[i] = NULL;\n\n        if(arg && strcmp(arg, \"appimage-mount\") == 0) {\n            char real_mount_dir[PATH_MAX];\n\n            if (realpath(mount_dir, real_mount_dir) == real_mount_dir) {\n                printf(\"%s\\n\", real_mount_dir);\n            } else {\n                printf(\"%s\\n\", mount_dir);\n            }\n\n            // stdout is, by default, buffered (unlike stderr), therefore in order to allow other processes to read\n            // the path from stdout, we need to flush the buffers now\n            // this is a less-invasive alternative to setbuf(stdout, NULL);\n            fflush(stdout);\n\n            for (;;) pause();"
+      }
+    ],
+    "boundary": "Artifact runtime bytes are not assumed to be this tag. Actual FD1023, unique FIFO read/write ends, saved identities and daemon survival must be observed before normal unmount."
+  }
+}
