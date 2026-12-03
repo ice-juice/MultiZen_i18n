@@ -275,15 +275,16 @@ class Verifier:
         need(node == {'version': 'v22.23.5', 'platform': 'linux', 'arch': self.key.split('-')[1]}, 'PINNED_NATIVE_NODE_REQUIRED')
         self.before_mounts = {v['id'] for v in table()}; self.mount = None; self.controller = None; self.runtime_processes = []
         self.mount_errors = None; self.policy = None; self.product_record = None; self.policy_cleanup_confirmed = True
+        self.matrix_cleanup_confirmed = True
         self.report = {'schemaVersion': 1, 'status': 'RUNNING', 'platformKey': self.key, 'sourceCommit': self.candidate['sourceCommit'],
             'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'sessionId': os.environ.get('XRAY_M5_SESSION_ID'),
             'candidateSha256': self.candidate_sha, 'artifactSha256': self.image_sha, 'sourceInventorySha256': self.original_hash,
             'packageReceiptSha256': digest(receipt), 'packageEntryReceiptSha256': digest(receipt.parents[1] / 'entry-receipt.json'),
             'taskRunId': self.task_id, 'checks': [], 'cleanupErrors': [], 'commands': [],
             'fusePrerequisites': self.fuse, 'appImageDualBrowserAcceptance': False,
-            'scope': 'Actual read-only FUSE mount and AppRun desktop-equivalent cold start; not extraction, release trust or dual-browser acceptance'}
+            'scope': 'Actual read-only FUSE mount and AppRun cold start; explicit dual-browser mode additionally requires original ordinary22/shared9, engine sandboxes and coordinated cleanup; no release-trust or UI-renderer-sandbox acceptance'}
         self.frozen_sources = {p.relative_to(ROOT).as_posix(): digest(p) for p in [Path(__file__), BASE / 'support.py', BASE / 'mounted-policy.py',
-            BASE / 'smoke-mounted.mjs', BASE / 'research/AppRun-5.0.0-alpha.10.sh',
+            BASE / 'smoke-mounted.mjs', BASE / 'budgets.py', BASE / 'research/AppRun-5.0.0-alpha.10.sh',
             ROOT / 'scripts/xray-cross-platform/m5/linux/apparmor-policy.py',
             ROOT / 'scripts/xray-cross-platform/m4/installation/run-macos.py',
             ROOT / 'scripts/xray-cross-platform/m4/product/support.mjs', BASE / 'research/sources.json',
@@ -333,17 +334,20 @@ class Verifier:
         (self.output.parent / 'mounted-candidate.json').write_text(json.dumps(self.mounted_candidate, indent=2) + '\n', encoding='utf-8')
         self.report['checks'].append({'name': 'actual_readonly_appimage_mount_and_payload', 'passed': True})
 
+    def policy_request(self):
+        base = load('appimage_policy_identity', ROOT / 'scripts/xray-cross-platform/m5/linux/apparmor-policy.py')
+        executable = self.mounted / self.name
+        return {'schemaVersion': 1, 'root': str(ROOT), 'taskRunId': self.task_id, 'sourceCommit': self.candidate['sourceCommit'],
+            'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'target': self.key,
+            'requestingUid': os.geteuid(), 'maxSeconds': 600, 'image': str(self.image), 'executable': str(executable),
+            'mountIdentity': self.mount, 'files': [{'path': str(p), 'identity': base.file_identity(p)} for p in (self.image, executable)]}
+
     def start_policy(self):
         path = Path('/proc/sys/kernel/apparmor_restrict_unprivileged_userns')
         restricted = path.exists() and path.read_text().strip() == '1'
         if not restricted: self.report['mountedPolicy'] = {'required': False}; return
         need(self.options.apply_scoped_policy, 'EXPLICIT_MOUNTED_POLICY_OPT_IN_REQUIRED')
-        base = load('appimage_policy_identity', ROOT / 'scripts/xray-cross-platform/m5/linux/apparmor-policy.py')
-        executable = self.mounted / self.name
-        request = {'schemaVersion': 1, 'root': str(ROOT), 'taskRunId': self.task_id, 'sourceCommit': self.candidate['sourceCommit'],
-            'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'target': self.key,
-            'requestingUid': os.geteuid(), 'maxSeconds': 600, 'image': str(self.image), 'executable': str(executable),
-            'mountIdentity': self.mount, 'files': [{'path': str(p), 'identity': base.file_identity(p)} for p in (self.image, executable)]}
+        request = self.policy_request()
         self.policy = POLICY.Controller(request, self.output.parent)
         self.policy_cleanup_confirmed = False
         self.policy.start()
@@ -462,7 +466,7 @@ class Verifier:
         if self.controller:
             try:
                 need(self.policy_cleanup_confirmed and self.report.get('productCleanup', {}).get('confirmed', True)
-                     and self.report.get('harnessCleanup', {}).get('confirmed', True), 'ACTIVE_MOUNT_CONSUMER_CLEANUP_UNCONFIRMED')
+                     and self.report.get('harnessCleanup', {}).get('confirmed', True) and self.matrix_cleanup_confirmed, 'ACTIVE_MOUNT_CONSUMER_CLEANUP_UNCONFIRMED')
                 if self.mount:
                     self.verify_mount()
                     self.keepalive = RuntimeKeepalive(self.controller_identity, self.runtime_processes, self.mount)
@@ -519,13 +523,24 @@ class Verifier:
                     else: raise RuntimeError('MOUNT_LEASE_OPERATION_INVALID')
                 need(self.smoke_ran, 'MOUNT_ONLY_IS_NOT_INSTALLATION_ACCEPTANCE')
             else: self.smoke()
-            self.report['status'] = 'PASS_APPIMAGE_MOUNTED_SMOKE'
+            if self.options.dual_browser:
+                need(not self.options.serve and self.options.engine_cache, 'EXPLICIT_OWNED_DUAL_BROWSER_INPUT_REQUIRED')
+                module = load('appimage_owned_matrices', BASE / 'matrix-controller.py')
+                controller = module.MatrixController(self)
+                self.matrix_cleanup_confirmed = False
+                matrices = controller.execute(); self.matrix_cleanup_confirmed = matrices['cleanupConfirmed']
+                self.report['matrixReport'] = {'fileName': 'product-matrices.json', 'sha256': digest(controller.path)}
+                self.report['appImageDualBrowserAcceptance'] = matrices['mountedTwoBrowserAcceptance']
+                need(matrices['status'] == 'PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES' and self.matrix_cleanup_confirmed, 'FULL_MOUNTED_PRODUCT_MATRICES_REQUIRED')
+            self.report['status'] = 'PASS_APPIMAGE_MOUNTED_DUAL_BROWSER' if self.options.dual_browser else 'PASS_APPIMAGE_MOUNTED_SMOKE'
         except Exception as error:
-            self.report['status'] = 'FAIL_APPIMAGE_MOUNTED_SMOKE'; self.report['error'] = {'type': type(error).__name__, 'message': str(error)}
+            self.report['status'] = 'FAIL_APPIMAGE_MOUNTED_DUAL_BROWSER' if self.options.dual_browser else 'FAIL_APPIMAGE_MOUNTED_SMOKE'
+            self.report['error'] = {'type': type(error).__name__, 'message': str(error)}
         finally:
             try: self.cleanup()
             except Exception as error: self.report['cleanupErrors'].append(str(error))
-            if self.report['cleanupErrors']: self.report['status'] = 'FAIL_APPIMAGE_MOUNTED_SMOKE'
+            if self.report['cleanupErrors']: self.report['status'] = 'FAIL_APPIMAGE_MOUNTED_DUAL_BROWSER' if self.options.dual_browser else 'FAIL_APPIMAGE_MOUNTED_SMOKE'
+            if self.report['status'] != 'PASS_APPIMAGE_MOUNTED_DUAL_BROWSER': self.report['appImageDualBrowserAcceptance'] = False
             write(self.output, self.report)
         return self.report
 
@@ -535,6 +550,7 @@ def main():
     parser.add_argument('--candidate', type=Path, required=True); parser.add_argument('--node', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True); parser.add_argument('--serve', action='store_true')
     parser.add_argument('--apply-scoped-policy', action='store_true')
+    parser.add_argument('--dual-browser', action='store_true'); parser.add_argument('--engine-cache', type=Path)
     args = parser.parse_args()
     if sys.platform == 'linux':
         def interrupted(_signal, _frame): raise RuntimeError('APPIMAGE_STAGE_INTERRUPTED')
@@ -549,7 +565,7 @@ def main():
                 stream.write(json.dumps(portable(result), indent=2, ensure_ascii=False) + '\n')
         except Exception as report_error: result['reportError'] = str(report_error)
     print(json.dumps({'event': 'finished', 'status': result['status'], 'output': str(args.output)}, ensure_ascii=False), flush=True)
-    return 0 if result['status'] == 'PASS_APPIMAGE_MOUNTED_SMOKE' else 2
+    return 0 if result['status'] in ('PASS_APPIMAGE_MOUNTED_SMOKE', 'PASS_APPIMAGE_MOUNTED_DUAL_BROWSER') else 2
 
 
 if __name__ == '__main__': raise SystemExit(main())

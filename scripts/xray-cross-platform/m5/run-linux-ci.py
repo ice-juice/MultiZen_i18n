@@ -83,16 +83,20 @@ def main(argv=None):
         product = runner.read(output / 'gate.json') if (output / 'gate.json').is_file() else {}
         before = runner.read(output / 'environment.json')
         unchanged = runner.sources() == before['sourceSha256']
-        appimage_check = {'name': 'same normal package AppImage mounted smoke and cleanup', 'passed': False}
+        appimage_check = {'name': 'same normal package AppImage requested mode and cleanup', 'passed': False}
+        dual_accepted = False
         try:
             context = runner.read(output / 'session-context.json')
             stage = runner.read(output / 'appimage-stage.json')
             mounted = runner.read(output / 'appimage/mounted-smoke.json')
             identity = {'platformKey': key, 'sourceCommit': before['sourceCommit'], 'runId': os.environ['GITHUB_RUN_ID'],
                         'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'sessionId': context['sessionId']}
-            appimage_stage().validate_stage(stage, mounted, identity, runner.digest(output / 'candidate.json'), before['sourceSha256'],
+            stage_module = appimage_stage()
+            runner.need(stage.get('mode', 'smoke') == stage_module.BUDGET.mode(os.environ), 'Requested AppImage mode differs')
+            stage_module.validate_stage(stage, mounted, identity, runner.digest(output / 'candidate.json'), before['sourceSha256'],
                                            runner.digest(output / 'appimage/mounted-smoke.json'), runner.digest(output / 'gate.json'))
             appimage_check['passed'] = True
+            dual_accepted = stage.get('mode') == 'dual-browser' and stage['appImageDualBrowserAcceptance'] is True
         except Exception as error:
             appimage_check.update(errorType=type(error).__name__, error=str(error))
         checks = [
@@ -112,9 +116,9 @@ def main(argv=None):
             'platformKey': key, 'sourceCommit': before['sourceCommit'], 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
             'checks': checks, 'productGateSha256': runner.digest(output / 'gate.json') if product else None,
             'privateSessionSha256': runner.digest(output / 'private-session.json'), 'preparedRuntimeSha256': runner.digest(output / 'prepared-runtime.json'),
-            'sameSourceAfterSession': unchanged, 'scope': 'Complete unpacked suite followed by actual AppImage mounted smoke in the same successfully closed private session; mounted two-browser acceptance is pending',
+            'sameSourceAfterSession': unchanged, 'scope': 'Complete unpacked suite and requested actual AppImage mounted mode in one successfully closed private session; mounted two-browser acceptance requires both raw product matrices and cleanup proof',
             'appImageStageSha256': runner.digest(output / 'appimage-stage.json') if (output / 'appimage-stage.json').is_file() else None,
-            'appImageMountedSmoke': appimage_check['passed'], 'appImageDualBrowserAcceptance': False,
+            'appImageMountedSmoke': appimage_check['passed'], 'appImageDualBrowserAcceptance': passed and dual_accepted,
             'appImageAcceptance': False, 'uiRendererSandboxAccepted': False})
         return 0 if passed else 2
     if args.engine_auth_stdin:

@@ -130,38 +130,48 @@ class LinuxLifecycle:
                  and row['linuxMain']['status'] == 'PASS_OWNED_MAIN_LAUNCH'
                  and (row['linuxMain']['pid'], row['linuxMain']['start']) == (row['linuxLaunch']['actor']['pid'], row['linuxLaunch']['actor']['start'])
                  and row['linuxMain']['sourceSha256'] == before['sourceSha256']['scripts/xray-cross-platform/m5/linux/sandbox-observer.py'], 'COPIED_PACKAGE_HELPER_BINDING_MISMATCH')
-        expected_sources = {name: before['sourceSha256']['scripts/xray-cross-platform/m5/linux/' + name]
-                            for name in ('engine-checkpoint.mjs', 'sandbox-observer.py', 'sandbox-helpers.py', 'apparmor-checkpoint.py', 'apparmor-policy.py')}
         for kind in ('product', 'shared'):
-            report = runner.read(runner.OUT / kind / (kind + '.json')); proof = report['linuxSandbox']
-            need(proof['status'] == 'PASS_LINUX_ENGINE_SANDBOX' and proof['sourceSha256'] == expected_sources
-                 and proof['globalPolicyChanged'] is False and proof['preflightSha256'] == self.prepared['preflightSha256'], 'LINUX_ENGINE_SANDBOX_PROOF_MISSING')
-            self.check_chromium_inputs(proof['helper'], self.prepared['preflightSha256'], proof['strategy'], report['engines']['sourceReceiptSha256'])
-            # The original Chromium tree stays byte-identical after browser use;
-            # this also proves an undeclared helper was not added mid-matrix.
-            helper_proof = proof['helper']; contract = helper_proof['proofs']['helperContract']
-            relative = PurePosixPath(contract['expectedRelative']).with_name('chrome')
-            executable = runner.owned(helper_proof['executable'], runner.DESKTOP / 'release/network-acceptance/runs')
-            data = executable.parents[len(relative.parts) - 1]
-            need(data.name == 'userData' and executable.relative_to(data).as_posix() == relative.as_posix(), 'COPIED_CHROMIUM_CACHE_PATH_CHANGED')
-            copied_receipt = data / 'engine-cache.json'
-            need(runner.digest(copied_receipt) == helper_proof['proofs']['copiedEngineReceiptSha256'], 'COPIED_CHROMIUM_RECEIPT_CHANGED')
-            inventory = HELPERS.POLICY.verify_chromium_tree(data, runner.read(copied_receipt))
-            need(inventory['sha256'] == contract['inventorySha256'] and inventory['entries'] == contract['inventoryEntries'], 'COPIED_CHROMIUM_ASSETS_CHANGED_AFTER_USE')
-            observed = {(row['pid'], row['start'], row['engine']) for row in proof['mains']}
-            expected = {(row['pid'], row['start'], row['engine']) for row in report['browserProcesses']}
-            need(observed == expected and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['mains']), 'EVERY_REAL_BROWSER_MAIN_MUST_BE_OBSERVED')
-            need({row['engine'] for row in proof['contentSamples'] if row['status'] == 'PASS_OWNED_CONTENT_SANDBOX'} == {'cloakbrowser', 'camoufox'}, 'BOTH_REAL_ENGINE_CONTENT_SANDBOXES_REQUIRED')
-            need(len(proof['applications']) == len(report['linuxLaunches'])
-                 and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['applications'])
-                 and {(row['pid'], row['start']) for row in proof['applications']} ==
-                     {(row['actor']['pid'], row['actor']['start']) for row in report['linuxLaunches']}, 'APPLICATION_MAIN_FLAGS_UNOBSERVED')
-            if proof['strategy'] == 'scoped-apparmor':
-                need(proof['apparmor']['status'] == 'PASS_TASK_APPARMOR_LIFECYCLE'
-                     and proof['apparmor']['cleanup']['confirmed'] is True and proof['apparmor']['worker']['observations'], 'REAL_SCOPED_APPARMOR_LIFECYCLE_REQUIRED')
-                self.check_compiled_policy(proof['apparmor'])
-            else:
-                need(proof['strategy'] == 'native-userns' and proof['apparmor'] is None, 'UNEXPECTED_LINUX_SANDBOX_STRATEGY')
+            self.validate_matrix(runner.read(runner.OUT / kind / (kind + '.json')), before, self.prepared['preflightSha256'])
         runner.write('linux-lifecycle.json', {'status': 'PASS_LINUX_LIFECYCLE_GATES', 'privateRuntimeReprepared': False,
             'globalPolicyChanged': False, 'uiRendererSandbox': 'Existing sandbox=false retained and explicitly outside accepted engine sandbox evidence',
             'scope': 'Exact helpers, same private keyring session, independent Electron spawn/CommandLine, supplementary main /proc observations, sampled content sandbox and owned profile cleanup'})
+
+    def validate_matrix(self, report, before, preflight_sha, coordinated=None):
+        runner = self.runner
+        proof = report['linuxSandbox']
+        expected_sources = {name: before['sourceSha256']['scripts/xray-cross-platform/m5/linux/' + name]
+                            for name in ('engine-checkpoint.mjs', 'sandbox-observer.py', 'sandbox-helpers.py', 'apparmor-checkpoint.py', 'apparmor-policy.py')}
+        need(proof['status'] == 'PASS_LINUX_ENGINE_SANDBOX' and proof['sourceSha256'] == expected_sources
+             and proof['globalPolicyChanged'] is False and proof['preflightSha256'] == preflight_sha, 'LINUX_ENGINE_SANDBOX_PROOF_MISSING')
+        self.check_chromium_inputs(proof['helper'], preflight_sha, proof['strategy'], report['engines']['sourceReceiptSha256'])
+        # The original Chromium tree stays byte-identical after browser use;
+        # this also proves an undeclared helper was not added mid-matrix.
+        helper_proof = proof['helper']; contract = helper_proof['proofs']['helperContract']
+        relative = PurePosixPath(contract['expectedRelative']).with_name('chrome')
+        executable = runner.owned(helper_proof['executable'], runner.DESKTOP / 'release/network-acceptance/runs')
+        data = executable.parents[len(relative.parts) - 1]
+        need(data.name == 'userData' and executable.relative_to(data).as_posix() == relative.as_posix(), 'COPIED_CHROMIUM_CACHE_PATH_CHANGED')
+        copied_receipt = data / 'engine-cache.json'
+        need(runner.digest(copied_receipt) == helper_proof['proofs']['copiedEngineReceiptSha256'], 'COPIED_CHROMIUM_RECEIPT_CHANGED')
+        inventory = HELPERS.POLICY.verify_chromium_tree(data, runner.read(copied_receipt))
+        need(inventory['sha256'] == contract['inventorySha256'] and inventory['entries'] == contract['inventoryEntries'], 'COPIED_CHROMIUM_ASSETS_CHANGED_AFTER_USE')
+        observed = {(row['pid'], row['start'], row['engine']) for row in proof['mains']}
+        expected = {(row['pid'], row['start'], row['engine']) for row in report['browserProcesses']}
+        need(observed == expected and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['mains']), 'EVERY_REAL_BROWSER_MAIN_MUST_BE_OBSERVED')
+        need({row['engine'] for row in proof['contentSamples'] if row['status'] == 'PASS_OWNED_CONTENT_SANDBOX'} == {'cloakbrowser', 'camoufox'}, 'BOTH_REAL_ENGINE_CONTENT_SANDBOXES_REQUIRED')
+        need(len(proof['applications']) == len(report['linuxLaunches'])
+             and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['applications'])
+             and {(row['pid'], row['start']) for row in proof['applications']} ==
+                 {(row['actor']['pid'], row['actor']['start']) for row in report['linuxLaunches']}, 'APPLICATION_MAIN_FLAGS_UNOBSERVED')
+        if coordinated is not None:
+            need(proof['mountedSession'] == report['mountedSession']['receiptSha256']
+                 and proof['coordinatedLease'] == coordinated['start'] and proof['coordinatedCleanup'] == coordinated['cleanup']
+                 and coordinated['cleanup']['confirmed'] is True and proof['apparmor'] is None,
+                 'COORDINATED_MATRIX_LEASE_BINDING_REQUIRED')
+            need(proof['strategy'] in ('scoped-apparmor', 'native-userns') and coordinated['strategy'] == proof['strategy'], 'COORDINATED_STRATEGY_MISMATCH')
+        elif proof['strategy'] == 'scoped-apparmor':
+            need(proof['apparmor']['status'] == 'PASS_TASK_APPARMOR_LIFECYCLE'
+                 and proof['apparmor']['cleanup']['confirmed'] is True and proof['apparmor']['worker']['observations'], 'REAL_SCOPED_APPARMOR_LIFECYCLE_REQUIRED')
+            self.check_compiled_policy(proof['apparmor'])
+        else:
+            need(proof['strategy'] == 'native-userns' and proof['apparmor'] is None, 'UNEXPECTED_LINUX_SANDBOX_STRATEGY')

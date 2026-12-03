@@ -46,7 +46,7 @@ node apps/desktop/scripts/test-network-app.mjs \
 
 普通矩阵含应用重启，共两次实际 Electron launch；共享矩阵一次。每次均先保存 handle/PID/start，然后保留原始 `ChildProcess.spawnargs` 与独立 Electron CommandLine 六开关证据。mounted gate 必须分别核对 argv[0] 为已绑定 AppRun、运行时 executable 为 mounted 主程序。原 unpacked gate 继续要求二者均为直接主程序，不把路径差异泛化成可绕过检查的选项。
 
-有一处不能原样复用：现 `sandbox-observer.py` 的 sudo reader 先以 root resolve/stat/hash 候选 executable，而 owner-only FUSE 默认拒绝 root 访问。mounted application-only 观察必须走显式适配：复用 `mounted-policy.py` 的精确文件/PID/内核校验；若在 root coordinator 中读取 FUSE，则用现有 `as_owner` 临时切回挂载者并 finally 恢复 root。x64 无策略 worker 时以原普通 runner UID 读取，不调用要求 root 的身份切换。两条路线均产出绑定同一 main 的独立观察。Cloak/Firefox 二进制均位于既有复制缓存目录，继续使用原 observer；不扩大它的通用路径白名单。不能因为无 E profile 就跳过身份/启动证据。
+有一处不能原样复用：现 `sandbox-observer.py` 的 sudo reader 先以 root resolve/stat/hash 候选 executable，而 owner-only FUSE 默认拒绝 root 访问。mounted application-only 观察必须走显式适配：复用 `mounted-policy.py` 的精确文件/PID/内核校验；root coordinator 的 `as_owner` 使用受控只读 fork 子进程，永久设置 mount owner 的 real/effective/saved UID/GID 六个值并清空 supplementary groups，root 父进程保持原身份。x64 无策略 worker 时以原普通 runner UID 读取，不调用要求 root 的身份切换。两条路线均产出绑定同一 main 的独立观察。Cloak/Firefox 二进制均位于既有复制缓存目录，继续使用原 observer；不扩大它的通用路径白名单。不能因为无 E profile 就跳过身份/启动证据。
 
 ## 3. 两轮缓存和完整原测试
 
@@ -115,7 +115,7 @@ parent matrix controller 只启动一个当前 suite 的 Node harness，并通�
 
 ## 7. 报告和完成条件
 
-保持各层文件独立：原 smoke 的 `product-smoke.json`、`mounted-environment.json` 不覆盖；新增 `appimage/product/product.json`、`appimage/shared/shared.json`、两轮 `linux-sandbox` 证据、policy ledger/final receipt、matrix controller receipt。外层报告绑定固定相对文件名与实际 SHA，不能只信内层 status。
+保持各层文件独立：原 smoke 的 `product-smoke.json`、`mounted-environment.json` 不覆盖；新增 `appimage/matrices/product/product.json`、`appimage/matrices/shared/shared.json`、两轮 `linux-sandbox` 证据、policy ledger/final receipt、`appimage/product-matrices.json` 汇总。外层报告绑定固定相对文件名、实际 SHA、原始 session 及每个应用/Cloak main 的策略 attachment，不能只信内层 status。
 
 完整 mounted 双浏览器通过需要同时满足：同 package/candidate/source/session/mount；现有 smoke 通过；普通 22 项与共享 9 项原判定器通过；三个真实应用 launch 独立证据；两个不同 UUID 的完整 cache/helper/absence 合同；每轮两 engine 的实际 sandbox 和回收；restricted 路线完整六步策略账本及真实 attach；无策略路线零 mutation 且真实 userns/content 证据；全部 harness/product/fixture/策略/mount/controller 正常清理；原制品和冻结源码不变。
 
@@ -129,3 +129,9 @@ parent matrix controller 只启动一个当前 suite 的 Node harness，并通�
 2. 先引入内部 ProfileSpec/revision authority，复用原 per-profile guards；用必要的多角色状态/并发/失败回收拒绝测试验证账本，legacy 单角色行为不可降级。
 3. 接入 mounted launch/session 和两个 checkpoint role，复用原 harness/gates；用最小跨文件合同检查覆盖路径、来源、消息、报告及清理，不重复实现测试器。
 4. 同一 native workflow 原生执行两架构完整路径。按实际失败调整，保存新 run/source-bound 证据；只有上述全部条件通过，才结束此工作项。逻辑测试、方案文档和 smoke-only 结果均不是该完成条件。
+
+## 已实现、待原生验收
+
+方案已接入上述独立 coordinator、共享矩阵/沙箱 gate、AppRun adapter、受限继承通道及固定预算。legacy smoke 默认保持；workflow 显式选择 dual-browser。根协调器 EOF/最终回执使用绝对期限，PID/start 与最终失败证据保留；清理每项独立执行，未确认 harness 停止时不声明 actor/mount 清理完成。keepalive 与普通卸载使用已单独发布的 v2 最小修复，不接受 automatic/lazy/force 回退。
+
+本地验证覆盖原 Linux 71 项（70 PASS、1 个 Windows symlink skip）、AppImage 37 项、matrix Python 16 项、相关 Node 17 项（15 PASS、2 个 Linux-only skip）；12 个 Python AST、4 个 MJS 语法与 workflow YAML 解析通过。YAML 解析不等于 GitHub server 表达式验收。本机没有运行 mount、sudo、AppArmor、桌面产品或浏览器矩阵；mounted 双浏览器仍等待主负责人审查及原生 CI。

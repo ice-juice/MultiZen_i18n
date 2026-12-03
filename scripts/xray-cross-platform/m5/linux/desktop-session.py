@@ -22,6 +22,8 @@ TARGETS = {'linux-x64': 'x86_64', 'linux-arm64': 'aarch64'}
 PROOF_SPEC = importlib.util.spec_from_file_location('m5_exact_helper_proofs', BASE / 'sandbox-helpers.py')
 PROOFS = importlib.util.module_from_spec(PROOF_SPEC)
 PROOF_SPEC.loader.exec_module(PROOFS)
+BUDGET_SPEC = importlib.util.spec_from_file_location('m5_session_time_envelopes', BASE.parent / 'installation/budgets.py')
+BUDGET = importlib.util.module_from_spec(BUDGET_SPEC); BUDGET_SPEC.loader.exec_module(BUDGET)
 
 
 def need(value, code):
@@ -34,7 +36,7 @@ def digest(path):
 
 
 def session_environment(parent, directory):
-    allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR',
+    allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'XRAY_M5_APPIMAGE_MODE',
                'GITHUB_ACTIONS', 'GITHUB_WORKSPACE', 'GITHUB_SHA', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT',
                'GITHUB_SERVER_URL', 'RUNNER_OS', 'RUNNER_ARCH', 'RUNNER_ENVIRONMENT', 'PRODUCT_PHASE', 'PRODUCT_PLATFORM', 'PRODUCT_MACHINE',
                'YARN_ENABLE_SCRIPTS', 'YARN_ENABLE_GLOBAL_CACHE', 'PYTHONDONTWRITEBYTECODE']
@@ -73,9 +75,12 @@ def main(argv=None):
     parser.add_argument('--sqlite-module', type=Path, required=True)
     parser.add_argument('--runtime-report', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--timeout', type=int, default=4200)
+    parser.add_argument('--timeout', type=int)
+    parser.add_argument('--appimage-mode', choices=('smoke', 'dual-browser'), default=BUDGET.mode(os.environ))
     parser.add_argument('--in-session', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    budget = BUDGET.limits(args.appimage_mode)
+    if args.timeout is None: args.timeout = budget['sessionSeconds']
     # A pipe carries the optional scoped GitHub engine token through desktop
     # launchers without exposing it in their environment, argv or keyring logs.
     if args.in_session is None:
@@ -87,7 +92,7 @@ def main(argv=None):
     output = args.output.resolve()
     need(output.is_relative_to(ROOT / 'scripts/xray-cross-platform'), 'TASK_REPORT_PATH_REQUIRED')
     report = {'schemaVersion': 1, 'status': 'BLOCKED', 'platformKey': args.target,
-              'sandboxBypassed': False, 'globalPolicyChanged': False, 'userKeyringOpened': False}
+              'sandboxBypassed': False, 'globalPolicyChanged': False, 'userKeyringOpened': False, 'timeBudget': budget}
     child = keyring = None
     failed = False
     try:
@@ -103,7 +108,7 @@ def main(argv=None):
         need(args.sqlite_module.resolve() == (M0 / '.runtime/ci-electron-33.4.11/node_modules/better-sqlite3'), 'PRIVATE_ELECTRON_SQLITE_REQUIRED')
         helper_stat = helper.stat()
         need(helper_stat.st_uid == helper_stat.st_gid == 0 and (helper_stat.st_mode & 0o7777) == 0o4755, 'VERIFIED_PRIVATE_SANDBOX_HELPER_REQUIRED')
-        need(60 <= args.timeout <= 5400, 'BOUNDED_SESSION_TIMEOUT_REQUIRED')
+        need(60 <= args.timeout <= budget['sessionMaxSeconds'], 'BOUNDED_SESSION_TIMEOUT_REQUIRED')
         missing = [name for name in ('xvfb-run', 'xauth', 'dbus-run-session', 'gdbus', 'gnome-keyring-daemon', 'unshare') if shutil.which(name) is None]
         need(not missing, 'DESKTOP_PREREQUISITES_MISSING')
         if args.in_session is None:
@@ -111,9 +116,11 @@ def main(argv=None):
             for name in ('data', 'config', 'cache', 'runtime', 'control'):
                 (runtime / name).mkdir(parents=True, mode=0o700)
             environment = session_environment(os.environ, runtime)
+            environment['XRAY_M5_APPIMAGE_MODE'] = args.appimage_mode
             command = ['xvfb-run', '-a', 'dbus-run-session', '--', sys.executable, str(Path(__file__).resolve()),
                        '--target', args.target, '--electron', str(args.electron.resolve()), '--sqlite-module', str(args.sqlite_module.resolve()),
-                       '--runtime-report', str(args.runtime_report.resolve()), '--output', str(output), '--timeout', str(args.timeout), '--in-session', str(runtime)]
+                       '--runtime-report', str(args.runtime_report.resolve()), '--output', str(output), '--timeout', str(args.timeout),
+                       '--appimage-mode', args.appimage_mode, '--in-session', str(runtime)]
             child = subprocess.Popen(command, env=environment, start_new_session=True, stdin=subprocess.PIPE)
             child.stdin.write((json.dumps({'engineToken': engine_token}) + '\n').encode()); child.stdin.close()
             try:
@@ -205,7 +212,7 @@ def main(argv=None):
         if args.in_session is not None or child is None or not output.exists() or failed:
             report['sourceSha256'] = {'wrapper': digest(Path(__file__)), 'storageProbe': digest(M0 / 'safe-storage.cjs'),
                                       'storageRunner': digest(M0 / 'run-safe-storage.py')}
-            report['scope'] = 'One private M5 desktop session for complete unpacked validation and sequential mounted smoke; no mounted browser or minimum-OS acceptance'
+            report['scope'] = 'One private M5 desktop session for complete unpacked validation and the requested mounted AppImage mode; matrix acceptance requires its separate raw evidence; no minimum-OS or UI-renderer-sandbox acceptance'
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8'); print(json.dumps(report))
     return 0 if report['status'] == 'PASS_PRIVATE_DESKTOP_WRAPPER' else 2
