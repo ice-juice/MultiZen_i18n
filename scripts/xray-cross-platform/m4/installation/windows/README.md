@@ -1,0 +1,50 @@
+# Windows NSIS 安装验证草案
+
+本目录提供独立的 M4 验证入口；尚未接入工作流，尚未做真实 NSIS 安装验收。当前只支持原生 Windows x64。**本机仅运行纯逻辑测试，不安装或启动应用。** 真实执行必须经过入口的显式开关并处于一次性 GitHub-hosted Windows runner；普通 Windows、本机和 self-hosted runner 均拒绝。
+
+## 输入和调用
+
+由上层 runner 先完成真实 unpacked 产品打包，冻结 `candidate.json`。输入字段沿用已有 runner：sourceCommit、platformKey、executable、resourceDirectory、packageReceipt、runtimeVersion、entryProtocol、hostProtocolVersion，以及 executable、app.asar、runtime manifest、core、host、packaged SQLite 六项 SHA-256。路径相对仓库。sourceCommit 必须同时等于当前 checkout HEAD 和 GITHUB_SHA。
+
+仅在评审后的一次性 GitHub Windows job 中调用：
+
+```text
+python -B scripts/xray-cross-platform/m4/installation/windows/run-windows.py
+  --candidate=scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/candidate.json
+  --node=<固定 Node 22.23.5 的绝对路径>/node.exe
+  --output=scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/evidence.json
+  --execute-hosted-install
+```
+
+以上为参数示意，实际 CI 应使用参数数组，不能复制成数条独立命令。输出必须是新的任务证据路径；输入安装包不能来自任意外部文件。本入口会自己生成此次 NSIS，避免只凭文件名或用户提供的 hash 推断来源。
+
+## 构建、安装与验证
+
+1. 检查 hosted 环境、原生架构、run ID、run attempt、workspace、精确源码提交、原始 package/entry receipt、完整候选目录清单及六项关键文件哈希。所有输入路径逐级拒绝 junction、reparse point、符号链接，候选文件拒绝 hardlink。
+2. 检查 appId `com.multizen.desktop` 对应 builder 25.1.8 的 GUID `68ab3620-d415-5ac1-8ab6-cf75ca0d3558`。同时检查 HKCU、HKLM 和 32/64 视图的安装键及卸载键；空键也算已存在。再扫描同名卸载注册、已知安装位置、用户数据、快捷方式、updater 缓存和正在运行的 MultiZen。权限错误与无法观察一律拒绝，不能视为不存在。
+3. 创建 `apps/desktop/release/xray-installation/windows/<UUID>/`。将完整候选复制至其中的 `producer/prepackaged`，复核清单。通过现有 `entry.mjs repackage --prepackaged ... --publish never` 和 x64 安装配置生成真实 NSIS，冻结 installer/config SHA、生产命令及 payload 清单。
+4. NSIS builder 默认会给预打包目录增加 `resources/elevate.exe`。构建只操作任务副本，允许并记录这一项新增文件；原始候选每个文件必须保持一致。其他新增或变化均失败。不会为通过测试而关闭 `packElevateHelper` 或重建原始 SQLite。
+5. 再次检查无已有安装后，将 NSIS 安装至从未存在的 `MultiZen 安装 副本` 子目录。名称包含产品名，避免 assisted installer 的目录页逻辑再次追加 `MultiZen`。调用真实 Unicode `CreateProcessW`，固定 `lpApplicationName`，不经过 shell。命令行严格为 `<installer> /S /currentuser /D=<安装目录>`，**`/D=` 位于末尾且其余路径不加引号**。不能使用 Python argument list 自动引用最后一项，否则不符合 NSIS 的 `/D` 解析规则。不传 force-run 或 allusers。
+6. 每个构建、安装和 smoke 子进程先以 suspended 创建，加入独立 kill-on-close Windows Job 后才 resume。拒绝无法加入 Job 的场景。超时只结束该 Job，校验任务进程数归零，不按应用名结束进程。Job 保证控制器意外退出后其子进程也归本次任务清理。
+7. 安装后读回 HKCU 注册，确认 InstallLocation、UninstallString、QuietUninstallString 全部绑定本次路径，拒绝新增 HKLM 注册。比较安装目录完整清单，除了 NSIS 的 `Uninstall MultiZen.exe` 和可选 `uninstallerIcon.ico`，必须与已冻结 producer payload 相同。所有 SQLite binding（包括嵌套副本）相对路径/hash 集合必须与原候选一致。
+8. Windows 装饰器调用**未修改**的 `product-package-smoke.mjs`。产品子进程 PATH 只包含 Windows System32、Windows、Wbem、WindowsPowerShell 系统目录，并检查这些目录没有外部 Node。控制器 PATH 不变；清理大小写变体 Node 注入变量和 GitHub token。产品使用全新 UUID userData，关闭自动更新、engine bootstrap、遥测和 MCP。验证打包 Electron 33.4.11 / ABI 130、本地加密存储、loopback preflight、实际 executable/userData、正常退出与捕获进程身份停止。
+9. 结束前再次核对源候选、installer、producer payload 和安装后目录。安装副本保留给后续矩阵。不会调用 uninstaller，不删除注册表、快捷方式或目录，不读写真实用户资料；安装的副作用由临时 runner 销毁清理。
+
+## 证据与边界
+
+成功状态为 `PASS_WINDOWS_NSIS_INSTALLATION`；失败为 `FAIL_WINDOWS_NSIS_INSTALLATION`，前置条件不满足为 `REFUSED_WINDOWS_NSIS_INSTALLATION`。失败退出码为 2。证据包括源候选 SHA、源码 SHA、完整清单 hash、全部 SQLite binding、NSIS hash、配置 hash、注册表前后状态、构建/安装/smoke 命令结果、Job 清理确认、系统 PATH、原始来源保持不变，以及安装副本 candidate 字段。
+
+这是一项真实的**临时 runner 内 fresh per-user NSIS 安装**，会在该 runner 创建 HKCU 注册、Start Menu/Desktop 快捷方式和 LOCALAPPDATA installer cache。单靠重定向 `/D` 不会把这些副作用变成纯解压，因此本机明确拒绝。hosted 环境变量是 CI 执行上下文约束，不是防恶意伪造的硬件证明；不能手动伪造这些变量在本机运行。
+
+现有 NSIS 卸载旧版本逻辑可能覆盖已有应用，故任何已知安装或注册均拒绝。本次范围不证明任意磁盘位置没有无注册 portable 副本；依赖一次性 GitHub hosted image 的隔离范围。无法确认该范围就不执行。无任何升级、旧版卸载、回滚、Windows ARM 兼容、最低操作系统、Authenticode 信任或发布验收结论。
+
+“没有外部 Node”只描述产品 PATH。Electron 自带 Node runtime 仍存在；这不是把嵌入式 Node 删除。此模块也不替代完整浏览器/VLESS/shared-instance 矩阵。
+
+## 本地检查（安全子集）
+
+```text
+python -B scripts/xray-cross-platform/m4/installation/windows/test_windows.py
+node --check scripts/xray-cross-platform/m4/installation/windows/smoke-system-path.mjs
+```
+
+测试仅使用临时普通文件、mock 注册表和纯函数，覆盖 hosted gate、路径别名/重定向、NSIS `/D`、既有安装拒绝、注册读失败、完整 payload 与嵌套 SQLite 集合、哈希及源码绑定、环境变量过滤。**不执行 `run_owned`、CreateProcess、NSIS、产品、系统注册表或真实安装。** 原生 Win32 Job 布局、NSIS 行为和系统 PATH 实际启动仍须后续 disposable CI 验证，逻辑测试通过不能记作安装通过。

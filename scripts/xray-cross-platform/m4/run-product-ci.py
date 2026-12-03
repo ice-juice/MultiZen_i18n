@@ -103,10 +103,10 @@ def sources():
              'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py', 'scripts/xray-cross-platform/m0/asset-lock.json',
              'package.json', 'yarn.lock', '.yarnrc.yml', 'tsconfig.base.json', 'apps/desktop/package.json',
              'apps/desktop/electron-builder.yml', 'apps/desktop/electron.vite.config.ts'}
-    for directory in [DESKTOP / 'src', DESKTOP / 'scripts', DESKTOP / 'resources', DESKTOP / 'tests/fixtures', ROOT / 'packages', M4 / 'product', M4 / 'installation']:
+    for directory in [DESKTOP / 'src', DESKTOP / 'scripts', DESKTOP / 'resources', DESKTOP / 'packaging', DESKTOP / 'tests/fixtures', ROOT / 'packages', M4 / 'product', M4 / 'installation']:
         for path in directory.rglob('*'):
             if (path.is_file() and not any(part in ('node_modules', '.runtime', 'dist', 'evidence') for part in path.relative_to(directory).parts)
-                and path.suffix in ('.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js', '.jsx', '.json', '.c', '.cs', '.h', '.py', '.sh', '.css', '.html', '.pem', '.yml', '.yaml', '.txt', '.svg')):
+                and path.suffix in ('.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js', '.jsx', '.json', '.c', '.cs', '.h', '.py', '.sh', '.nsh', '.nsi', '.css', '.html', '.pem', '.yml', '.yaml', '.txt', '.svg')):
                 names.add(path.relative_to(ROOT).as_posix())
     need(all('apps/desktop/' + name in names for name in APP_SOURCES), 'Required product/host source missing from snapshot')
     return {name: digest(ROOT / name) for name in sorted(names)}
@@ -130,7 +130,7 @@ def record():
     write('environment.json', {'status': 'PASS_NATIVE_IDENTITY', 'platformKey': KEY, 'node': node,
           'system': platform.system(), 'machine': platform.machine(), 'osRelease': platform.release(),
           'sourceCommit': commit, 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
-          'sourceSha256': sources(), 'scope': 'Native product; macOS DMG/ZIP directory installation; no release or full M4 completion'})
+          'sourceSha256': sources(), 'scope': 'Native product and isolated macOS DMG/ZIP or Windows NSIS installation; no release or full M4 completion'})
 
 
 def run(name, argv, timeout=300):
@@ -409,10 +409,18 @@ def engine_gate(report, receipt, frozen, private):
     need(provenance['verified'] is True and provenance['source'] == 'fresh-production-bootstrap-system-route'
          and provenance['userSettingsRead'] is False and provenance['userProfilesRead'] is False, 'Engine cache reused user state or another route')
     expected_sources = {'fixture': 'scripts/xray-cross-platform/m4/product/prepare-engines-electron.ts',
-                        'chromiumBootstrap': 'apps/desktop/src/main/ChromiumBootstrap.ts', 'camoufoxBootstrap': 'apps/desktop/src/main/CamoufoxBootstrap.ts'}
+                        'chromiumBootstrap': 'apps/desktop/src/main/ChromiumBootstrap.ts',
+                        'cloakBrowserReleaseResolver': 'apps/desktop/src/main/CloakBrowserReleaseResolver.ts',
+                        'camoufoxBootstrap': 'apps/desktop/src/main/CamoufoxBootstrap.ts'}
     need(report['sourceSha256'] == provenance['sourceSha256'] == {name: frozen[path] for name, path in expected_sources.items()}, 'Engine bootstrap source differs')
     need(report['cacheReceiptSha256'] == digest(ENGINES / 'engine-cache.json') and report['entries'] == len(receipt['files']) > 0, 'Engine inventory receipt differs')
     need(report['engines'] == provenance['engines'] and set(report['engines']) == {'cloakbrowser', 'camoufox'}, 'Both engines were not prepared')
+    release = report['engines']['cloakbrowser']['publicRelease']
+    need(release == report['childResult']['publicReleaseResolution'] and release['distribution'] == 'public-github-archive'
+         and release['metadataPage'] in (1, 2) and release['maxPages'] == 2 and release['pageSize'] == 30
+         and re.fullmatch(r'chromium-v?[0-9]+(?:\.[0-9]+){3,4}', release['tag'])
+         and re.fullmatch('[0-9a-f]{64}', release['archiveSha256']) and release['publishedAt'] and release['ageDays'] >= 0,
+         'Public release discovery evidence missing or outside the bounded search')
     for engine in report['engines'].values():
         binary = owned((ENGINES.relative_to(ROOT) / engine['binaryRelative']).as_posix(), ENGINES)
         need(engine['status'] == 'ready' and bool(engine['version']) and digest(binary) == engine['binarySha256'], 'Engine executable/version differs')
@@ -487,6 +495,8 @@ def faults_gate(report, candidate, frozen, executable):
 
 
 def installation_gate(report, candidate, frozen, input_sha, matrix_executables):
+    need({row['name'] for row in COMMANDS if row['passed'] and row['name'] in ('product', 'shared')} == {'product', 'shared'},
+         'Both installed browser matrices must actually pass before post-matrix installation acceptance')
     need(report['status'] == 'PASS_MAC_DIRECTORY_INSTALLATION' and report['sourceCommit'] == candidate['sourceCommit']
          and report['platformKey'] == KEY and report['candidateSha256'] == input_sha, 'Mac installation candidate differs')
     need(report['sourceAppUnchanged'] is True and report['cleanupErrors'] == [] and report['dmgCleanup']['confirmed'] is True,
@@ -508,6 +518,33 @@ def installation_gate(report, candidate, frozen, input_sha, matrix_executables):
              'Installed app bytes or execution bits changed during browser acceptance')
         need(digest(OUTPUT / ('MultiZen-mac-' + KEY.split('-')[1] + '.' + kind)) == report['artifactSha256'][kind] == installed['artifactSha256'],
              'Installation archive changed after verification')
+
+
+def windows_installation_gate(report, candidate, frozen, input_sha, matrix_executables):
+    need({row['name'] for row in COMMANDS if row['passed'] and row['name'] in ('product', 'shared')} == {'product', 'shared'},
+         'Both NSIS-installed browser matrices must pass before post-matrix acceptance')
+    need(report['status'] == 'PASS_WINDOWS_NSIS_INSTALLATION' and report['sourceCommit'] == candidate['sourceCommit']
+         and report['platformKey'] == KEY and report['candidateSha256'] == input_sha, 'NSIS candidate differs')
+    need(report['sourceAppUnchanged'] is True and report['cleanupErrors'] == [], 'NSIS modified source or left unconfirmed cleanup')
+    need(len(report['checks']) == 2 and {row['name'] for row in report['checks']} == {'genuine_nsis_exact_payload_installation', 'installed_cold_start_system_path'}
+         and all(row['passed'] is True for row in report['checks']), 'NSIS install/startup cases missing')
+    for path in ('scripts/xray-cross-platform/m4/installation/windows/run-windows.py',
+                 'scripts/xray-cross-platform/m4/installation/windows/smoke-system-path.mjs',
+                 'apps/desktop/scripts/xray/tests/product-package-smoke.mjs', 'scripts/xray-cross-platform/m4/product/support.mjs',
+                 'apps/desktop/scripts/xray/entry.mjs', 'apps/desktop/packaging/windows/x64.json',
+                 'apps/desktop/packaging/windows/x64.nsh', 'apps/desktop/electron-builder.yml'):
+        need(report['sourceSha256'][path] == frozen[path], 'NSIS source binding differs: ' + path)
+    installed, producer = report['installed'], report['producer']
+    need(producer['publish'] == 'never' and producer['builder'] == '25.1.8' and producer['sourceCandidateUnmodified'] is True, 'NSIS producer boundary failed')
+    need(all(row.get('cleanupConfirmed') is True and row.get('exitCode') == 0 and row.get('timedOut') is False for row in report['commands']), 'NSIS process Job did not finish cleanly')
+    for field in ('executableSha256', 'appAsarSha256', 'runtimeManifestSha256', 'coreSha256', 'hostSha256', 'packagedSqliteSha256'):
+        need(installed[field] == candidate[field], 'NSIS product digest differs: ' + field)
+    executable = owned(installed['executable'], DESKTOP / 'release/xray-installation/windows')
+    need(all(path == executable for path in matrix_executables.values()), 'Browser matrices did not select NSIS-installed candidate')
+    inspector = runpy.run_path(str(M4 / 'installation/windows/run-windows.py'))
+    need(inspector['inventory_hash'](inspector['inventory'](executable.parent)) == installed['inventorySha256'], 'NSIS-installed bytes changed during validation')
+    need(digest(owned(producer['installer'], DESKTOP / 'release/xray-installation/windows')) == producer['installerSha256'] == installed['installerSha256'], 'NSIS artifact changed')
+    inspector['check_hashes'](executable.parent, candidate)
 
 
 def validate():
@@ -568,6 +605,15 @@ def validate():
             need(report['status'] == 'PASS_MAC_DIRECTORY_INSTALLATION', 'Installation command lacks successful report')
             for name, kind in [('product', 'dmg'), ('shared', 'zip')]:
                 matrix_executables[name] = owned(report['installed'][kind]['executable'], DESKTOP / 'release/xray-installation')
+    else:
+        installed = phase('windows-nsis-installation', [sys.executable, M4 / 'installation/windows/run-windows.py',
+                          '--candidate', (OUT / 'candidate.json').relative_to(ROOT).as_posix(), '--node', NODE,
+                          '--output', (OUT / 'windows-installation/evidence.json').relative_to(ROOT).as_posix(), '--execute-hosted-install'], 1800)
+        if installed:
+            report = read(OUT / 'windows-installation/evidence.json')
+            need(report['status'] == 'PASS_WINDOWS_NSIS_INSTALLATION', 'NSIS command lacks successful report')
+            executable = owned(report['installed']['executable'], DESKTOP / 'release/xray-installation/windows')
+            matrix_executables = {'product': executable, 'shared': executable}
     write('matrix-executables.json', {name: path.relative_to(ROOT).as_posix() for name, path in matrix_executables.items()})
     phase('product-ready-faults', [NODE, M4 / 'product/faults.mjs', '--executable', matrix_executables['product'], '--output', OUT / 'product-faults.json'], 300)
     engines_ready = run('prepare-fresh-engines', [NODE, M4 / 'product/prepare-engines.mjs', '--electron', electron,
@@ -593,6 +639,7 @@ def validate():
          and private == {'electronSha256': digest(electron), 'sqliteSha256': digest(SQLITE_MODULE / 'build/Release/better_sqlite3.node')}, 'Toolchain/private runtime changed'))
     required = {'prepare-private-electron', 'engine-auth-scope', 'build-product', 'product-smoke', 'electron-xray-component', 'product-ready-faults', 'prepare-fresh-engines', 'product', 'shared'}
     if MAC: required.update({'verify-product-signature', 'verify-product-signature-after', 'mac-directory-installation'})
+    else: required.add('windows-nsis-installation')
     gate('all bounded phases executed successfully', lambda: need(len(COMMANDS) == len(required) and {row['name'] for row in COMMANDS} == required
          and all(row['passed'] for row in COMMANDS), 'A required phase failed or was not executed'))
     bound_phases = required - {'prepare-private-electron', 'engine-auth-scope', 'build-product', 'prepare-fresh-engines'}
@@ -601,7 +648,8 @@ def validate():
     gate('engine metadata authorization scope and child environment', lambda: need(
          read(OUT / 'engine-auth-scope.json')['status'] == 'PASS_ENGINE_PREPARATION_AUTH_SELF_TEST'
          and read(OUT / 'engine-auth-scope.json')['selfTest'] == {
-             'status': 'PASS_ENGINE_AUTH_SCOPE_SELF_TEST', 'cases': 12, 'exactGetAuthorized': True,
+             'status': 'PASS_ENGINE_AUTH_SCOPE_SELF_TEST', 'cases': 21, 'exactGetAuthorized': True,
+             'exactPagesAuthorized': [1, 2], 'extraPagesAndQueryVariantsStripped': True,
              'redirectsAndOtherMethodsStripped': True, 'anonymousSupported': True,
              'inheritedChildEnvironmentEmpty': True, 'diagnosticsRedacted': True, 'externalRequests': 0},
          'Engine authorization self-test is incomplete'))
@@ -614,12 +662,14 @@ def validate():
     gate('actual three-instance six-browser shared matrix', lambda: app_report_gate(read(OUT / 'shared/shared.json'), candidate, before['sourceSha256'], read(ENGINES / 'engine-cache.json'), shared=True, executable=matrix_executables['shared']))
     if MAC:
         gate('same DMG and ZIP installed product after browser matrices', lambda: installation_gate(read(OUT / 'installation/evidence.json'), candidate, before['sourceSha256'], installation_input_sha, matrix_executables))
+    else:
+        gate('same NSIS installed product after browser matrices', lambda: windows_installation_gate(read(OUT / 'windows-installation/evidence.json'), candidate, before['sourceSha256'], installation_input_sha, matrix_executables))
     for path in OUT.rglob('*.json'): write(path.relative_to(OUT), read(path))
-    passed_status = 'PASS_PRODUCT_AND_DIRECTORY_INSTALLATION' if MAC else 'PASS_UNPACKED_PRODUCT'
+    passed_status = 'PASS_PRODUCT_AND_DIRECTORY_INSTALLATION' if MAC else 'PASS_PRODUCT_AND_NSIS_INSTALLATION'
     result = {'status': passed_status if all(row['passed'] for row in checks) else 'FAIL', 'platformKey': KEY,
               'sourceCommit': os.environ['GITHUB_SHA'], 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'checks': checks,
-              'scope': 'Actual product with DMG/ZIP task-directory installation on macOS; unpacked product on Windows. Full M4 remains separate.',
-              'limitations': ['NSIS installation, upgrade/rollback and minimum OS remain unverified; macOS directory installation does not prove Gatekeeper trust', 'Controlled peers and task-owned engines; no user settings or profiles reused',
+              'scope': 'Actual product with macOS DMG/ZIP directory installation or Windows fresh per-user NSIS installation in disposable CI. Full M4 remains separate.',
+              'limitations': ['Upgrade/rollback and minimum OS remain unverified; installation does not prove Gatekeeper or Authenticode trust', 'Controlled peers and task-owned engines; no user settings or profiles reused',
                               'Test certificate trust is confined to disposable fixtures; system TLS and sandbox remain enabled',
                               'Browser main identities and published control ports are inspected; renderer/GPU descendants rely on production driver lifecycle']}
     write('gate.json', result); print(json.dumps(result), flush=True)

@@ -106,10 +106,14 @@ class InstallationGuards(unittest.TestCase):
         app = self.root / 'MultiZen.app'; app.mkdir()
         (self.root / 'outside').write_bytes(b'fixture')
         try:
-            (app / 'link').symlink_to('../outside')
+            (app / 'link').symlink_to(Path('..') / 'outside')
         except OSError as error:
             self.skipTest('Host cannot create an unprivileged fixture symlink: ' + type(error).__name__)
-        with self.assertRaisesRegex(RuntimeError, 'APP_SYMLINK_ESCAPE'):
+        self.assertEqual((app / 'link').resolve(strict=True), self.root / 'outside')
+        # This Mac artifact verifier rejects Windows-native backslashes before
+        # target resolution; POSIX targets reach the explicit containment check.
+        code = 'APP_ABSOLUTE_OR_INVALID_SYMLINK' if os.name == 'nt' else 'APP_SYMLINK_ESCAPE'
+        with self.assertRaisesRegex(RuntimeError, code):
             installation.inventory(app)
 
     def test_zip_preserves_framework_links_without_explicit_directories(self):

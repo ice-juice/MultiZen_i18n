@@ -50,6 +50,7 @@ const closed = new Promise(yes => child.once('close', code => { stopped = true;y
 const report = { schemaVersion: 1, status: 'RUNNING', platformKey: process.platform + '-' + process.arch,
   electronSha256: await hashFile(electron), sourceSha256: { fixture: await hashFile(source),
     chromiumBootstrap: await hashFile(join(desktopRoot, 'src/main/ChromiumBootstrap.ts')),
+    cloakBrowserReleaseResolver: await hashFile(join(desktopRoot, 'src/main/CloakBrowserReleaseResolver.ts')),
     camoufoxBootstrap: await hashFile(join(desktopRoot, 'src/main/CamoufoxBootstrap.ts')) } };
 try {
   const code = await within(closed, 900000, 'ENGINE_PREPARATION_TIMEOUT');

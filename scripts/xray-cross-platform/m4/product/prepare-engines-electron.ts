@@ -31,7 +31,8 @@ function scopedHeaders(urlText: string, method: string, original: Record<string,
   for (const key of Object.keys(headers)) if (key.toLowerCase() === "authorization") delete headers[key];
   const url = new URL(urlText);
   if (token && method === "GET" && url.origin === "https://api.github.com" && url.username === "" && url.password === ""
-      && url.pathname === "/repos/CloakHQ/CloakBrowser/releases" && url.search === "?per_page=30" && url.hash === "") headers.Authorization = `Bearer ${token}`;
+      && url.pathname === "/repos/CloakHQ/CloakBrowser/releases"
+      && ["?per_page=30", "?per_page=30&page=2"].includes(url.search) && url.hash === "") headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 let removeAuthHook: (() => void) | undefined;
@@ -41,7 +42,8 @@ function installMetadataAuthorization(): void {
   if (githubToken && (githubToken.length < 10 || githubToken.length > 2048 || !/^[A-Za-z0-9._~+\/-]+=*$/.test(githubToken))) throw new Error("ENGINE_AUTH_TOKEN_FORMAT_INVALID");
   const ownSession = appNetworkSession();
   report.authorization = { enabled: !!githubToken, environmentCleared: process.env.XRAY_ENGINE_GITHUB_TOKEN === undefined,
-    scope: "GET https://api.github.com/repos/CloakHQ/CloakBrowser/releases?per_page=30 only", observedRequests: 0, authorizedRequests: 0, strippedRequests: 0 };
+    scope: "GET exact CloakHQ/CloakBrowser public release metadata queries only; 30 per page, pages 1-2",
+    allowedQueries: ["?per_page=30", "?per_page=30&page=2"], observedRequests: 0, authorizedRequests: 0, strippedRequests: 0 };
   ownSession.webRequest.onBeforeSendHeaders({ urls: ["http://*/*", "https://*/*"] }, (details, callback) => {
     report.authorization.observedRequests++;
     let decodedUrl = details.url;try { decodedUrl = decodeURIComponent(details.url); } catch { /* Keep the original valid Chromium URL. */ }
@@ -57,6 +59,7 @@ async function authorizationSelfTest(): Promise<void> {
   const endpoint = "https://api.github.com/repos/CloakHQ/CloakBrowser/releases?per_page=30";
   const headers = { authorization: "old-origin-auth", AUTHORIZATION: "another-old-auth", Accept: "application/vnd.github+json" };
   assert.deepEqual(scopedHeaders(endpoint, "GET", headers, AUTH_CANARY), { Accept: headers.Accept, Authorization: `Bearer ${AUTH_CANARY}` });
+  assert.deepEqual(scopedHeaders(endpoint + "&page=2", "GET", headers, AUTH_CANARY), { Accept: headers.Accept, Authorization: `Bearer ${AUTH_CANARY}` });
   const denied = [
     [endpoint, "POST"], [endpoint.replace("https:", "http:"), "GET"],
     [endpoint.replace("CloakBrowser/releases", "other/releases"), "GET"],
@@ -65,6 +68,9 @@ async function authorizationSelfTest(): Promise<void> {
     [endpoint.replace("api.github.com", "user:password@api.github.com"), "GET"],
     ["https://github.com/CloakHQ/CloakBrowser/releases/download/public.zip", "GET"],
     ["https://release-assets.githubusercontent.com/archive.zip?signature=not-auth", "GET"],
+    [endpoint + "&page=3", "GET"], [endpoint + "&page=0", "GET"], [endpoint + "&page=02", "GET"],
+    [endpoint + "&page=1", "GET"], [endpoint.replace("?per_page=30", "?page=2&per_page=30"), "GET"],
+    [endpoint + "&page=2&page=2", "GET"], [endpoint + "&page=2&extra=1", "GET"], [endpoint + "&page=2#fragment", "GET"],
   ];
   for (const [url, method] of denied) assert.deepEqual(scopedHeaders(url!, method!, { ...headers, Authorization: `Bearer ${AUTH_CANARY}` }, AUTH_CANARY), { Accept: headers.Accept });
   assert.deepEqual(scopedHeaders(endpoint, "GET", headers), { Accept: headers.Accept });
@@ -79,7 +85,8 @@ async function authorizationSelfTest(): Promise<void> {
     });
   assert.equal(childCode, 0);
   assert.equal(report.authorization.observedRequests, 0);
-  report.selfTest = { status: "PASS_ENGINE_AUTH_SCOPE_SELF_TEST", cases: 12, exactGetAuthorized: true, redirectsAndOtherMethodsStripped: true,
+  report.selfTest = { status: "PASS_ENGINE_AUTH_SCOPE_SELF_TEST", cases: 2 + denied.length + 3, exactGetAuthorized: true,
+    exactPagesAuthorized: [1, 2], extraPagesAndQueryVariantsStripped: true, redirectsAndOtherMethodsStripped: true,
     anonymousSupported: true, inheritedChildEnvironmentEmpty: true, diagnosticsRedacted: true, externalRequests: 0 };
 }
 async function diagnoseManifestFailure(): Promise<void> {
@@ -114,12 +121,15 @@ async function main(): Promise<void> {
         last = Date.now();
       }
     });
-    const status = await bootstrap.ensure();
+    const status = await bootstrap.ensure().finally(() => {
+      if (bootstrap instanceof ChromiumBootstrap) report.publicReleaseResolution = bootstrap.getResolvedRelease();
+    });
     if (status.kind !== "ready") throw new Error("ENGINE_PREPARATION_NOT_READY");
     report.phase = "resolve-binary";
     const binary = bootstrap.resolveBinaryPath(), rel = relative(cache, binary);
     assert.ok(!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep));
-    report.engines[name] = { status: "ready", version: status.version, binaryRelative: rel.split(sep).join("/") };
+    report.engines[name] = { status: "ready", version: status.version, binaryRelative: rel.split(sep).join("/"),
+      ...(bootstrap instanceof ChromiumBootstrap ? { publicRelease: bootstrap.getResolvedRelease() } : {}) };
   }
   report.result = "PASS";report.phase = "complete";
 }
