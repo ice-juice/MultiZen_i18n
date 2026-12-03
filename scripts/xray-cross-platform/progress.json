@@ -234,6 +234,13 @@
       "automationCases": 18,
       "sourceBinding": "evidence/m3/ci-runs/47200907733/source-binding-review.json",
       "armMacRunner": "HOSTED_RUNNER_NOT_ACQUIRED"
+    },
+    "latestNativeRegression": {
+      "runId": 47213254003,
+      "sourceCommit": "b3e61450784df5bf3f977c5ce72d4d18b7f87d99ed74dfdfc9a5abdaa32224cb",
+      "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
+      "sourcePathsBound": 275,
+      "evidence": "evidence/m3/ci-runs/47213254003"
     }
   },
   "m4": {
@@ -661,7 +668,7 @@
       "evidence": "evidence/m6/roundtrip-ci-runs/47186164575/verified-downloads.json",
       "sourceBinding": "evidence/m6/roundtrip-ci-runs/47186164575/source-binding-review.json"
     },
-    "latestReview": "m6/review-47202464745.md",
+    "latestReview": "m6/review-47213254024.md",
     "linuxRoundtripCandidate": {
       "status": "PASS_BOTH_NATIVE_LINUX_FOUR_STAGE_ROUNDTRIPS",
       "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
@@ -714,14 +721,22 @@
       "admissionFixCommit": "074438d",
       "admissionFixLocalTests": 14,
       "nativeFixtureExecuted": false,
-      "independentRecoveryStatus": "FAIL_CLEANUP_UNKNOWN",
-      "nextCiCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
-      "nextRunId": 47202464745,
+      "independentRecoveryStatus": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+      "nextCiCommit": "4b59930ce77034da50bf44a36bfc4965f16b33190a50f13d88c3371619559db2",
+      "nextRunId": 47219574523,
       "nativeAdmissionStepsPassed": 10,
       "nativeFixtureGate": "NOT_EXECUTED",
-      "sourcePathsBound": 368,
-      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47202464745/source-binding-review.json",
-      "cause": "Exact sys.executable launch entry differs from kernel-observed Python.app executable; launch/runtime split fix in progress"
+      "sourcePathsBound": 376,
+      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47219574523/source-binding-review.json",
+      "cause": "Native create rejected INITIAL_APP_COUNT; owner ACL included in SecAccessCopyACLList was classified as the A/B/D entry; exact ACL template fix in progress",
+      "latestNativeRunId": 47219574523,
+      "latestArchitectures": [
+        "darwin-arm64"
+      ],
+      "pythonIdentityFixCommit": "b99bfe4",
+      "leaseEntered": true,
+      "preprovisionedBeforeBusiness": false,
+      "businessExecuted": false
     },
     "normalPackageAndInstaller": {
       "implementationCommit": "4f42508",
@@ -737,27 +752,42 @@
         "runId": 47202464745,
         "exitCodeHex": "0xC0000005",
         "cause": "UNRESOLVED"
+      },
+      "latestCandidateVersion": "0.4.7",
+      "latestAttempt": {
+        "sourceCommit": "4b59930ce77034da50bf44a36bfc4965f16b33190a50f13d88c3371619559db2",
+        "runId": 47219574523,
+        "phase": "PREINSTALL_SOURCE_FREEZE",
+        "status": "FAIL_GIT_DIFF_DIAGNOSIS_PENDING"
+      },
+      "predependencyImportFix": {
+        "commit": "353dcd2",
+        "localChecksPassed": 16,
+        "nativeImportFailureResolved": true
       }
     },
     "linuxDisabled": {
       "implementationCommit": "06ccbf8",
       "workflowCommit": "fddfeb6",
-      "status": "IMPLEMENTED_LOCAL_NATIVE_PENDING",
+      "status": "PASS_NATIVE_BOTH_ARCHITECTURES",
       "sameSessionAfter": "M5 unpacked and AppImage plus genuine A-B-A-B",
-      "nativeRuntimeExecuted": false,
+      "nativeRuntimeExecuted": true,
       "integrationChecksPassed": 104,
-      "releaseAdapterChecksPassed": 15
+      "releaseAdapterChecksPassed": 15,
+      "runId": 47213254141,
+      "sourceCommit": "b3e61450784df5bf3f977c5ce72d4d18b7f87d99ed74dfdfc9a5abdaa32224cb",
+      "evidence": "evidence/m5/product-ci-runs/47213254141",
+      "scope": "Scoped full product/AppImage, genuine ABAB and declared BDB under original private session; installer upgrade and automatic update not covered"
     }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
-    "implementationSourceCommit": "074438d",
-    "status": "MAC_ADMISSION_PASSED_FIXTURE_AND_RECOVERY_FAILED_WINDOWS_NSIS_FAILED_ARM_NOT_EXECUTED",
+    "ciCommit": "4b59930ce77034da50bf44a36bfc4965f16b33190a50f13d88c3371619559db2",
+    "implementationSourceCommit": "4ed92c7c45c09e3c5f3a97311646ba2e27ca13cb",
+    "status": "RUNNING_INTEL_MAC_ARM_ACL_CREATE_FAILED_WITH_CONFIRMED_RECOVERY_WINDOWS_SOURCE_DIFF_FAILED",
     "runs": {
-      "macWindowsProduct": 47202464745,
-      "linuxProductBaselineAndRoundtrip": 47202464735,
-      "windowsBaselinePreparation": 47202464927
+      "macWindowsProduct": 47219574523
     },
-    "scope": "Three committed fixture files; independent M4/M6 inventory contracts and early own-source binding; business mode disabled"
+    "scope": "18 committed files: dependency-free preinstall evidence and plist-safe Python config; Mac business remains disabled",
+    "publicationManifest": "m6/.runtime/publication-k2-fixes.json"
   }
 }
