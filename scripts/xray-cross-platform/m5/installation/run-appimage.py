@@ -79,13 +79,116 @@ def fuse_prerequisites():
          and os.access(device, os.R_OK | os.W_OK), 'ACCESSIBLE_FUSE_DEVICE_REQUIRED')
     library = ctypes.util.find_library('fuse')
     need(library and library.endswith('.so.2'), 'APPIMAGE_FUSE2_LIBRARY_REQUIRED')
-    tool = next((Path(p) for p in ('/usr/bin/fusermount', '/bin/fusermount', '/usr/bin/fusermount3') if Path(p).is_file()), None)
+    tool = next((Path(p) for p in ('/usr/bin/fusermount3', '/usr/bin/fusermount', '/bin/fusermount') if Path(p).is_file()), None)
     need(tool and os.access(tool, os.X_OK), 'FUSE_UNMOUNTER_REQUIRED')
     return {'status': 'PASS_FUSE_PREREQUISITES', 'device': '/dev/fuse', 'library': library,
             'unmounter': str(tool), 'scope': 'Read-only prerequisites; actual mount remains separately required'}
 
 
 def table(): return S.mounts(Path('/proc/self/mountinfo').read_text())
+
+
+def runtime_fd_snapshot(saved, mount_id):
+    """Metadata only for two already saved task-runtime PIDs; never FD data."""
+    need(sys.platform == 'linux' and os.geteuid() == saved['uid'] > 0 and S.same_process(saved), 'OWNED_RUNTIME_FD_INSPECTION_REQUIRED')
+    directory = Path('/proc') / str(saved['pid']); descriptors = list((directory / 'fd').iterdir())
+    need(len(descriptors) <= 256, 'BOUNDED_RUNTIME_DESCRIPTOR_SET_REQUIRED')
+    pipes, mounted = [], []; deadline = time.monotonic() + 5
+    for descriptor in descriptors:
+        need(time.monotonic() < deadline, 'RUNTIME_FD_INSPECTION_TIMEOUT')
+        if not descriptor.name.isdigit(): continue
+        try:
+            with (directory / 'fdinfo' / descriptor.name).open() as stream: raw = stream.read(4097)
+            need(len(raw) <= 4096, 'RUNTIME_FDINFO_TOO_LARGE')
+            fields = dict(line.split(':', 1) for line in raw.splitlines() if ':' in line)
+            value = descriptor.stat(); flags = int(fields['flags'].strip(), 8)
+            row = {'fd': int(descriptor.name), 'device': value.st_dev, 'inode': value.st_ino, 'uid': value.st_uid,
+                   'access': flags & os.O_ACCMODE, 'mountId': int(fields['mnt_id'].strip()), 'directory': stat.S_ISDIR(value.st_mode)}
+            if stat.S_ISFIFO(value.st_mode) and os.readlink(descriptor) == 'pipe:[' + str(value.st_ino) + ']': pipes.append(row)
+            if row['mountId'] == mount_id: mounted.append(row)
+        except (FileNotFoundError, ProcessLookupError): continue
+    need(S.same_process(saved), 'RUNTIME_IDENTITY_CHANGED_DURING_FD_AUDIT')
+    return {'pipes': pipes, 'mounted': mounted}
+
+
+def select_runtime_keepalive(controller, daemon, mount_id, mount_root, uid):
+    held = controller['mounted']
+    need(len(held) == 1 and held[0]['fd'] == 1023 and held[0]['mountId'] == mount_id and held[0]['directory'] and held[0]['access'] == os.O_RDONLY
+         and (held[0]['device'], held[0]['inode']) == mount_root, 'EXACT_RUNTIME_MOUNT_ROOT_FD_REQUIRED')
+    need(daemon['mounted'] == [], 'DAEMON_MOUNT_REFERENCE_REFUSED')
+    pairs = [(read, write) for read in controller['pipes'] for write in daemon['pipes']
+             if read['access'] == os.O_RDONLY and write['access'] == os.O_WRONLY
+             and read['uid'] == write['uid'] == uid
+             and (read['device'], read['inode']) == (write['device'], write['inode'])]
+    need(len(pairs) == 1, 'UNIQUE_OWNED_RUNTIME_KEEPALIVE_REQUIRED')
+    return pairs[0]
+
+
+class RuntimeKeepalive:
+    def __init__(self, controller, runtimes, mount):
+        self.controller, self.runtimes, self.mount = controller, runtimes, mount
+        self.fd = None; self.evidence = {'status': 'REFUSED', 'metadataOnly': True, 'contentRead': False, 'contentWritten': False}
+
+    def acquire(self):
+        need(sys.platform == 'linux' and os.geteuid() == self.controller['uid'] > 0, 'ORDINARY_RUNTIME_OWNER_REQUIRED')
+        others = [row for row in self.runtimes if (row['pid'], row['start']) != (self.controller['pid'], self.controller['start'])]
+        need(len(self.runtimes) == 2 and len(others) == 1, 'EXACT_CONTROLLER_AND_DAEMON_REQUIRED')
+        self.daemon = others[0]
+        need(all(row['uid'] == self.controller['uid'] and row['device'] == self.controller['device']
+                 and row['inode'] == self.controller['inode'] and S.same_process(row) for row in self.runtimes), 'SAME_OWNED_RUNTIME_BINARY_REQUIRED')
+        root = Path(self.mount['mountpoint']).stat()
+        first = runtime_fd_snapshot(self.controller, self.mount['id']); second = runtime_fd_snapshot(self.daemon, self.mount['id'])
+        self.reader, self.writer = select_runtime_keepalive(first, second, self.mount['id'], (root.st_dev, root.st_ino), os.geteuid())
+        self.evidence.update(controller=self.controller, daemon=self.daemon, mountRootDescriptor=first['mounted'][0],
+                             reader=self.reader, writer=self.writer)
+        # Open only the uniquely matched read end. NONBLOCK prevents an open
+        # race from hanging, CLOEXEC prevents inheritance by fusermount.
+        self.fd = os.open('/proc/' + str(self.controller['pid']) + '/fd/' + str(self.reader['fd']), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        try: self.verify(); need(S.same_process(self.controller), 'CONTROLLER_CHANGED_BEFORE_KEEPALIVE_ACK')
+        except Exception:
+            os.close(self.fd); self.fd = None; raise
+        self.evidence.update(status='HELD_EXACT_RUNTIME_READ_PIPE', readOnly=True, closeOnExec=True)
+
+    def verify(self):
+        import fcntl
+        need(self.fd is not None and S.same_process(self.daemon), 'SAVED_FUSE_DAEMON_NOT_RUNNING')
+        value = os.fstat(self.fd)
+        need(stat.S_ISFIFO(value.st_mode) and value.st_uid == self.controller['uid']
+             and (value.st_dev, value.st_ino) == (self.reader['device'], self.reader['inode'])
+             and fcntl.fcntl(self.fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY
+             and not os.get_inheritable(self.fd), 'READONLY_KEEPALIVE_COPY_IDENTITY_CHANGED')
+        current = runtime_fd_snapshot(self.daemon, self.mount['id'])
+        need(self.writer in current['pipes'], 'DAEMON_KEEPALIVE_WRITER_CHANGED')
+
+    def release_after_unmount(self):
+        need(not any(row['id'] == self.mount['id'] or row['mountpoint'] == self.mount['mountpoint'] for row in table()), 'KEEPALIVE_RELEASE_BEFORE_UNMOUNT_REFUSED')
+        need(self.fd is not None, 'KEEPALIVE_NOT_HELD')
+        os.close(self.fd); self.fd = None
+        self.evidence.update(status='RELEASED_AFTER_NORMAL_UNMOUNT', releasedAfterNormalUnmount=True)
+
+
+def normal_fuse_unmount(expected, tool):
+    """Unmount the exact live lease normally before stopping its daemon."""
+    record = {'name': 'normal-owned-fuse-unmount', 'argv': [tool, '-u', '--', expected['mountpoint']],
+              'exitCode': None, 'stdout': '', 'stderr': '', 'forced': False, 'lazy': False}
+    try:
+        current = [row for row in table() if row['id'] == expected['id'] or row['mountpoint'] == expected['mountpoint']]
+        S.need(len(current) == 1, 'OWNED_MOUNT_NOT_PRESENT_BEFORE_UNMOUNT'); S.same_mount(expected, current[0])
+        record['before'] = current[0]
+        result = subprocess.run(record['argv'], capture_output=True, timeout=15, text=True)
+        record.update(exitCode=result.returncode, stdout=result.stdout[-8192:], stderr=result.stderr[-8192:])
+        after = [row for row in table() if row['id'] == expected['id'] or row['mountpoint'] == expected['mountpoint']]
+        record['after'] = after
+        need(result.returncode == 0, 'EXACT_FUSE_UNMOUNT_FAILED')
+        need(not after, 'MOUNT_REMOVAL_UNCONFIRMED')
+        record['confirmed'] = True
+        return record
+    except Exception as error:
+        record.update(confirmed=False, errorType=type(error).__name__, error=str(error))
+        if isinstance(error, subprocess.TimeoutExpired):
+            record['stderr'] = (error.stderr or b'')[-8192:].decode('utf-8', errors='replace') if isinstance(error.stderr, bytes) else (error.stderr or '')[-8192:]
+        error.unmount_record = record
+        raise
 
 
 def read_line(stream, timeout):
@@ -360,18 +463,24 @@ class Verifier:
             try:
                 need(self.policy_cleanup_confirmed and self.report.get('productCleanup', {}).get('confirmed', True)
                      and self.report.get('harnessCleanup', {}).get('confirmed', True), 'ACTIVE_MOUNT_CONSUMER_CLEANUP_UNCONFIRMED')
-                if self.controller.poll() is None:
+                if self.mount:
+                    self.verify_mount()
+                    self.keepalive = RuntimeKeepalive(self.controller_identity, self.runtime_processes, self.mount)
+                    try: self.keepalive.acquire()
+                    finally: self.report['runtimeKeepalive'] = self.keepalive.evidence
+                    need(self.controller.poll() is None and S.same_process(self.controller_identity), 'MOUNT_CONTROLLER_IDENTITY_CHANGED')
+                    self.controller.terminate(); self.controller.wait(timeout=5)
+                    self.report['runtimeKeepalive']['controllerStoppedBeforeUnmount'] = True
+                    self.keepalive.verify()  # The exact daemon stays alive after FD1023 closes.
+                    try: command = normal_fuse_unmount(self.mount, self.fuse['unmounter'])
+                    except Exception as error:
+                        if hasattr(error, 'unmount_record'): self.report['commands'].append(error.unmount_record)
+                        raise
+                    self.report['commands'].append(command)
+                    self.keepalive.release_after_unmount()
+                elif self.controller.poll() is None:
                     need(S.same_process(self.controller_identity), 'MOUNT_CONTROLLER_IDENTITY_CHANGED')
                     self.controller.terminate(); self.controller.wait(timeout=5)
-                if self.mount:
-                    current = [row for row in table() if row['mountpoint'] == self.mount['mountpoint']]
-                    if current:
-                        S.same_mount(self.mount, current[0])
-                        tool = next((p for p in ('/usr/bin/fusermount', '/bin/fusermount', '/usr/bin/fusermount3') if Path(p).is_file()), None)
-                        need(tool, 'FUSE_UNMOUNTER_MISSING')
-                        result = subprocess.run([tool, '-u', '--', self.mount['mountpoint']], capture_output=True, timeout=15)
-                        need(result.returncode == 0, 'EXACT_FUSE_UNMOUNT_FAILED')
-                    need(not any(row['id'] == self.mount['id'] or row['mountpoint'] == self.mount['mountpoint'] for row in table()), 'MOUNT_REMOVAL_UNCONFIRMED')
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline and any(S.same_process(row) for row in self.runtime_processes): time.sleep(.05)
                 need(not any(S.same_process(row) for row in self.runtime_processes), 'APPIMAGE_RUNTIME_CLEANUP_UNCONFIRMED')
@@ -379,7 +488,9 @@ class Verifier:
                 need(not same_image_processes(self.image), 'TASK_APPIMAGE_PROCESS_REMAINS')
                 self.report['mountCleanup'] = {'confirmed': True, 'forcedUnmount': False}
             except Exception as error:
-                self.report['mountCleanup'] = {'confirmed': False, 'unknownStatePreserved': True}; self.report['cleanupErrors'].append(str(error))
+                self.report['mountCleanup'] = {'confirmed': False, 'unknownStatePreserved': True,
+                    'keepaliveHeldUntilProcessExit': getattr(getattr(self, 'keepalive', None), 'fd', None) is not None}
+                self.report['cleanupErrors'].append(str(error))
             finally:
                 if self.controller.poll() is not None and self.controller.stdout: self.controller.stdout.close()
         if self.mount_errors: self.mount_errors.close()

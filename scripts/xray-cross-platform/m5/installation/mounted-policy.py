@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import signal
 import stat
 import subprocess
@@ -27,12 +28,74 @@ else:
     S = importlib.util.module_from_spec(spec); spec.loader.exec_module(S)
 
 
-def read_as_owner(uid, operation, change_uid=None):
-    S.need(type(uid) is int and uid > 0, 'ORDINARY_MOUNT_OWNER_UID_REQUIRED')
-    switch = change_uid or os.seteuid
-    switch(uid)
-    try: return operation()
-    finally: switch(0)
+def drop_reader_identity(uid, gid, system=os):
+    """FUSE owner access requires all real/effective/saved IDs, not seteuid."""
+    S.need(type(uid) is int and uid > 0 and type(gid) is int and gid >= 0, 'ORDINARY_MOUNT_OWNER_IDS_REQUIRED')
+    system.setgroups([]); system.setresgid(gid, gid, gid); system.setresuid(uid, uid, uid)
+    S.need(system.getresuid() == (uid, uid, uid) and system.getresgid() == (gid, gid, gid), 'FUSE_READER_IDENTITY_MISMATCH')
+
+
+def read_as_owner(uid, operation):
+    # An owner-only FUSE mount rejects saved root IDs too. Permanently drop all
+    # IDs in a bounded read-only fork; the privileged parent never changes IDs.
+    S.need(sys.platform == 'linux' and os.getresuid() == (0, 0, 0), 'ROOT_FUSE_READER_PARENT_REQUIRED')
+    gid = int(os.environ['SUDO_GID'])
+    S.need(uid == int(os.environ['SUDO_UID']) > 0, 'FUSE_READER_OWNER_MISMATCH')
+    read_fd, write_fd = os.pipe()
+    try: pid = os.fork()
+    except BaseException:
+        os.close(read_fd); os.close(write_fd); raise
+    if pid == 0:
+        try:
+            for raw in os.listdir('/proc/self/fd'):
+                descriptor = int(raw)
+                if descriptor != write_fd:
+                    try: os.close(descriptor)
+                    except OSError: pass
+            drop_reader_identity(uid, gid)
+            value = {'ok': True, 'uid': list(os.getresuid()), 'gid': list(os.getresgid()), 'value': operation()}
+        except BaseException as error:
+            value = {'ok': False, 'errorType': type(error).__name__, 'error': str(error)[:2048]}
+        try:
+            data = json.dumps(value, ensure_ascii=False).encode()
+            if len(data) > 32768: data = b'{"ok":false,"errorType":"Limit","error":"FUSE_READER_OUTPUT_TOO_LARGE"}'
+            while data: data = data[os.write(write_fd, data):]
+        finally: os._exit(0 if value.get('ok') else 2)
+    os.close(write_fd); deadline = time.monotonic() + 20; data = bytearray(); finished = False
+    failure = None; cleanup_failure = None; value = None
+    try:
+        while True:
+            remaining = deadline - time.monotonic(); S.need(remaining > 0, 'FUSE_OWNER_READ_TIMEOUT')
+            ready, _, _ = select.select([read_fd], [], [], remaining)
+            S.need(ready, 'FUSE_OWNER_READ_TIMEOUT')
+            chunk = os.read(read_fd, 8192)
+            if not chunk: break
+            data.extend(chunk); S.need(len(data) <= 32768, 'FUSE_OWNER_READ_OUTPUT_LIMIT')
+        while time.monotonic() < deadline:
+            child, status = os.waitpid(pid, os.WNOHANG)
+            if child == pid: finished = True; break
+            time.sleep(.01)
+        S.need(finished, 'FUSE_OWNER_READER_EXIT_UNCONFIRMED')
+        result = json.loads(data)
+        if not result.get('ok'): raise RuntimeError('FUSE_OWNER_READ_FAILED: ' + result.get('errorType', '') + ': ' + result.get('error', ''))
+        S.need(os.waitstatus_to_exitcode(status) == 0 and result['uid'] == [uid] * 3 and result['gid'] == [gid] * 3, 'FUSE_READER_RESULT_IDENTITY_MISMATCH')
+        value = result['value']
+    except BaseException as error: failure = error
+    finally:
+        os.close(read_fd)
+        if not finished:
+            # The unreaped fork PID is still our exact child, never a name scan.
+            try: os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+            cleanup_deadline = time.monotonic() + 5
+            while time.monotonic() < cleanup_deadline:
+                child, _status = os.waitpid(pid, os.WNOHANG)
+                if child == pid: finished = True; break
+                time.sleep(.01)
+            if not finished: cleanup_failure = 'FUSE_OWNER_READER_CLEANUP_UNCONFIRMED pid=' + str(pid)
+    if failure: raise RuntimeError(str(failure) + ('; ' + cleanup_failure if cleanup_failure else '')) from failure
+    if cleanup_failure: raise RuntimeError(cleanup_failure)
+    return value
 
 
 def worker_main():
@@ -54,8 +117,10 @@ def worker_main():
             self.attach = str(self.chrome); self.lock_fd = self.profile_fd = None; self.parser = Path('/usr/sbin/apparmor_parser')
 
         def as_owner(self, operation):
-            # FUSE intentionally denies access from other UIDs, including root.
-            # Only reads of the owner's mount run with the saved requesting UID.
+            owner = {'user_id=' + str(self.request['requestingUid']), 'group_id=' + os.environ['SUDO_GID']}
+            S.need(int(os.environ['SUDO_UID']) == self.request['requestingUid'] and owner.issubset(self.request['mountIdentity']['superOptions']), 'FIXED_FUSE_OWNER_IDS_REQUIRED')
+            current = S.owned_mount(S.mounts(Path('/proc/self/mountinfo').read_text()), str(self.chrome.parent), str(self.chrome.parent.parent), set())
+            S.same_mount(self.request['mountIdentity'], current)
             return read_as_owner(self.request['requestingUid'], operation)
 
         def verify_inputs(self):

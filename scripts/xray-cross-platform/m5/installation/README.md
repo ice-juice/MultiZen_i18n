@@ -62,3 +62,9 @@ smoke 收尾先停止其拥有的 harness，随后按保存的产品 PID/start/g
 `research/sources.json` 记录公开源码 URL 与 SHA-256。AppImageKit 12 runtime 源码仅解释行为，尚未证明构建产物中的 runtime bytes 就是该 tag；最终以真实产物行为、制品绑定和清理证据判定。
 
 外层 mounted-smoke.json 与内层 product-smoke.json 是固定且不同的文件。外层保留 productSmokeArtifact 的文件名/SHA，CI stage 在成功前重算内层和环境报告摘要，避免最终报告覆盖原始三项产品 smoke 证据。
+
+原生 run `47127925270` 已验证两架构完整 unpacked gate；x64 的真实挂载/AppRun smoke 两项通过，但卸载失败；ARM64 在策略创建前读取挂载文件遇到 EACCES。Linux 7.0 的 owner-only FUSE 检查要求 real/effective/saved UID 和 GID 六个值都匹配挂载者，只有 `seteuid` 不足，见 [内核契约](research/fuse-owner-contract.json)。当前只读操作改为受控 fork 子进程：先核 SUDO 身份与固定 mount，关闭继承的 privileged FD、清 supplementary groups，再永久设置六个 owner ID 并读回核验。root 父进程始终保持原身份；结果上限 32 KiB、读/退出 20 秒，异常终止后的回收最多再等 5 秒；失败保留原错误及未确认子进程状态。
+
+旧卸载失败没有保存 helper stderr，不能事后断言具体 errno。固定 runtime 源码显示 controller 保留 mount 根目录的 FD1023，并用独立 keepalive pipe 控制 daemon，因此不能只把卸载机械移动到 controller 退出之前。当前先核实际已保存的 controller/daemon PID/start/同镜像 inode/UID，只读检查有界 FD 元数据，要求 FD1023 恰是已绑定 mount 根、daemon 没有该 mount 引用，以及唯一同 FIFO inode 的 controller 读端和 daemon 写端。普通 runner 只以 O_RDONLY、O_NONBLOCK、O_CLOEXEC 复制这个已验证读端，复核 FIFO/owner/flags/双方身份；从不读取 pipe 内容，也不复制其它 FD。源码说明不替代这些当轮运行证明。
+
+消费者清理后先保留该 read FD，再正常终止精确 controller 以释放 FD1023；复核 daemon 和 writer 仍存活且身份未变，才执行精确 mount 的普通 `fusermount3 -u`。保存 exit/stdout/stderr 和 before/after mount；只在零退出并确认 mount 消失后关闭 keepalive，最后核 daemon/全部 runtime 退出。共享 pipe 不唯一、不同 runtime 形态、提前不明原因消失、替换 mount、非零退出或超时均失败；没有 automatic/lazy/force 兜底。失败时记录是否仍持 keepalive 到 wrapper 进程结束，不把后续进程退出导致的未知自动卸载纳入通过证据。这两项修正仍需新原生运行验证，历史失败不升级。
