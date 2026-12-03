@@ -22,11 +22,23 @@ on:
       - 'packages/**'
       - 'package.json'
       - '.yarnrc.yml'
+      - 'scripts/xray-cross-platform/m6/release/**'
+      - 'scripts/xray-cross-platform/m6/collect-actions-context.py'
+      - 'scripts/xray-cross-platform/m6/retain-native-candidate.py'
+      - 'scripts/xray-cross-platform/m6/test_actions_context.py'
+      - 'scripts/xray-cross-platform/m6/test_native_retention.py'
       - 'yarn.lock'
   workflow_dispatch:
 
+  workflow_call:
+    inputs:
+      require_release_receipt:
+        type: boolean
+        default: false
+
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: xray-product-${{ github.ref }}
@@ -38,7 +50,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Windows: existing 45 + D preparation 25 + B/D/B 15 minutes.
     # Mac: existing 90 + four-stage roundtrip 25 minutes.
-    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 85 || 115 }}
+    # Each target adds 20 minutes for bounded receipt/API/retention work.
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 105 || 135 }}
     strategy:
       fail-fast: false
       matrix:
@@ -253,3 +266,42 @@ jobs:
             scripts/xray-cross-platform/m6/compatibility/posix/evidence/roundtrip/${{ matrix.platform }}/environment.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Check native Actions identity and tested-byte selection
+        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' }}
+        run: |
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/test_actions_context.py
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/test_native_retention.py
+      - name: Collect authenticated current run and native job identity
+        id: native_api
+        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/collect-actions-context.py
+          --output scripts/xray-cross-platform/evidence/m6/actions-context/${{ matrix.platform }}
+      - name: Retain exact tested distribution bytes and produce scoped receipt
+        id: native_receipt
+        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 12
+        run: >-
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/retain-native-candidate.py
+          --output scripts/xray-cross-platform/evidence/m6/release-ci/${{ matrix.platform }}
+      - name: Upload candidate bytes and raw evidence even when release gates are incomplete
+        if: ${{ !cancelled() && steps.native_receipt.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-native-release-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/evidence/m6/release-ci/${{ matrix.platform }}/
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Enforce the complete receipt when invoked for a release candidate
+        if: ${{ !cancelled() && inputs.require_release_receipt == true }}
+        env:
+          RECEIPT_OUTCOME: ${{ steps.native_receipt.outcome }}
+        run: test "$RECEIPT_OUTCOME" = success

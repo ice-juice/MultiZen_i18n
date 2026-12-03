@@ -21,7 +21,7 @@ run_id, commit = receipt['runId'], receipt['sourceCommit']
 run_attempt = receipt.get('runAttempt')
 assert run_attempt is None or type(run_attempt) is int and run_attempt > 0
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline', 'm6-roundtrip', 'm6-mac-baseline', 'm6-posix-roundtrip', 'm6-disabled')
+assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline', 'm6-roundtrip', 'm6-mac-baseline', 'm6-posix-roundtrip', 'm6-disabled', 'm6-linux-baseline')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
@@ -29,13 +29,14 @@ rows, seen = [], set()
 evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
                   'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs',
                   'm5-product': 'm5/product-ci-runs', 'm6-baseline': 'm6/baseline-ci-runs',
-                  'm6-roundtrip': 'm6/roundtrip-ci-runs', 'm6-mac-baseline': 'm6/mac-baseline-ci-runs', 'm6-posix-roundtrip': 'm6/posix-roundtrip-ci-runs', 'm6-disabled': 'm6/disabled-ci-runs'}.get(phase, phase + '/ci-runs')
+                  'm6-roundtrip': 'm6/roundtrip-ci-runs', 'm6-mac-baseline': 'm6/mac-baseline-ci-runs', 'm6-posix-roundtrip': 'm6/posix-roundtrip-ci-runs', 'm6-disabled': 'm6/disabled-ci-runs', 'm6-linux-baseline': 'm6/linux-baseline-ci-runs'}.get(phase, phase + '/ci-runs')
 destination = root / 'evidence' / evidence_group / (str(run_id) if run_attempt is None else f'{run_id}-attempt-{run_attempt}')
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
     assert phase not in ('m6-baseline', 'm6-roundtrip', 'm6-disabled') or platform == 'win32-x64'
     assert phase not in ('m6-mac-baseline', 'm6-posix-roundtrip') or platform in ('darwin-arm64', 'darwin-x64')
+    assert phase != 'm6-linux-baseline' or platform in ('linux-arm64', 'linux-x64')
     assert re.fullmatch('[0-9a-f]{64}', expected)
     seen.add(platform)
     prefix = {'m5-environment': 'xray-linux-environment', 'm5-product': 'xray-m5-unpacked'}.get(phase, f'xray-{phase}')
@@ -59,7 +60,7 @@ for artifact in receipt['artifacts']:
             # Never overwrite a different preexisting extraction.
             if resolved.is_file():
                 assert resolved.read_bytes() == bundle.read(entry)
-        gate_name = 'm5-gate.json' if phase == 'm5-product' else 'roundtrip.json' if phase == 'm6-posix-roundtrip' else 'gate.json'
+        gate_name = {'m5-product': 'm5-gate.json', 'm6-posix-roundtrip': 'roundtrip.json', 'm6-linux-baseline': 'baseline-build.json'}.get(phase, 'gate.json')
         gate_entries = [e for e in entries if PurePosixPath(e.filename).name == gate_name]
         # Same-job M6 bundles retain the subordinate baseline gate too. Select
         # the exact outer contract instead of confusing its nested preparation
@@ -67,11 +68,13 @@ for artifact in receipt['artifacts']:
         if phase in ('m6-roundtrip', 'm6-mac-baseline', 'm6-disabled'):
             kind = {'m6-roundtrip': 'M6_SAME_JOB_APPLICATION_ROUNDTRIP_GATE', 'm6-mac-baseline': 'M6_SAME_JOB_MAC_BASELINE_GATE', 'm6-disabled': 'M6_SAME_JOB_DISABLED_POLICY_ROUNDTRIP_GATE'}[phase]
             gate_entries = [e for e in gate_entries if json.loads(bundle.read(e)).get('kind') == kind]
+        if phase == 'm6-linux-baseline':
+            gate_entries = [e for e in gate_entries if json.loads(bundle.read(e)).get('kind') == 'M6_GENUINE_LINUX_BASELINE_SOURCE_BUILD']
         assert len(gate_entries) <= 1
         if gate_entries:
             gate = json.loads(bundle.read(gate_entries[0]))
             assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
-            if phase in ('m6-roundtrip', 'm6-mac-baseline', 'm6-posix-roundtrip', 'm6-disabled'):
+            if phase in ('m6-roundtrip', 'm6-mac-baseline', 'm6-posix-roundtrip', 'm6-disabled', 'm6-linux-baseline'):
                 assert str(gate.get('runId')) == str(run_id)
             if run_attempt is not None:
                 assert str(gate.get('runId')) == str(run_id) and str(gate.get('runAttempt')) == str(run_attempt)
@@ -183,6 +186,11 @@ for artifact in receipt['artifacts']:
         row['m6'] = {'compatibilityResult': gate.get('compatibilityResult', 'NOT_EXECUTED'),
                      'disabledCommit': gate.get('disabledCommit'), 'acceptance': gate.get('acceptance'),
                      'scope': 'Same-job declared policy variant B-D-B; preparation alone is not compatibility acceptance'}
+    if phase == 'm6-linux-baseline':
+        row['m6'] = {'compatibilityResult': gate.get('compatibilityResult', 'NOT_EXECUTED'),
+                     'applicationLaunched': gate.get('applicationLaunched'), 'safeStorageVerified': gate.get('safeStorageVerified'),
+                     'sandboxRuntimeVerified': gate.get('sandboxRuntimeVerified'),
+                     'scope': 'Genuine Linux A preparation only; no GUI, keyring or A-B-A-B acceptance'}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)
