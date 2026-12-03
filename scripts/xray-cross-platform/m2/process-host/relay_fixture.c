@@ -18,13 +18,21 @@
 static char report_path[1024];
 static pthread_mutex_t report_mutex=PTHREAD_MUTEX_INITIALIZER;
 static int send_all(int fd,const void *bytes,size_t length) {
-  const char *p=bytes;while(length) {ssize_t n=write(fd,p,length);if(n>0){p+=n;length-=(size_t)n;}else if(errno!=EINTR)return -1;}return 0;
+  const char *p=bytes;
+  while(length) {
+    ssize_t n=write(fd,p,length);
+    if(n>0){p+=n;length-=(size_t)n;}
+    else if(n==0||errno!=EINTR)return -1;
+  }
+  return 0;
 }
 static int extract_string(const char *json,const char *field,char *out,size_t capacity) {
   char key[80];snprintf(key,sizeof key,"\"%s\"",field);const char *p=strstr(json,key);if(!p)return -1;
   p+=strlen(key);while(*p==' '||*p==':'||*p=='\t')p++;if(*p++!='\"')return -1;
   size_t size=0;while(*p&&*p!='\"'){if(*p=='\\'||size+1>=capacity)return -1;out[size++]=*p++;}
-  if(*p!='\"')return -1;out[size]=0;return 0;
+  if(*p!='\"')return -1;
+  out[size]=0;
+  return 0;
 }
 static void record(char mode,size_t size,uint64_t digest) {
   pthread_mutex_lock(&report_mutex);

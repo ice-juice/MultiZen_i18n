@@ -94,7 +94,8 @@ static Identity observe(pid_t pid, char *state) {
   if(state) *state=*p;
   char *save=NULL,*field=strtok_r(p," ",&save);
   for(int number=3;field;number++,field=strtok_r(NULL," ",&save)) if(number==22) {
-    if(!numeric(field,&result.start)) result.start=0; break;
+    if(!numeric(field,&result.start)) result.start=0;
+    break;
   }
   snprintf(path,sizeof path,"/proc/%ld",(long)pid); struct stat status;
   if(stat(path,&status)<0) result.start=0; else result.uid=status.st_uid;
@@ -295,7 +296,8 @@ static bool cleanup(Host *h) {
     if(!h->core_reaped)kill_owned(h->core,true);
   }
   while(h->core.pid>1&&!h->core_reaped&&millis()<deadline) {reap_core(h);if(!h->core_reaped)pause_ms(10);}
-  if(h->guardian_control>=0) { (void)write(h->guardian_control,"D",1);close_fd(&h->guardian_control); }
+  /* EOF is the guardian's stop event, including when the guardian already died. */
+  close_fd(&h->guardian_control);
   while(h->guardian.pid>1&&!h->guardian_reaped&&millis()<deadline) { (void)guard_alive(h);if(!h->guardian_reaped)pause_ms(10); }
   if(h->guardian.pid>1&&!h->guardian_reaped)kill_owned(h->guardian,false);
   if(h->guardian.pid>1&&!h->guardian_reaped) {int status;if(waitpid(h->guardian.pid,&status,WNOHANG)==h->guardian.pid)h->guardian_reaped=true;}
@@ -355,7 +357,8 @@ static bool actors_prepare(Host *h) {
     unsigned char permission=0;
     if(read(gate[0],&permission,1)!=1||permission!='G'||getppid()!=expected_host)_exit(3);
     close(gate[0]);
-    if(dup2(config[0],STDIN_FILENO)<0)_exit(6);if(config[0]!=STDIN_FILENO)close(config[0]);
+    if(dup2(config[0],STDIN_FILENO)<0)_exit(6);
+    if(config[0]!=STDIN_FILENO)close(config[0]);
     int null=open("/dev/null",O_WRONLY|O_CLOEXEC);if(null<0)_exit(6);
     if(dup2(null,STDOUT_FILENO)<0||dup2(null,STDERR_FILENO)<0
       ||fcntl(STDOUT_FILENO,F_SETFD,0)<0||fcntl(STDERR_FILENO,F_SETFD,0)<0)_exit(6);
@@ -363,7 +366,10 @@ static bool actors_prepare(Host *h) {
     char *serve_args[]={(char*)h->core_path,"run","-format=json","-c","stdin:",NULL};
     char *check_args[]={(char*)h->core_path,"run","-test","-format=json","-c","stdin:",NULL};
     char *environment[]={NULL};execve(h->core_path,!strcmp(h->mode,"check")?check_args:serve_args,environment);
-    (void)write(armed[1],"E",1);_exit(6);
+    ssize_t notified;
+    do {notified=write(armed[1],"E",1);} while(notified<0&&errno==EINTR);
+    if(notified!=1)_exit(4);
+    _exit(6);
   }
   h->core=observe(core,NULL);close(config[0]);close(gate[0]);close(armed[1]);
   h->config_fd=config[1];h->gate_fd=gate[1];
@@ -420,7 +426,9 @@ static int read_config(Host *h,unsigned char *bytes,size_t *length) {
     unsigned char next;ssize_t count=read(STDIN_FILENO,&next,1);
     if(count==1) {
       if(next=='\n')return *length&&utf8_valid(bytes,*length)?0:8;
-      if(*length==MAX_CONFIG)return 8;bytes[(*length)++]=next;continue;
+      if(*length==MAX_CONFIG)return 8;
+      bytes[(*length)++]=next;
+      continue;
     }
     if(count==0)return 3;
     if(errno!=EAGAIN&&errno!=EWOULDBLOCK&&errno!=EINTR)return 2;
@@ -431,7 +439,8 @@ static int read_config(Host *h,unsigned char *bytes,size_t *length) {
   return 8;
 }
 static int send_config(Host *h,const unsigned char *bytes,size_t length,long long deadline) {
-  if(write(h->gate_fd,"G",1)!=1)return 6;close_fd(&h->gate_fd);
+  if(write(h->gate_fd,"G",1)!=1)return 6;
+  close_fd(&h->gate_fd);
   size_t position=0;
   while(position<length && parent_alive(h)&&guard_alive(h)&&millis()<deadline) {
     reap_core(h);if(h->core_reaped)return h->core_exec_failed?6:8;
@@ -447,7 +456,7 @@ static int send_config(Host *h,const unsigned char *bytes,size_t length,long lon
   return position==length?0:!strcmp(h->mode,"check")?12:9;
 }
 static int local_ready(Host *h) {
-  int fd=-1;bool connecting=false;size_t sent=0,received=0;
+  int fd=-1;bool connecting=false,authenticated=false;size_t sent=0,received=0;
   const char request[]="GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
   char response[8193]={0};long long deadline=h->spawned_at+10000,connected_at=0;
   while(parent_alive(h)&&guard_alive(h)&&millis()<deadline) {
@@ -456,9 +465,16 @@ static int local_ready(Host *h) {
     if(fd<0) {fd=uds_connect(h,&connecting);if(fd<0){pause_ms(10);continue;}connected_at=millis();}
     if(millis()>connected_at+2000){close_fd(&fd);return 9;}
     struct pollfd p={fd,connecting||sent<sizeof request-1?POLLOUT:POLLIN,0};int count=poll(&p,1,25);
-    if(count<0&&errno==EINTR)continue;if(count<0){close_fd(&fd);return 7;}if(count==0)continue;
+    if(count<0&&errno==EINTR)continue;
+    if(count<0){close_fd(&fd);return 7;}
+    if(count==0)continue;
     if(connecting){if(!connect_done(fd)){close_fd(&fd);return 7;}connecting=false;}
-    if(!verified_peer(h,fd)){close_fd(&fd);return 7;}
+    /* Authenticate this connection before sending bytes. Darwin may discard
+       peer credentials after the core closes while its response is buffered. */
+    if(!authenticated) {
+      if(!verified_peer(h,fd)){close_fd(&fd);return 7;}
+      authenticated=true;
+    }
     if(sent<sizeof request-1) {
       ssize_t size=write(fd,request+sent,sizeof request-1-sent);
       if(size>0)sent+=(size_t)size;else if(size<0&&errno!=EAGAIN&&errno!=EINTR){close_fd(&fd);return 7;}
