@@ -19,7 +19,7 @@ const pureTestFiles=['inputs.test.mjs','prepare-windows-baseline.test.mjs','base
 
 export async function verificationSources() {
   const names=new Set(['.github/workflows/xray-compatibility.yml','package.json','yarn.lock','.yarnrc.yml','apps/desktop/package.json',
-    'scripts/xray-cross-platform/m4/product/support.mjs','apps/desktop/scripts/fixtures/xray-app-peers.mjs']);
+    'scripts/xray-cross-platform/m4/product/support.mjs','scripts/xray-cross-platform/m4/installation/windows/updater-config.mjs','apps/desktop/scripts/fixtures/xray-app-peers.mjs']);
   // Verifier imports are included recursively; installed modules are pinned by the lockfile.
   const pending=[compatibilityRoot,join(projectRoot,'apps/desktop/src')];
   while(pending.length) {

@@ -120,6 +120,19 @@ class FileTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'CANDIDATE_PAYLOAD_CHANGED'):
             MODULE.compare_payload(before, MODULE.inventory(path.parent), set())
 
+    def test_normal_installer_binds_the_original_build_output_version_config_and_bytes(self):
+        source = self.root / 'apps/desktop/release/current/win-unpacked'; source.mkdir(parents=True)
+        installer = self.file('apps/desktop/release/current/MultiZen-0.4.7-windows-x64-setup.exe', b'fixture installer')
+        config = self.file('builder.json', json.dumps({'extends': str(self.root / 'apps/desktop/packaging/windows/x64.json')}).encode())
+        row = {'path': installer.relative_to(self.root).as_posix(), 'sha256': MODULE.digest(installer), 'bytes': installer.stat().st_size,
+               'config': 'builder.json', 'configSha256': MODULE.digest(config), 'publish': 'never'}
+        self.assertEqual(MODULE.validate_normal_installer(source, row, '0.4.7', self.root), (installer, config))
+        for changed in ({**row, 'publish': 'always'}, {**row, 'sha256': 'f' * 64}):
+            with self.assertRaises(RuntimeError): MODULE.validate_normal_installer(source, changed, '0.4.7', self.root)
+        with self.assertRaisesRegex(RuntimeError, 'LAYOUT'): MODULE.validate_normal_installer(source, row, '0.4.6', self.root)
+        installer.write_bytes(b'new build same name')
+        with self.assertRaisesRegex(RuntimeError, 'BYTES_CHANGED'): MODULE.validate_normal_installer(source, row, '0.4.7', self.root)
+
     def test_only_explicit_producer_and_nsis_files_allowed(self):
         self.file('payload/resources/app.asar')
         before = MODULE.inventory(self.root / 'payload')
@@ -291,13 +304,6 @@ class EnvironmentTests(unittest.TestCase):
         clean = MODULE.clean_environment(original)
         self.assertEqual(clean, {'PATH': 'controller', 'SystemRoot': 'C:\\Windows'})
         self.assertEqual(original['GH_TOKEN'], 'secret')
-
-    def test_builder_cannot_publish_or_auto_start(self):
-        config = MODULE.builder_config(Path('unused-output'))
-        self.assertIsNone(config['publish'])
-        self.assertFalse(config['nsis']['perMachine'])
-        self.assertFalse(config['nsis']['runAfterFinish'])
-        self.assertFalse(config['nsis']['deleteAppDataOnUninstall'])
 
 
 if __name__ == '__main__':

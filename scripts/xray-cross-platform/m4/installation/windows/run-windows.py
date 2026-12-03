@@ -31,6 +31,7 @@ HASH_PATHS = {
     'coreSha256': 'resources/xray/xray.exe',
     'hostSha256': 'resources/xray/XrayHost.exe',
     'packagedSqliteSha256': 'resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+    'updaterConfigSha256': 'resources/app-update.yml',
 }
 SMOKE_NAMES = {'exact packaged schema2 resources verified',
                'actual application encrypted storage and local preflight pass',
@@ -420,12 +421,16 @@ def run_owned(application, command_line, cwd, log, timeout, env):
             if info.hProcess: kernel.CloseHandle(info.hProcess)
 
 
-def builder_config(output):
-    return {'extends': str(DESKTOP / 'packaging/windows/x64.json'), 'appId': 'com.multizen.desktop', 'productName': 'MultiZen',
-            'directories': {'output': str(output)}, 'publish': None,
-            'nsis': {'guid': APP_GUID, 'oneClick': False, 'perMachine': False, 'allowToChangeInstallationDirectory': True,
-                     'runAfterFinish': False, 'deleteAppDataOnUninstall': False},
-            'win': {'target': [{'target': 'nsis', 'arch': ['x64']}], 'artifactName': 'MultiZen-windows-x64-task-setup.${ext}'}}
+def validate_normal_installer(source, artifact, version, root=ROOT):
+    desktop = Path(root) / 'apps/desktop'
+    installer = owned_path(artifact['path'], desktop / 'release', root=root)
+    need(installer.parent == source.parent and installer.name == 'MultiZen-' + version + '-windows-x64-setup.exe', 'NORMAL_NSIS_LAYOUT_REQUIRED')
+    need(installer.stat().st_size == artifact['bytes'] and digest(installer) == artifact['sha256'] and artifact['publish'] == 'never', 'NORMAL_NSIS_BYTES_CHANGED')
+    config_path = owned_path(artifact['config'], root, root=root)
+    need(digest(config_path) == artifact['configSha256'], 'NORMAL_NSIS_CONFIG_CHANGED')
+    config = read(config_path)
+    need('publish' not in config and Path(config['extends']) == desktop / 'packaging/windows/x64.json', 'INHERITED_NORMAL_PACKAGE_PROVIDER_REQUIRED')
+    return installer, config_path
 
 
 class Verifier:
@@ -457,9 +462,11 @@ class Verifier:
         # '${productName} ${version}'. Do not change installer behavior to fit
         # the assertion, and do not accept a merely matching name prefix.
         self.expected_display_name = metadata['productName'] + ' ' + metadata['version']
+        self.expected_version = metadata['version']
+        self.installer, self.normal_config = validate_normal_installer(self.source, self.candidate['nsisInstaller'], metadata['version'])
         need(not (ROOT / 'build/installer.nsi').exists(), 'UNAUDITED_CUSTOM_NSIS_SCRIPT_REFUSED')
         self.frozen_sources = {path.relative_to(ROOT).as_posix(): digest(no_links(path)) for path in [
-            Path(__file__), BASE / 'smoke-system-path.mjs', DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs',
+            Path(__file__), BASE / 'smoke-system-path.mjs', BASE / 'updater-config.mjs', DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs',
             ROOT / 'scripts/xray-cross-platform/m4/product/support.mjs', DESKTOP / 'scripts/xray/entry.mjs',
             DESKTOP / 'packaging/windows/x64.json', DESKTOP / 'packaging/windows/x64.nsh', DESKTOP / 'electron-builder.yml',
             DESKTOP / 'node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js',
@@ -515,22 +522,15 @@ class Verifier:
     def run(self):
         try:
             self.absence_check()
-            producer = self.task / 'producer'; producer.mkdir()
-            payload = producer / 'prepackaged'
-            shutil.copytree(self.source, payload, copy_function=shutil.copy2)
-            need(inventory(payload) == self.original, 'PRODUCER_COPY_MISMATCH')
-            artifacts = producer / 'artifacts'
-            config = producer / 'builder.json'; write(config, builder_config(artifacts))
-            self.command('build-nsis', self.node, [DESKTOP / 'scripts/xray/entry.mjs', 'repackage', '--target', 'win32-x64',
-                         '--prepackaged', payload, '--config', config, '--publish', 'never'], 1200)
-            produced = inventory(payload)
-            additions = compare_payload(self.original, produced, {'resources/elevate.exe'})
-            check_hashes(payload, self.candidate)
-            installer = no_links(artifacts / 'MultiZen-windows-x64-task-setup.exe')
-            need(installer.is_file(), 'GENUINE_NSIS_OUTPUT_MISSING')
-            need({p.name for p in artifacts.glob('*.exe')} == {installer.name}, 'AMBIGUOUS_NSIS_ARTIFACTS')
+            payload = self.source; produced = inventory(payload); additions = []
+            installer = no_links(self.installer); config = self.normal_config
+            need(produced == self.original, 'NORMAL_PACKAGE_BYTES_CHANGED')
+            self.report['updaterConfiguration'] = json.loads(subprocess.check_output([str(self.node), str(BASE / 'updater-config.mjs'),
+                str(payload / 'resources/app-update.yml')], env=clean_environment(os.environ), timeout=30, text=True))
+            need(self.report['updaterConfiguration']['sha256'] == self.candidate['updaterConfigSha256'], 'NORMAL_UPDATER_BYTES_CHANGED')
             frozen_installer = digest(installer)
-            self.report['producer'] = {'publish': 'never', 'candidateSha256': self.candidate_sha, 'sourceCommit': self.candidate['sourceCommit'],
+            need(frozen_installer == self.candidate['nsisInstaller']['sha256'], 'NORMAL_NSIS_CHANGED_BEFORE_INSTALL')
+            self.report['producer'] = {'mode': 'normal-package-existing-installer', 'publish': 'never', 'candidateSha256': self.candidate_sha, 'sourceCommit': self.candidate['sourceCommit'],
                 'configSha256': digest(config), 'installerSha256': frozen_installer, 'installer': installer.relative_to(ROOT).as_posix(),
                 'prepackagedInventorySha256': inventory_hash(produced), 'builderAddedFiles': additions,
                 'builder': '25.1.8', 'sourceCandidateUnmodified': inventory(self.source) == self.original}
@@ -543,6 +543,7 @@ class Verifier:
                          raw=nsis_command(installer, self.installed))
             after = registry_snapshot()
             record_installed_registry(self.report, after, self.installed, self.expected_display_name)
+            need(all(row['values'].get('DisplayVersion') == self.expected_version for row in after if row['exists'] and row['key'] == UNINSTALL_KEY), 'INSTALLED_SEMVER_MISMATCH')
             installed_inventory = inventory(self.installed)
             extra = compare_payload(produced, installed_inventory, {'Uninstall MultiZen.exe', 'uninstallerIcon.ico'})
             need(any(row['path'] == 'Uninstall MultiZen.exe' for row in extra), 'NSIS_UNINSTALLER_MISSING')

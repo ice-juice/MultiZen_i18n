@@ -1,5 +1,6 @@
 /** Complete native Mac D through the unchanged current unified entry; no GUI/Keychain probe. */
 import assert from 'node:assert/strict';
+import {inspectConfiguration} from '../../../m4/installation/windows/updater-config.mjs';
 import {readFile,readdir,mkdir,realpath,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join,resolve,dirname} from 'node:path';
@@ -38,7 +39,7 @@ export async function prepareMacDisabled(values={}) {
     assert.equal(JSON.parse(await readFile(await dependency('electron/package.json'),'utf8')).version,'33.4.11');
     await step('private-electron-download',process.execPath,[await dependency('electron/install.js')],desktop,300000);
     const outputDirectory=join(desktop,'release/disabled-output');
-    await step('unchanged-unified-package-entry',process.execPath,[join(desktop,'scripts/xray/entry.mjs'),'package','--target',ctx.platformKey,'--dir','--publish','never','--output',outputDirectory],desktop,15*60*1000);
+    await step('unchanged-unified-package-entry',process.execPath,[join(desktop,'scripts/xray/entry.mjs'),'package','--target',ctx.platformKey,'--publish','never','--output',outputDirectory],desktop,20*60*1000);
     const entries=await readdir(join(desktop,'release/xray-staging'));assert.equal(entries.length,1);assert.match(entries[0],/^entry-[0-9a-f-]{36}$/);
     const entryRoot=join(desktop,'release/xray-staging',entries[0]),entry=await json(join(entryRoot,'entry-receipt.json')),
       packaging=await json(join(entryRoot,ctx.platformKey,'package-receipt.json')),native=await json(join(entryRoot,'native-rebuild.json')),guard=await json(join(entryRoot,'workspace-native-guard.json'));
@@ -53,7 +54,11 @@ export async function prepareMacDisabled(values={}) {
     const embeddedRuntime=JSON.parse(loaded.stdout.trim());report.nativeAbiProcessLaunched=true;
     const rechecked=await inspectCurrentMac(bundle,stage,{sourceDesktop:desktop});assert.deepEqual(rechecked.evidence,inspected.evidence,'ABI probe changed D');
     const originalB=await derived.verify(),after=await inspectAdmittedB(ctx,stage,'prepare-after');assert.deepEqual(after.binding,admitted.binding,'Original B package changed during D preparation');
-    const validation={entry,packaging,native,guard,embeddedRuntime,signed:inspected.signature,originalB};
+    const updater={B:await inspectConfiguration(join(admitted.observed.resources,'app-update.yml')),D:await inspectConfiguration(join(inspected.resources,'app-update.yml'))};
+    const expectedArtifacts=['MultiZen-mac-'+ctx.platformKey.slice(7)+'.dmg','MultiZen-mac-'+ctx.platformKey.slice(7)+'.zip'].sort();
+    assert.deepEqual((await readdir(outputDirectory)).filter(name=>/\.(?:dmg|zip)$/.test(name)).sort(),expectedArtifacts);
+    report.normalPackageArtifacts=await Promise.all(expectedArtifacts.map(async name=>({path:join(outputDirectory,name),sha256:await hashFile(join(outputDirectory,name))})));
+    const validation={entry,packaging,native,guard,embeddedRuntime,signed:inspected.signature,originalB,updater};
     const result=validateMacPreparation({source:derived.source,basePackage:admitted.observed.evidence,disabledPackage:inspected.evidence,...validation});
     await writeJson(join(evidence,'disabled-package-inventory.json'),inspected.files,{exclusive:true});
     await writeFile(join(evidence,'source-diff.patch'),await git(checkout,['diff','--no-ext-diff','--no-textconv','--binary',derived.source.baseCommit,'HEAD','--',derived.source.policy.path]),{flag:'wx'});
