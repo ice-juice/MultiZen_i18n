@@ -24,7 +24,7 @@ const stage = join(desktopRoot, 'release/network-acceptance/engine-preparation',
 const source = join(dirname(fileURLToPath(import.meta.url)), 'prepare-engines-electron.ts'), entry = join(stage, 'prepare.cjs'), resultFile = join(stage, 'result.json');
 const { build } = await import(new URL('../../../../apps/desktop/node_modules/esbuild/lib/main.js', import.meta.url));
 await build({ entryPoints: [source], bundle: true, platform: 'node', format: 'cjs', outfile: entry,
-  external: ['electron', 'electron-updater', 'camoufox-js', 'camoufox-js/*', 'extract-zip'], logLevel: 'warning' });
+  external: ['electron', 'electron-updater', 'camoufox-js', 'camoufox-js/*', 'extract-zip', 'tar', 'yauzl'], logLevel: 'warning' });
 const env = { ...process.env, MULTIZEN_TEST_ENGINE_CACHE: cache, MULTIZEN_TEST_ENGINE_PREP_OUTPUT: resultFile, MULTIZEN_TEST_ENGINE_PROJECT_ROOT: projectRoot };
 if (githubToken) env.XRAY_ENGINE_GITHUB_TOKEN = githubToken;
 if (values['self-test']) env.MULTIZEN_TEST_ENGINE_AUTH_SELF_TEST = '1';

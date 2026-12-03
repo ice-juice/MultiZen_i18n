@@ -82,12 +82,12 @@ export async function openLinuxEngineCheckpoint({data,engineSource,candidate,evi
     sourceSha256:Object.fromEntries(await Promise.all(['engine-checkpoint.mjs','sandbox-observer.py','sandbox-helpers.py','apparmor-checkpoint.py','apparmor-policy.py']
       .map(async name=>[name,await hashFile(join(base,name))])))};
   proof.helper=await runPython('sandbox-helpers.py',['--role','copied-chromium','--target',preflight.platformKey,
-    '--engine-cache',engineSource,'--copied-user-data',data,'--apply'],join(directory,'copied-helper.json'));
-  assert.equal(proof.helper.status,'PASS_EXACT_HELPER_CONFIGURATION');
+    '--engine-cache',engineSource,'--copied-user-data',data,'--preflight',process.env.XRAY_LINUX_PREFLIGHT,'--apply'],join(directory,'copied-helper.json'));
+  assert.ok(['PASS_EXACT_HELPER_CONFIGURATION','VERIFIED_CHROMIUM_USERNS_INPUTS'].includes(proof.helper.status));
   let child,pipe,failed=false;const mains=new Map();
   if(proof.strategy==='scoped-apparmor') {
     child=spawn(python,[join(base,'apparmor-checkpoint.py'),'--target',preflight.platformKey,'--engine-cache',engineSource,
-      '--copied-user-data',data,'--output',join(directory,'apparmor.json'),'--max-seconds','1800','--apply'],
+      '--copied-user-data',data,'--preflight',process.env.XRAY_LINUX_PREFLIGHT,'--output',join(directory,'apparmor.json'),'--max-seconds','1800','--apply'],
       {env:process.env,stdio:['pipe','pipe','pipe']});
     let diagnostic='';child.stderr.on('data',bytes=>{diagnostic=(diagnostic+bytes.toString()).slice(-8192);});pipe=checkpointChannel(child);
     try {const ready=await pipe.next(90000);assert.equal(ready.event,'ready');assert.equal(ready.status,'ACTIVE_TASK_APPARMOR');}

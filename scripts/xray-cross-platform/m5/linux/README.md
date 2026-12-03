@@ -1,6 +1,6 @@
 # M5 Linux desktop preparation
 
-状态：独立 Linux unpacked 产品 CI 候选和联接接口已实现，本地仅通过逻辑/语法检查，尚未执行原生完整产品验收。独立只读环境报告 `47062599539` 已确认两条候选路线。共享 runner 和两处测试 harness 已加入受限 M5 接口，未更改 M0 或生产 sandbox 决策，也没有在当前 Windows/WSL 主机安装依赖、运行 sudo 或修改系统配置。此处不是发布 workflow。
+状态：独立 Linux unpacked 产品 CI 已执行首轮，完整门禁尚未通过，详见上级 [M5 记录](../README.md)。`47086368145` 已通过两架构的 Electron、真实存储、构建、helper、启动、组件、进程故障和负向包矩阵；浏览器阶段在启动前发现官方 CloakBrowser 没有分发 helper。以下资产契约修正已通过本地逻辑检查，真实浏览器沙箱和 ARM64 AppArmor lease 仍待下一轮原生执行。本机未安装依赖、运行 sudo 或修改系统配置，此处不是发布 workflow。
 
 ## 独立只读环境能力探针
 
@@ -30,7 +30,7 @@ workflow 只上传指定 evidence 目录中的 JSON/log；即使门禁被阻塞�
 
 Chromium 的实际目录是 `<isolated userData>/chromium/cloakbrowser/<version>/.../chrome`，精确路径来自引擎 receipt 的 `provenance.engines.cloakbrowser.binaryRelative`。Camoufox 是 `<isolated userData>/camoufox`，不使用 Chromium 的 SUID helper，仍需保留其原生 sandbox 并单独取证。
 
-共享 `test-network-app.mjs` 在内部创建新的 run UUID 和 userData，再调用 `copyVerifiedEngines()`。文件复制不会保留 helper 的 root 所有权；只处理下载缓存没有作用。现已加入仅在真实 Linux 且 `PRODUCT_PHASE=m5` 时启用的检查点，在复制/seal 后、启动实际产品前配置精确 helper，随后观察实际浏览器，并在既有 cleanup 后释放 profile。Mac/Windows 不进入这条路径。
+共享 `test-network-app.mjs` 在内部创建新的 run UUID 和 userData，再调用 `copyVerifiedEngines()`。文件复制不会保留已分发 helper 的 root 所有权；只处理下载缓存没有作用。Linux M5 检查点在复制/seal 后完整校验源/副本 Chromium 树，再按原版资产契约准备实际分发的 helper 或绑定无 helper 的 userns 路线，随后观察实际浏览器，并在既有 cleanup 后释放 profile。Mac/Windows 不进入这条路径。
 
 M4 默认路径仍自行准备私有运行时。新增 M5 显式 `prepared_runtime_report` 入口在验证原生工具链、当轮 source/commit、receipt、Electron/SQLite 和 root helper 身份后复用已准备输入，不再次执行 M0 `prepare-ci-runtime.py`，防止 `npm ci` 或重新提取覆盖已配置权限。
 
@@ -64,18 +64,19 @@ profile multizen-cloakbrowser <本轮绝对userData>/chromium/cloakbrowser/**/ch
 
 ## 新增 canonical AppArmor 检查点接口
 
-`apparmor-checkpoint.py` 是未来 harness 的常驻子进程；`apparmor-policy.py` 是其纯函数与提权 guard。它们不启动产品、不启动浏览器、不修改现有 runner。先完成引擎复制、现有 Firefox 临时策略写入和 `sealOwnedEngineCache()`，使本轮 `userData/engine-cache.json` 已存在；精确 helper 的准备仍由独立 `sandbox-helpers.py` 门禁负责。随后在实际产品首次 launch 前启动检查点，并等待 ready。普通与共享矩阵必须顺序使用固定 profile 名。
+`apparmor-checkpoint.py` 是 harness 的常驻子进程；`apparmor-policy.py` 是其纯函数与提权 guard。它们不启动产品、不启动浏览器。先完成引擎复制、现有 Firefox 临时策略写入和 `sealOwnedEngineCache()`，使本轮 `userData/engine-cache.json` 已存在；资产/helper 合同由独立 `sandbox-helpers.py` 门禁负责。随后在实际产品首次 launch 前启动检查点，并等待 ready。普通与共享矩阵必须顺序使用固定 profile 名。
 
 ```text
 python3 -B scripts/xray-cross-platform/m5/linux/apparmor-checkpoint.py \
   --target=linux-arm64 \
   --engine-cache=<任务拥有的fresh-engine-cache> \
   --copied-user-data=<项目根目录>/apps/desktop/release/network-acceptance/runs/<本轮UUIDv4>/userData \
+  --preflight=<同一run的sandbox-preflight.json> \
   --output=scripts/xray-cross-platform/evidence/m5/<本轮>/apparmor.json \
   --max-seconds=1200 --apply
 ```
 
-省略 `--apply` 时只核对原生临时 CI 上下文、checkout commit、生产 installer 和引擎副本证明，输出 `READY_FOR_NATIVE_APPARMOR_CHECKPOINT`，不调用 sudo。实际 apply 限定 GitHub-hosted 原生 Linux 普通用户；提权 worker 核对 `SUDO_UID`、精确四个输入文件的所有者/权限/device/inode/内容、fresh/copy receipt、版本、chrome/helper SHA 和 ELF 架构。路径仅接受规范 ASCII 路径和一个标准 UUIDv4；空白、中文、引号、冒号、AppArmor 元字符、路径别名及全局缓存均拒绝。
+省略 `--apply` 时只核对原生临时 CI 上下文、checkout commit、生产 installer、引擎副本和同 run preflight，输出 `READY_FOR_NATIVE_APPARMOR_CHECKPOINT`，不调用 sudo。实际 apply 限定 GitHub-hosted 原生 Linux 普通用户；提权 worker 核对 `SUDO_UID`、chrome 与两份 receipt 的三个精确输入文件身份，helper 明确分发时才加入第四个真实文件。两种合同都重新核对源/副本完整 Chromium 树、receipt、版本、摘要和 ELF 架构，并单独绑定 scoped preflight 的文件 SHA、commit/run/target。路径仅接受规范 ASCII 路径和一个标准 UUIDv4；空白、中文、引号、冒号、AppArmor 元字符、路径别名及全局缓存均拒绝。
 
 标准输入、输出各使用一行一个 JSON 对象；每条消息最多 64 KiB、最多 64 个不同浏览器身份，lease 时限为 60–2400 秒：
 
@@ -105,7 +106,9 @@ python -B scripts/xray-cross-platform/m5/linux/test_helpers.py
 
 - `private-electron`：固定 M0 私有 Electron 33.4.11 路径，校验准备报告、架构、Electron 与 helper 摘要。
 - `packaged-electron`：从当前 sourceCommit 的 product candidate 定位 unpacked 主程序，绑定实际 executable SHA，包旁 helper 必须逐字节等于固定私有 Electron helper。
-- `copied-chromium`：只接受本任务新 run 的 userData；源 cache 必须来自 fresh production bootstrap 的 system route。源/副本 receipt、版本、chrome 与相邻 chrome-sandbox 摘要必须闭合。不会配置用户缓存或通过 arbitrary path 参数提权。
+- `copied-chromium`：只接受本任务新 run 的 userData；源 cache 必须来自已验证公共归档的 fresh production bootstrap system route。先按 sealed receipt 完整复核两份 Chromium 文件/链接清单。声明分发 helper 时保留源/副本 SHA 和精确 4755 守卫；原版明确未分发时，只输出 `VERIFIED_CHROMIUM_USERNS_INPUTS`、`helperConfigured=false`、`privilegedTargetCount=0`、`sandboxRuntimeVerified=false`，并要求 `--preflight` 绑定同 run 的真实路线。不复制外来 helper，不把缺失自身当作沙箱通过。
+
+两份首轮实际 receipt（各 1362 条，其中 Chromium 各 672 条）都只有 Camoufox 的 `libmozsandbox.so`，没有 CloakBrowser helper。新合同同时拒绝 source 或 copy 的额外 `chrome-sandbox`、`chrome_sandbox` 及其他带 sandbox 名称的别名/空目录；声明后文件消失、源副本不同、未知归档、过期或错误 preflight 都不能走 absence 路径。失败报告增加 `failure.stage`、仓库相对 `failure.path`、`errno` 和可移植 `osPath`，不输出本机绝对路径。
 
 所有 helper 都要求：路径组件无符号链接、普通文件、单一 hard link、当前用户或 root 所有、无 group/other 写权限、正确本机 ELF64 架构。提权前保存 device/inode/size/hash；提权子进程以 `O_NOFOLLOW` 打开并再次验证，仅对该 FD 设置 root:root 4755，再读回确认相同身份与字节。helper 配置成功不表示产品运行或 sandbox 验收成功。
 
@@ -120,7 +123,7 @@ wrapper 拒绝没有当轮真实证明的 userns/AppArmor 状态，不删除检�
 1. 在明确的临时 GitHub-hosted runner job 安装系统包。22.04 使用 `libgtk-3-0 libasound2`；24.04 使用对应 `libgtk-3-0t64 libasound2t64`。共同依赖包括编译工具、Xvfb/xauth、dbus-x11、gnome-keyring、gdbus、libsecret、NSS 与 GBM。当前主机不执行这些安装。
 2. 用未修改的 M0 工具准备精确 Node 22.23.5、Electron 33.4.11、Electron ABI 130 SQLite，形成准备 receipt。显式准备私有 Electron helper；再次校验后，在一个私有桌面/keyring 会话中完成后续阶段。
 3. Linux 产品 runner 完成正常隔离构建，保留 native module guard。对实际 unpacked Electron helper 配置、验证，再执行产品 smoke 和真实 storage/component；不得让重装或打包复制覆盖已确认权限。
-4. 通过 fresh system route 下载两引擎并封存原始 cache。每轮普通/共享矩阵复制后，在其新 userData 中校验和配置 Chromium helper，然后才启动产品。
+4. 通过 fresh system route 下载两引擎并封存原始 cache。每轮普通/共享矩阵复制后，验证原版 Chromium 完整清单和明确的 helper/absence 合同；helper 确实分发时配置该 helper，否则只准进入已证明前提的 userns 路线。ARM64 仍先取得真实 scoped lease，随后才启动产品。
 5. 优先用已验证scoped profile让现有生产代码直接保持sandbox，按已保存 PID/start读取 owned主进程/浏览器argv与AppArmor label，任何 `--no-sandbox`、disable-setuid-sandbox或disable-seccomp-filter-sandbox均拒绝。若正常条件仍发生退化，再单独提出生产改动；不在本准备任务中修改业务。结合独立sandbox状态证明，不把主进程的单个Seccomp字段当作所有renderer的confinement证明。
 6. 普通22项、共享9项、组件7项及既有产品 candidate/engine hashes、pageErrors、owned identity/port cleanup 门禁继续保留；源码、工具链与执行环境必须是同一候选。AppImage、最低 OS 与未知设备验证另列。
 
@@ -129,7 +132,7 @@ wrapper 拒绝没有当轮真实证明的 userns/AppArmor 状态，不删除检�
 ```text
 python scripts/xray-cross-platform/m5/linux/sandbox-helpers.py --role private-electron --target linux-x64 --electron-report <M0-runtime.json> --output <task-evidence>/private-helper.json
 python scripts/xray-cross-platform/m5/linux/sandbox-helpers.py --role packaged-electron --target linux-x64 --electron-report <M0-runtime.json> --product-candidate <candidate.json> --output <task-evidence>/product-helper.json
-python scripts/xray-cross-platform/m5/linux/sandbox-helpers.py --role copied-chromium --target linux-x64 --engine-cache <fresh-owned-cache> --copied-user-data <new-run/userData> --output <task-evidence>/browser-helper.json
+python scripts/xray-cross-platform/m5/linux/sandbox-helpers.py --role copied-chromium --target linux-x64 --engine-cache <fresh-owned-cache> --copied-user-data <new-run/userData> --preflight <same-run-sandbox-preflight.json> --output <task-evidence>/browser-helper.json
 ```
 
 正常 job 使用 `m5/run-linux-ci.py session` 进入同一私有会话。其内部 session CLI 为：

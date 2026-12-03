@@ -72,5 +72,23 @@ class ProductContracts(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(RuntimeError):
                 lifecycle.LinuxLifecycle.check_helper({**proof, 'after': {**proof['after'], field: value}})
 
+    def test_asset_only_absence_is_route_bound_and_cannot_replace_electron_helper(self):
+        contract = {'kind': 'not-distributed', 'expectedRelative': 'chromium/cloakbrowser/146.0.7680.177.5/chrome-sandbox',
+                    'inventorySha256': 'a' * 64, 'inventoryEntries': 2}
+        inventory = {'complete': True, 'sha256': 'a' * 64, 'entries': 2}
+        proof = {'status': 'VERIFIED_CHROMIUM_USERNS_INPUTS', 'role': 'copied-chromium', 'helper': None,
+            'helperConfigured': False, 'privilegedTargetCount': 0, 'sandboxRuntimeVerified': False, 'helperContract': contract,
+            'publicArchiveSha256': 'b' * 64, 'usernsPreflight': {'sha256': 'd' * 64, 'strategy': 'native-userns'},
+            'proofs': {'helperContract': contract, 'sourceEngineReceiptSha256': 'c' * 64,
+                       'sourceChromiumInventory': inventory, 'copiedChromiumInventory': inventory}}
+        lifecycle.LinuxLifecycle.check_chromium_inputs(proof, 'd' * 64, 'native-userns', 'c' * 64)
+        with self.assertRaises(RuntimeError): lifecycle.LinuxLifecycle.check_helper(proof)
+        for field, bad in [('sandboxRuntimeVerified', True), ('privilegedTargetCount', 1), ('helperConfigured', True), ('helper', 'foreign-helper')]:
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                lifecycle.LinuxLifecycle.check_chromium_inputs({**proof, field: bad}, 'd' * 64, 'native-userns', 'c' * 64)
+        with self.assertRaises(RuntimeError): lifecycle.LinuxLifecycle.check_chromium_inputs(proof, 'f' * 64, 'native-userns', 'c' * 64)
+        with self.assertRaises(RuntimeError): lifecycle.LinuxLifecycle.check_chromium_inputs(proof, 'd' * 64, 'scoped-apparmor', 'c' * 64)
+        with self.assertRaises(RuntimeError): lifecycle.LinuxLifecycle.check_chromium_inputs(proof, 'd' * 64, 'native-userns', 'f' * 64)
+
 
 if __name__ == '__main__': unittest.main()

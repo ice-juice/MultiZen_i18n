@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import extract from "extract-zip";
 import { resolvePublicCloakBrowserManifest, type CloakBrowserReleaseEvidence } from "./CloakBrowserReleaseResolver";
-import { extractWindowsBrowserArchive } from "./WindowsArchiveExtractor";
+import { assertWindowsArchiveExtractionIdle, extractWindowsBrowserArchive } from "./WindowsArchiveExtractor";
 
 /**
  * Extract a zip or tar.gz archive preserving all attributes the OS cares
@@ -17,8 +17,7 @@ import { extractWindowsBrowserArchive } from "./WindowsArchiveExtractor";
  *   - .zip on macOS: `ditto -xk` — Apple's official tool. Preserves
  *     symlinks, xattrs, resource forks, ACLs.
  *   - .tar.gz: `tar -xzf` (bundled on every Unix). Also preserves attrs.
- *   - Windows .zip: existing extract-zip for locale-independent UTF-8 names.
- *   - Windows .tar.gz: absolute system tar with a wide-opened stdin handle.
+ *   - Windows ZIP/TGZ: maintained Node readers and owned output pipelines.
  *   - Linux .zip fallback: extract-zip lib.
  */
 async function extractArchive(archivePath: string, destDir: string): Promise<void> {
@@ -327,6 +326,8 @@ export class ChromiumBootstrap extends EventEmitter {
     onStatus?: (status: ChromiumStatus) => void,
   ): Promise<{ version: string; binaryPath: string; sha256: string }> {
     const versionDir = join(this.cacheDir, manifest.version);
+    // Check before download can truncate an archive or rm can clear its output.
+    if (process.platform === "win32") assertWindowsArchiveExtractionIdle(`${versionDir}.partial`);
     // Preserve the original archive extension (zip / tar.gz) so the
     // extractor can dispatch on it. CFT ships zip; CloakBrowser ships
     // tar.gz on Mac/Linux + zip on Windows.
@@ -358,8 +359,8 @@ export class ChromiumBootstrap extends EventEmitter {
       // Do not delete or reuse partials while an owned extractor's exit could
       // not be confirmed. The caller receives the explicit cleanup failure.
       if ((e as { cleanupConfirmed?: boolean } | null)?.cleanupConfirmed === false) throw e;
-      // Extraction can fail even after a correct hash (for example a wrong
-      // tar implementation selected by PATH). Preserve that diagnostic;
+      // Extraction can fail even after a correct hash (for example an output
+      // filesystem error). Preserve that diagnostic;
       // remove only these owned partial artifacts before a later retry.
       await rm(zipPath, { force: true });
       await rm(tmpExtract, { recursive: true, force: true });

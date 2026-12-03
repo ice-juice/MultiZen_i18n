@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import { deflateRawSync, gzipSync } from 'node:zlib';
 
-function files(entries) {
+function files(entries, unsafeNames = false) {
   assert.ok(entries.length > 0 && entries.length <= 8);
-  return entries.map(([name, text]) => {
-    assert.ok(name && !name.startsWith('/') && !name.includes('\\') && !name.split('/').includes('..'));
+  return entries.map(([name, text, attributes = {}]) => {
+    assert.ok(name && (unsafeNames || (!name.startsWith('/') && !name.includes('\\') && !name.split('/').includes('..'))));
     const filename = Buffer.from(name, 'utf8'), data = Buffer.from(text, 'utf8');
     assert.ok(filename.length <= 200 && data.length <= 65536);
-    return { name, filename, data };
+    return { name, filename, data, attributes };
   });
 }
 
@@ -22,9 +22,9 @@ function crc32(bytes) {
 }
 
 /** Deflated ZIP with UTF-8 names, CRC-32, local headers and central directory. */
-export function tinyZip(entries) {
+export function tinyZip(entries, { unsafeNames = false } = {}) {
   const local = [], central = []; let offset = 0;
-  for (const { filename, data } of files(entries)) {
+  for (const { filename, data, attributes } of files(entries, unsafeNames)) {
     const compressed = deflateRawSync(data, { level: 9 }), checksum = crc32(data);
     const header = Buffer.alloc(30);
     header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4);
@@ -35,7 +35,7 @@ export function tinyZip(entries) {
     record.writeUInt32LE(0x02014b50, 0); record.writeUInt16LE(0x0314, 4); record.writeUInt16LE(20, 6);
     record.writeUInt16LE(0x800, 8); record.writeUInt16LE(8, 10); record.writeUInt16LE(0x21, 14);
     record.writeUInt32LE(checksum, 16); record.writeUInt32LE(compressed.length, 20); record.writeUInt32LE(data.length, 24);
-    record.writeUInt16LE(filename.length, 28); record.writeUInt32LE((0o100644 * 65536) >>> 0, 38); record.writeUInt32LE(offset, 42);
+    record.writeUInt16LE(filename.length, 28); record.writeUInt32LE(((attributes.mode ?? 0o100644) * 65536) >>> 0, 38); record.writeUInt32LE(offset, 42);
     local.push(header, filename, compressed); central.push(record, filename);
     offset += header.length + filename.length + compressed.length;
   }
@@ -45,13 +45,14 @@ export function tinyZip(entries) {
   return Buffer.concat([...local, directory, end]);
 }
 
-function tarHeader(name, size, type) {
+function tarHeader(name, size, type, link = '') {
   const header = Buffer.alloc(512);
   header.write(name, 0, 100, 'ascii');
   for (const [offset, width, value] of [[100, 8, 0o644], [108, 8, 0], [116, 8, 0], [124, 12, size], [136, 12, 0]]) {
     header.write(value.toString(8).padStart(width - 1, '0') + '\0', offset, width, 'ascii');
   }
   header.fill(0x20, 148, 156); header.write(type, 156, 1, 'ascii');
+  header.write(link, 157, 100, 'ascii');
   header.write('ustar\0', 257, 6, 'ascii'); header.write('00', 263, 2, 'ascii');
   const checksum = header.reduce((sum, byte) => sum + byte, 0);
   header.write(checksum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
@@ -59,9 +60,9 @@ function tarHeader(name, size, type) {
 }
 
 /** POSIX PAX UTF-8 path records avoid any host locale when writing Unicode. */
-export function tinyTarGz(entries) {
+export function tinyTarGz(entries, { unsafeNames = false } = {}) {
   const blocks = [];
-  for (const [index, { name, data }] of files(entries).entries()) {
+  for (const [index, { name, data, attributes }] of files(entries, unsafeNames).entries()) {
     const record = 'path=' + name + '\n';
     let length = Buffer.byteLength(record) + 2;
     for (;;) {
@@ -72,7 +73,7 @@ export function tinyTarGz(entries) {
     const pax = Buffer.from(length + ' ' + record, 'utf8');
     assert.equal(pax.length, length);
     blocks.push(tarHeader('PaxHeaders/file-' + index, pax.length, 'x'), pax, Buffer.alloc((512 - pax.length % 512) % 512),
-      tarHeader('file-' + index, data.length, '0'), data, Buffer.alloc((512 - data.length % 512) % 512));
+      tarHeader('file-' + index, data.length, attributes.type ?? '0', attributes.link ?? ''), data, Buffer.alloc((512 - data.length % 512) % 512));
   }
   blocks.push(Buffer.alloc(1024));
   return gzipSync(Buffer.concat(blocks), { level: 9 });

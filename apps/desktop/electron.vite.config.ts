@@ -19,6 +19,8 @@ const NATIVE_EXTERNALS = [
   "socks-proxy-agent",
   "proxy-chain",
   "extract-zip",
+  "tar",
+  "yauzl",
   "@modelcontextprotocol/sdk",
   "uuid",
   // Bundle the MCP package's Zod 3 together with its JSON-schema converter.

@@ -4,6 +4,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+from pathlib import PurePosixPath
+import re
 import sys
 
 BASE = Path(__file__).resolve().parent
@@ -75,6 +77,26 @@ class LinuxLifecycle:
              and report['after']['uid'] == report['after']['gid'] == 0 and report['after']['mode'] == '0o4755'
              and all(report['before'][field] == report['after'][field] for field in ('sha256', 'device', 'inode', 'bytes')), 'REAL_UNCHANGED_ROOT_SUID_HELPER_REQUIRED')
 
+    @staticmethod
+    def check_chromium_inputs(report, preflight_sha, strategy, source_receipt_sha):
+        contract = report['proofs']['helperContract']
+        need(report['role'] == 'copied-chromium' and report['proofs']['sourceEngineReceiptSha256'] == source_receipt_sha,
+             'COPIED_CHROMIUM_SOURCE_BINDING_MISMATCH')
+        for name in ('sourceChromiumInventory', 'copiedChromiumInventory'):
+            value = report['proofs'][name]
+            need(value['complete'] is True and value['sha256'] == contract['inventorySha256']
+                 and value['entries'] == contract['inventoryEntries'] > 0, 'COMPLETE_CHROMIUM_INVENTORY_REQUIRED')
+        if contract['kind'] == 'shipped':
+            LinuxLifecycle.check_helper(report)
+            need(report['proofs']['sourceHelperSha256'] == report['after']['sha256'], 'SHIPPED_CHROMIUM_HELPER_BYTES_CHANGED')
+        else:
+            need(contract['kind'] == 'not-distributed' and report['status'] == 'VERIFIED_CHROMIUM_USERNS_INPUTS'
+                 and report['helper'] is None and report['helperConfigured'] is False and report['privilegedTargetCount'] == 0
+                 and report['sandboxRuntimeVerified'] is False and report['helperContract'] == contract,
+                 'EXPLICIT_ASSET_ONLY_HELPER_ABSENCE_REQUIRED')
+            need(report['usernsPreflight']['sha256'] == preflight_sha and report['usernsPreflight']['strategy'] == strategy
+                 and re.fullmatch('[0-9a-f]{64}', report['publicArchiveSha256']), 'BOUND_USERNS_ASSET_INPUT_REQUIRED')
+
     def validate_evidence(self, candidate, files, before):
         runner = self.runner
         need(self.prepared is not None and private_snapshot(runner.OUT / 'electron-runtime.json') == self.prepared['privateInputs'], 'PRIVATE_HELPER_OR_NATIVE_INPUT_REPLACED')
@@ -97,7 +119,18 @@ class LinuxLifecycle:
             report = runner.read(runner.OUT / kind / (kind + '.json')); proof = report['linuxSandbox']
             need(proof['status'] == 'PASS_LINUX_ENGINE_SANDBOX' and proof['sourceSha256'] == expected_sources
                  and proof['globalPolicyChanged'] is False and proof['preflightSha256'] == self.prepared['preflightSha256'], 'LINUX_ENGINE_SANDBOX_PROOF_MISSING')
-            self.check_helper(proof['helper'])
+            self.check_chromium_inputs(proof['helper'], self.prepared['preflightSha256'], proof['strategy'], report['engines']['sourceReceiptSha256'])
+            # The original Chromium tree stays byte-identical after browser use;
+            # this also proves an undeclared helper was not added mid-matrix.
+            helper_proof = proof['helper']; contract = helper_proof['proofs']['helperContract']
+            relative = PurePosixPath(contract['expectedRelative']).with_name('chrome')
+            executable = runner.owned(helper_proof['executable'], runner.DESKTOP / 'release/network-acceptance/runs')
+            data = executable.parents[len(relative.parts) - 1]
+            need(data.name == 'userData' and executable.relative_to(data).as_posix() == relative.as_posix(), 'COPIED_CHROMIUM_CACHE_PATH_CHANGED')
+            copied_receipt = data / 'engine-cache.json'
+            need(runner.digest(copied_receipt) == helper_proof['proofs']['copiedEngineReceiptSha256'], 'COPIED_CHROMIUM_RECEIPT_CHANGED')
+            inventory = HELPERS.POLICY.verify_chromium_tree(data, runner.read(copied_receipt))
+            need(inventory['sha256'] == contract['inventorySha256'] and inventory['entries'] == contract['inventoryEntries'], 'COPIED_CHROMIUM_ASSETS_CHANGED_AFTER_USE')
             observed = {(row['pid'], row['start'], row['engine']) for row in proof['mains']}
             expected = {(row['pid'], row['start'], row['engine']) for row in report['browserProcesses']}
             need(observed == expected and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['mains']), 'EVERY_REAL_BROWSER_MAIN_MUST_BE_OBSERVED')

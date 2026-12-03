@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "status": "WINDOWS_ENTRY_IMPLEMENTED_NOT_NATIVE_EXECUTED",
+  "requirement": "T14 / R07 / R08",
+  "minimumMacOS": {"target": "13", "status": "PENDING_REAL_MACHINE_VALIDATION", "minimumRaisedTo15": false},
+  "baseline": {
+    "localSourceCommit": "47a84bde5b8dc83344e857e4aae5f9ca5b555e57",
+    "remoteSourceCommit": "6ff86bcc19811531477c9e3edd3fbfb38cb40ca69e7bfe8b93ae56d6250a06ee",
+    "version": "0.4.6",
+    "runtimeSourceCommitOfExistingWindowsArtifact": "a9175036f4db3a36d2481885b75cf16256e20ff1",
+    "windowsInstallerSha256": "ac13559cc7088c297c42640d89fcd1fee0180d3b00d9d22088ee741fe30bfd26",
+    "windowsAsarSha256": "064d66bf4076f35f18bf2ef5c51c0aa1409a25f4b23b854376e94f8006822e4b"
+  },
+  "baselinePreparation": {
+    "status": "INDEPENDENT_CI_IMPLEMENTED_NOT_HOSTED_EXECUTED",
+    "workflow": ".github/workflows/xray-compatibility.yml",
+    "target": "GitHub-hosted native Windows x64 only; Node 22.23.5 and Yarn 4.5.0",
+    "sourceFetch": "Exact SHA256 BASELINE_REMOTE object only; HEAD and every existing ref must remain unchanged",
+    "staging": "Fresh owned RUNNER_TEMP/m6a-<six random characters>/s; links and changed owner marker are rejected",
+    "pathBudget": "240 Windows UTF-16 code units; tracked source, installed dependency tree, anticipated SQLite bindings and generated application paths are measured",
+    "pathModel": "windows-path-model.json is illustrative; hosted baseline measurements are required",
+    "upload": "Explicit allowlist of JSON <= 2 MiB and logs <= 1 MiB; evidence inputs <= 16 MiB plus a bounded index; no package/archive/cache",
+    "resultName": "PASS_BASELINE_SOURCE_PACKAGE",
+    "gateResultName": "PASS_BASELINE_SOURCE_PACKAGE_PREPARATION",
+    "verificationIdentity": "environment.json freezes current GITHUB_SHA, sourceSha256 path map, platformKey, runId and runAttempt before dependency installation; gate.json uses this same current sourceCommit",
+    "baselineIdentity": "baseline-build.json.sourceCommit and gate.json.baselineSourceCommit retain genuine BASELINE_REMOTE; neither is current verification code nor candidate B",
+    "artifactName": "xray-m6-baseline-win32-x64-<attempt>",
+    "compatibilityResult": "NOT_EXECUTED",
+    "futureRoundTripBinding": "A/B/A must run in the same job as the real Windows B build and gates; packages or PASS receipts from other runs cannot substitute"
+  },
+  "artifactRequirements": [
+    "A and B are independently bound real complete application packages, with distinct app.asar hashes and true source histories",
+    "No metadata-only version replacement, hybrid runtime resources, private IPC patch or database edit",
+    "Original packages are read-only; every launch uses an explicit task-owned executable path and the same task-owned userData",
+    "Native OS, architecture, Electron/ABI, signing, runtime manifests and all package hashes are captured for each stage",
+    "A legacy Windows schema1 package is inspected explicitly; modern M4 schema2 gates are not weakened",
+    "A read-only external process observer is used for historic hosts which do not implement the current inspect command"
+  ],
+  "fixture": {
+    "createdBy": "real baseline/candidate public IPC only",
+    "node": "controlled VLESS fixture with a secret UUID known only to the test peer and test runner",
+    "instances": ["enabled-intent instance I1", "disabled instance I2"],
+    "ordinaryProxy": "authenticated SOCKS5 exit B with credentials created through the ordinary proxy catalog",
+    "profiles": ["xray(I1)", "chain(xray I1 -> exit B)", "app binding", "ordinary profile proxy B"],
+    "applicationRoute": "appProxyMode=xray, appXrayInstanceId=I1 after supported stage",
+    "dataLifecycle": "same isolated userData across sequential application launches; snapshots are read-only evidence and never restored to fake rollback",
+    "credentialProof": "successful real controlled VLESS plus authenticated exit requests after reopening; UI/MCP summaries alone are insufficient",
+    "originProof": "controlled HTTPS geo endpoint and independent reachable-origin counter, with explicit local test CA only",
+    "preservedFields": ["node id/name/revision/summary", "instance id/name/proxyId/revision/enabled", "profile id and network version/mode/references", "application proxy mode/selected instance"]
+  },
+  "scenarios": [
+    {
+      "id": "T14-WIN-ROUNDTRIP",
+      "platform": "win32-x64",
+      "packages": ["A historic 0.4.6", "B current candidate", "A same historic package"],
+      "checks": ["A creates enabled and disabled fixture via IPC", "A B A preserve selections and intent", "every supported stage authenticates with the persisted secrets", "new runtime generations after each cold launch", "all prior saved processes stopped and owned ports released before switching"]
+    },
+    {
+      "id": "T14-POSIX-UNSUPPORTED-ROLLBACK",
+      "platforms": ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"],
+      "packages": ["A baseline built from genuine prior source", "B current candidate", "A same baseline package", "B same candidate for persistence confirmation"],
+      "checks": ["A creates encrypted node, disabled instance and ordinary proxy profile", "B enables I1 and saves xray/chain/app routes through IPC", "A rollback retains enabled=true and references while Xray is unsupported", "Xray routes fail explicitly and do not become direct", "ordinary proxy route still transfers payload", "B reopening authenticates and restores enabled intent using the unchanged persisted secret"]
+    },
+    {
+      "id": "T14-RELEASE-POLICY-DISABLED",
+      "platforms": ["win32-x64", "darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"],
+      "packages": ["B supported candidate", "D separately built declared release-policy-disabled package", "B same supported candidate"],
+      "checks": ["D policy excludes only the native target at build time", "capabilities/preflight/enable/restoration enforce XRAY_PLATFORM_DISABLED", "node data, enabled intent and saved references remain", "selected Xray routes fail closed", "ordinary proxy profile remains usable", "returning B restores real authenticated traffic"],
+      "blockedUntil": "An explicitly reviewed build-policy variant is prepared; the current production disabled list is empty and environment overrides are intentionally ignored"
+    }
+  ],
+  "acceptance": {
+    "required": ["all expected stage identities and hashes match", "every application starts and reaches public IPC", "state field comparison passes", "real credential-backed requests pass where supported", "explicit rejection plus zero controlled-origin hits where unavailable", "ordinary route independently works", "all task-owned cleanup independently confirmed", "baseline and candidate package bytes remain unchanged"],
+    "notAcceptedAsProof": ["same package with altered version string", "SQLite-only or source fixture result", "copying encrypted DB across operating systems", "resetting userData between stages", "unknown/timeout plus zero origin hits", "broken resources standing in for policy disabled", "readback summaries without an authenticated request"],
+    "resultName": "PASS_APPLICATION_PACKAGE_ROUNDTRIP",
+    "separateRemainingScope": ["installer version comparison and downgrade prompts", "Windows registered installer upgrade/uninstall semantics", "Developer ID/Gatekeeper/notarization trust", "cross-device credential transfer", "minimum OS support"]
+  }
+}

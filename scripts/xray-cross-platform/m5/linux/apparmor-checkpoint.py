@@ -54,12 +54,17 @@ def request_for(args):
     attach = POLICY.attach_for_user_data(ROOT.as_posix(), data.as_posix())
     POLICY.verify_installer((ROOT / POLICY.INSTALLER_RELATIVE).read_bytes())
     root, helper, candidate = HELPERS.inspect_candidate(SimpleNamespace(role='copied-chromium', target=args.target,
-        engine_cache=args.engine_cache.absolute(), copied_user_data=data, electron_report=None, product_candidate=None))
+        engine_cache=args.engine_cache.absolute(), copied_user_data=data, electron_report=None, product_candidate=None, preflight=args.preflight))
     need(root == data, 'EXACT_COPIED_USERDATA_MISMATCH')
     chrome = ROOT / candidate['executable']
-    files = [chrome, helper, args.engine_cache.absolute() / 'engine-cache.json', data / 'engine-cache.json']
+    preflight = HELPERS.bound_userns_preflight(args.preflight, args.target)
+    need(preflight['strategy'] == 'scoped-apparmor', 'SCOPED_APPARMOR_PREFLIGHT_REQUIRED')
+    files = [chrome, args.engine_cache.absolute() / 'engine-cache.json', data / 'engine-cache.json']
+    if helper is not None: files.append(helper)
     request = {'schemaVersion': 1, 'root': ROOT.as_posix(), 'userData': data.as_posix(), 'chrome': chrome.as_posix(),
         'sourceCache': args.engine_cache.absolute().as_posix(),
+        'helperContract': candidate['proofs']['helperContract'],
+        'preflight': str(ROOT / preflight['path']), 'preflightSha256': preflight['sha256'],
         'target': args.target, 'requestingUid': os.geteuid(), 'sourceCommit': commit, 'runId': os.environ['GITHUB_RUN_ID'],
         'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'maxSeconds': args.max_seconds,
         'files': [{'path': path.as_posix(), 'identity': POLICY.file_identity(path)} for path in files]}
@@ -138,6 +143,7 @@ def main(argv=None):
     parser.add_argument('--target', choices=['linux-x64', 'linux-arm64'], required=True)
     parser.add_argument('--engine-cache', type=Path, required=True)
     parser.add_argument('--copied-user-data', type=Path, required=True)
+    parser.add_argument('--preflight', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--max-seconds', type=int, default=1200)
     parser.add_argument('--apply', action='store_true')

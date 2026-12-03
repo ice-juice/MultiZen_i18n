@@ -1,6 +1,6 @@
 # M5 Linux unpacked product validation
 
-首轮候选接口已实现，原生完整产品验收待执行。只读环境报告 `47062599539` 已分别证明：Ubuntu 24.04 ARM64 的受限 AppArmor 路线具备生命周期测试前提；Ubuntu 22.04 x64 当前无需该 profile。x64 在本轮产品 job 中仍须实际创建并退出一个非特权 user namespace，不能把 sysctl 观察当作可运行证明。
+首轮原生产品验证已执行但尚未通过，见 [47086368145 评审](review-47086368145.md)。两架构的构建、实际加密存储/SQLite、启动、组件、进程故障和负向包矩阵均通过；Ubuntu 22.04 x64 也实际完成了非特权 user namespace 创建/退出。浏览器矩阵在准备阶段发现两份官方 CloakBrowser 档案均未分发 SUID helper，正在修正原版资产缺省与文件损坏的区分，尚无真实浏览器沙箱通过结论。Ubuntu 24.04 ARM64 的 scoped AppArmor 生命周期仍待运行。不能把已有前提或 sysctl 观察替代完整原生验收。
 
 独立 `.github/workflows/xray-linux-product.yml` 使用与 M0 相同的两个原生 runner。只有该明确的 GitHub-hosted 临时 job 安装系统依赖、配置精确 SUID helper，并在 ARM64 普通/共享矩阵的单轮缓存中管理 AppArmor profile；本机逻辑检查不执行这些动作。AppImage 挂载/安装是后续独立工作，不属于此门禁。
 
@@ -12,7 +12,7 @@
 2. `prepare` 运行当轮只读 capabilities 与 sandbox preflight。x64 以新 namespace inode、UID/GID 单用户映射及退出证据证明 `unshare --user --map-root-user` 可用；ARM64 只接受同 run/commit 的 scoped AppArmor 前提。
 3. M0 私有 Electron 33.4.11 / ABI 130 SQLite **只准备一次**，配置该官方 helper 为 root:root 4755，生成 `prepared-runtime.json`。工具链、source、lock、binary/SQLite/helper 摘要和身份在 validate 前重新核验，复用入口不重新执行 npm 或覆盖已配置 helper。
 4. `session` 创建一套任务专用 Xvfb、D-Bus、XDG keyring。HOME 保持原义；随机临时 keyring 密码只经 stdin。先执行真实 safeStorage 非 `basic_text` 往返与 ABI SQLite 查询，再在同会话运行完整共享 validator。GitHub 引擎 token 只经 stdin 到内部 validator，并由共享边界仅交给 fresh engine 下载子进程。
-5. 实际 unpacked 包及每份负向 package 副本各自验证并配置精确官方 Electron helper。每轮 browser engine copy + seal 后，独立配置 Chromium helper；按当前 preflight 选择真实 userns 或 canonical AppArmor lease。浏览器退出后才释放本轮 profile。
+5. 实际 unpacked 包及每份负向 package 副本仍必须验证并配置精确官方 Electron helper 为 root:root 4755。每轮 browser engine copy + seal 后完整核对 Chromium 源/副本清单：声明分发 helper 时要求实际存在、摘要相同并配置精确 helper；官方原版清单及两份实物树明确均未分发时，仅输出 `VERIFIED_CHROMIUM_USERNS_INPUTS`（不配置 SUID，`sandboxRuntimeVerified=false`），绑定同 run 的实际 userns preflight。x64 仍需真实 namespace 实证，ARM64 必须先获得准确 canonical AppArmor lease 后才能 launch，再验证主进程 attach 与内容进程沙箱。不会用外来 Electron helper 替代 CloakBrowser；声明后丢失、额外 helper/别名、清单差异或来源未验证均拒绝。浏览器退出后才释放本轮 profile，完整门禁还会再次核对原版 Chromium 树与清单。
 6. 在真实已保存 PID/start 上观察主进程 argv、实际 executable inode/SHA 和内核状态。内容进程通过有界枚举该进程树的所有线程 `task/*/children` 找到，并复核 PPID/UID/启动身份。两个引擎都要求实际内容进程 Seccomp filter 与 NoNewPrivs；Chromium 还要求内容进程 user/pid namespace 与 broker 分离。Firefox namespace 状态如实记录，不把未观察到的分离声称为已通过。
 
 既有应用 UI `BrowserWindow.webPreferences.sandbox=false` 保留并显式记录；它不是这里接受的 engine content sandbox 证据。测试不得给应用主进程或浏览器注入 `--no-sandbox`、禁用沙箱环境变量或 `basic_text` 退化，任一失败不能获得完整通过。
