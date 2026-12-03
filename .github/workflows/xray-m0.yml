@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
+          - os: macos-latest
             platform: darwin-arm64
             machine: arm64
           - os: macos-15-intel
@@ -78,6 +78,19 @@ jobs:
           fresh = json.loads(pathlib.Path('scripts/xray-cross-platform/evidence/m0/assets-signing/asset-lock-candidate.json').read_text())
           assert fresh['version'] == frozen['version'] and fresh['source'] == frozen['source']
           assert fresh['assets'][key] == frozen['assets'][key], 'Asset changed since the reviewed M0 candidate'
+          PY
+
+      - name: Verify exclusive entry and private core transport
+        if: ${{ !cancelled() && steps.assets.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          key = os.environ['M0_PLATFORM']
+          locked = json.loads(pathlib.Path('scripts/xray-cross-platform/m0/asset-lock.json').read_text())
+          subprocess.run([sys.executable, 'scripts/xray-cross-platform/m0/private-entry/run.py',
+                          '--core', f'.xiaojiu/xray-cross-platform/assets/{key}/xray',
+                          '--expected-sha256', locked['assets'][key]['upstreamExecutableSha256'],
+                          '--iterations', '5', '--output', f'scripts/xray-cross-platform/evidence/ci/{key}/private-entry.json'], check=True)
           PY
 
       - name: Verify real-core lifecycle and isolated cleanup

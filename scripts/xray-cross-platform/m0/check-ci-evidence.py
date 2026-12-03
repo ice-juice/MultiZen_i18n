@@ -63,6 +63,25 @@ else:
     require('precise lifecycle scenario and ownership assertions', host.get('exactScenarioMatrix') is True
             and host.get('summaryCountsMatchCases') is True and host.get('guardianIdentitiesVerified') is True
             and host.get('probeSourceUnchangedDuringRun') is True and host.get('timedOut') is False)
+    entry = read('private-entry.json')
+    entry_source = root / 'scripts/xray-cross-platform/m0/private-entry/run.py'
+    entry_scenarios = {'private_uds_and_peer_identity', 'socks_binary_round_trip', 'socks_half_close',
+                       'foreign_reuseport_listener_first', 'exclusive_relay_first_xray_competitor'}
+    entry_expected = {(i, name) for i in range(1, 6) for name in entry_scenarios}
+    entry_cases = entry.get('cases', [])
+    require('exclusive entry and private core feasibility', entry.get('status') == 'PASS_PRIVATE_ENTRY_FEASIBILITY'
+            and entry.get('coreSha256') == locked['assets'][args.platform]['upstreamExecutableSha256']
+            and entry.get('scriptSha256') == hashlib.sha256(entry_source.read_bytes()).hexdigest()
+            and entry.get('platform') == args.platform.split('-')[0] and entry.get('machine') == env.get('machine')
+            and entry.get('passedCases') == entry.get('expectedCases') == 25
+            and len(entry_cases) == 25 and {(c.get('iteration'), c.get('scenario')) for c in entry_cases} == entry_expected
+            and all(c.get('passed') is True for c in entry_cases) and entry.get('exactScenarioMatrix') is True)
+    require('private-entry resources reclaimed with observed FD counts', entry.get('cleanupVerified') is True
+            and entry.get('fileDescriptors', {}).get('noGrowth') is True
+            and type(entry.get('fileDescriptors', {}).get('before')) is int
+            and type(entry.get('fileDescriptors', {}).get('after')) is int
+            and len(entry.get('cleanups', [])) == 5
+            and all(c.get('allPeerChecksMatchOwnedCore') is True and bool(c.get('peerChecks')) for c in entry.get('cleanups', [])))
     runtime = read('electron-runtime.json')
     require('pinned build runtime', runtime.get('result') == 'PASS'
             and runtime.get('electronVersion') == '33.4.11'
@@ -119,6 +138,8 @@ passed_status = 'PASS_M0_WINDOWS_HOST_BASELINE' if args.platform == 'win32-x64' 
 report = {'status': passed_status if not failures else 'FAIL', 'platformKey': args.platform,
           'sourceCommit': os.environ.get('GITHUB_SHA'), 'checks': checks,
           'limitations': ['M0 mechanism and environment gate, not M4/M5 packaged product acceptance']}
+if args.platform != 'win32-x64':
+    report['limitations'].append('Native process-control and Python private-entry fixtures are separate feasibility proofs; M2 must integrate the native relay and revalidate lifecycle/FD boundaries')
 if args.platform == 'win32-x64':
     report['limitations'].append('This Windows job covers the host only; Windows encryption and ABI require separate evidence')
 (directory / 'gate.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

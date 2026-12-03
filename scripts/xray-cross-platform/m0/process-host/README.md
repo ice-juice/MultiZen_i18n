@@ -41,3 +41,11 @@ Windows 可用 `--wsl-distro <已存在的发行版>`，core/output 参数使用
 5. 这里验证的是实际 core 的受控 SOCKS 入口；VLESS/REALITY、业务租约、更新下载、凭据安全及包内签名仍由后续阶段分别验收。
 6. PID 与启动身份校验减少误杀风险，但读取身份与发送信号不是原子操作；本探针没有通过实际 PID 复用制造 TOCTOU 场景，不宣称已证明 PID 复用安全。宿主继承测试控制器环境，未注入凭据 canary，也不证明生产宿主的环境白名单。
 7. runner 核对精确的场景/阶段/迭代集合、重复项和汇总计数。编译失败会生成 FAIL 报告；执行超时先根据控制器 PID/启动身份请求协作清理，并记录结果，不把仅结束 WSL 包装进程视为完成原生清理。
+
+## 独立 SO_REUSEPORT 风险观察
+
+`run_reuse_probe.py` 使用相同的 core/output/compiler 参数（默认 5 次），但运行独立的 `reuse_port_probe.c`，不会修改生命周期探针的端口重绑定策略。
+
+控制器建立 `SO_REUSEADDR + SO_REUSEPORT` 监听，明确设置 FD_CLOEXEC；Xray child 在 exec 前再次关闭该 fd 并回传确认。Linux 必须观察到两个 PID 各自拥有的不同 LISTEN socket inode 才记录 co-bind。随后只终止本次 core，确认原 fixture inode 保持、监听可接受连接；夹具所有者在全部保留断言完成后正常关闭自己的资源，不向其发送终止信号。
+
+`measurementResult: PASS` 表示观察流程可靠，**不表示排他监听需求通过**。`coBindObserved: true` 是需要收敛的风险证据；当前真实 Linux core 的 5 次观察均出现并存，详见独立报告 `linux-x64-reuse-port.json`。

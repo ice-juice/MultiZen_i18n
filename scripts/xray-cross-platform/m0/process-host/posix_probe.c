@@ -73,11 +73,12 @@ static bool executing(pid_t pid, unsigned long long start) {
 static bool owned_kill(pid_t pid, unsigned long long start, int sig) {
   return pid > 1 && start && executing(pid, start) && kill(pid, sig) == 0;
 }
-static void emit(const char *event, pid_t child) {
+static void emit_known(const char *event, pid_t child, unsigned long long child_start) {
   printf("%s %ld %llu %ld %llu\n", event, (long)getpid(), identity(getpid(), NULL),
-         (long)child, child > 0 ? identity(child, NULL) : 0);
+         (long)child, child_start);
   fflush(stdout);
 }
+static void emit(const char *event, pid_t child) { emit_known(event, child, child > 0 ? identity(child, NULL) : 0); }
 static int bind_socket(int port, int *actual, bool reuse_address) {
   int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0); if (fd < 0) return -1;
   if (reuse_address) {
@@ -187,7 +188,7 @@ static void terminate_child(pid_t child, unsigned long long start) {
 #ifdef __APPLE__
 static int guardian(pid_t application, pid_t supervisor, pid_t core,
                     unsigned long long core_start, int armed_fd, const char *selected) {
-  emit("guardian", core);
+  emit_known("guardian", core, core_start);
   int queue = kqueue();
   if (queue < 0) return 30;
   struct kevent changes[2];
@@ -242,7 +243,7 @@ static int host(const char *core, pid_t parent, int port, const char *selected) 
     return 10;
   }
   pid_t guard = 0; unsigned long long guard_start = 0;
-  close(configuration[0]); close(gate[0]); close(setup[1]); emit("spawned", child);
+  close(configuration[0]); close(gate[0]); close(setup[1]); emit_known("spawned", child, child_start);
   char armed = 0;
   while (!interrupted && getppid() == parent) {
     struct pollfd p = {.fd = setup[0], .events = POLLIN};
@@ -277,7 +278,7 @@ static int host(const char *core, pid_t parent, int port, const char *selected) 
   phase(selected, "gate_waiting", child);
   if (interrupted || getppid() != parent || write(gate[1], "G", 1) != 1) goto cleanup;
   close(gate[1]); gate[1] = -1;
-  emit("config_waiting", child);
+  emit_known("config_waiting", child, child_start);
   char config[65536]; size_t used = 0; long long deadline = now_ms() + 5000; bool newline = false;
   while (!interrupted && getppid() == parent && (!guard || executing(guard, guard_start)) && now_ms() < deadline && used < sizeof config) {
     struct pollfd p = {.fd = STDIN_FILENO, .events = POLLIN};
@@ -288,13 +289,13 @@ static int host(const char *core, pid_t parent, int port, const char *selected) 
   if (!newline || interrupted || getppid() != parent) { code = 8; goto cleanup; }
   if (write(configuration[1], config, used) != (ssize_t)used) goto cleanup;
   memset(config, 0, sizeof config); close(configuration[1]); configuration[1] = -1;
-  emit("config_forwarded", child);
+  emit_known("config_forwarded", child, child_start);
   deadline = now_ms() + 10000;
   while (!interrupted && getppid() == parent && (!guard || executing(guard, guard_start)) && executing(child, child_start) && now_ms() < deadline) {
-    if (owns_listener(child, port)) { emit("ready", child); code = 0; break; }
+    if (owns_listener(child, port)) { emit_known("ready", child, child_start); code = 0; break; }
     nap(10);
   }
-  if (code != 0) { code = 9; emit("not_ready", child); goto cleanup; }
+  if (code != 0) { code = 9; emit_known("not_ready", child, child_start); goto cleanup; }
   while (!interrupted && getppid() == parent && (!guard || executing(guard, guard_start)) && executing(child, child_start)) {
     struct pollfd p = {.fd = STDIN_FILENO, .events = POLLIN};
     if (poll(&p, 1, 25) > 0) { char extra; if (read(STDIN_FILENO, &extra, 1) <= 0) break; code = 8; break; }
@@ -387,7 +388,13 @@ static int suite(const char *core, int repetitions) {
           if (sscanf(accumulated, "%31s %ld %llu %ld %llu", event, &pid, &start, &child_pid, &child_time) == 5) {
             if (!strcmp(event, "host")) supervisor = (process_id){(pid_t)pid, start};
             if (!strcmp(event, "guardian")) guard = (process_id){(pid_t)pid, start};
-            if (child_pid > 0) child = (process_id){(pid_t)child_pid, child_time};
+            if (child_pid > 0) {
+              if (!child.pid) child = (process_id){(pid_t)child_pid, child_time};
+              else if (child.pid != (pid_t)child_pid || (child.start && child_time && child.start != child_time)) okay = false;
+              else if (!child.start && child_time) child.start = child_time;
+              /* A later lookup can fail after core exit. Never discard its
+                 already established identity or silently accept a new one. */
+            }
             if (!strcmp(event, "config_forwarded")) configured = true;
             if (!strcmp(event, "not_ready")) rejected = true;
             if (!strcmp(event, "ready")) { ready = true; owned = owns_listener(child.pid, port); socks = handshake(port); }
