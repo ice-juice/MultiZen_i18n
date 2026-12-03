@@ -660,7 +660,7 @@
       "evidence": "evidence/m6/roundtrip-ci-runs/47186164575/verified-downloads.json",
       "sourceBinding": "evidence/m6/roundtrip-ci-runs/47186164575/source-binding-review.json"
     },
-    "latestReview": "m6/review-47197871295.md",
+    "latestReview": "m6/review-47202464745.md",
     "linuxRoundtripCandidate": {
       "status": "PASS_BOTH_NATIVE_LINUX_FOUR_STAGE_ROUNDTRIPS",
       "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
@@ -694,13 +694,13 @@
       "currentPromotionAllowed": false
     },
     "macKeychainFixture": {
-      "status": "FAIL_BOTH_NATIVE_ADMISSION_BEFORE_KEYCHAIN_OPERATIONS_FIX_PUBLISHED",
+      "status": "NATIVE_ADMISSION_PASS_PYTHON_ACTOR_IDENTITY_FAIL_CLEANUP_UNKNOWN",
       "planCommit": "fe00afef8869663810eeb66d7d5d02268dca2b7e",
       "scenario": "m6-macos-preprovisioned-private-keychain-v1",
       "originalLoginKeychainCompatibilityPassed": false,
       "firstSystemItemCreateCovered": false,
-      "ciCommit": "a7fe88eee2ed9ca0e8759afc130f36d03135a5ec6020062b72a41dc8a7b0e186",
-      "runId": 47197871295,
+      "ciCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
+      "runId": 47202464745,
       "mode": "gate",
       "businessModeEnabled": false,
       "sourceFilesBoundPerCompile": 2,
@@ -713,15 +713,45 @@
       "admissionFixCommit": "074438d",
       "admissionFixLocalTests": 14,
       "nativeFixtureExecuted": false,
-      "independentRecoveryStatus": "NOT_REQUIRED_NO_ENVIRONMENT",
+      "independentRecoveryStatus": "FAIL_CLEANUP_UNKNOWN",
       "nextCiCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
-      "nextRunId": 47202464745
+      "nextRunId": 47202464745,
+      "nativeAdmissionStepsPassed": 10,
+      "nativeFixtureGate": "NOT_EXECUTED",
+      "sourcePathsBound": 368,
+      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47202464745/source-binding-review.json",
+      "cause": "Exact sys.executable launch entry differs from kernel-observed Python.app executable; launch/runtime split fix in progress"
+    },
+    "normalPackageAndInstaller": {
+      "implementationCommit": "4f42508",
+      "workflowCommit": "154cf4f",
+      "crashDiagnosticsCommit": "d046b19",
+      "status": "IMPLEMENTED_LOCAL_NATIVE_PENDING",
+      "candidateVersion": "0.4.7",
+      "baselineVersion": "0.4.6",
+      "method": "NSIS_PER_USER_MANUAL",
+      "nativeUpgradeExecuted": false,
+      "actualAutomaticUpdateExecuted": false,
+      "latestUnmodifiedWindowsFailure": {
+        "runId": 47202464745,
+        "exitCodeHex": "0xC0000005",
+        "cause": "UNRESOLVED"
+      }
+    },
+    "linuxDisabled": {
+      "implementationCommit": "06ccbf8",
+      "workflowCommit": "fddfeb6",
+      "status": "IMPLEMENTED_LOCAL_NATIVE_PENDING",
+      "sameSessionAfter": "M5 unpacked and AppImage plus genuine A-B-A-B",
+      "nativeRuntimeExecuted": false,
+      "integrationChecksPassed": 104,
+      "releaseAdapterChecksPassed": 15
     }
   },
   "pendingValidationCandidate": {
     "ciCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
     "implementationSourceCommit": "074438d",
-    "status": "IN_PROGRESS_PRIVATE_KEYCHAIN_ADMISSION_FIX",
+    "status": "MAC_ADMISSION_PASSED_FIXTURE_AND_RECOVERY_FAILED_WINDOWS_NSIS_FAILED_ARM_NOT_EXECUTED",
     "runs": {
       "macWindowsProduct": 47202464745,
       "linuxProductBaselineAndRoundtrip": 47202464735,
