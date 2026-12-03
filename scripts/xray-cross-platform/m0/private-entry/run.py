@@ -160,7 +160,12 @@ class Relay:
             self.port = self.listener.getsockname()[1]
             self.options = {'SO_REUSEADDR': self.listener.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR),
                             'SO_REUSEPORT': self.listener.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT)}
-            need(self.options == {'SO_REUSEADDR': 1, 'SO_REUSEPORT': 0}, 'EXCLUSIVE_LISTENER_OPTIONS_MISMATCH')
+            # BSD/XNU returns the enabled option bit (REUSEADDR=0x0004), not necessarily 1.
+            # REUSEPORT must still be exactly zero; both real bind-conflict tests remain required.
+            self.normalized_options = {'reuseAddressEnabled': self.options['SO_REUSEADDR'] != 0,
+                                       'reusePortDisabled': self.options['SO_REUSEPORT'] == 0}
+            need(all(self.normalized_options.values()),
+                 'EXCLUSIVE_LISTENER_OPTIONS_MISMATCH:' + json.dumps({'raw': self.options, 'normalized': self.normalized_options}, sort_keys=True))
             self.listener.settimeout(0.2)
             self.acceptor = threading.Thread(target=self.accept, daemon=True)
             self.acceptor.start()
@@ -460,6 +465,7 @@ def run_iteration(number, core_path, api, report):
             baseline = exchange(relay, direct_uds=True)
             return {'directoryMode': '0o700', 'socketMode': '0o600', 'socketOwnerUid': observed.st_uid,
                     'privatePeerPid': core.pid, 'privatePeerUid': os.geteuid(), 'relayOptions': relay.options,
+                    'relayOptionsNormalized': relay.normalized_options,
                     'directUdsHttpConnectBaseline': baseline}
 
         def local_ready():

@@ -30,6 +30,8 @@ python3 scripts/xray-cross-platform/m0/private-entry/run.py \
 
 默认 5 轮共 25 个 transportChecks。另执行下述独立 20 个官方基线观测和 10 个 relay 半关闭正例；三组分开计数。报告验证场景集合/唯一性、每轮精确清理以及本进程 FD 数无增长。FD before/after 必须都实际观测为整数且 after 不大于 before；未观测时标记 `NOT_VERIFIED`、`noGrowth=null` 并使总结果 FAIL。四份源码摘要在运行前后保持一致才可通过。
 
+socket 选项写入仍为 REUSEADDR=1、REUSEPORT=0；读回按布尔语义校验 REUSEADDR 非零、REUSEPORT 严格为零。XNU `uipc_socket.c` 的 `sogetopt` 对这些选项返回 `so_options & sopt_name`，`socket.h` 将 REUSEADDR 定义为 0x0004，因此启用后的原始读回可为 4，而非 Linux 常见的 1。报告保留 `relayOptions` 原始数值及 `relayOptionsNormalized`；失败消息也带两者。此修正只移除错误的跨 OS 数值假设，两类真实端口竞争断言不变，不能仅凭非零选项宣布端口排他。
+
 ## 端到端半关闭限制与 relay 语义分层
 
 原 HTTP 严格端到端探针真实执行结果为 20/25，5 次半关闭失败，且直接 UDS 对照同样失败；原报告 [linux-http-uds.json](../../evidence/m0/private-entry/linux-http-uds.json) 与 [对应源码摘要](../../evidence/m0/private-entry/http-strict-half-close-source.json) 保留，不改成 PASS。

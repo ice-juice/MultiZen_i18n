@@ -76,3 +76,5 @@
 2. 根 gate 的受控 FIN 摘要不能只检查 `receivedSha256 == requestSha256`；两者同时缺失或被一致污染也可能相等。应对本候选固定 payload 核对完整摘要 `f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392`。
 
 除上述明确小修外，未发现分层正负例被合并成官方 FIN 支持的假 PASS；不扩大本轮审查为尚未实施的 native M2 场景。根 gate 最终仍须在报告中保留官方端到端 FIN 限制，不能仅输出一句“半关闭通过”。
+
+小修关闭记录：已复读 `direct_baselines.py` 新摘要 `6a84862f4d96f3dc827265dcaddc69c7b0194266c0284af7d415a9766e391511`，诊断读取和 core.close 已分开保护，baseline relay.errors 已计入 cleanupErrors，新增 ownedCorePid/Reaped 与 relayPeerChecks。根 gate 已把受控 payload 摘要限定为上述完整固定值。两项源码审查问题关闭；先前 Linux 运行证据仍绑定旧 direct_baselines 摘要，新的运行/CI 结果必须绑定此修复候选，不能静默改写旧报告。当前未发现新的 CI6 阻断项。
