@@ -66,7 +66,8 @@ def probe(helper, helper_sha, expected_launcher=None):
     return {'schemaVersion': 1, 'kind': 'M6_NATIVE_PYTHON_IDENTITY_PROBE', 'status': 'PASS_NATIVE_PYTHON_IDENTITY_PROBE',
         'launcher': launcher, 'runtime': runtime, 'observations': [first, second],
         'helperSha256': helper_sha, 'probeSha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        'platform': sys.platform, 'machine': platform.machine(), 'expectedLauncher': expected_launcher, 'keychainAccessed': False}
+        'platform': sys.platform, 'machine': platform.machine(), 'keychainAccessed': False,
+        **({'expectedLauncher': expected_launcher} if expected_launcher is not None else {})}
 
 
 def verify_binding(binding, launcher, helper_sha, uid):
