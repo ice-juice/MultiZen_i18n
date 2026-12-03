@@ -153,7 +153,12 @@ def check_hashes(directory, candidate):
 
 
 def nsis_command(installer, destination):
-    """NSIS /D consumes the unquoted remainder, unlike CommandLineToArgvW."""
+    """Quote the value for builder's second parser, StdUtils.GetParameter D.
+
+    The native NSIS parser's unquoted remainder is subsequently overwritten by
+    multiUser.nsh. Same-version native probe proves unquoted input truncates at
+    the first space in StdUtils; quoted-value input yields the exact target.
+    """
     for value in (str(installer), str(destination)):
         path = PureWindowsPath(value)
         need(path.is_absolute() and re.fullmatch(r'[A-Za-z]:', path.drive), 'LOCAL_ABSOLUTE_WINDOWS_PATH_REQUIRED')
@@ -164,7 +169,7 @@ def nsis_command(installer, destination):
     need(' ' in str(destination) and any('\u4e00' <= c <= '\u9fff' for c in str(destination)), 'CHINESE_AND_SPACE_INSTALL_PATH_REQUIRED')
     # Never hand this string to cmd.exe, PowerShell or a shell. CreateProcessW
     # receives the separately verified installer as lpApplicationName.
-    return subprocess.list2cmdline([str(installer)]) + ' /S /currentuser /D=' + str(destination)
+    return subprocess.list2cmdline([str(installer)]) + ' /S /currentuser /D="' + str(destination) + '"'
 
 
 def registry_snapshot(reg=None):
@@ -181,13 +186,15 @@ def registry_snapshot(reg=None):
                     continue
                 with handle:
                     count = reg.QueryInfoKey(handle)[1]
-                    values = {}
+                    values = {}; truncated = []
                     for i in range(count):
                         name, value, kind = reg.EnumValue(handle, i)
                         if name in ('InstallLocation', 'DisplayName', 'UninstallString', 'QuietUninstallString', 'DisplayVersion', 'DisplayIcon'):
                             need(kind in (reg.REG_SZ, reg.REG_EXPAND_SZ), 'APP_REGISTRY_VALUE_TYPE_INVALID')
-                            values[name] = value
-                records.append({'hive': hive_name, 'view': view_name, 'key': key_name, 'exists': True, 'values': values})
+                            if len(value) > 4096: truncated.append(name)
+                            values[name] = value[:4096]
+                records.append({'hive': hive_name, 'view': view_name, 'key': key_name, 'exists': True, 'values': values,
+                                **({'truncatedValues': truncated} if truncated else {})})
     return records
 
 
@@ -197,7 +204,9 @@ def require_absent_registry(records):
     need(all(r['exists'] is False for r in records), 'EXISTING_APP_REGISTRATION_REFUSED')
 
 
-def validate_installed_registry(records, destination):
+def validate_installed_registry(records, destination, expected_display_name):
+    need(isinstance(expected_display_name, str) and expected_display_name, 'EXPECTED_UNINSTALL_DISPLAY_NAME_REQUIRED')
+    need(not any(row.get('truncatedValues') for row in records), 'INSTALL_REGISTRY_VALUE_TRUNCATED')
     present = [row for row in records if row['exists']]
     need(present and all(row['hive'] == 'HKCU' for row in present), 'PER_USER_REGISTRATION_REQUIRED')
     need({row['key'] for row in present} == {INSTALL_KEY, UNINSTALL_KEY}, 'INSTALL_REGISTRATION_INCOMPLETE')
@@ -207,9 +216,37 @@ def validate_installed_registry(records, destination):
         if row['key'] == INSTALL_KEY:
             need(PureWindowsPath(values.get('InstallLocation', '')) == PureWindowsPath(str(destination)), 'INSTALL_LOCATION_MISMATCH')
         else:
-            need(values.get('DisplayName') == 'MultiZen'
+            need(values.get('DisplayName') == expected_display_name
                  and values.get('UninstallString') == '"' + uninstall + '" /currentuser'
                  and values.get('QuietUninstallString') == '"' + uninstall + '" /currentuser /S', 'UNINSTALL_REGISTRATION_MISMATCH')
+
+
+def destination_diagnostics(destination, registry):
+    """Observe only the exact requested target; never search/adopt another install."""
+    def observed(path):
+        try:
+            value = path.lstat()
+            return {'exists': True, 'directory': stat.S_ISDIR(value.st_mode), 'file': stat.S_ISREG(value.st_mode),
+                    'reparsePoint': bool(getattr(value, 'st_file_attributes', 0) & 0x400) or stat.S_ISLNK(value.st_mode)}
+        except FileNotFoundError:
+            return {'exists': False}
+        except OSError as error:
+            return {'exists': None, 'errorType': type(error).__name__, 'winerror': getattr(error, 'winerror', None)}
+    return {'requestedNativePath': str(destination), 'parameterForm': 'quoted-value /D="..."; last argument; CreateProcessW without shell',
+            'exactRequestedDirectory': observed(destination), 'exactRequestedExecutable': observed(destination / 'MultiZen.exe'),
+            'registeredLocations': [{'hive': row['hive'], 'view': row['view'], 'rawValue': row['values'].get('InstallLocation'),
+                                     'equalsRequested': PureWindowsPath(row['values'].get('InstallLocation', '')) == PureWindowsPath(str(destination))}
+                                    for row in registry if row['exists'] and row['key'] == INSTALL_KEY],
+            'alternativeInstallLocationsProbed': False}
+
+
+def record_installed_registry(report, registry, destination, expected_display_name):
+    # Preserve the bounded raw values and exact target observations even when
+    # the assertion below refuses the installation result.
+    report['registryAfter'] = registry
+    report['nativeTargetDiagnostic'] = destination_diagnostics(destination, registry)
+    report['nativeTargetDiagnostic']['expectedUninstallDisplayName'] = expected_display_name
+    validate_installed_registry(registry, destination, expected_display_name)
 
 
 def existing_installations():
@@ -415,6 +452,11 @@ class Verifier:
         need(read(DESKTOP / 'node_modules/app-builder-lib/package.json')['version'] == '25.1.8', 'PINNED_BUILDER_REQUIRED')
         metadata = read(DESKTOP / 'package.json')
         need(metadata['name'] == '@multizen/desktop' and metadata['productName'] == 'MultiZen', 'PRODUCT_IDENTITY_CHANGED')
+        need(isinstance(metadata.get('version'), str) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?', metadata['version']), 'PRODUCT_VERSION_REQUIRED')
+        # Builder 25.1.8 NsisTarget defaults uninstallDisplayName to exactly
+        # '${productName} ${version}'. Do not change installer behavior to fit
+        # the assertion, and do not accept a merely matching name prefix.
+        self.expected_display_name = metadata['productName'] + ' ' + metadata['version']
         need(not (ROOT / 'build/installer.nsi').exists(), 'UNAUDITED_CUSTOM_NSIS_SCRIPT_REFUSED')
         self.frozen_sources = {path.relative_to(ROOT).as_posix(): digest(no_links(path)) for path in [
             Path(__file__), BASE / 'smoke-system-path.mjs', DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs',
@@ -457,6 +499,7 @@ class Verifier:
                 self.report['cleanupErrors'].append(str(error))
             raise
         self.commands.append({'name': name, 'executable': str(executable), 'arguments': list(map(str, arguments)),
+                              **({'nativeCommandLine': line} if raw is not None else {}),
                               'log': log.relative_to(ROOT).as_posix(), **result})
         need(result['exitCode'] == 0 and not result['timedOut'] and result['cleanupConfirmed'], 'OWNED_COMMAND_FAILED_' + name)
         return result
@@ -498,8 +541,8 @@ class Verifier:
             need(digest(installer) == frozen_installer and digest(self.candidate_path) == self.candidate_sha, 'INPUT_CHANGED_BEFORE_INSTALL')
             self.command('install-nsis', installer, ['/S', '/currentuser', '/D=' + str(self.installed)], 300,
                          raw=nsis_command(installer, self.installed))
-            after = registry_snapshot(); validate_installed_registry(after, self.installed)
-            self.report['registryAfter'] = after
+            after = registry_snapshot()
+            record_installed_registry(self.report, after, self.installed, self.expected_display_name)
             installed_inventory = inventory(self.installed)
             extra = compare_payload(produced, installed_inventory, {'Uninstall MultiZen.exe', 'uninstallerIcon.ico'})
             need(any(row['path'] == 'Uninstall MultiZen.exe' for row in extra), 'NSIS_UNINSTALLER_MISSING')

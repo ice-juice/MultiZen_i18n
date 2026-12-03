@@ -147,10 +147,10 @@ export class VlessRuntimeService {
 
   private async verified(deadline: number, signal?: AbortSignal): Promise<VerifiedXrayAssets> {
     const capability = this.assertAvailable();
-    this.profiles.proxies.vless.checkEncryption();
     const directory = await bounded(() => typeof this.directory === "string" ? Promise.resolve(this.directory) : this.directory(), deadline, signal);
     const assets = await bounded(() => this.deps.verify(directory), deadline, signal);
     if (assets.platformKey !== capability.platformKey) throw networkError("XRAY_ARCH_MISMATCH");
+    this.profiles.proxies.vless.checkEncryption();
     await bounded(this.deps.loopback, deadline, signal, "XRAY_PREFLIGHT_FAILED");
     this.assertAvailable();
     return assets;

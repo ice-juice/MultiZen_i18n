@@ -126,6 +126,31 @@ describe("Xray runtime integration", () => {
     expect(f.startOwned).not.toHaveBeenCalled();
   });
 
+  it("rejects missing or invalid assets before accessing OS encryption and preserves the asset error", async () => {
+    for (const errorCode of ["XRAY_ASSET_MISSING", "XRAY_INTEGRITY_FAILED", "XRAY_ARCH_MISMATCH"]) {
+      const f = fixture();
+      f.encryption.mockImplementation(() => { throw networkError("PROXY_SECRET_UNAVAILABLE"); });
+      if (errorCode === "XRAY_ARCH_MISMATCH") f.assets.platformKey = "darwin-arm64";
+      else f.verify.mockRejectedValue(Object.assign(Error("private resource details"), { errorCode }));
+      await expect(f.runtime.preflight()).rejects.toMatchObject({ message: errorCode, errorCode });
+      await expect(f.runtime.enable("instance0")).rejects.toMatchObject({ message: errorCode, errorCode });
+      expect(f.encryption).not.toHaveBeenCalled();
+      expect(f.loopback).not.toHaveBeenCalled();
+      expect(f.checkConfiguration).not.toHaveBeenCalled();expect(f.startOwned).not.toHaveBeenCalled();
+      expect(f.rows[0]!.enabled).toBe(false);
+    }
+  });
+
+  it("still rejects valid assets when OS encryption is unavailable, for both preflight and enable", async () => {
+    const f = fixture();
+    f.encryption.mockImplementation(() => { throw Object.assign(Error("private encryption details"), { errorCode: "PROXY_SECRET_UNAVAILABLE" }); });
+    await expect(f.runtime.preflight()).rejects.toMatchObject({ message: "PROXY_SECRET_UNAVAILABLE", errorCode: "PROXY_SECRET_UNAVAILABLE" });
+    await expect(f.runtime.enable("instance0")).rejects.toMatchObject({ message: "PROXY_SECRET_UNAVAILABLE", errorCode: "PROXY_SECRET_UNAVAILABLE" });
+    expect(f.verify).toHaveBeenCalledTimes(2);expect(f.encryption).toHaveBeenCalledTimes(2);
+    expect(f.loopback).not.toHaveBeenCalled();expect(f.checkConfiguration).not.toHaveBeenCalled();expect(f.startOwned).not.toHaveBeenCalled();
+    expect(f.rows[0]!.enabled).toBe(false);expect(f.runtime.hasOwnedResources("instance0")).toBe(false);
+  });
+
   it("preflight reports the canonical platform and does not claim public route readiness", async () => {
     const f = fixture();
     await expect(f.runtime.preflight()).resolves.toEqual({ version: "26.11.9", platform: "linux-x64", integrity: true, loopback: true, storage: true });

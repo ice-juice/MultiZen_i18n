@@ -1,5 +1,6 @@
 """Actual native product and macOS directory installation; never release approval."""
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -17,14 +18,19 @@ ROOT = Path(__file__).resolve().parents[3]
 DESKTOP = ROOT / 'apps/desktop'
 M0 = ROOT / 'scripts/xray-cross-platform/m0/platform-acceptance'
 M4 = ROOT / 'scripts/xray-cross-platform/m4'
+M5 = ROOT / 'scripts/xray-cross-platform/m5'
 KEY = os.environ.get('PRODUCT_PLATFORM', '')
-TARGETS = {'darwin-arm64': ('Darwin', 'arm64'), 'win32-x64': ('Windows', 'AMD64')}
+PRODUCT_PHASE = os.environ.get('PRODUCT_PHASE', 'm4')
+TARGETS = {'darwin-arm64': ('Darwin', 'arm64'), 'darwin-x64': ('Darwin', 'x86_64'), 'win32-x64': ('Windows', 'AMD64'),
+           'linux-x64': ('Linux', 'x86_64'), 'linux-arm64': ('Linux', 'aarch64')}
 MAC = KEY.startswith('darwin-')
+LINUX = KEY.startswith('linux-')
+POSIX = MAC or LINUX
 NODE = shutil.which('node')
 RUN = 'product-ci-' + os.environ.get('GITHUB_RUN_ID', 'local') + '-' + os.environ.get('GITHUB_RUN_ATTEMPT', '1')
-TASK = M4 / '.runtime' / RUN / KEY
+TASK = (M5 if PRODUCT_PHASE == 'm5' else M4) / '.runtime' / RUN / KEY
 OUTPUT = DESKTOP / 'release/xray-product-ci' / RUN / KEY
-OUT = ROOT / 'scripts/xray-cross-platform/evidence/m4/product-ci' / KEY
+OUT = ROOT / 'scripts/xray-cross-platform/evidence' / PRODUCT_PHASE / 'product-ci' / KEY
 ELECTRON_MODULE = M0 / '.runtime/ci-electron-33.4.11/node_modules/electron'
 SQLITE_MODULE = ELECTRON_MODULE.parent / 'better-sqlite3'
 ENGINES = TASK / 'engines'
@@ -100,10 +106,16 @@ def write(name, value):
 def sources():
     names = {'.github/workflows/xray-product.yml', 'scripts/xray-cross-platform/m4/run-product-ci.py',
              'scripts/xray-cross-platform/m4/test-runner-environment.py',
+             'scripts/xray-cross-platform/m5/linux/test_shared_runner.py',
              'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py', 'scripts/xray-cross-platform/m0/asset-lock.json',
              'package.json', 'yarn.lock', '.yarnrc.yml', 'tsconfig.base.json', 'apps/desktop/package.json',
              'apps/desktop/electron-builder.yml', 'apps/desktop/electron.vite.config.ts'}
-    for directory in [DESKTOP / 'src', DESKTOP / 'scripts', DESKTOP / 'resources', DESKTOP / 'packaging', DESKTOP / 'tests/fixtures', ROOT / 'packages', M4 / 'product', M4 / 'installation']:
+    directories = [DESKTOP / 'src', DESKTOP / 'scripts', DESKTOP / 'resources', DESKTOP / 'packaging', DESKTOP / 'tests/fixtures', ROOT / 'packages', M4 / 'product', M4 / 'installation']
+    if PRODUCT_PHASE == 'm5':
+        names.update({'.github/workflows/xray-linux-product.yml', '.github/workflows/xray-linux-environment.yml',
+                      '.github/workflows/xray-m0.yml'})
+        directories.append(M5)
+    for directory in directories:
         for path in directory.rglob('*'):
             if (path.is_file() and not any(part in ('node_modules', '.runtime', 'dist', 'evidence') for part in path.relative_to(directory).parts)
                 and path.suffix in ('.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js', '.jsx', '.json', '.c', '.cs', '.h', '.py', '.sh', '.nsh', '.nsi', '.css', '.html', '.pem', '.yml', '.yaml', '.txt', '.svg')):
@@ -114,8 +126,10 @@ def sources():
 
 def identity():
     need(KEY in TARGETS and NODE, 'Unsupported native product target')
+    need(PRODUCT_PHASE in ('m4', 'm5') and (PRODUCT_PHASE == 'm5') == LINUX, 'Explicit native product phase/target mismatch')
     system, machine = TARGETS[KEY]
     need(platform.system() == system and platform.machine() == machine and os.environ.get('PRODUCT_MACHINE') == machine, 'Native OS/CPU differs')
+    need(os.environ.get('RUNNER_ARCH') == ('ARM64' if KEY.endswith('-arm64') else 'X64'), 'Native runner architecture differs')
     value = json.loads(subprocess.check_output([NODE, '-p', 'JSON.stringify({version:process.version,platform:process.platform,arch:process.arch,abi:process.versions.modules})']))
     need(value == {'version': 'v22.23.5', 'platform': KEY.split('-')[0], 'arch': KEY.split('-')[1], 'abi': '127'}, 'Build Node identity differs')
     return value
@@ -130,7 +144,15 @@ def record():
     write('environment.json', {'status': 'PASS_NATIVE_IDENTITY', 'platformKey': KEY, 'node': node,
           'system': platform.system(), 'machine': platform.machine(), 'osRelease': platform.release(),
           'sourceCommit': commit, 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
-          'sourceSha256': sources(), 'scope': 'Native product and isolated macOS DMG/ZIP or Windows NSIS installation; no release or full M4 completion'})
+          'sourceSha256': sources(), 'scope': 'Linux unpacked product only; no AppImage or release acceptance' if LINUX else 'Native product and isolated macOS DMG/ZIP or Windows NSIS installation; no release or full M4 completion'})
+
+
+def linux_lifecycle_module():
+    name = 'xray_m5_linux_lifecycle'
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, M5 / 'linux/lifecycle.py')
+        module = importlib.util.module_from_spec(spec); sys.modules[name] = module; spec.loader.exec_module(module)
+    return sys.modules[name]
 
 
 def run(name, argv, timeout=300):
@@ -252,6 +274,7 @@ def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, exe
     expected_sources['productHarnessSupport'] = frozen['scripts/xray-cross-platform/m4/product/support.mjs']
     expected_sources['browserIdentity'] = frozen['scripts/xray-cross-platform/m4/product/browser-identity.mjs']
     expected_sources['processObserver'] = frozen['scripts/xray-cross-platform/m4/product/process-observer.c']
+    expected_sources['failClosedOracle'] = frozen['scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs']
     need(report['sourceSha256'] == expected_sources, 'Product harness source binding differs')
     need(report['isolation'] == {'userDataVerified': True, 'sessionDataVerified': True, 'userProfilesReused': False}, 'Product data isolation not verified')
     engines = report['engines']
@@ -275,8 +298,19 @@ def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, exe
         need(fault['reachableOriginConfirmed'] is True and fault['baselineHits'] == 1 and len(fault['observations']) == 2
              and {item['engine'] for item in fault['observations']} == {'cloakbrowser', 'camoufox'}, 'Fail-closed counter/engine control incomplete')
         for item in fault['observations']:
-            need(item['originHitsAfterClose'] == 0 and (item['navigationError'] is True or item['snapshot']['explicitNetworkError'] is True
-                 or item['snapshot']['firefoxErrorDocument'] is True), 'Fault bypass or missing structured navigation failure')
+            fail_closed_observation_gate(item)
+
+
+def fail_closed_observation_gate(item):
+    need(item['confirmed'] is True and item['profileClosed'] is True and item['originHitsAfterClose'] == 0,
+         'Fault bypass, missing refusal or unconfirmed profile close')
+    attempts = item['attempts']
+    need(attempts and all(attempt['originHitsAtObservation'] == 0 for attempt in attempts), 'Fault observation traffic or missing history')
+    last = attempts[-1]
+    need(last['confirmed'] is True and last['reason'] == item['reason'] == 'POSITIVE_REFUSAL_EVIDENCE'
+         and last['snapshot'] == item['snapshot'], 'Final refusal observation differs')
+    need(last['knownTransportError'] is True or last['snapshot']['explicitNetworkError'] is True
+         or last['snapshot']['firefoxErrorDocument'] is True, 'Missing positive network failure evidence')
 
 
 def component_gate(report, candidate, frozen, private):
@@ -327,11 +361,17 @@ def locate_product():
         name = metadata['CFBundleExecutable']
         need(isinstance(name, str) and name and '/' not in name and '\\' not in name and name not in ('.', '..'), 'Invalid product executable')
         executable = app / 'Contents/MacOS' / name
+    elif LINUX:
+        # Use the same locked builder-util filename rule as LinuxPackager.
+        name = subprocess.check_output([NODE, '-e',
+            "const fs=require('fs');const {sanitizeFileName}=require('builder-util/out/filename');process.stdout.write(sanitizeFileName(JSON.parse(fs.readFileSync('package.json','utf8')).name).toLowerCase())"], cwd=DESKTOP, text=True, timeout=10)
+        need(re.fullmatch(r'[A-Za-z0-9@._-]+', name), 'Invalid Linux product executable')
+        executable = resources.parent.parent / name
     else:
         name = read(DESKTOP / 'package.json')['productName']
         need(re.fullmatch(r'[A-Za-z0-9 ._-]+', name), 'Invalid product name')
         executable = resources.parent.parent / (name + '.exe')
-    core_name, host_name = ('xray', 'xray-host') if MAC else ('xray.exe', 'XrayHost.exe')
+    core_name, host_name = ('xray', 'xray-host') if POSIX else ('xray.exe', 'XrayHost.exe')
     files = {'executableSha256': executable, 'appAsarSha256': resources.parent / 'app.asar',
              'runtimeManifestSha256': resources / 'manifest.runtime.json', 'coreSha256': resources / core_name,
              'hostSha256': resources / host_name,
@@ -359,19 +399,25 @@ def package_gate(candidate, files, stage, resources, frozen):
     need(manifest['schemaVersion'] == 2 and manifest['platformKey'] == KEY and package['runtime'] == manifest, 'Final product manifest differs')
     need(manifest['sourceCommit'] == package['sourceCommit'] == prepare['sourceCommit'] == candidate['sourceCommit'] == os.environ['GITHUB_SHA'], 'Package source commit differs')
     need(package['status'] == 'VERIFIED_PACKAGE_RESOURCES' and prepare['status'] == 'PREPARED' and prepare['target'] == KEY, 'Product packaging did not complete')
-    core_name, host_name = ('xray', 'xray-host') if MAC else ('xray.exe', 'XrayHost.exe')
+    core_name, host_name = ('xray', 'xray-host') if POSIX else ('xray.exe', 'XrayHost.exe')
     need({path.name for path in resources.iterdir()} == {core_name, host_name, 'manifest.runtime.json', 'LICENSE', 'NOTICE.txt'}, 'Xray package file whitelist differs')
     need(manifest['core']['sha256'] == candidate['coreSha256'] and manifest['host']['sha256'] == candidate['hostSha256'], 'Final Xray digest differs')
     need(manifest['core']['upstreamSha256'] == lock['upstreamExecutableSha256'] == digest(stage / 'upstream' / core_name), 'Official core input differs')
-    need(manifest['host']['protocolVersion'] == (2 if MAC else 1) and manifest['entryProtocol'] == ('http' if MAC else 'socks5'), 'Product entry protocol differs')
+    need(manifest['host']['protocolVersion'] == (2 if POSIX else 1) and manifest['entryProtocol'] == ('http' if POSIX else 'socks5'), 'Product entry protocol differs')
     need(manifest['signing']['mode'] == ('ad-hoc' if MAC else 'none'), 'Product signing mode differs')
     need(manifest['sourceManifestSha256'] == prepare['sourceManifestSha256'] == frozen['apps/desktop/resources/xray/manifest.json'], 'Pinned manifest source differs')
     need(all(prepare['asset'][field] == lock[field] for field in ('url', 'archiveSha256', 'upstreamExecutableSha256')), 'Pinned asset receipt differs')
-    if MAC:
+    if POSIX:
         build = read(stage / 'host-build/host-build-receipt.json')
         need(build['status'] == 'PASS' and build['target'] == KEY and build['sourceFiles']['main.c'] == frozen['apps/desktop/resources/xray/host-posix/main.c']
-             and build['hostSha256'] == digest(stage / 'host-build/xray-host'), 'Mac native host source/build differs')
-        compiler = {'version': build['compiler'], 'sdk': build['sdk'], 'minimumMacOS': build['minimumMacOS']}
+             and build['hostSha256'] == digest(stage / 'host-build/xray-host'), 'POSIX native host source/build differs')
+        if MAC:
+            compiler = {'version': build['compiler'], 'sdk': build['sdk'], 'minimumMacOS': build['minimumMacOS']}
+        else:
+            need(build['linkage'] in ('static', 'dynamic') and build['sdk'] is None and build['minimumMacOS'] is None,
+                 'Linux host linkage/SDK evidence differs')
+            need(candidate['coreSha256'] == lock['upstreamExecutableSha256'] and candidate['hostSha256'] == build['hostSha256'], 'Linux native host/core bytes differ')
+            compiler = {'version': build['compiler'], 'linkage': build['linkage'], 'dependencies': build['dependencies']}
     else:
         need(prepare['host']['sourceSha256'] == frozen['apps/desktop/resources/xray/XrayHost.cs']
              and prepare['host']['sha256'] == candidate['hostSha256'] == digest(stage / 'host-build/XrayHost.exe')
@@ -411,6 +457,7 @@ def engine_gate(report, receipt, frozen, private):
     expected_sources = {'fixture': 'scripts/xray-cross-platform/m4/product/prepare-engines-electron.ts',
                         'chromiumBootstrap': 'apps/desktop/src/main/ChromiumBootstrap.ts',
                         'cloakBrowserReleaseResolver': 'apps/desktop/src/main/CloakBrowserReleaseResolver.ts',
+                        'windowsArchiveExtractor': 'apps/desktop/src/main/WindowsArchiveExtractor.ts',
                         'camoufoxBootstrap': 'apps/desktop/src/main/CamoufoxBootstrap.ts'}
     need(report['sourceSha256'] == provenance['sourceSha256'] == {name: frozen[path] for name, path in expected_sources.items()}, 'Engine bootstrap source differs')
     need(report['cacheReceiptSha256'] == digest(ENGINES / 'engine-cache.json') and report['entries'] == len(receipt['files']) > 0, 'Engine inventory receipt differs')
@@ -449,6 +496,69 @@ def smoke_gate(report, candidate, manifest):
     need(item['runtime']['packaged'] is True and item['runtime']['electron'] == '33.4.11' and item['runtime']['abi'] == '130'
          and item['runtime']['platformKey'] == KEY and item['runtime']['userData'] == '<isolated task userData>', 'Actual packaged Electron ABI/isolation differs')
     need(item['preflight']['platform'] == KEY and all(item['preflight'][field] is True for field in ('integrity', 'loopback', 'storage')), 'Actual application preflight failed')
+
+
+def package_negatives_gate(report, candidate, frozen, executable):
+    expected = {'manifest-missing': 'XRAY_ASSET_MISSING', 'platform-mismatch': 'XRAY_ARCH_MISMATCH',
+                'manifest-hash-mismatch': 'XRAY_INTEGRITY_FAILED', 'core-truncated': 'XRAY_ASSET_SIZE_INVALID',
+                'resource-symlink-escape': 'XRAY_ASSET_PATH_INVALID'}
+    if KEY != 'win32-x64': expected['host-not-executable'] = 'XRAY_EXEC_PERMISSION_DENIED'
+    need(report['schemaVersion'] == 2 and report['result'] == 'PASS_PACKAGE_RUNTIME_NEGATIVES' and report['fullMatrix'] is True
+         and report['platformKey'] == KEY and report['sourceExecutable'] == executable.relative_to(ROOT).as_posix()
+         and report['sourceCandidateUnchanged'] is True and report['cleanupErrors'] == [], 'Package rejection matrix failed or changed its source')
+    need(set(report['selectedCases']) == set(expected) and len(report['selectedCases']) == len(expected)
+         and len(report['cases']) == len(expected) + 1 and {row['name'] for row in report['cases']} == set(expected) | {'baseline'}, 'Package rejection cases missing')
+    for field in ('executableSha256', 'appAsarSha256', 'runtimeManifestSha256', 'coreSha256', 'hostSha256', 'entryProtocol', 'hostProtocolVersion'):
+        need(report['candidate'][field] == candidate[field], 'Package rejection candidate differs: ' + field)
+    source_paths = {'packageNegatives': 'scripts/xray-cross-platform/m4/product/package-negatives.mjs',
+                    'productHarnessSupport': 'scripts/xray-cross-platform/m4/product/support.mjs',
+                    'processObserver': 'scripts/xray-cross-platform/m4/product/process-observer.c'}
+    need(report['sourceSha256'] == {name: frozen[path] for name, path in source_paths.items()}, 'Package rejection source differs')
+    fixture = report['fixtureSnapshot']
+    need(fixture['sourceCase'] == 'baseline' and fixture['producer'] == 'real public IPC saveNode/create/enable/disable'
+         and fixture['closedApplicationConfirmed'] is True and fixture['disabledAfterPublicIpc'] is True
+         and fixture['originalDataUnchanged'] is True and fixture['userProfilesReused'] is False
+         and fixture['encryptedBytesRewritten'] is False, 'Negative cases lack a closed, unchanged public-IPC fixture')
+    inventory = fixture['inventory']
+    need(inventory['files'] and hashlib.sha256(json.dumps(inventory['files'], ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest() == inventory['sha256'],
+         'Fixture inventory digest does not bind its file list')
+    for row in report['cases']:
+        baseline = row['name'] == 'baseline'
+        need(row['result'] == ('PASS_BASELINE' if baseline else 'PASS_RUNTIME_REJECTION') and row['ipcReached'] is True
+             and row['ipcUnresponsive'] is False and row['cleanupErrors'] == [] and row['pageErrors'] == [], 'A package case did not reach verified runtime behavior')
+        need(row['copyLinkAudit']['allTargetsInsideCopy'] is True and row['copy']['before'] == report['candidate'], 'Package copy was not bound to source')
+        isolation = row['isolation']
+        need(isolation['userDataVerified'] is True and isolation['sessionDataVerified'] is True and isolation['userProfilesReused'] is False
+             and isolation['applicationExecutable'] == row['copy']['executable'], 'Negative case did not execute its isolated copy')
+        cleanup_gate(row['applicationCleanup'], 1); cleanup_gate(row['productCleanup'], 1 if baseline else 0)
+        port_roles = [item for item in row['productCleanup']['roles'] if item.get('port') is not None]
+        need((not baseline or port_roles) and all(item['portBindable'] is True for item in port_roles), 'Negative-case owned port cleanup failed')
+        for key in ('sentinelBefore', 'sentinelAfterIpc', 'sentinelAfterCleanup'):
+            need(row[key]['bytes'] == 1024 and row[key]['port'] == row['sentinelBefore']['port'], 'Independent sentinel did not survive negative case')
+        if baseline:
+            need(row['preflight']['ok'] is True and row['preflight']['value']['integrity'] is True and row['enable']['ok'] is True and row['disable']['ok'] is True,
+                 'Unmodified copied package baseline failed')
+            need(row['create']['executed'] is True and row['create']['id'] == fixture['instanceId'] and row['fixtureNodeId'] == fixture['nodeId'],
+                 'Fixture source was not the actual baseline IPC result')
+        else:
+            code = expected[row['name']]
+            need(row['expectedCode'] == code and row['preflight']['ok'] is False and row['preflight']['errorCode'] == code, 'Asset preflight error classification differs')
+            seed = row['fixture']
+            need(row['create'] is None and seed['producerCase'] == 'baseline' and seed['producer'] == fixture['producer']
+                 and seed['nodeId'] == fixture['nodeId'] and seed['instanceId'] == fixture['instanceId']
+                 and seed['snapshotSha256'] == inventory['sha256'] and seed['verifiedEntries'] == len(inventory['files'])
+                 and seed['byteIdenticalCopy'] is True and seed['originalDataUnchanged'] is True
+                 and seed['userProfilesReused'] is False and seed['encryptedBytesRewritten'] is False, 'Seeded case does not preserve the exact encrypted fixture bytes')
+            initial = row['initialStates']
+            need(len(initial) == 1 and initial[0]['id'] == fixture['instanceId'] and initial[0]['proxyId'] == fixture['nodeId']
+                 and initial[0]['enabled'] is False and initial[0]['status'] == 'stopped'
+                 and not initial[0].get('pid') and not initial[0].get('port') and not initial[0].get('generation'), 'Seeded instance was not independently stopped')
+            rejected = row['enable']
+            need(rejected['ok'] is False and rejected['errorCode'] == code, 'Asset create/enable error classification differs')
+            need(all(not state.get('pid') and not state.get('port') and not state['enabled'] and not state.get('generation') for state in row['states'])
+                 and all(item['roles'] == [] for item in row['runtimeObservations']), 'Rejected package left an enabled instance or runtime actor')
+    if MAC:
+        need(report['sourceSignatureBefore']['passed'] is True and report['sourceSignatureAfter']['passed'] is True, 'Original Mac candidate signature changed')
 
 
 def faults_gate(report, candidate, frozen, executable):
@@ -547,11 +657,21 @@ def windows_installation_gate(report, candidate, frozen, input_sha, matrix_execu
     inspector['check_hashes'](executable.parent, candidate)
 
 
-def validate():
+def validate(prepared_runtime_report=None, lifecycle=None):
     before = read(OUT / 'environment.json'); need(identity() == before['node'], 'Native identity changed')
-    TASK.mkdir(parents=True, exist_ok=False); OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    ready = run('prepare-private-electron', [sys.executable, M0 / 'prepare-ci-runtime.py', '--with-sqlite', '--node', NODE, '--output', OUT / 'electron-runtime.json'], 900)
-    need(ready, 'Private Electron/SQLite preparation failed')
+    if LINUX:
+        need(type(lifecycle) is linux_lifecycle_module().LinuxLifecycle and prepared_runtime_report is not None,
+             'Controlled Linux lifecycle and prepared runtime required')
+        lifecycle.verify_prepared(Path(prepared_runtime_report), before)
+        COMMANDS.append({'name': 'reuse-private-electron', 'passed': True, 'reportSha256': digest(prepared_runtime_report),
+                         'scope': 'Exact prepared native inputs and configured helper; no npm or Electron preparation repeated'})
+        write('commands.json', COMMANDS)
+    else:
+        need(prepared_runtime_report is None and lifecycle is None, 'Linux-only lifecycle parameters')
+    TASK.mkdir(parents=True, exist_ok=LINUX); OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    if not LINUX:
+        ready = run('prepare-private-electron', [sys.executable, M0 / 'prepare-ci-runtime.py', '--with-sqlite', '--node', NODE, '--output', OUT / 'electron-runtime.json'], 900)
+        need(ready, 'Private Electron/SQLite preparation failed')
     electron_report = read(OUT / 'electron-runtime.json')
     need(electron_report['result'] == 'PASS' and electron_report['electronVersion'] == '33.4.11'
          and electron_report['nativeSqlite'] == 'PREPARED_NOT_RUNTIME_VERIFIED', 'Private runtime preparation differs')
@@ -591,6 +711,8 @@ def validate():
         need(post == initial, 'Candidate changed during ' + name)
         return passed
 
+    if LINUX:
+        lifecycle.after_package(candidate, files, phase)
     if MAC:
         phase('verify-product-signature', ['/usr/bin/codesign', '--verify', '--deep', '--strict', resources.parents[2]], 60)
     phase('product-smoke', [NODE, DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs', '--target', KEY,
@@ -605,7 +727,7 @@ def validate():
             need(report['status'] == 'PASS_MAC_DIRECTORY_INSTALLATION', 'Installation command lacks successful report')
             for name, kind in [('product', 'dmg'), ('shared', 'zip')]:
                 matrix_executables[name] = owned(report['installed'][kind]['executable'], DESKTOP / 'release/xray-installation')
-    else:
+    elif not LINUX:
         installed = phase('windows-nsis-installation', [sys.executable, M4 / 'installation/windows/run-windows.py',
                           '--candidate', (OUT / 'candidate.json').relative_to(ROOT).as_posix(), '--node', NODE,
                           '--output', (OUT / 'windows-installation/evidence.json').relative_to(ROOT).as_posix(), '--execute-hosted-install'], 1800)
@@ -616,6 +738,7 @@ def validate():
             matrix_executables = {'product': executable, 'shared': executable}
     write('matrix-executables.json', {name: path.relative_to(ROOT).as_posix() for name, path in matrix_executables.items()})
     phase('product-ready-faults', [NODE, M4 / 'product/faults.mjs', '--executable', matrix_executables['product'], '--output', OUT / 'product-faults.json'], 300)
+    phase('package-runtime-negatives', [NODE, M4 / 'product/package-negatives.mjs', '--executable', files['executableSha256'], '--output', OUT / 'package-negatives.json'], 900)
     engines_ready = run('prepare-fresh-engines', [NODE, M4 / 'product/prepare-engines.mjs', '--electron', electron,
           '--cache-directory', ENGINES, '--output', OUT / 'engines.json'], 960)
     if engines_ready:
@@ -637,12 +760,14 @@ def validate():
     gate('exact tools and private ABI inputs unchanged', lambda: need((OUT / 'yarn-version.log').read_text(encoding='utf-8').strip() == '4.5.0'
          and read(DESKTOP / 'node_modules/electron-builder/package.json')['version'] == '25.1.8'
          and private == {'electronSha256': digest(electron), 'sqliteSha256': digest(SQLITE_MODULE / 'build/Release/better_sqlite3.node')}, 'Toolchain/private runtime changed'))
-    required = {'prepare-private-electron', 'engine-auth-scope', 'build-product', 'product-smoke', 'electron-xray-component', 'product-ready-faults', 'prepare-fresh-engines', 'product', 'shared'}
+    prepare_phase = 'reuse-private-electron' if LINUX else 'prepare-private-electron'
+    required = {prepare_phase, 'engine-auth-scope', 'build-product', 'product-smoke', 'electron-xray-component', 'product-ready-faults', 'package-runtime-negatives', 'prepare-fresh-engines', 'product', 'shared'}
     if MAC: required.update({'verify-product-signature', 'verify-product-signature-after', 'mac-directory-installation'})
+    elif LINUX: required.add('configure-packaged-sandbox')
     else: required.add('windows-nsis-installation')
     gate('all bounded phases executed successfully', lambda: need(len(COMMANDS) == len(required) and {row['name'] for row in COMMANDS} == required
          and all(row['passed'] for row in COMMANDS), 'A required phase failed or was not executed'))
-    bound_phases = required - {'prepare-private-electron', 'engine-auth-scope', 'build-product', 'prepare-fresh-engines'}
+    bound_phases = required - {prepare_phase, 'engine-auth-scope', 'build-product', 'prepare-fresh-engines'}
     gate('same app and resources across every product phase', lambda: need(len(PHASES) == len(bound_phases) and {row['phase'] for row in PHASES} == bound_phases
          and all(row['unchanged'] is True and row['before'] == row['after'] == initial for row in PHASES), 'Product phase bindings differ'))
     gate('engine metadata authorization scope and child environment', lambda: need(
@@ -657,21 +782,29 @@ def validate():
     gate('actual product startup, storage, ABI and normal exit', lambda: smoke_gate(read(OUT / 'product-smoke.json'), candidate, read(resources / 'manifest.runtime.json')))
     gate('private real Electron component and exact package Xray', lambda: component_gate(read(OUT / 'electron-component.json'), candidate, before['sourceSha256'], private))
     gate('actual ready-phase faults and independent witnesses', lambda: faults_gate(read(OUT / 'product-faults.json'), candidate, before['sourceSha256'], matrix_executables['product']))
+    gate('actual copied-package runtime asset rejection', lambda: package_negatives_gate(read(OUT / 'package-negatives.json'), candidate, before['sourceSha256'], files['executableSha256']))
     gate('fresh system-route browser engines and immutable inventory', lambda: engine_gate(read(OUT / 'engines.json'), read(ENGINES / 'engine-cache.json'), before['sourceSha256'], private))
     gate('actual two-engine product routes and fail closed', lambda: app_report_gate(read(OUT / 'product/product.json'), candidate, before['sourceSha256'], read(ENGINES / 'engine-cache.json'), executable=matrix_executables['product']))
     gate('actual three-instance six-browser shared matrix', lambda: app_report_gate(read(OUT / 'shared/shared.json'), candidate, before['sourceSha256'], read(ENGINES / 'engine-cache.json'), shared=True, executable=matrix_executables['shared']))
     if MAC:
         gate('same DMG and ZIP installed product after browser matrices', lambda: installation_gate(read(OUT / 'installation/evidence.json'), candidate, before['sourceSha256'], installation_input_sha, matrix_executables))
+    elif LINUX:
+        gate('Linux helper, real engine sandbox and scoped profile lifecycle', lambda: lifecycle.validate_evidence(candidate, files, before))
     else:
         gate('same NSIS installed product after browser matrices', lambda: windows_installation_gate(read(OUT / 'windows-installation/evidence.json'), candidate, before['sourceSha256'], installation_input_sha, matrix_executables))
     for path in OUT.rglob('*.json'): write(path.relative_to(OUT), read(path))
-    passed_status = 'PASS_PRODUCT_AND_DIRECTORY_INSTALLATION' if MAC else 'PASS_PRODUCT_AND_NSIS_INSTALLATION'
+    passed_status = 'PASS_LINUX_UNPACKED_PRODUCT' if LINUX else 'PASS_PRODUCT_AND_DIRECTORY_INSTALLATION' if MAC else 'PASS_PRODUCT_AND_NSIS_INSTALLATION'
     result = {'status': passed_status if all(row['passed'] for row in checks) else 'FAIL', 'platformKey': KEY,
               'sourceCommit': os.environ['GITHUB_SHA'], 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'checks': checks,
-              'scope': 'Actual product with macOS DMG/ZIP directory installation or Windows fresh per-user NSIS installation in disposable CI. Full M4 remains separate.',
+              'scope': 'Linux unpacked product in one private desktop/keyring session; AppImage installation is separate' if LINUX else 'Actual product with macOS DMG/ZIP directory installation or Windows fresh per-user NSIS installation in disposable CI. Full M4 remains separate.',
               'limitations': ['Upgrade/rollback and minimum OS remain unverified; installation does not prove Gatekeeper or Authenticode trust', 'Controlled peers and task-owned engines; no user settings or profiles reused',
                               'Test certificate trust is confined to disposable fixtures; system TLS and sandbox remain enabled',
                               'Browser main identities and published control ports are inspected; renderer/GPU descendants rely on production driver lifecycle']}
+    if LINUX:
+        result['limitations'] = ['No AppImage mount/installation, minimum OS, upgrade/rollback or release acceptance',
+            'Existing application UI renderer sandbox=false is recorded, not accepted as a sandboxed renderer',
+            'Engine main launch flags and selected real content-process kernel sandbox state are independently observed',
+            'Controlled peers and task-only caches; no user profiles, global policy bypass or basic_text storage']
     write('gate.json', result); print(json.dumps(result), flush=True)
     return 0 if result['status'] == passed_status else 1
 

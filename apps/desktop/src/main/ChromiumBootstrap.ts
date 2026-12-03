@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import extract from "extract-zip";
 import { resolvePublicCloakBrowserManifest, type CloakBrowserReleaseEvidence } from "./CloakBrowserReleaseResolver";
+import { extractWindowsBrowserArchive } from "./WindowsArchiveExtractor";
 
 /**
  * Extract a zip or tar.gz archive preserving all attributes the OS cares
@@ -16,10 +17,16 @@ import { resolvePublicCloakBrowserManifest, type CloakBrowserReleaseEvidence } f
  *   - .zip on macOS: `ditto -xk` — Apple's official tool. Preserves
  *     symlinks, xattrs, resource forks, ACLs.
  *   - .tar.gz: `tar -xzf` (bundled on every Unix). Also preserves attrs.
- *   - Windows .zip: `tar -xf` (bundled with Windows 10+).
+ *   - Windows .zip/tar.gz: absolute SystemRoot/System32/tar.exe, never PATH.
  *   - Linux .zip fallback: extract-zip lib.
  */
 async function extractArchive(archivePath: string, destDir: string): Promise<void> {
+  // Windows must precede the shared tar.gz branch too: Git Bash prepends GNU
+  // tar, which interprets a drive-letter archive path as a remote-host path.
+  if (process.platform === "win32") {
+    await extractWindowsBrowserArchive(archivePath, destDir);
+    return;
+  }
   // Match .tar.gz / .tgz with optional .partial suffix from in-flight
   // downloads (CloakBrowser ships tarballs; CFT ships zip).
   const isTar = /\.(tar\.gz|tgz)(\.partial)?$/i.test(archivePath);
@@ -29,10 +36,6 @@ async function extractArchive(archivePath: string, destDir: string): Promise<voi
   }
   if (process.platform === "darwin") {
     await execFileP("ditto", ["-xk", archivePath, destDir]);
-    return;
-  }
-  if (process.platform === "win32") {
-    await execFileP("tar", ["-xf", archivePath, "-C", destDir]);
     return;
   }
   await extract(archivePath, { dir: destDir });
@@ -351,16 +354,17 @@ export class ChromiumBootstrap extends EventEmitter {
     try {
       await extractArchive(zipPath, tmpExtract);
     } catch (e) {
-      // Corrupt or truncated archive (e.g. "ZIP bad CRC"). Scrub both
-      // partial artifacts so the next launch re-downloads from scratch
-      // instead of choking on the same bad file. Re-throw with a
-      // user-actionable message.
+      // Do not delete or reuse partials while an owned extractor's exit could
+      // not be confirmed. The caller receives the explicit cleanup failure.
+      if ((e as { cleanupConfirmed?: boolean } | null)?.cleanupConfirmed === false) throw e;
+      // Extraction can fail even after a correct hash (for example a wrong
+      // tar implementation selected by PATH). Preserve that diagnostic;
+      // remove only these owned partial artifacts before a later retry.
       await rm(zipPath, { force: true });
       await rm(tmpExtract, { recursive: true, force: true });
       throw new Error(
-        `Failed to extract the browser archive — the download was likely ` +
-          `corrupted or truncated. It has been cleared; please retry. If it ` +
-          `keeps failing, add MultiZen to your antivirus exclusions. (${(e as Error).message})`,
+        `Failed to extract the browser archive. The archive and partial extraction ` +
+          `were cleared; check the extractor error before retrying. (${(e as Error).message})`,
       );
     }
     await rm(zipPath, { force: true });
