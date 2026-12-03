@@ -21,7 +21,7 @@ run_id, commit = receipt['runId'], receipt['sourceCommit']
 run_attempt = receipt.get('runAttempt')
 assert run_attempt is None or type(run_attempt) is int and run_attempt > 0
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline', 'm6-roundtrip', 'm6-mac-baseline')
+assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline', 'm6-roundtrip', 'm6-mac-baseline', 'm6-posix-roundtrip')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
@@ -29,13 +29,13 @@ rows, seen = [], set()
 evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
                   'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs',
                   'm5-product': 'm5/product-ci-runs', 'm6-baseline': 'm6/baseline-ci-runs',
-                  'm6-roundtrip': 'm6/roundtrip-ci-runs', 'm6-mac-baseline': 'm6/mac-baseline-ci-runs'}.get(phase, phase + '/ci-runs')
+                  'm6-roundtrip': 'm6/roundtrip-ci-runs', 'm6-mac-baseline': 'm6/mac-baseline-ci-runs', 'm6-posix-roundtrip': 'm6/posix-roundtrip-ci-runs'}.get(phase, phase + '/ci-runs')
 destination = root / 'evidence' / evidence_group / (str(run_id) if run_attempt is None else f'{run_id}-attempt-{run_attempt}')
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
     assert phase not in ('m6-baseline', 'm6-roundtrip') or platform == 'win32-x64'
-    assert phase != 'm6-mac-baseline' or platform in ('darwin-arm64', 'darwin-x64')
+    assert phase not in ('m6-mac-baseline', 'm6-posix-roundtrip') or platform in ('darwin-arm64', 'darwin-x64')
     assert re.fullmatch('[0-9a-f]{64}', expected)
     seen.add(platform)
     prefix = {'m5-environment': 'xray-linux-environment', 'm5-product': 'xray-m5-unpacked'}.get(phase, f'xray-{phase}')
@@ -59,7 +59,7 @@ for artifact in receipt['artifacts']:
             # Never overwrite a different preexisting extraction.
             if resolved.is_file():
                 assert resolved.read_bytes() == bundle.read(entry)
-        gate_name = 'm5-gate.json' if phase == 'm5-product' else 'gate.json'
+        gate_name = 'm5-gate.json' if phase == 'm5-product' else 'roundtrip.json' if phase == 'm6-posix-roundtrip' else 'gate.json'
         gate_entries = [e for e in entries if PurePosixPath(e.filename).name == gate_name]
         # Same-job M6 bundles retain the subordinate baseline gate too. Select
         # the exact outer contract instead of confusing its nested preparation
@@ -71,11 +71,17 @@ for artifact in receipt['artifacts']:
         if gate_entries:
             gate = json.loads(bundle.read(gate_entries[0]))
             assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
-            if phase in ('m6-roundtrip', 'm6-mac-baseline'):
+            if phase in ('m6-roundtrip', 'm6-mac-baseline', 'm6-posix-roundtrip'):
                 assert str(gate.get('runId')) == str(run_id)
             if run_attempt is not None:
                 assert str(gate.get('runId')) == str(run_id) and str(gate.get('runAttempt')) == str(run_attempt)
             report_parent = PurePosixPath(gate_entries[0].filename).parent
+            if phase == 'm6-posix-roundtrip':
+                # Keep the runner's own result; importing does not re-adjudicate
+                # its stage assertions or infer PASS from a preparation report.
+                assert gate.get('result') in ('PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP', 'FAIL', 'RUNNING')
+                assert isinstance(gate.get('stages'), list)
+                gate = {**gate, 'status': gate['result'], 'checks': []}
         elif phase == 'm5-environment':
             capabilities = [e for e in entries if PurePosixPath(e.filename).name == 'capabilities.json']
             assert len(capabilities) == 1, 'One identified capability report required'
@@ -166,6 +172,13 @@ for artifact in receipt['artifacts']:
                      'baselineBuildStatus': report('baseline/baseline-build.json' if phase == 'm6-roundtrip' else 'baseline-build.json').get('status'),
                      'scope': 'Same-job Windows application/data roundtrip, excluding installer semver acceptance' if phase == 'm6-roundtrip'
                               else 'Same-job genuine native Mac A preparation only; no POSIX roundtrip or release acceptance'}
+    if phase == 'm6-posix-roundtrip':
+        raw = report('roundtrip.json')
+        row['m6'] = {'compatibilityResult': raw.get('result', 'NOT_EXECUTED'),
+                     'stages': [{'name': value.get('name'), 'result': value.get('result')} for value in raw.get('stages', [])],
+                     'cleanupErrors': raw.get('cleanupErrors'),
+                     'installerSemverUpgradeTested': raw.get('installerSemverUpgradeTested'),
+                     'scope': 'Same-job native Mac application/data A-B-A-B; import and source binding do not replace review of raw stage assertions'}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)

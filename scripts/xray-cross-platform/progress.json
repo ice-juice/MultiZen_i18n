@@ -55,12 +55,13 @@
     },
     {
       "id": "M4",
-      "status": "in_progress",
+      "status": "complete",
       "dependsOn": [
         "M3"
       ],
-      "gatePassed": false,
-      "work": "Unified development and packaging entries; final signatures and artifact acceptance pending"
+      "gatePassed": true,
+      "work": "Native Mac ARM64 product candidate, complete Windows regression, controlled signatures and actual DMG/ZIP/NSIS installation accepted; macOS 13 and M6 remain separate",
+      "evidence": "m4/RESULTS.md"
     },
     {
       "id": "M5",
@@ -71,7 +72,7 @@
     },
     {
       "id": "M6",
-      "status": "preparation",
+      "status": "in_progress",
       "dependsOn": [
         "M4",
         "M5"
@@ -204,7 +205,7 @@
     "regressionReason": "Native five-platform regression after bounded public snapshot/title reads; full product and compatibility gates remain independent"
   },
   "m4": {
-    "status": "NATIVE_PRODUCT_GATES_PASSED_PACKAGING_RUNNER_RETRY_PENDING",
+    "status": "PASS_CURRENT_NATIVE_PRODUCT_AND_PACKAGING_SCOPE",
     "packagingMechanisms": {
       "firstRunId": 47036489815,
       "firstCiCommit": "75ff0b12edbab359d3b58c4a3b9312408b2561335be97b6815ef26f1def2ded5",
@@ -219,17 +220,19 @@
       "runId": 47037806063,
       "ciCommit": "56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9",
       "sourceBinding": "evidence/m4/packaging-ci-runs/47037806063/source-binding-review.json",
-      "revalidateFinalEntryRequired": true,
+      "revalidateFinalEntryRequired": false,
       "latestAttempt": {
         "runId": 47119070293,
         "ciCommit": "338531f9f2a33bb3a3b617b84f7f8302375138966e4e3cd6f070946e6b66eda6",
         "windows": "PASS_M4_PACKAGING_MECHANISMS",
-        "macArm64": "NOT_EXECUTED_GITHUB_HOSTED_RUNNER_CAPACITY_FAILURE",
+        "macArm64": "PASS_M4_PACKAGING_MECHANISMS_ATTEMPT_2",
         "evidence": "evidence/m4/packaging-ci-runs/47119070293/verified-downloads.json",
         "sourceBinding": "evidence/m4/packaging-ci-runs/47119070293/source-binding-review.json",
         "sameCommitFailedJobRerun": {
           "attempt": 2,
-          "status": "IN_PROGRESS"
+          "status": "PASS",
+          "evidence": "evidence/m4/packaging-ci-runs/47119070293-attempt-2/verified-downloads.json",
+          "sourceBinding": "evidence/m4/packaging-ci-runs/47119070293-attempt-2/source-binding-review.json"
         }
       }
     },
@@ -302,10 +305,21 @@
     "macProductGatePassed": true,
     "windowsProductGatePassed": true,
     "macArm64ProductGatePassed": true,
-    "macIntelProductGatePassed": true
+    "macIntelProductGatePassed": true,
+    "latestNativeProductRegression": {
+      "runId": 47142913114,
+      "ciCommit": "0bd81e350a22f895d8d4e799860b51612eab3cbcb9b35f272dfd9b1c84aac512",
+      "status": "PASS_ALL_THREE_TARGETS_ATTEMPT_1",
+      "evidence": "evidence/m4/product-ci-runs/47142913114/verified-downloads.json",
+      "sourceBinding": "evidence/m4/product-ci-runs/47142913114/source-binding-review.json",
+      "aggregateChecksPerTarget": 14,
+      "ordinaryChecksPerTarget": 22,
+      "sharedChecksPerTarget": 9,
+      "cleanupErrors": []
+    }
   },
   "m5": {
-    "status": "PASS_BOTH_NATIVE_UNPACKED_GATES_APPIMAGE_CLEANUP_AND_POLICY_REPAIR",
+    "status": "PASS_UNPACKED_AND_REAL_APPIMAGE_SMOKE_DUAL_NATIVE_PENDING",
     "nativeProductGatePassed": false,
     "linuxPlan": "m5/linux/README.md",
     "readOnlyProbe": {
@@ -320,6 +334,29 @@
     },
     "intelProductEvidence": "evidence/m4/product-ci-runs/47119070198-attempt-2/verified-downloads.json",
     "nativeProductAttempt": {
+      "previousRunId": 47127925270,
+      "runId": 47140704475,
+      "ciCommit": "b9523a83ad4380d1e6562d224b4fa8dddf66fc7f16c392c64b894e293afc09d3",
+      "status": "PASS_BOTH_NATIVE_UNPACKED_AND_MOUNTED_SMOKE",
+      "evidence": "evidence/m5/product-ci-runs/47140704475/verified-downloads.json",
+      "sourceBinding": "evidence/m5/product-ci-runs/47140704475/source-binding-review.json",
+      "bothTargets": {
+        "unpackedGates": 14,
+        "ordinaryChecks": 22,
+        "sharedChecks": 9,
+        "actualAppImageMountAndPayload": "PASS",
+        "actualAppRunColdStart": "PASS",
+        "normalOwnedFuseUnmount": "PASS_NO_FORCE_OR_LAZY",
+        "cleanupErrors": []
+      },
+      "linuxArm64MountedPolicy": "PASS_MOUNTED_ELECTRON_POLICY_LIFECYCLE",
+      "mountedOrdinarySharedMatrices": false,
+      "appImageAcceptance": false,
+      "nativeProductGatePassed": false
+    },
+    "intelProductGatePassed": true,
+    "nativeUnpackedGatePassed": true,
+    "priorFailedAppImageAttempt": {
       "previousRunId": 47119070259,
       "runId": 47127925270,
       "ciCommit": "b56c343151d41a566f5aac0792c2a79f43b76aa61ce8f666633597062ced963a",
@@ -338,8 +375,19 @@
       "appImageAcceptance": false,
       "nativeProductGatePassed": false
     },
-    "intelProductGatePassed": true,
-    "nativeUnpackedGatePassed": true
+    "mountedDualCandidate": {
+      "implementationCommit": "9fe5d9f4f7a614c87dec1c446d532680f49f137f",
+      "ciCommit": "b25e750a4c5885e3b8b33f6272119ed3da22451f46e8fa7cadb13f32c12d4f0a",
+      "runId": 47149816497,
+      "status": "ARM_PASS_X64_FAILURE_PENDING_REVIEW",
+      "sourceFiles": 19,
+      "localPythonPassed": 123,
+      "localPythonSkipped": 1,
+      "localNodePassed": 15,
+      "localNodeSkipped": 2,
+      "arm64Evidence": "evidence/m5/product-ci-runs/47149816497/verified-downloads.json",
+      "arm64SourceBinding": "evidence/m5/product-ci-runs/47149816497/source-binding-review.json"
+    }
   },
   "minimumOperatingSystemDecision": {
     "macOS": "13 remains the target; pending real-machine runtime validation",
@@ -367,47 +415,85 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "BASELINE_PREPARATION_FIX_READY_NATIVE_COMPATIBILITY_NOT_EXECUTED",
+    "status": "WINDOWS_A_B_A_PASS_MAC_A_READY_POSIX_AND_DISABLED_IN_PROGRESS",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
     "installerVersionAcceptance": false,
     "minimumMacOS13": "DEFERRED_BY_USER_FOR_REAL_MACHINE_VALIDATION",
     "baselinePreparation": {
-      "runId": 47127925255,
-      "ciCommit": "b56c343151d41a566f5aac0792c2a79f43b76aa61ce8f666633597062ced963a",
-      "status": "FAIL_ORIGINAL_PACKAGE_RESOURCE_COPY_EBUSY",
-      "evidence": "evidence/m6/baseline-ci-runs/47127925255/verified-downloads.json",
-      "sourceBinding": "evidence/m6/baseline-ci-runs/47127925255/source-binding-review.json",
-      "fix": "Investigating duplicate old-builder extraResources copy to the same destination; no baseline source/config change or package retry applied",
+      "runId": 47132627806,
+      "ciCommit": "bdaee32341fc60d9dd75b9ed5553635f913fae4f6441560109469d469f77f1e1",
+      "status": "PASS_BASELINE_SOURCE_PACKAGE_PREPARATION",
+      "evidence": "evidence/m6/baseline-ci-runs/47132627806/verified-downloads.json",
+      "sourceBinding": "evidence/m6/baseline-ci-runs/47132627806/source-binding-review.json",
+      "fix": "Only original package-stage child serializes filesystem copies; old source/config/lock unchanged",
       "localRegression": "m6/compatibility/evidence/local/temp-alias-regression.json",
       "localTestsPassed": 18,
       "nativeBaselineBuildExecuted": true,
-      "previousRunId": 47119070217,
-      "nativePureTestsPassed": 18,
-      "baselinePackagePrepared": false,
+      "previousRunId": 47127925255,
+      "nativePureTestsPassed": 19,
+      "baselinePackagePrepared": true,
       "pathBudgets": {
         "beforeNative": 240,
         "beforeStage": 240,
         "limit": 240
       },
       "completed": [
-        "genuine source export",
-        "locked dependencies",
-        "private Electron",
-        "native Node SQLite",
-        "original Xray preparation",
-        "original application build"
-      ]
+        "all eight genuine baseline build stages",
+        "all six preparation gates"
+      ],
+      "packageStageFsWorkerPoolSize": 1,
+      "baselineMainMatchesHistorical": true,
+      "compatibilityResult": "NOT_EXECUTED"
+    },
+    "windowsRoundtrip": {
+      "runId": 47142913114,
+      "ciCommit": "0bd81e350a22f895d8d4e799860b51612eab3cbcb9b35f272dfd9b1c84aac512",
+      "status": "PASS_APPLICATION_PACKAGE_ROUNDTRIP",
+      "evidence": "evidence/m6/roundtrip-ci-runs/47142913114/verified-downloads.json",
+      "sourceBinding": "evidence/m6/roundtrip-ci-runs/47142913114/source-binding-review.json",
+      "stages": 3,
+      "authenticatedRouteRequests": 12,
+      "sameVersionString": true,
+      "installerSemverUpgradeTested": false
+    },
+    "macBaselinePreparation": {
+      "runId": 47142913114,
+      "ciCommit": "0bd81e350a22f895d8d4e799860b51612eab3cbcb9b35f272dfd9b1c84aac512",
+      "status": "PASS_BOTH_NATIVE_MAC_GENUINE_A_PREPARATION",
+      "platforms": [
+        "darwin-arm64",
+        "darwin-x64"
+      ],
+      "evidence": "evidence/m6/mac-baseline-ci-runs/47142913114/verified-downloads.json",
+      "sourceBinding": "evidence/m6/mac-baseline-ci-runs/47142913114/source-binding-review.json",
+      "compatibilityResult": "NOT_EXECUTED",
+      "trust": "AD_HOC_ONLY"
+    },
+    "macRoundtripCandidate": {
+      "implementationCommit": "e3072bff269fc4c8b94a2e0d8c87b49f2567b982",
+      "ciCommit": "c5a75471c34ba8676cdbc670ab7a20672a39d1158e6ff6244519cb739bdde287",
+      "status": "NATIVE_QUEUED_NOT_ACCEPTED",
+      "stages": [
+        "A",
+        "B",
+        "A",
+        "B"
+      ],
+      "localContractTestsPassed": 6,
+      "localReadOnlySqliteTestsPassed": 4,
+      "scope": "Same account, original encrypted credentials, public IPC and owned cleanup; no installer semver or macOS13 acceptance",
+      "runId": 47151034795
     }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "b56c343151d41a566f5aac0792c2a79f43b76aa61ce8f666633597062ced963a",
-    "implementationSourceCommit": "483f87cd02f3bf7b66b9748b4ec56e607bc966c7",
+    "ciCommit": "c5a75471c34ba8676cdbc670ab7a20672a39d1158e6ff6244519cb739bdde287",
+    "implementationSourceCommit": "e3072bff269fc4c8b94a2e0d8c87b49f2567b982",
+    "scope": "Mac four-stage application roundtrip added; mounted Linux run47149816497 remains bound to preceding b25e750 commit; no acceptance transferred between commits",
     "runs": {
-      "linuxProduct": 47127925270,
-      "baselinePreparation": 47127925255
-    },
-    "scope": "Only narrow role observer and baseline payload projection corrections; mounted dual-browser WIP not published"
+      "macWindowsProduct": 47151034795,
+      "baselinePreparation": 47151034837
+    }
   }
 }
