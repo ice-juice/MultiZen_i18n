@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { DESKTOP_ROOT, PROJECT_ROOT, safePath, sha256, verifyDirectory } from './assets.mjs';
 import { buildFailure, checkedCommand, nativeTarget, prepareRuntime } from './runtime-preparation.mjs';
+import { executeBounded } from './build-support.mjs';
 
 export function entryOptions(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -34,14 +35,22 @@ async function runNode(script, args, env) {
   });
 }
 async function stageApplication(runRoot) {
-  const app = join(runRoot, 'app'), nativeFiles = [], sourceModules = join(DESKTOP_ROOT, 'node_modules');
+  const app = join(runRoot, 'app'), sourceModules = join(DESKTOP_ROOT, 'node_modules');
+  const nativeFiles = await nativeWorkspaceSnapshot(process.platform === 'win32');
   await mkdir(app);
   const metadata = JSON.parse(await readFile(join(DESKTOP_ROOT, 'package.json'), 'utf8'));
   metadata.dependencies = Object.fromEntries(Object.entries(metadata.dependencies ?? {}).filter(([name]) => !name.startsWith('@multizen/')));
   delete metadata.devDependencies; delete metadata.scripts;
   await writeFile(join(app, 'package.json'), `${JSON.stringify(metadata, null, 2)}\n`, { flag: 'wx' });
   await cp(join(DESKTOP_ROOT, 'out'), join(app, 'out'), { recursive: true, errorOnExist: true, force: false });
-  await cp(sourceModules, join(app, 'node_modules'), { recursive: true, dereference: true, errorOnExist: true, force: false,
+  if (process.platform === 'win32') {
+    const copied = await executeBounded(join(process.env.SystemRoot ?? 'C:/Windows', 'System32/robocopy.exe'),
+      [sourceModules, join(app, 'node_modules'), '/E', '/XJ', '/MT:16', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/XD', '@multizen', '.bin', '.cache'],
+      { timeout: 600000, maxOutputBytes: 256 * 1024 });
+    await writeFile(join(runRoot, 'dependency-copy.json'), `${JSON.stringify({ tool: 'robocopy', exitCode: copied.code, timedOut: copied.timedOut, closeConfirmed: copied.closeConfirmed,
+      scope: 'Copies only into this new isolated app; excludes junctions, workspace packages and command links' }, null, 2)}\n`, { flag: 'wx' });
+    if (copied.timedOut || copied.overflow || !copied.closeConfirmed || copied.code === null || copied.code < 0 || copied.code >= 8) throw buildFailure('XRAY_DEPENDENCY_COPY_FAILED');
+  } else await cp(sourceModules, join(app, 'node_modules'), { recursive: true, dereference: true, errorOnExist: true, force: false,
     filter: async source => {
       const parts = relative(sourceModules, source).split(sep);
       if (parts.some(part => ['@multizen', '.bin', '.cache'].includes(part))) return false;
@@ -50,19 +59,23 @@ async function stageApplication(runRoot) {
         const canonical = await realpath(source), suffix = relative(PROJECT_ROOT, canonical);
         if (isAbsolute(suffix) || suffix === '..' || suffix.startsWith(`..${sep}`)) throw buildFailure('XRAY_DEPENDENCY_LINK_EXTERNAL');
       }
-      if (source.endsWith('.node') && stat.isFile()) nativeFiles.push({ path: source, sha256: sha256(await readFile(source)) });
       return true;
     } });
   return { app, nativeFiles };
 }
-async function assertNativeWorkspaceUnchanged(expected) {
+async function nativeWorkspaceSnapshot(rejectLinks = false) {
   const source = join(DESKTOP_ROOT, 'node_modules'), actual = [];
   for (const entry of await readdir(source, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.node')) continue;
     const path = join(entry.parentPath ?? entry.path, entry.name);
     if (relative(source, path).split(sep).some(part => ['@multizen', '.bin', '.cache'].includes(part))) continue;
+    if (entry.isSymbolicLink() && rejectLinks) throw buildFailure('XRAY_DEPENDENCY_LINK_UNSUPPORTED');
+    if (!entry.isFile() || !entry.name.endsWith('.node')) continue;
     actual.push({ path, sha256: sha256(await readFile(path)) });
   }
+  return actual;
+}
+async function assertNativeWorkspaceUnchanged(expected) {
+  const actual = await nativeWorkspaceSnapshot();
   const sorted = values => JSON.stringify(values.sort((a, b) => a.path.localeCompare(b.path)));
   if (sorted(actual) !== sorted(expected)) throw buildFailure('XRAY_WORKSPACE_NATIVE_CHANGED');
 }
@@ -74,7 +87,7 @@ export async function launchDevelopment({ command, prepared, environment, script
 export async function runEntry(argv) {
   const options = entryOptions(argv), runId = `entry-${randomUUID()}`, runRoot = join(DESKTOP_ROOT, 'release/xray-staging', runId);
   const stage = join(runRoot, options.target);
-  const env = { ...process.env, PATH: `${dirname(process.execPath)}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}` };
+  const env = { ...process.env, USE_HARD_LINKS: 'false', PATH: `${dirname(process.execPath)}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH ?? ''}` };
   delete env.MULTIZEN_XRAY_PREPARED_DIRECTORY;
   if (options.command === 'dev' || options.command === 'preview') {
     const prepared = await prepareRuntime({ target: options.target, stage, offline: options.offline });
