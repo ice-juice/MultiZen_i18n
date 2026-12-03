@@ -36,8 +36,8 @@ jobs:
   product:
     name: PRODUCT ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    # Mac adds genuine old-source build, independent signing and native ABI checks.
-    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 45 || 90 }}
+    # Mac adds genuine A preparation plus a bounded 25-minute four-stage roundtrip.
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 45 || 115 }}
     strategy:
       fail-fast: false
       matrix:
@@ -196,5 +196,30 @@ jobs:
           name: xray-m6-mac-baseline-${{ matrix.platform }}-${{ github.run_attempt }}
           path: scripts/xray-cross-platform/m6/compatibility/posix/.runtime/ci-upload/${{ matrix.platform }}/
           include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check native Mac four-stage compatibility contracts
+        id: mac_roundtrip_test
+        if: ${{ startsWith(matrix.platform, 'darwin-') && success() && steps.mac_a_gate.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          node --test scripts/xray-cross-platform/m6/compatibility/posix/roundtrip-contract.test.mjs
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/compatibility/posix/test_ciphertext.py
+      - name: Run genuine Mac A B A B with one account and preserved credentials
+        id: mac_roundtrip
+        if: ${{ startsWith(matrix.platform, 'darwin-') && success() && steps.mac_a_gate.outcome == 'success' }}
+        timeout-minutes: 25
+        run: >-
+          node scripts/xray-cross-platform/m6/compatibility/posix/run-macos-roundtrip.mjs
+          --output scripts/xray-cross-platform/m6/compatibility/posix/evidence/roundtrip/${{ matrix.platform }}/roundtrip.json
+      - name: Upload bounded Mac four-stage reports including failure evidence
+        if: ${{ !cancelled() && startsWith(matrix.platform, 'darwin-') && steps.mac_roundtrip.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-posix-roundtrip-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/roundtrip/${{ matrix.platform }}/roundtrip.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/roundtrip/${{ matrix.platform }}/environment.json
           if-no-files-found: error
           retention-days: 14
