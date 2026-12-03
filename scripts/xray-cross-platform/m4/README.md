@@ -2,7 +2,7 @@
 
 Status: in progress. The package/signature mechanism gate has passed on macOS arm64 and Windows x64. This is separate from the complete product gate: actual browsers, installed artifacts, minimum OS and upgrade/rollback remain required.
 
-Latest actual product evidence: [run 47078653445 review](review-47078653445.md). Both native Macs passed installation cold-start checks, all six package-runtime rejections and the shared nine-check matrix; ordinary validation completed twenty checks before failing the Camoufox network-error observation. Windows reached real ZIP extraction and rejected Unicode entry names. Neither result completes M4. The five-target M3 regression passed run 47071439406; it does not replace installed product acceptance. [The previous product review](review-47065343804.md) is preserved separately.
+Latest actual product evidence: [run 47086368096 review](review-47086368096.md). Both native Mac architectures passed all fourteen aggregate gates, including ordinary 22, shared 9, real DMG/ZIP installation and final preservation. Windows remains blocked in archive regression before product and NSIS execution, so M4 is still in progress. The five-target M3 regression passed run 47086367993 on the same candidate. macOS 13 is explicitly deferred for later real-machine verification. [The prior failed product review](review-47078653445.md) is preserved separately.
 
 ## Package/signature mechanism
 

@@ -1,6 +1,6 @@
 # M5 Linux unpacked product validation
 
-首轮候选接口已实现，原生完整产品验收待执行。只读环境报告 `47062599539` 已分别证明：Ubuntu 24.04 ARM64 的受限 AppArmor 路线具备生命周期测试前提；Ubuntu 22.04 x64 当前无需该 profile。x64 在本轮产品 job 中仍须实际创建并退出一个非特权 user namespace，不能把 sysctl 观察当作可运行证明。
+首轮原生产品验证已执行但尚未通过，见 [47086368145 评审](review-47086368145.md)。两架构的构建、实际加密存储/SQLite、启动、组件、进程故障和负向包矩阵均通过；Ubuntu 22.04 x64 也实际完成了非特权 user namespace 创建/退出。浏览器矩阵在准备阶段发现两份官方 CloakBrowser 档案均未分发 SUID helper，正在修正原版资产缺省与文件损坏的区分，尚无真实浏览器沙箱通过结论。Ubuntu 24.04 ARM64 的 scoped AppArmor 生命周期仍待运行。不能把已有前提或 sysctl 观察替代完整原生验收。
 
 独立 `.github/workflows/xray-linux-product.yml` 使用与 M0 相同的两个原生 runner。只有该明确的 GitHub-hosted 临时 job 安装系统依赖、配置精确 SUID helper，并在 ARM64 普通/共享矩阵的单轮缓存中管理 AppArmor profile；本机逻辑检查不执行这些动作。AppImage 挂载/安装是后续独立工作，不属于此门禁。
 

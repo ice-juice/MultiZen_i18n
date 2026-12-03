@@ -51,7 +51,7 @@
       ],
       "gatePassed": true,
       "work": "Runtime adapter integration and platform-aware UI; five native targets accepted",
-      "evidence": "evidence/m3/ci-runs/47071439406/verified-downloads.json"
+      "evidence": "evidence/m3/ci-runs/47086367993/verified-downloads.json"
     },
     {
       "id": "M4",
@@ -71,7 +71,7 @@
     },
     {
       "id": "M6",
-      "status": "not_started",
+      "status": "preparation",
       "dependsOn": [
         "M4",
         "M5"
@@ -186,7 +186,7 @@
   },
   "m3": {
     "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
-    "ciCommit": "aa4ea17644583360e2009f661c9d6fe0daf782bc4962493f193b835b1fb5e8e1",
+    "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
     "windowsNetworkPassed": 170,
     "windowsPlatformSkips": 6,
     "windowsAutomationNetworkPassed": 18,
@@ -195,13 +195,13 @@
     "windowsRealProtocolPassed": 55,
     "nativeFiveTargetGatePassed": true,
     "productAccepted": false,
-    "runId": 47071439406,
-    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47071439406",
-    "evidence": "evidence/m3/ci-runs/47071439406/verified-downloads.json",
-    "sourceBinding": "evidence/m3/ci-runs/47071439406/source-binding-review.json",
-    "previousRunId": 47033572392,
+    "runId": 47086367993,
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47086367993",
+    "evidence": "evidence/m3/ci-runs/47086367993/verified-downloads.json",
+    "sourceBinding": "evidence/m3/ci-runs/47086367993/source-binding-review.json",
+    "previousRunId": 47071439406,
     "posixNetworkPassed": 176,
-    "regressionReason": "Asset validation precedes unchanged encryption preflight; stop-time reset requires confirmed closure and exclusive port rebind"
+    "regressionReason": "Native regression after read-only snapshot document metadata and Windows ZIP reader changes; product acceptance remains independent"
   },
   "m4": {
     "status": "IN_PROGRESS",
@@ -225,31 +225,43 @@
     "windowsElectronComponentChecks": 7,
     "productGatePassed": false,
     "actualProductCi": {
-      "runId": 47078653445,
-      "ciCommit": "17feab0e0d9c1a75b7c30980106eec87dbb967c188c430b15e57146a3dd994f7",
-      "status": "FAIL_WINDOWS_ZIP_INTERNAL_UNICODE_AND_MAC_ERROR_DOCUMENT_OBSERVATION",
-      "evidence": "evidence/m4/product-ci-runs/47078653445/verified-downloads.json",
-      "sourceBinding": "evidence/m4/product-ci-runs/47078653445/source-binding-review.json",
+      "runId": 47086368096,
+      "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
+      "status": "PASS_BOTH_NATIVE_MAC_PRODUCT_GATES_WINDOWS_EXTRACTION_PRECHECK_FAILED",
+      "evidence": "evidence/m4/product-ci-runs/47086368096/verified-downloads.json",
+      "sourceBinding": "evidence/m4/product-ci-runs/47086368096/source-binding-review.json",
       "macSmokeChecks": 3,
       "macComponentChecks": 7,
       "macReadyFaultChecks": 5,
-      "macDmgZipDirectoryInstallation": "PASS_PRE_MATRIX_ONLY_POST_MATRIX_GATE_PENDING",
+      "macDmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
       "macFreshEngines": "PASS",
       "macSharedChecks": 9,
-      "macOrdinaryChecksBeforeFailure": 20,
       "macPackageNegatives": "PASS_1_BASELINE_AND_6_RUNTIME_REJECTIONS",
       "windowsProductExecuted": false,
-      "previousRunId": 47065343804,
-      "windowsFailure": "Native ZIP reader rejects internal Unicode names; production extraction now reached by the test, product build not executed",
-      "macOrdinaryFailure": "Both native Macs observe exact target URL and Problem loading page but zero snapshot extraction failures; no internal network-error classification is exposed by read-only extract",
+      "previousRunId": 47078653445,
+      "windowsFailure": "TGZ Unicode extraction fails in native tar; output-conflict ZIP test remains pending under extract-zip private yauzl 2.10.0",
       "macIntel": {
+        "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
         "smokeChecks": 3,
         "componentChecks": 7,
         "readyFaultChecks": 5,
         "packageRuntimeRejections": 6,
         "sharedChecks": 9,
-        "ordinaryChecksBeforeFailure": 20,
-        "dmgZipDirectoryInstallation": "PASS_PRE_MATRIX_ONLY_POST_MATRIX_PENDING"
+        "ordinaryChecks": 22,
+        "dmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
+        "osRelease": "24.6.0"
+      },
+      "macOrdinaryChecks": 22,
+      "macArm64": {
+        "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+        "smokeChecks": 3,
+        "componentChecks": 7,
+        "readyFaultChecks": 5,
+        "packageRuntimeRejections": 6,
+        "sharedChecks": 9,
+        "ordinaryChecks": 22,
+        "dmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
+        "osRelease": "25.6.0"
       }
     },
     "windowsProductMatrix": {
@@ -258,23 +270,48 @@
       "preparationExceeded900SecondBudget": true,
       "positiveChecksBeforeFailure": 6,
       "fix": "OS direct-child identity observation; targeted diagnostic passed, full CI pending"
-    }
+    },
+    "macProductGatePassed": true
   },
   "m5": {
-    "status": "LINUX_PRODUCT_INTEGRATION_IN_PROGRESS",
+    "status": "NATIVE_PRODUCT_FIRST_RUN_FIXING_UPSTREAM_HELPER_CONTRACT",
     "nativeProductGatePassed": false,
     "linuxPlan": "m5/linux/README.md",
     "readOnlyProbe": {
-      "runId": 47062599539,
-      "ciCommit": "621080ebbf1da4c3cc13354a5783f63974ad70ffa5bcf0aba316aba4fa17d35d",
+      "runId": 47086367998,
+      "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
       "status": "READ_ONLY_PROBE_COMPLETE_NO_PRODUCT_ACCEPTANCE",
-      "evidence": "evidence/m5/environment-ci-runs/47062599539/verified-downloads.json",
-      "sourceBinding": "evidence/m5/environment-ci-runs/47062599539/source-binding-review.json",
+      "evidence": "evidence/m5/environment-ci-runs/47086367998/verified-downloads.json",
+      "sourceBinding": "evidence/m5/environment-ci-runs/47086367998/source-binding-review.json",
       "linuxArm64": "PASS_READ_ONLY_ENVIRONMENT_CAPABILITIES; scoped AppArmor lifecycle ready but untested",
       "linuxX64": "AppArmor4-only capability blockers; checkpoint not required under recorded policy; actual userns remains untested",
       "nativeProductLaunched": false
     },
-    "intelProductEvidence": "evidence/m4/product-ci-runs/47078653445/verified-downloads.json"
+    "intelProductEvidence": "evidence/m4/product-ci-runs/47086368096/verified-downloads.json",
+    "nativeProductAttempt": {
+      "runId": 47086368145,
+      "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
+      "status": "FAIL_CLOAKBROWSER_UPSTREAM_HAS_NO_SUID_HELPER",
+      "evidence": "evidence/m5/product-ci-runs/47086368145/verified-downloads.json",
+      "sourceBinding": "evidence/m5/product-ci-runs/47086368145/source-binding-review.json",
+      "bothTargets": {
+        "build": "PASS",
+        "privateStorageAndSqlite": "PASS",
+        "smokeChecks": 3,
+        "componentChecks": 7,
+        "readyFaultChecks": 4,
+        "invalidPackageCases": "PASS_BASELINE_AND_SIX_REJECTIONS",
+        "freshEngines": "PASS",
+        "ordinaryAndShared": "STOPPED_BEFORE_LAUNCH_AT_COPIED_CHROMIUM_HELPER",
+        "keyringStopped": true,
+        "keyringForced": false
+      },
+      "linuxX64RealUnprivilegedUserns": "PASS",
+      "linuxArm64AppArmorLifecycle": "NOT_ENTERED",
+      "realBrowserSandbox": "NOT_ACCEPTED",
+      "appImageAcceptance": false
+    },
+    "intelProductGatePassed": true
   },
   "minimumOperatingSystemDecision": {
     "macOS": "13 remains the target; pending real-machine runtime validation",
@@ -286,5 +323,26 @@
     ],
     "source": "https://github.com/actions/runner-images",
     "scope": "Current hosted CI validates only its recorded native systems; it does not redefine or prove the macOS 13 baseline"
+  },
+  "validationCandidate": {
+    "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
+    "implementationCommit": "4542af46dca7b3e90a70d539b67d63784644af68",
+    "runs": {
+      "m1": 47086367987,
+      "m3": 47086367993,
+      "packagingMechanisms": 47086368079,
+      "macWindowsProduct": 47086368096,
+      "linuxUnpackedProduct": 47086368145,
+      "linuxEnvironment": 47086367998
+    },
+    "scope": "Validation branch only; no main merge, release or version tag"
+  },
+  "m6": {
+    "status": "COMPATIBILITY_HARNESS_IMPLEMENTATION_NATIVE_NOT_EXECUTED",
+    "contract": "m6/compatibility/contract.json",
+    "sourceAudit": "m6/compatibility/source-audit.json",
+    "runtimeAcceptance": false,
+    "installerVersionAcceptance": false,
+    "minimumMacOS13": "DEFERRED_BY_USER_FOR_REAL_MACHINE_VALIDATION"
   }
 }

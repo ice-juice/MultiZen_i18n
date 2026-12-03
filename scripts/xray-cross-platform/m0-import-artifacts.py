@@ -33,7 +33,7 @@ for artifact in receipt['artifacts']:
     assert platform in allowed and platform not in seen
     assert re.fullmatch('[0-9a-f]{64}', expected)
     seen.add(platform)
-    prefix = 'xray-linux-environment' if phase == 'm5-environment' else f'xray-{phase}'
+    prefix = {'m5-environment': 'xray-linux-environment', 'm5-product': 'xray-m5-unpacked'}.get(phase, f'xray-{phase}')
     matches = [p for p in args.downloads.glob(f'{prefix}-{platform}-*.zip')
                if p.is_file() and p.stat().st_size < 50_000_000
                and hashlib.sha256(p.read_bytes()).hexdigest() == expected]
@@ -54,7 +54,8 @@ for artifact in receipt['artifacts']:
             # Never overwrite a different preexisting extraction.
             if resolved.is_file():
                 assert resolved.read_bytes() == bundle.read(entry)
-        gate_entries = [e for e in entries if PurePosixPath(e.filename).name == 'gate.json']
+        gate_name = 'm5-gate.json' if phase == 'm5-product' else 'gate.json'
+        gate_entries = [e for e in entries if PurePosixPath(e.filename).name == gate_name]
         assert len(gate_entries) <= 1
         if gate_entries:
             gate = json.loads(bundle.read(gate_entries[0]))
