@@ -246,7 +246,7 @@ jobs:
         run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs gate
       - name: Collect bounded Windows installer compatibility evidence
         id: m6_windows_installer_collect
-        if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_record.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_record.outcome != 'skipped' }}
         run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs collect
       - name: Upload original Windows installer compatibility reports
         if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_collect.outcome == 'success' }}
