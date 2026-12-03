@@ -69,7 +69,7 @@ def fingerprint(value):
 
 def requirement_status(spec, name):
     if name in ('product', 'installation', 'runtime'): return 'status', spec[name + 'Status']
-    return 'result', spec.get('roundTripResult', 'PASS_APPLICATION_PACKAGE_ROUNDTRIP') if name == 'data-roundtrip' else 'PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP'
+    return 'result', spec.get('roundTripResult', 'PASS_APPLICATION_PACKAGE_ROUNDTRIP') if name == 'data-roundtrip' else spec.get('disabledResult', 'PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP')
 
 
 def native_job_name(target):
@@ -175,13 +175,13 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
              and a_commit != b_commit == receipt['candidate']['sourceCommit']
              and b['package']['version'] == receipt['candidate']['version'], 'GENUINE_DISTINCT_BASELINE_REQUIRED')
         for key, value in receipt['subject'].items():
-            need(b['package'].get('manifestSha256' if key == 'runtimeManifestSha256' else key) == value, 'COMPATIBILITY_CANDIDATE_DIFFERS')
+            need(b['package'].get('manifestSha256' if key == 'runtimeManifestSha256' and receipt['platformKey'] == 'win32-x64' else key) == value, 'COMPATIBILITY_CANDIDATE_DIFFERS')
     if name == 'platform-disabled':
         preparation = referenced(root, proof['preparationReport']); disabled_source = preparation['source']
         need(proof['scenario'] == 'B-D-B' and raw.get('databaseEditedByHarness') is False and raw.get('secretEditingCalled') is False
              and raw.get('environmentOverrideUsed', False) is False
              and raw.get('dataReusedWithoutReset') is True and raw.get('sourceGuardsVerified') is True
-             and disabled_source['status'] == 'PASS_DECLARED_DISABLED_SOURCE' and disabled_source['baseCommit'] == disabled_source['soleParent'] == receipt['candidate']['sourceCommit']
+             and disabled_source['status'] == spec.get('disabledSourceStatus', 'PASS_DECLARED_DISABLED_SOURCE') and disabled_source['baseCommit'] == disabled_source['soleParent'] == receipt['candidate']['sourceCommit']
              and disabled_source['disabledCommit'] == raw['disabledCommit'] != disabled_source['baseCommit']
              and disabled_source['policy']['path'] == 'apps/desktop/src/main/xray/XrayReleasePolicy.ts'
              and disabled_source['policy']['disabledPlatforms'] == [receipt['platformKey']]
@@ -190,7 +190,7 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
              and [row['packageRole'] for row in raw['stages']] == ['B', 'D', 'B']
              and raw['stages'][0]['package'] == raw['stages'][2]['package'], 'COMPLETE_DISABLED_CYCLE_REQUIRED')
         for key, value in receipt['subject'].items():
-            need(raw['inputs']['B']['package'].get('manifestSha256' if key == 'runtimeManifestSha256' else key) == value, 'DISABLED_CYCLE_CANDIDATE_DIFFERS')
+            need(raw['inputs']['B']['package'].get('manifestSha256' if key == 'runtimeManifestSha256' and receipt['platformKey'] == 'win32-x64' else key) == value, 'DISABLED_CYCLE_CANDIDATE_DIFFERS')
     if name in ('data-roundtrip', 'platform-disabled'):
         gate = referenced(root, proof['gateReport'])
         need(gate.get('status', gate.get('result')) == expected and gate.get('sourceCommit') == receipt['candidate']['sourceCommit']
@@ -199,8 +199,12 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
         if source is not None:
             CANONICAL.validate_checkout({'sourceCommit': gate['sourceCommit'], 'platformKey': receipt['platformKey'], 'sourceSha256': gate['sourceSha256']}, source)
         if 'checks' in gate: need(gate['checks'] and all(row['passed'] is True for row in gate['checks']), 'COMPATIBILITY_NATIVE_GATE_FAILED')
-        if receipt['platformKey'] == 'win32-x64':
+        if receipt['platformKey'] == 'win32-x64' or name == 'platform-disabled':
             key = 'roundtripSha256' if name == 'data-roundtrip' else 'runtimeSha256'
+            if name == 'platform-disabled' and receipt['platformKey'].startswith('darwin-'):
+                need(gate.get('kind') == 'M6_SAME_JOB_MAC_DISABLED_POLICY_ROUNDTRIP_GATE'
+                     and gate.get('disabledCommit') == raw['disabledCommit']
+                     and raw.get('cryptoBackendChanged') is False and raw.get('keychainOrAclModified') is False, 'MAC_DISABLED_POLICY_GATE_REQUIRED')
             need(gate[key] == proof['rawReport']['sha256'] and gate['fixtureReclamation']['confirmed'] is True, 'COMPATIBILITY_RAW_HASH_OR_CLEANUP_CHANGED')
         else:
             need(gate == raw and raw.get('dataResetBetweenStages') is False, 'POSIX_SAME_RUN_RAW_REPORT_REQUIRED')
