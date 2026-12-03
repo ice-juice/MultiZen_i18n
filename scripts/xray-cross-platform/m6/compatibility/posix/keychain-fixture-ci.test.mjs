@@ -1,8 +1,9 @@
 /** Recovery I/O is simulated: no process, Keychain or filesystem mutation occurs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { join, relative } from 'node:path';
-import { recoverFixture, recoveryLayout, SOURCES, RECOVERY_TIMEOUT_MS, fixedRecoveryInvocation } from './keychain-fixture-ci.mjs';
+import { join, relative, resolve } from 'node:path';
+import { recoverFixture, recoveryLayout, SOURCES, RECOVERY_TIMEOUT_MS, fixedRecoveryInvocation,
+  inspectInstalledCopies,verifyM4InstalledCopies,verifyM6BPackageEquivalence,admissionStage,freezeFixtureEntry,requireUnchangedEarlySources } from './keychain-fixture-ci.mjs';
 import { digest } from './mac-keychain-compile.mjs';
 import { stable } from './keychain-fixture-contract.mjs';
 
@@ -108,4 +109,67 @@ test('source checks and the fixed recovery command share the absolute 300 second
   const timedOut=harness(),run=timedOut.io.execute;
   timedOut.io.execute=async(command,args,options)=>{if(command===timedOut.paths.python){assert.ok(options.timeout<=RECOVERY_TIMEOUT_MS);throw Error('COMMAND_TIMEOUT');}return run(command,args,options);};
   await assert.rejects(recoverFixture(timedOut.context,timedOut.io),/COMMAND_TIMEOUT/);assert.equal(timedOut.get(timedOut.paths.recovery).status,'FAIL_CLEANUP_UNKNOWN');
+});
+
+function inventoryProof() {
+  const h=harness(),m4Hash='7'.repeat(64),m6Hash='8'.repeat(64),copies={},matrix={},installed={};
+  for(const [kind,phase]of [['dmg','product'],['zip','shared']]) {
+    const bundle=join(h.layout.root,'apps/desktop/release/xray-installation',kind,'MultiZen.app'),executable=join(bundle,'Contents/MacOS/MultiZen');
+    copies[kind]={bundle,executable,inventorySha256:m4Hash,readonly:true,entries:123};matrix[phase]=relative(h.layout.root,executable);
+    installed[kind]={inventorySha256:m4Hash};
+  }
+  const observed={kind:'M6_MAC_DISABLED_INSTALLED_B_INVENTORY',...h.context,copies},selection={executable:matrix.product,inventorySha256:m4Hash},
+    installation={sourceInventorySha256:m4Hash,sourceInventoryEntries:123,installed},
+    packageEvidence={appAsarSha256:'a'.repeat(64),executableSha256:'e'.repeat(64),bundleInventorySha256:m6Hash};
+  return {...h,m4Hash,m6Hash,observed,selection,installation,matrix,packageEvidence};
+}
+test('M4 installed-copy and M6 complete-bundle proofs remain independent when their schemas hash differently',()=>{
+  const h=inventoryProof();assert.notEqual(h.m4Hash,h.m6Hash);
+  const m4=verifyM4InstalledCopies(h.observed,h.context,h.selection,h.installation,h.matrix);
+  const m6=verifyM6BPackageEquivalence({...h.packageEvidence},h.packageEvidence);
+  assert.equal(m4.sourceSha256,h.m4Hash);assert.equal(m6.sourceB,h.m6Hash);assert.equal(m6.installedB,h.m6Hash);
+  assert.notEqual(m4.schema,m6.schema);
+  const mixed=structuredClone(h.observed);mixed.copies.dmg.inventorySha256=h.m6Hash;
+  assert.throws(()=>verifyM4InstalledCopies(mixed,h.context,h.selection,h.installation,h.matrix),/M4_DMG_SAVED_INVENTORY_CHANGED/);
+  assert.throws(()=>verifyM6BPackageEquivalence({...h.packageEvidence,bundleInventorySha256:h.m4Hash},h.packageEvidence),/M6_SOURCE_B_VS_INSTALLED_B_bundleInventorySha256_CHANGED/);
+});
+test('changed M4 bytes, copy identity, readonly state or entry count cannot be dropped during admission',()=>{
+  for(const mutate of [x=>x.copies.zip.inventorySha256='0'.repeat(64),x=>x.copies.dmg.readonly=false,
+    x=>x.copies.dmg.entries--,x=>x.copies.zip.executable=join(x.copies.zip.bundle,'other'),x=>x.runId='another-run']) {
+    const h=inventoryProof(),bad=structuredClone(h.observed);mutate(bad);assert.throws(()=>verifyM4InstalledCopies(bad,h.context,h.selection,h.installation,h.matrix));
+  }
+});
+test('M6 source versus installed B still requires ASAR, executable and every other bundled byte',()=>{
+  const h=inventoryProof();
+  for(const field of ['appAsarSha256','executableSha256','bundleInventorySha256']) {
+    assert.throws(()=>verifyM6BPackageEquivalence({...h.packageEvidence,[field]:'0'.repeat(64)},h.packageEvidence),new RegExp('M6_SOURCE_B_VS_INSTALLED_B_'+field+'_CHANGED'));
+    const missing={...h.packageEvidence};delete missing[field];assert.throws(()=>verifyM6BPackageEquivalence(missing,h.packageEvidence));
+  }
+});
+test('M4 reinspection uses the fixed read-only inspect function without an exclusive D output path',async()=>{
+  const h=inventoryProof(),calls=[];
+  const result=await inspectInstalledCopies('fixed-native-python',async(command,args,options)=>{calls.push({command,args,options});return {code:0,stdout:JSON.stringify(h.observed),stderr:''};});
+  assert.deepEqual(result,h.observed);assert.equal(calls.length,1);assert.equal(calls[0].command,'fixed-native-python');
+  assert.deepEqual(calls[0].args,['-B','-c','import json,runpy,sys; print(json.dumps(runpy.run_path(sys.argv[1])["inspect"]()))',
+    resolve(h.layout.here,'../disabled-macos/installed-inventory.py')]);
+  assert.equal(calls[0].options.timeout,180000);assert.ok(!calls[0].args.includes('--output'));
+  await assert.rejects(inspectInstalledCopies('fixed-native-python',async()=>({code:1,stdout:'',stderr:'M4_INSTALLED_B_READONLY_CHANGED'})),/M4_INSTALLED_COPY_INSPECTION_FAILED:.*READONLY_CHANGED/);
+});
+test('failed admission preserves an exact stage and compared hashes before environment creation',async()=>{
+  const state={steps:[],inventoryBindings:{}},saved=[];
+  await assert.rejects(admissionStage(state,'source-B-versus-installed-B-full-package',async()=>{
+    assert.equal('8'.repeat(64),'7'.repeat(64),'M6_FULL_BUNDLE_CHANGED');
+  },async value=>saved.push(structuredClone(value))),error=>error.admissionStage==='source-B-versus-installed-B-full-package'&&/KEYCHAIN_ADMISSION\[.*\]: M6_FULL_BUNDLE_CHANGED/.test(error.message));
+  assert.deepEqual(saved.map(x=>x.steps[0].status),['RUNNING','FAIL']);assert.match(saved[1].steps[0].error,/88888888/);assert.match(saved[1].steps[0].error,/77777777/);
+  assert.equal(state.currentStage,'source-B-versus-installed-B-full-package');
+});
+test('own Git sources are frozen into the early non-PASS report and must survive later admission',async()=>{
+  const h=harness(),early={status:'ADMITTING',nativeFixtureExecuted:false},snapshots=[];
+  const own=await freezeFixtureEntry(h.context,early,async row=>snapshots.push(structuredClone(row)),async(names,context)=>{
+    assert.deepEqual(context,h.context);assert.deepEqual(names,SOURCES.map(name=>relative(h.layout.root,join(h.layout.here,name)).split('\\').join('/')));
+    return Object.fromEntries(names.map(name=>[name,'f'.repeat(64)]));});
+  assert.equal(snapshots[0].phase,'freeze-fixture-entry-sources');assert.equal(snapshots[1].status,'ADMITTING');assert.equal(snapshots[1].nativeFixtureExecuted,false);
+  assert.deepEqual(snapshots[1].sourceSha256,own);assert.match(snapshots[1].sourceScope,/not yet admitted/);
+  requireUnchangedEarlySources(own,{...own,'another-admitted-source':'a'.repeat(64)});
+  const changed={...own,[Object.keys(own)[0]]:'0'.repeat(64)};assert.throws(()=>requireUnchangedEarlySources(own,changed),/FIXTURE_SOURCE_CHANGED_DURING_ADMISSION/);
 });
