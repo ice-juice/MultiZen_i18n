@@ -57,7 +57,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Keep the native product baseline explicit; macOS 13 remains deferred.
+          - os: macos-15
             platform: darwin-arm64
             machine: arm64
           - os: macos-15-intel
