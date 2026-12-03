@@ -1,3 +1,4 @@
+import type { AppProxyTestResult } from "../../shared/appNetwork";
 import type {
   CatalogProxyInput, CatalogProxySummary, ProxyUsage, ProfileNetwork, NetworkRouteSummary, ProfileNetworkState,
   CreateProfileInput,
@@ -116,7 +117,7 @@ export interface MultizenApi {
     ) => () => void;
   };
   settings: {
-    testProxy: () => Promise<{ latencyMs: number }>;
+    testProxy: () => Promise<AppProxyTestResult>;
     get: () => Promise<AppSettings>;
     update: (patch: Partial<AppSettings>) => Promise<AppSettings>;
   };

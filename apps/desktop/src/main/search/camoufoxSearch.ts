@@ -93,6 +93,24 @@ function validCandidateId(value: unknown): value is string {
   return typeof value === "string" && value.startsWith(CAMOUFOX_SEARCH_PATCH_ID + "-") &&
     /^[a-f0-9]{64}$/.test(value.slice(CAMOUFOX_SEARCH_PATCH_ID.length + 1));
 }
+
+/** The Windows XPCOM glue uses a 260-byte UTF-8 dependentlibs.list buffer,
+ * including its terminating NUL. A Unicode path shorter than MAX_PATH in
+ * characters can still exceed this byte limit before the DLL loader runs. */
+export function assertCamoufoxSearchLaunchPath(executablePath: string): void {
+  if (process.platform === "win32" && Buffer.byteLength(join(dirname(resolve(executablePath)), "dependentlibs.list"), "utf8") >= 260) {
+    throw Object.assign(new Error("SEARCH_CANDIDATE_PATH_TOO_LONG"), { errorCode: "SEARCH_CANDIDATE_PATH_TOO_LONG" });
+  }
+}
+
+/** Keep the complete content digest; the full human/version ID lives in the
+ * authenticated manifest and adoption marker rather than the directory name. */
+export function camoufoxSearchCandidateDirectory(root: string, candidateId: string): string {
+  if (!validCandidateId(candidateId)) throw new Error("SEARCH_ADOPTION_INVALID");
+  const directory = join(resolve(root), candidateId.slice(CAMOUFOX_SEARCH_PATCH_ID.length + 1));
+  ownedChild(root, directory);
+  return directory;
+}
 async function validateCandidate(directory: string, candidateId: string, expectedManifestHash?: string): Promise<CamoufoxSearchCandidate> {
   trace("candidate-validation-start", { candidateId });
   const text = await readFile(join(directory, MANIFEST_FILE), "utf8");
@@ -127,6 +145,47 @@ async function validateCandidate(directory: string, candidateId: string, expecte
   return { executablePath: join(directory, "camoufox.exe"), candidateId, manifest: actual, manifestHash };
 }
 
+async function publishCandidate(staging: string, destination: string, candidateId: string, manifestHash: string): Promise<CamoufoxSearchCandidate> {
+  try {
+    await rename(staging, destination);
+    // A same-filesystem rename preserves the tree already verified in staging.
+    const verifiedStamp = validatedTrees.get(staging);
+    if (verifiedStamp) validatedTrees.set(destination, verifiedStamp);
+  } catch (error) {
+    // A concurrent process may have published the same immutable generation.
+    try { await validateCandidate(destination, candidateId, manifestHash); } catch { throw error; }
+  }
+  return validateCandidate(destination, candidateId, manifestHash);
+}
+
+async function launchableCandidate(root: string, candidate: CamoufoxSearchCandidate): Promise<CamoufoxSearchCandidate> {
+  try { assertCamoufoxSearchLaunchPath(candidate.executablePath); return candidate; }
+  catch (error) { if (!(error instanceof Error) || error.message !== "SEARCH_CANDIDATE_PATH_TOO_LONG") throw error; }
+  const destination = camoufoxSearchCandidateDirectory(root, candidate.candidateId);
+  assertCamoufoxSearchLaunchPath(join(destination, "camoufox.exe"));
+  const staging = join(resolve(root), `.staging-${randomUUID()}`);
+  ownedChild(root, staging);
+  try {
+    // Keep old candidates and all profiles in place. The same full manifest
+    // and candidate identity are verified before publishing this shorter copy.
+    await cp(dirname(candidate.executablePath), staging, { recursive: true, force: false, errorOnExist: true });
+    await validateCandidate(staging, candidate.candidateId, candidate.manifestHash);
+    return await publishCandidate(staging, destination, candidate.candidateId, candidate.manifestHash);
+  } finally { ownedChild(root, staging); await rm(staging, { recursive: true, force: true }); }
+}
+
+async function existingCandidate(root: string, candidateId: string, manifestHash: string): Promise<CamoufoxSearchCandidate | undefined> {
+  const compact = camoufoxSearchCandidateDirectory(root, candidateId), legacy = join(resolve(root), candidateId);
+  ownedChild(root, legacy);
+  for (const directory of [compact, legacy]) {
+    try { await stat(directory); }
+    catch (error) { if (isMissing(error)) continue; throw error; }
+    // An existing corrupt generation is never overwritten or silently skipped.
+    return launchableCandidate(root, await validateCandidate(directory, candidateId, manifestHash));
+  }
+  return undefined;
+}
+
 /** Original files stay untouched; a derived identity is selected per adopted profile. */
 export async function ensureCamoufoxSearchCandidate(
   sourceDirectory: string,
@@ -143,7 +202,7 @@ export async function ensureCamoufoxSearchCandidate(
   if (existing) {
     const candidate = await existing;
     // Each launch checks the selected derived files, not just an untrusted marker.
-    return validateCandidate(dirname(candidate.executablePath), candidate.candidateId, candidate.manifestHash);
+    return launchableCandidate(destinationRoot, await validateCandidate(dirname(candidate.executablePath), candidate.candidateId, candidate.manifestHash));
   }
   const operation = (async (): Promise<CamoufoxSearchCandidate> => {
     const sourceFiles = await directoryHashes(source);
@@ -158,16 +217,14 @@ export async function ensureCamoufoxSearchCandidate(
       "omni.ja": sha256(resources.omni), "distribution/policies.json": sha256(resources.policies) };
     const recipeHash = camoufoxSearchRecipeHash();
     const candidateId = candidateIdentity(candidateFiles, recipeHash);
-    const destination = join(destinationRoot, candidateId);
-    ownedChild(destinationRoot, destination);
+    const destination = camoufoxSearchCandidateDirectory(destinationRoot, candidateId);
     const manifest: CandidateManifest = { schemaVersion: 2, patchId: CAMOUFOX_SEARCH_PATCH_ID, candidateId,
       baseVersion: "152.0.4-beta.30", recipeHash, sourceFiles, candidateFiles,
       modifiedSourceEntries: resources.entryHashes };
     const expectedManifestHash = sha256(manifestText(manifest));
-    try {
-      await stat(destination);
-      return await validateCandidate(destination, candidateId, expectedManifestHash);
-    } catch (error) { if (!isMissing(error)) throw error; }
+    const cached = await existingCandidate(destinationRoot, candidateId, expectedManifestHash);
+    if (cached) return cached;
+    assertCamoufoxSearchLaunchPath(join(destination, "camoufox.exe"));
     const staging = join(destinationRoot, `.staging-${randomUUID()}`);
     ownedChild(destinationRoot, staging);
     await mkdir(destinationRoot, { recursive: true });
@@ -179,22 +236,11 @@ export async function ensureCamoufoxSearchCandidate(
       await writeFile(join(staging, "distribution/policies.json"), resources.policies, "utf8");
       await writeFile(join(staging, MANIFEST_FILE), manifestText(manifest), "utf8");
       await validateCandidate(staging, candidateId, expectedManifestHash);
-      try {
-        await rename(staging, destination);
-        // Same-filesystem directory rename preserves the already checked files.
-        // Transfer the stamp; validateCandidate still re-enumerates/re-stats it.
-        const verifiedStamp = validatedTrees.get(staging);
-        if (verifiedStamp) validatedTrees.set(destination, verifiedStamp);
-      }
-      catch (error) {
-        // A second app process can have completed the same deterministic candidate.
-        try { await validateCandidate(destination, candidateId, expectedManifestHash); } catch { throw error; }
-      }
+      return await publishCandidate(staging, destination, candidateId, expectedManifestHash);
     } finally {
       ownedChild(destinationRoot, staging);
       await rm(staging, { recursive: true, force: true });
     }
-    return validateCandidate(destination, candidateId, expectedManifestHash);
   })();
   prepared.set(key, operation);
   void operation.catch(() => prepared.delete(key));
@@ -244,13 +290,11 @@ export async function resolveAdoptedCamoufoxSearchCandidate(browserProfileDirect
   if (!adoption) return undefined;
   try {
     if (process.platform !== "win32" || process.arch !== "x64") throw new Error("SEARCH_CANDIDATE_PLATFORM_UNVERIFIED");
-    const root = resolve(candidatesDirectory), directory = join(root, adoption.candidateId);ownedChild(root, directory);
-    if (options.allowMissing) {
-      try { await stat(directory); }
-      catch (error) { if (isMissing(error)) return undefined; throw error; }
-    }
-    return await validateCandidate(directory, adoption.candidateId, adoption.manifestHash);
+    const candidate = await existingCandidate(resolve(candidatesDirectory), adoption.candidateId, adoption.manifestHash);
+    if (!candidate && !options.allowMissing) throw new Error("SEARCH_ADOPTED_CANDIDATE_UNAVAILABLE");
+    return candidate;
   } catch (error) {
+    if (error instanceof Error && error.message === "SEARCH_CANDIDATE_PATH_TOO_LONG") throw error;
     throw Object.assign(new Error("SEARCH_ADOPTED_CANDIDATE_UNAVAILABLE"), { errorCode: "SEARCH_ADOPTED_CANDIDATE_UNAVAILABLE", cause: error });
   }
 }
@@ -294,6 +338,7 @@ export async function prepareCamoufoxSearch(
     } else candidate = await ensureCamoufoxSearchCandidate(dirname(originalExecutablePath), options.candidatesDirectory);
   }
   catch (error) {
+    if (error instanceof Error && error.message === "SEARCH_CANDIDATE_PATH_TOO_LONG") throw error;
     // Reverting an already adopted profile to the broken upstream service can
     // overwrite search metadata. Never perform that implicit downgrade.
     if (adopted) throw Object.assign(new Error("SEARCH_ADOPTED_CANDIDATE_UNAVAILABLE"), { errorCode: "SEARCH_ADOPTED_CANDIDATE_UNAVAILABLE", cause: error });

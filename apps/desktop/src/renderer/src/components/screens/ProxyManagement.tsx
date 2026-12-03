@@ -8,6 +8,8 @@ import { formatUiError } from "../../i18n/errors";
 import { usePersistedState } from "../../lib/persisted";
 import {XrayPanel} from "../network/XrayPanel";
 import {XraySelector} from "../network/XraySelector";
+import type { AppProxyTestResult } from "../../../../shared/appNetwork";
+import { AppProxyTestStatus } from "./AppProxyTestStatus";
 
 type Entry = CatalogProxySummary & { usage: ProxyUsage[] };
 type Result = { revision: number; at: number; geo?: ProxyGeoResult; error?: unknown; stale?: boolean };
@@ -99,7 +101,7 @@ function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [message, setMessage] = useState<"saved" | number | null>(null);
+  const [message, setMessage] = useState<"saved" | AppProxyTestResult | null>(null);
   const [affected, setAffected] = useState(0);
   const dirtyRef = useRef(false); const generation = useRef(0);
   useEffect(() => {
@@ -129,7 +131,7 @@ function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
   }
   async function test(): Promise<void> {
     const current = generation.current; setBusy(true); setMessage(null); setError(null);
-    try { const result = await window.multizen.settings.testProxy(); if (current === generation.current) setMessage(result.latencyMs); }
+    try { const result = await window.multizen.settings.testProxy(); if (current === generation.current) setMessage(result); }
     catch (e) { if (current === generation.current) setError(e); } finally { setBusy(false); }
   }
   return <section className="space-y-3">
@@ -143,6 +145,6 @@ function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
     </fieldset>
     <p className="text-xs text-slate-500">{t("manager.changesNext")}</p>
     {message === "saved" && affected > 0 && <p className="text-xs text-amber-300">{t("manager.affectedRunning", { count: affected })}</p>}
-    <div aria-live="polite">{busy && <p className="text-xs text-slate-400">{t("manager.busy")}</p>}{!!error && <p role="alert" className="text-xs text-red-400">{formatUiError(error, t)}</p>}{message === "saved" && <p className="text-xs text-emerald-400">{t("manager.updated")}</p>}{typeof message === "number" && <p className="text-xs text-emerald-400">{t("settings:network.connected", { ms: message })}</p>}</div>
+    <div aria-live="polite">{busy && <p className="text-xs text-slate-400">{t("manager.busy")}</p>}{!!error && <p role="alert" className="text-xs text-red-400">{formatUiError(error, t)}</p>}{message === "saved" && <p className="text-xs text-emerald-400">{t("manager.updated")}</p>}{message !== null && typeof message === "object" && <AppProxyTestStatus result={message} />}</div>
   </section>;
 }

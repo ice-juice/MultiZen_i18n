@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { interpretCamoufoxSearchStatus, needsCamoufoxSearchCandidate, prepareCamoufoxSearch } from "../src/main/search/camoufoxSearch";
+import { assertCamoufoxSearchLaunchPath, camoufoxSearchCandidateDirectory, interpretCamoufoxSearchStatus, needsCamoufoxSearchCandidate, prepareCamoufoxSearch } from "../src/main/search/camoufoxSearch";
 import {
   CAMOUFOX_SEARCH_ADOPTION_FILE, CAMOUFOX_SEARCH_PATCH_ID, camoufoxSearchConfiguration,
   camoufoxNativeSearchHook, patchCamoufoxPolicies, patchCamoufoxSelector, patchCamoufoxService,
@@ -13,6 +13,23 @@ afterEach(async () => { await Promise.all(dirs.splice(0).map(path => rm(path, { 
 const status = (patch: Record<string, unknown> = {}) => ({
   schemaVersion: 1, patchId: CAMOUFOX_SEARCH_PATCH_ID, nonce: "current-launch", requested: "bing",
   state: "applied", initialized: true, actualProvider: "bing", actualName: "Bing", actualUrl: "https://www.bing.com/search?q={searchTerms}", ...patch,
+});
+
+describe("Windows Camoufox loader path boundary", () => {
+  it.skipIf(process.platform !== "win32")("uses UTF-8 bytes including the dependent-list terminator rather than JS character count", () => {
+    const root = "C:\\中文\\";
+    const make = (bytes: number) => join(root, "x".repeat(bytes - Buffer.byteLength(root, "utf8")), "camoufox.exe");
+    expect(() => assertCamoufoxSearchLaunchPath(make(240))).not.toThrow();
+    expect(() => assertCamoufoxSearchLaunchPath(make(241))).toThrow("SEARCH_CANDIDATE_PATH_TOO_LONG");
+    try { assertCamoufoxSearchLaunchPath(make(246)); }
+    catch (error) { expect(error).toMatchObject({ errorCode: "SEARCH_CANDIDATE_PATH_TOO_LONG" }); }
+  });
+
+  it("retains all 64 content-digest characters in the compact layout and rejects path-like identities", () => {
+    const digest = "a".repeat(64), id = CAMOUFOX_SEARCH_PATCH_ID + "-" + digest;
+    expect(camoufoxSearchCandidateDirectory(join(tmpdir(), "owned"), id)).toBe(join(tmpdir(), "owned", digest));
+    expect(() => camoufoxSearchCandidateDirectory(tmpdir(), CAMOUFOX_SEARCH_PATCH_ID + "-../escape")).toThrow("SEARCH_ADOPTION_INVALID");
+  });
 });
 
 describe("native hook launch ownership", () => {

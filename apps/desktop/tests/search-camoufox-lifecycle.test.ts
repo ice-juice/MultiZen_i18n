@@ -2,11 +2,11 @@ import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  launch: vi.fn(), options: vi.fn(), prepare: vi.fn(), adopted: vi.fn(), startBridge: vi.fn(), stopBridge: vi.fn(),
+  launch: vi.fn(), options: vi.fn(), prepare: vi.fn(), adopted: vi.fn(), assertPath: vi.fn(), startBridge: vi.fn(), stopBridge: vi.fn(),
 }));
 vi.mock("playwright-core", () => ({ firefox: { launchPersistentContext: mocks.launch } }));
 vi.mock("camoufox-js", () => ({ launchOptions: mocks.options }));
-vi.mock("../src/main/search/camoufoxSearch", () => ({ prepareCamoufoxSearch: mocks.prepare, resolveAdoptedCamoufoxSearchCandidate: mocks.adopted }));
+vi.mock("../src/main/search/camoufoxSearch", () => ({ prepareCamoufoxSearch: mocks.prepare, resolveAdoptedCamoufoxSearchCandidate: mocks.adopted, assertCamoufoxSearchLaunchPath: mocks.assertPath }));
 vi.mock("../src/main/socks5Bridge", () => ({ startBridgeForProfile: mocks.startBridge, stopBridgeForProfile: mocks.stopBridge }));
 vi.mock("@multizen/browser-automation/execution", () => ({ AutomationExecutionError: class extends Error {} }));
 import { FirefoxBrowserDriver } from "../src/main/FirefoxBrowserDriver";
@@ -41,6 +41,17 @@ beforeEach(() => {
 });
 
 describe("Firefox search initialization cleanup (controlled lifecycle, no real network)", () => {
+  it("rejects an overlong executable before browser spawn and preserves its error code while releasing the bridge", async () => {
+    const context = new ControlledContext(); const { driver, profile } = fixture(context);
+    mocks.prepare.mockResolvedValue({ result: { state: "pending" }, finish: vi.fn() });
+    mocks.assertPath.mockImplementation(() => { throw Object.assign(new Error("SEARCH_CANDIDATE_PATH_TOO_LONG"), { errorCode: "SEARCH_CANDIDATE_PATH_TOO_LONG" }); });
+    await expect(driver.launch(profile.id)).rejects.toMatchObject({ errorCode: "SEARCH_CANDIDATE_PATH_TOO_LONG" });
+    expect(mocks.launch).not.toHaveBeenCalled();
+    expect(mocks.stopBridge).toHaveBeenCalledExactlyOnceWith(profile.id);
+    expect(driver.isRunning(profile.id)).toBe(false);
+    expect(driver.getSearchState(profile.id)).toMatchObject({ state: "failed", reasonCode: "SEARCH_CANDIDATE_PATH_TOO_LONG" });
+  });
+
   it("aborts a pending search confirmation on external close and awaits bridge release", async () => {
     const context = new ControlledContext();
     const { driver, profile, changes } = fixture(context);
