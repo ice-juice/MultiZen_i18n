@@ -1,0 +1,84 @@
+name: Xray M4 packaging and signing mechanisms
+
+on:
+  push:
+    branches: [ci/xray-m0-validation]
+    paths:
+      - '.github/workflows/xray-package.yml'
+      - 'scripts/xray-cross-platform/m4/**'
+      - 'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py'
+      - 'scripts/xray-cross-platform/m0/asset-lock.json'
+      - 'apps/desktop/scripts/xray/**'
+      - 'apps/desktop/scripts/prepare-xray.mjs'
+      - 'apps/desktop/scripts/build-xray-host.mjs'
+      - 'apps/desktop/src/shared/xray/**'
+      - 'apps/desktop/resources/xray/**'
+      - 'apps/desktop/package.json'
+      - 'apps/desktop/electron-builder.yml'
+      - 'package.json'
+      - '.yarnrc.yml'
+      - 'yarn.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  packaging:
+    name: M4 mechanisms ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+            machine: arm64
+          - os: windows-latest
+            platform: win32-x64
+            machine: AMD64
+    defaults:
+      run:
+        shell: bash
+    env:
+      M4_PLATFORM: ${{ matrix.platform }}
+      M4_MACHINE: ${{ matrix.machine }}
+      M4_PYTHON: ${{ matrix.platform == 'win32-x64' && 'python' || 'python3' }}
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Record frozen native candidate before dependency install
+        run: |
+          "$M4_PYTHON" scripts/xray-cross-platform/m4/run-packaging-ci.py record
+          corepack yarn --version | tee "scripts/xray-cross-platform/evidence/m4/packaging-ci/$M4_PLATFORM/yarn-version.log"
+          test "$(cat "scripts/xray-cross-platform/evidence/m4/packaging-ci/$M4_PLATFORM/yarn-version.log")" = '4.5.0'
+      - name: Install locked tooling without rebuilding product modules
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Validate real isolated Electron packaging mechanisms
+        run: '"$M4_PYTHON" scripts/xray-cross-platform/m4/run-packaging-ci.py validate'
+      - name: Upload mechanism reports only
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m4-packaging-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/evidence/m4/packaging-ci/${{ matrix.platform }}/*.json
+            scripts/xray-cross-platform/evidence/m4/packaging-ci/${{ matrix.platform }}/*.log
+          if-no-files-found: error
+          retention-days: 14

@@ -7,6 +7,12 @@ directories:
   output: release
   buildResources: ../../build
 
+# Every entry uses a unique, explicit-target Xray stage. Direct builder calls
+# without the entry wrapper's validated context fail before packaging.
+beforePack: ./scripts/xray/packaging-hooks.mjs
+afterPack: ./scripts/xray/packaging-hooks.mjs
+afterSign: ./scripts/xray/packaging-hooks.mjs
+
 files:
   - "out/**/*"
   - "package.json"
@@ -60,13 +66,6 @@ asarUnpack:
 # button on Web Store pages). Copied verbatim into <resources>/companion so the
 # driver can pass it to --load-extension for every profile.
 extraResources:
-  - from: resources/xray
-    to: xray
-    filter:
-      - "*.exe"
-      - "*.json"
-      - "LICENSE"
-      - "NOTICE.txt"
   - from: resources/tray
     to: tray
   - from: resources/companion
@@ -115,6 +114,8 @@ mac:
   gatekeeperAssess: false
   notarize: false
   identity: "-"
+  # The hook finalizes the manifest immediately before the outer app signature.
+  sign: ./scripts/xray/packaging-hooks.mjs
 
 win:
   target:
@@ -127,9 +128,7 @@ win:
 
 linux:
   target:
-    - target: AppImage
-      arch:
-        - x64
+    - AppImage
   artifactName: "${productName}-linux-${arch}.${ext}"
   icon: ../../build/icons
 
