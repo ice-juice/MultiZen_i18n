@@ -82,17 +82,20 @@ node scripts/xray-cross-platform/m6/compatibility/run-windows-roundtrip.mjs --ba
 
 入口明确检查 `GITHUB_ACTIONS=true`、`RUNNER_OS=Windows`、`RUNNER_ENVIRONMENT=github-hosted`、`RUNNER_ARCH=X64`，同时检查 Node win32/x64、原生 CPU x86_64/AMD64、Windows AMD64 进程环境、CI run/attempt/source 身份与当前 checkout。自托管、ARM 仿真和 WOW64 均不能进入完整构建。
 
-旧 package-stage 的 UUID 和归属检查保持原样。导出父目录改为 `RUNNER_TEMP/m6a-<随机6字符>/s`，每次独立创建并以 run/attempt/source/nonce 所有权标记绑定；检查每一级路径，不接受 symlink/junction 或标记变化，也不递归删除既有目录。
+旧 package-stage 的 UUID 和归属检查保持原样。导出父目录为 `RUNNER_TEMP/m6-<随机6字符>/s`，每次独立创建并以 run/attempt/source/nonce 所有权标记绑定；检查每一级路径，不接受 symlink/junction 或标记变化，也不递归删除既有目录。
 
 固定 hosted checkout 前缀 `D:\a\MultiZen_i18n\MultiZen_i18n`、临时目录 `D:\a\_temp` 的路径模型见 [windows-path-model.json](windows-path-model.json)。下列数字为 Windows UTF-16 长度，不含结尾 NUL：
 
 | 代表路径 | 原嵌套导出 | 短目录导出 |
 | --- | ---: | ---: |
-| 依赖文件暂存路径（嵌套 SDK/AJV） | 339 | 219 |
-| 最终 unpacked SQLite `.node` | 330 | 210 |
-| SQLite 编译对象路径保守模型 | 334 | 214 |
+| 依赖文件暂存路径（嵌套 SDK/AJV） | 339 | 218 |
+| 最终 unpacked SQLite `.node` | 330 | 209 |
+| SQLite 编译对象路径保守模型 | 334 | 213 |
+| 最终 unpacked Camoufox 嵌套 `diagnostics-channel.js` | 361 | 240 |
 
 该模型不代替真实旧 lockfile 的完整依赖清单；编译对象仅是保守长度示例，原构建实际安装 SQLite prebuild。CI 会先检查全部导出源码，再于 native 准备及 package-stage 前扫描实际私有依赖树，补入尚未生成的 SQLite binding，并检查生成的 out/resources 暂存与外置资源路径。任何最大值超过 240 都拒绝继续，结果写入 `baseline-build.json`。
+
+第二轮托管基线 CI `47119070217` 已通过 17 项纯检查、源码导出、锁定依赖安装与私有 Electron 下载；在 native SQLite 准备前，完整依赖投影检测到 255 字符路径并正确停止。过长项为 Camoufox 嵌套的 `diagnostics-channel-browser.d.ts.map`，旧 YAML 的 `!**/*.map` 实际排除它，锁定打包器还默认排除 `.d.ts`；原模型把暂存文件错误地全部投影到了最终 unpacked。修订仅对最终载荷应用这两类已验证排除，源码和 robocopy 暂存仍完整计数，并记录未过滤最大值。应用前核对旧配置与 app-builder-lib 25.1.8 三份文件选择实现的固定 SHA256，构建门禁再次核对它们未变。真实保留的 `diagnostics-channel.js` 在原 `m6a-` 目录仍为 241，因此前缀同时缩短为 `m6-`，变为 240；未修改基线源码、lock、36 位 UUID 或 240 上限。新的真实 A 构建仍待托管 CI 重跑。
 
 上传前先验证完整证据白名单：单份 JSON 最多 2 MiB、日志最多 1 MiB、证据输入总计最多 16 MiB，再加有界索引。成功与失败命令都会保存有界日志；截断会明确标注并保留首尾。只复制这些文件到专用上传目录，禁止上传源码 zip、旧包、缓存或整个 `.runtime`。上传的 baseline-input 内含该次 runner 临时包路径，不能拿到其他任务直接当可用包。
 

@@ -25,6 +25,28 @@ def actor(pid, kind='main'):
 
 
 class ProductContracts(unittest.TestCase):
+    def test_upstream_joined_titles_require_exact_executable_and_role_position(self):
+        chrome = '/owned/chrome'; fox = '/owned/camoufox-bin'
+        renderer = observer.classify_argv([chrome + ' --type=renderer --lang=en-US'], chrome, 'cloakbrowser')
+        self.assertEqual(renderer['type'], 'renderer'); self.assertEqual(renderer['argvFields'], 1)
+        self.assertEqual(renderer['argvEncoding'], 'verified-executable-space-joined-title')
+        content = observer.classify_argv([fox + ' -contentproc -parentPid 123 42 tab'], fox, 'camoufox')
+        self.assertEqual(content['type'], 'firefox-content'); self.assertEqual(content['firefoxProcessType'], 'tab')
+        for args, executable, engine in [(['/other/chrome --type=renderer'], chrome, 'cloakbrowser'),
+                ([chrome + ' --label=untrusted --type=renderer'], chrome, 'cloakbrowser'),
+                ([chrome + ' --type=renderer --type=utility'], chrome, 'cloakbrowser'),
+                ([fox + ' --label=untrusted -contentproc 42 tab'], fox, 'camoufox'),
+                ([fox + ' -contentproc 42 socket'], fox, 'camoufox'),
+                ([fox + ' -contentproc 42 tab extra'], fox, 'camoufox')]:
+            with self.subTest(args=args):
+                self.assertNotIn(observer.classify_argv(args, executable, engine)['type'], ('renderer', 'firefox-content'))
+
+    def test_joined_title_retains_forbidden_switch_detection_without_exporting_argument_values(self):
+        value = observer.classify_argv(['/owned/chrome --type=renderer --no-sandbox=false --proxy-server=user:secret@host'], '/owned/chrome', 'cloakbrowser')
+        self.assertIn('--no-sandbox', value['flags']); self.assertNotIn('secret', str(value))
+        observation = {'readOnly': True, 'main': actor(10), 'content': [{**actor(11, 'renderer'), **value}], 'executableSha256': 'a' * 64}
+        with self.assertRaisesRegex(RuntimeError, 'SANDBOX_DISABLED'): observer.validate(observation, 'cloakbrowser', 'content')
+
     def test_aggregate_requires_compiled_text_and_kernel_binding_even_for_opaque_attach(self):
         compiled = {'status': 'PASS_SINGLE_COMPILED_POLICY', 'profileName': 'multizen-cloakbrowser',
                     'sourceTextSha256': 'a' * 64, 'compiledSha256': 'b' * 64, 'kernelProfileSha256': 'c' * 64,

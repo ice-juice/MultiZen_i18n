@@ -13,21 +13,36 @@ ROOT = Path(__file__).resolve().parents[4]
 DISABLED = {'--no-sandbox', '--disable-setuid-sandbox', '--disable-seccomp-filter-sandbox', '--disable-namespace-sandbox', '--disable-gpu-sandbox', '--no-zygote-sandbox'}
 
 
-def classify_argv(args):
-    """Gecko Self includes -contentproc for GPU/RDD/socket/utility too.
+def classify_argv(args, executable=None, engine=None):
+    """Recognize original argv or the upstream space-joined process title.
 
     Firefox 152 Unix launch appends ChildProcessType() last; only tab denotes
-    web content. Unknown or rewritten argv cannot establish a content role.
+    web content. Chromium puts --type first in renderer command lines. Both
+    browsers can replace /proc/cmdline with a single space-joined argv string.
+    Exact executable-prefix binding is required before inspecting that form.
     """
-    chromium = [arg.split('=', 1)[1] for arg in args if arg.startswith('--type=')]
+    fields = args
+    encoding = 'nul-separated' if len(args) > 1 else 'unrecognized-single-field'
+    if len(args) == 1 and executable and engine in ('cloakbrowser', 'camoufox') and args[0].startswith(executable + ' '):
+        fields = [executable, *args[0][len(executable) + 1:].split(' ')]
+        encoding = 'verified-executable-space-joined-title'
+    flags = sorted({name for arg in fields[1:] if arg.startswith('-')
+                    for name in [arg.split('=', 1)[0]] if re.fullmatch(r'-{1,2}[A-Za-z0-9][A-Za-z0-9_-]{0,95}', name)})
+    common = {'argvEncoding': encoding, 'argvFields': len(args), 'argv0Bytes': len(args[0].encode()) if args else 0,
+              'flags': flags}
+    chromium = [arg.split('=', 1)[1] for arg in fields[1:] if arg.startswith('--type=')]
+    if encoding == 'verified-executable-space-joined-title' and (len(fields) < 2 or not fields[1].startswith('--type=')):
+        chromium = []  # A marker inside an unrelated argument cannot establish the role.
     if chromium:
         role = chromium[0] if len(chromium) == 1 and chromium[0] in ('renderer', 'zygote', 'gpu-process', 'utility') else 'unknown'
-        return {'type': role, 'roleSource': 'chromium-type-switch', 'firefoxProcessType': None}
-    if '-contentproc' in args:
-        role = args[-1] if args and args[-1] in ('tab', 'gpu', 'rdd', 'socket', 'utility', 'forkserver', 'gmplugin', 'ipdlunittest', 'vr') else 'unknown'
-        return {'type': 'firefox-content' if role == 'tab' else 'firefox-' + role,
+        return {**common, 'type': role, 'roleSource': 'chromium-type-switch', 'firefoxProcessType': None}
+    contentproc = '-contentproc' in fields[1:]
+    if encoding == 'verified-executable-space-joined-title': contentproc = len(fields) > 1 and fields[1] == '-contentproc'
+    if contentproc:
+        role = fields[-1] if fields and fields[-1] in ('tab', 'gpu', 'rdd', 'socket', 'utility', 'forkserver', 'gmplugin', 'ipdlunittest', 'vr') else 'unknown'
+        return {**common, 'type': 'firefox-content' if role == 'tab' else 'firefox-' + role,
                 'roleSource': 'gecko-terminal-process-type', 'firefoxProcessType': role}
-    return {'type': 'main', 'roleSource': 'no-content-role-marker', 'firefoxProcessType': None}
+    return {**common, 'type': 'main', 'roleSource': 'no-content-role-marker', 'firefoxProcessType': None}
 
 
 READ_OWNED = inspect.getsource(classify_argv) + r'''
@@ -51,7 +66,9 @@ def read(path,limit=131072):
 def process(pid):
  p=pathlib.Path('/proc')/str(pid); raw=read(p/'stat').decode(); fields=raw[raw.rfind(')')+2:].split()
  assert len(fields)>=20 and fields[19].isdigit()
- args=[a.decode('utf-8') for a in read(p/'cmdline').rstrip(b'\0').split(b'\0')]
+ raw_args=read(p/'cmdline'); args=[a.decode('utf-8') for a in raw_args.rstrip(b'\0').split(b'\0')]
+ comm=read(p/'comm',64).decode('utf-8',errors='replace').rstrip('\n')
+ known_comm=('chrome','camoufox','camoufox-bin','forkserver','Web Content','Isolated Web Co','WebCOOP+COEP Co','WebExtensions','Privileged Cont','Socket Process','RDD Process','Utility Process','CrRendererMain','CrGpuMain','CrUtilityMain')
  values={line.split(':',1)[0]:line.split(':',1)[1].strip() for line in read(p/'status').decode().splitlines() if ':' in line}
  env={part.split(b'=',1)[0].decode():part.split(b'=',1)[1] for part in read(p/'environ').split(b'\0') if b'=' in part}
  names=('MOZ_DISABLE_CONTENT_SANDBOX','MOZ_DISABLE_RDD_SANDBOX','MOZ_DISABLE_GMP_SANDBOX','MOZ_DISABLE_GPU_SANDBOX')
@@ -60,8 +77,8 @@ def process(pid):
  return {'pid':pid,'start':fields[19],'state':fields[0],'ppid':int(fields[1]),'uid':p.stat().st_uid,
   'statusUids':[int(value) for value in values.get('Uid','').split()],
   'sameExecutable':(observed.st_dev,observed.st_ino)==(actual.st_dev,actual.st_ino),
-  'flags':sorted({arg.split('=',1)[0] for arg in args if arg.startswith('-')}),
-  **classify_argv(args),
+  **classify_argv(args,str(exe),r['engine']), 'cmdlineBytes':len(raw_args),
+  'comm':comm if comm in known_comm else '<unrecognized>', 'commSha256':hashlib.sha256(comm.encode()).hexdigest(),
   'disabledSandboxEnvironment':disabled,'seccomp':values.get('Seccomp'),'noNewPrivs':values.get('NoNewPrivs'),
   'namespaces':namespaces,'apparmorLabel':read(p/'attr/current',8192).decode().strip()}
 main=process(r['pid']); assert main['start']==r['start'] and main['sameExecutable'] and main['uid']==r['uid'] and main['state'] not in ('Z','X')
@@ -106,6 +123,7 @@ def bounded_observation(value):
     """Retain only bounded kernel/identity/role fields, including on rejection."""
     if not isinstance(value, dict): raise RuntimeError('OWNED_OBSERVATION_INVALID')
     fields = ('pid', 'start', 'state', 'ppid', 'uid', 'statusUids', 'treeEligibility', 'sameExecutable', 'flags', 'type', 'roleSource', 'firefoxProcessType',
+              'argvEncoding', 'argvFields', 'argv0Bytes', 'cmdlineBytes', 'comm', 'commSha256',
               'disabledSandboxEnvironment', 'seccomp', 'noNewPrivs', 'namespaces', 'apparmorLabel')
     def actor(row):
         if not isinstance(row, dict): raise RuntimeError('OWNED_OBSERVATION_ACTOR_INVALID')
@@ -163,7 +181,7 @@ def main(argv=None):
             raise RuntimeError('EXPLICIT_NATIVE_M5_HOSTED_JOB_REQUIRED')
         if not re.fullmatch('[0-9a-f]{64}', args.sha256): raise RuntimeError('EXACT_EXECUTABLE_SHA_REQUIRED')
         request = {'root': str(ROOT), 'uid': os.geteuid(), 'pid': args.pid, 'start': args.start,
-                   'executable': str(args.executable.resolve(strict=True)), 'sha256': args.sha256, 'mode': args.mode}
+                   'executable': str(args.executable.resolve(strict=True)), 'sha256': args.sha256, 'mode': args.mode, 'engine': args.engine}
         child = subprocess.run(['/usr/bin/sudo', '-n', '--', '/usr/bin/python3', '-I', '-c', READ_OWNED],
                                input=(json.dumps(request)+'\n').encode(), capture_output=True, timeout=12, check=False)
         if child.returncode != 0 or len(child.stdout) > 1024 * 1024: raise RuntimeError('READ_ONLY_OWNED_PROCESS_OBSERVATION_FAILED')

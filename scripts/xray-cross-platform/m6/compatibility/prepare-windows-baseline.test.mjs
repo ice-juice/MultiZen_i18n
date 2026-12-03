@@ -23,7 +23,11 @@ test('short private export keeps the actual old UUID staging and native payload 
   const model=fixedHostedPathModel();
   assert.ok(model.old.maxima.unpacked.characters>260);assert.ok(model.old.maxima.stagingCopy.characters>260);
   assertPathBudget(model.short);assert.throws(()=>assertPathBudget(model.old));
-  assert.ok(model.short.maxima.unpacked.path.includes('app.asar.unpacked\\node_modules\\better-sqlite3'));
+  assert.equal(model.priorShortUnfiltered.maximum,255);assert.equal(model.priorShortPayload.maximum,241);
+  assert.equal(model.short.maxima.unpacked.characters,240);
+  assert.ok(model.short.maxima.unpacked.path.endsWith('diagnostics-channel.js'));
+  assert.equal(model.short.maxima.stagingCopy.characters,218,'Map files must still count in the raw robocopy stage');
+  assert.equal(model.short.excludedUnpackedFiles,2);assert.equal(model.short.unfilteredUnpackedMaximum,254);
   assert.throws(()=>assertPathBudget(buildPathBudget('D:\\'+('long'.repeat(50)),['better-sqlite3/build/Release/better_sqlite3.node'])));
   for(const name of ['../outside','C:/outside','safe/file:stream'])assert.throws(()=>buildPathBudget('D:\\private',[name]));
 });
