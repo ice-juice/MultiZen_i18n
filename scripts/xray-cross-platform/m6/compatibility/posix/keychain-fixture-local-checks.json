@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "M6_MAC_PRIVATE_KEYCHAIN_LOCAL_DELIVERY",
-  "sourceScope": "Uncommitted task files plus root-frozen compile helper; root owns integration",
+  "sourceScope": "Root-reviewed fixture, fixed independent recovery and business hooks; native gate remains pending",
   "checks": {
     "nodeVersion": "22.23.5",
     "javascriptContractTests": {
@@ -15,7 +15,11 @@
     },
     "javascriptSyntax": "PASS",
     "pythonSyntax": "PASS",
-    "entryImportsWithoutNativeActions": "PASS"
+    "entryImportsWithoutNativeActions": "PASS",
+    "javascriptRecoveryTests": {
+      "passed": 7,
+      "failed": 0
+    }
   },
   "nativeFixtureGate": "NOT_EXECUTED",
   "nativeBusinessFixture": "NOT_EXECUTED",
@@ -31,8 +35,8 @@
     "keychainOperationsExecuted": false,
     "fixNativeVerification": "PENDING"
   },
-  "existingRunnersModified": false,
-  "workflowOrReleaseModified": false,
+  "existingRunnersModified": true,
+  "workflowOrReleaseModified": true,
   "files": [
     {
       "file": "mac-keychain-fixture.c",
@@ -86,8 +90,8 @@
     },
     {
       "file": "keychain-fixture-ci.mjs",
-      "bytes": 8711,
-      "sha256": "d68f73c0a8ad6e4db4723f01136dc71523bf91baa2778e05197cb1ed99aef83e"
+      "bytes": 21331,
+      "sha256": "476331d5b0abacc6c9558601a8333a90d52b042690c42a780484453268e71d20"
     },
     {
       "file": "test_keychain_lease.py",
@@ -98,6 +102,11 @@
       "file": "KEYCHAIN-FIXTURE-INTEGRATION.md",
       "bytes": 8226,
       "sha256": "da0a335bedf5a772c51373c4ab1cda96661937abbd580ee893629ddb1fd939eb"
+    },
+    {
+      "file": "keychain-fixture-ci.test.mjs",
+      "bytes": 10570,
+      "sha256": "9b37e9eea6e8ca67040d0a6654d615335d8301208493ebf133f09da6ed1aa698"
     }
   ],
   "reviewRevision": 2,
@@ -110,5 +119,6 @@
       "test_keychain_lease.py"
     ],
     "otherDeliveryFilesUnchanged": true
-  }
+  },
+  "integrationScope": "Business hooks are implemented; next native workflow selects gate-only mode before enabling business"
 }

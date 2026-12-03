@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, readdir, realpath, lstat } from 'node:fs/promises';
-import { join, dirname, resolve, relative } from 'node:path';
+import { join, dirname, resolve, relative, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bounded, bindSources, compileHelper, digest, nativeContext, safeEnvironment } from './mac-keychain-compile.mjs';
 import { sameIdentity, validatePreparedBuild } from './mac-baseline-ci.mjs';
@@ -17,6 +17,109 @@ const json=async path=>JSON.parse(await readFile(path,'utf8'));
 const portable=path=>relative(root,path).split('\\').join('/');
 const atomicJson=async(path,value)=>writeFile(path,JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600});
 export const SOURCES=FIXTURE_SOURCE_FILES;
+export const RECOVERY_TIMEOUT_MS=300000;
+const recoveryIo={readFile,lstat,realpath,mkdir,writeFile,execute:bounded,now:()=>performance.now(),uid:()=>process.getuid(),node:()=>process.execPath,
+  workspace:()=>process.env.GITHUB_WORKSPACE,server:()=>process.env.GITHUB_SERVER_URL};
+export const recoveryLayout=context=>({root,here,outputDir:join(here,'evidence/keychain-fixture',context.platformKey),
+  runParent:join(here,'.runtime/keychain-fixture')});
+export function validateRecoveryBinding(context,environment,config) {
+  const layout=recoveryLayout(context),run=environment.runDirectory;
+  sameIdentity(environment,context);assert.equal(environment.arch,context.arch);assert.equal(environment.kind,'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT');assert.equal(environment.status,'PASS_NATIVE_IDENTITY');
+  assert.equal(typeof run,'string');assert.equal(resolve(run),run);assert.equal(dirname(run),layout.runParent,'RECOVERY_RUN_OUTSIDE_TASK');
+  assert.match(basename(run),/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,'RECOVERY_RUN_UUID_REQUIRED');
+  sameIdentity(config.context,context);assert.equal(config.context.arch,context.arch);assert.equal(config.runDirectory,run);assert.equal(config.projectRoot,root);
+  assert.equal(config.keychainPath,join(run,'private.keychain-db'));assert.equal(config.output,join(layout.outputDir,'fixture.json'));
+  const {configSha256ForHooks,...body}=config;assert.match(configSha256ForHooks,/^[a-f0-9]{64}$/);
+  assert.equal(digest(stable(body)),configSha256ForHooks,'RECOVERY_CONFIG_DIGEST_CHANGED');assert.equal(environment.configSha256,configSha256ForHooks);
+  assert.deepEqual(config.sourceSha256,environment.sourceSha256);assert.equal(environment.helper.binary,join(run,'mac-keychain-fixture'));
+  assert.equal(config.helperSha256,environment.helper.binarySha256);assert.match(config.helperSha256,/^[a-f0-9]{64}$/);
+  assert.equal(environment.helper.sourceSha256,environment.sourceSha256[portable(join(here,'mac-keychain-fixture.c'))]);
+  for(const name of SOURCES)assert.match(environment.sourceSha256[portable(join(here,name))]??'',/^[a-f0-9]{64}$/,'RECOVERY_SOURCE_MISSING:'+name);
+  for(const [name,hash]of Object.entries(environment.sourceSha256)) {
+    assert.ok(name&&!name.startsWith('/')&&!name.includes('\\')&&!name.includes(':')&&!name.includes('\0')&&name.split('/').every(x=>x&&x!=='.'&&x!=='..'),'RECOVERY_SOURCE_PATH');
+    assert.match(hash,/^[a-f0-9]{64}$/);
+  }
+  return {layout,run,configPath:join(run,'config.json'),helper:join(run,'mac-keychain-fixture')};
+}
+export function fixedRecoveryInvocation(config,remainingMs) {
+  assert.ok(Number.isFinite(remainingMs)&&remainingMs>0&&remainingMs<=RECOVERY_TIMEOUT_MS,'RECOVERY_DEADLINE_EXCEEDED');
+  return {command:config.pythonExecutable,args:['-B',join(here,'mac-keychain-lease.py'),'recover',join(config.runDirectory,'config.json')],timeout:remainingMs};
+}
+/** Test adapters replace I/O only; the CLI accepts no target/path/command override. */
+export async function recoverFixture(context,io=recoveryIo) {
+  assert.ok(['darwin-x64','darwin-arm64'].includes(context.platformKey));
+  const layout=recoveryLayout(context),output=join(layout.outputDir,'recovery.json'),environmentPath=join(layout.outputDir,'environment.json');
+  const totalDeadline=io.now()+RECOVERY_TIMEOUT_MS,deadline=totalDeadline-2000,report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_INDEPENDENT_RECOVERY',...context,
+    status:'FAIL_CLEANUP_UNKNOWN',totalTimeoutMs:RECOVERY_TIMEOUT_MS,recoveryInvoked:false,fixtureStatusModified:false};
+  const remaining=()=>{const value=Math.floor(deadline-io.now());assert.ok(value>0,'RECOVERY_DEADLINE_EXCEEDED');return value;};
+  const timed=async promise=>{let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('RECOVERY_DEADLINE_EXCEEDED')),remaining());})]);}finally{clearTimeout(timer);}};
+  const ordinary=async(path,privateFile=false)=>{const info=await timed(io.lstat(path));assert.ok(info.isFile()&&!info.isSymbolicLink()&&info.nlink===1,'RECOVERY_REGULAR_FILE_REQUIRED');
+    assert.equal(await timed(io.realpath(path)),path);if(privateFile){assert.equal(info.uid,io.uid());assert.equal(info.mode&0o077,0);}return info;};
+  const bytes=async(path,privateFile=false)=>{const info=await ordinary(path,privateFile);assert.ok(info.size<=8*1024*1024,'RECOVERY_FILE_LIMIT');return timed(io.readFile(path));};
+  const record=async(path,privateFile=false)=>JSON.parse(await bytes(path,privateFile));
+  const command=async(executable,args,maxMs=30000)=>{const result=await timed(io.execute(executable,args,{cwd:root,timeout:Math.min(remaining(),maxMs),max:1024*1024,env:safeEnvironment()}));
+    assert.equal(result.code,0,'RECOVERY_COMMAND_FAILED');return result.stdout;};
+  const checkCleanup=(cleanup,original)=>{assert.equal(cleanup.restoreVerified,true);assert.equal(cleanup.privateKeychainDeletionVerified,true);assert.equal(cleanup.allOwnedActorsStopped,true);
+    assert.ok(!cleanup.error,'RECOVERY_PREVIOUS_CLEANUP_FAILED');assert.deepEqual(cleanup.restoredConfiguration,original);};
+  await timed(io.mkdir(layout.outputDir,{recursive:true}));assert.equal(await timed(io.realpath(layout.outputDir)),layout.outputDir);
+  // A separate exclusive report: never rewrite fixture.json, including a prior FAIL.
+  await timed(io.writeFile(output,JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600}));
+  try {
+    assert.equal(io.server(),'https://github.com');assert.equal(await timed(io.realpath(io.workspace())),root,'RECOVERY_GITHUB_WORKSPACE_CHANGED');
+    try {await timed(io.lstat(environmentPath));}catch(error){if(error.code!=='ENOENT')throw error;
+      report.status='NOT_REQUIRED';report.reason='ENVIRONMENT_NOT_FOUND_BEFORE_LEASE_PREPARATION';report.leasePreparationEntered=false;return report;}
+    const environment=await record(environmentPath,true);sameIdentity(environment,context);
+    // Validate the fixed UUID location before reading anything selected by environment.
+    const run=environment.runDirectory;assert.equal(typeof run,'string');assert.equal(resolve(run),run);assert.equal(dirname(run),layout.runParent);
+    assert.match(basename(run),/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    assert.equal(await timed(io.realpath(layout.runParent)),layout.runParent);assert.equal(await timed(io.realpath(run)),run);
+    const runInfo=await timed(io.lstat(run));assert.ok(runInfo.isDirectory()&&!runInfo.isSymbolicLink());assert.equal(runInfo.uid,io.uid());assert.equal(runInfo.mode&0o077,0);
+    const config=await record(join(run,'config.json'),true),binding=validateRecoveryBinding(context,environment,config);
+    assert.equal(config.uid,io.uid());assert.equal(config.nodeExecutable,await timed(io.realpath(io.node())));
+    assert.equal(resolve(config.pythonExecutable),config.pythonExecutable);await ordinary(config.pythonExecutable);
+    assert.equal(await timed(io.realpath(config.pythonExecutable)),config.pythonExecutable);
+    const sourceBytes={};assert.equal((await command('git',['rev-parse','HEAD'])).trim(),context.sourceCommit);
+    for(const [name,hash]of Object.entries(environment.sourceSha256)) {
+      const path=join(root,name),data=await bytes(path);assert.equal(digest(data),hash,'RECOVERY_SOURCE_HASH_CHANGED:'+name);sourceBytes[name]=hash;
+      const actual=(await command('git',['hash-object','--no-filters',path])).trim(),committed=(await command('git',['rev-parse',context.sourceCommit+':'+name])).trim();
+      assert.match(committed,/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);assert.equal(actual,committed,'RECOVERY_SOURCE_NOT_CURRENT_GIT:'+name);
+    }
+    const environmentHash=digest(await bytes(environmentPath,true)),configHash=digest(await bytes(binding.configPath,true));
+    const helperInfo=await ordinary(binding.helper);assert.equal(helperInfo.uid,config.uid);assert.equal(helperInfo.mode&0o022,0);
+    assert.equal(digest(await bytes(binding.helper)),config.helperSha256,'RECOVERY_HELPER_CHANGED');
+    let journal;try{journal=await record(join(run,'journal.json'),true);}catch(error){if(error.code==='ENOENT')throw Error('RECOVERY_JOURNAL_MISSING_UNKNOWN');throw error;}
+    const original=await record(join(run,'original.json'),true);assert.deepEqual(journal.original,original);
+    const owner=journal.owner;assert.ok(Number.isSafeInteger(owner.pid)&&owner.pid>1);assert.match(owner.start,/^[1-9][0-9]*$/);assert.equal(owner.uid,config.uid);assert.equal(owner.executable,config.pythonExecutable);
+    const observe=async actor=>{const value=JSON.parse(await command(binding.helper,['process',String(actor.pid)],10000));assert.equal(value.pid,actor.pid);
+      assert.ok(['running','absent'].includes(value.status));if(value.status==='running')assert.match(value.start,/^[1-9][0-9]*$/);return value;};
+    report.ownerObservation=await observe(owner);
+    assert.ok(report.ownerObservation.status==='absent'||report.ownerObservation.start!==owner.start,'REFUSE_RECOVERY_WHILE_OWNER_RUNNING');
+    try{checkCleanup(await record(join(run,'cleanup.json'),true),original);}catch(error){if(error.code!=='ENOENT')throw Error('RECOVERY_PREVIOUS_CLEANUP_FAILED');}
+    report.runDirectory=run;report.environmentSha256=environmentHash;report.configSha256=environment.configSha256;report.helperSha256=config.helperSha256;report.sourceSha256=sourceBytes;
+    const invocation=fixedRecoveryInvocation(config,remaining());report.recoveryInvoked=true;
+    const result=await timed(io.execute(invocation.command,invocation.args,{cwd:root,timeout:invocation.timeout,max:65536,env:safeEnvironment()}));
+    report.command={exitCode:result.code,timeoutMs:invocation.timeout};assert.equal(result.code,0,'FIXED_PYTHON_RECOVERY_FAILED');
+    const cleanup=await record(join(run,'cleanup.json'),true);checkCleanup(cleanup,original);journal=await record(join(run,'journal.json'),true);
+    assert.ok(!journal.workerLaunchPending&&!journal.nativeHelperLaunchPending&&!journal.partitionLaunchPending,'RECOVERY_UNREGISTERED_ACTOR_UNKNOWN');
+    assert.deepEqual(journal.original,original);assert.ok(journal.actors&&typeof journal.actors==='object'&&!Array.isArray(journal.actors));assert.ok(Array.isArray(journal.ownedGroups));
+    const actors=Object.values(journal.actors);assert.ok(actors.length<=4096);report.actorObservations=[];
+    for(const actor of actors){assert.ok(Number.isSafeInteger(actor.pid)&&actor.pid>1);assert.match(actor.start,/^[1-9][0-9]*$/);assert.equal(actor.uid,config.uid);
+      const observed=await observe(actor);assert.ok(observed.status==='absent'||observed.start!==actor.start,'RECOVERY_OWNED_ACTOR_STILL_RUNNING');
+      report.actorObservations.push({pid:actor.pid,start:actor.start,observation:observed});}
+    const groups=new Set(journal.ownedGroups??[]);for(const group of groups)assert.ok(Number.isSafeInteger(group)&&group>1);
+    const listing=await command('/bin/ps',['-axo','pid=,pgid=,uid='],10000);assert.ok(listing.trim(),'RECOVERY_GROUP_OBSERVATION_EMPTY');
+    for(const line of listing.trim().split('\n').filter(Boolean)){assert.match(line.trim(),/^\d+\s+\d+\s+\d+$/);const [pid,pgid,uid]=line.trim().split(/\s+/).map(Number);
+      assert.ok(!(groups.has(pgid)&&uid===config.uid),'RECOVERY_PRIVATE_GROUP_STILL_OCCUPIED:'+pid);}
+    const restored=JSON.parse(await command(binding.helper,['snapshot',join(run,'config.plist')],20000));assert.deepEqual(restored,original,'RECOVERY_ORIGINAL_CONFIGURATION_NOT_RESTORED');
+    try{await timed(io.lstat(config.keychainPath));throw Error('RECOVERY_PRIVATE_KEYCHAIN_STILL_PRESENT');}catch(error){if(error.code!=='ENOENT')throw error;}
+    assert.equal(digest(await bytes(environmentPath,true)),environmentHash);assert.equal(digest(await bytes(binding.configPath,true)),configHash);
+    assert.equal(digest(await bytes(binding.helper)),config.helperSha256);for(const [name,hash]of Object.entries(sourceBytes))assert.equal(digest(await bytes(join(root,name))),hash);
+    report.cleanup=cleanup;report.originalConfigurationVerified=true;report.privateKeychainAbsenceVerified=true;report.ownedActorsStoppedVerified=true;
+    report.status='PASS_INDEPENDENT_KEYCHAIN_RECOVERY';return report;
+  }catch(error){report.error=String(error.message).slice(0,2000);report.status='FAIL_CLEANUP_UNKNOWN';throw error;}
+  finally{let timer;try{await Promise.race([io.writeFile(output,JSON.stringify(report,null,2)+'\n',{mode:0o600}),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('RECOVERY_REPORT_WRITE_DEADLINE')),Math.max(1,totalDeadline-io.now()));})]);}finally{clearTimeout(timer);}}
+}
 async function admission(context,run) {
   const prep=join(here,'evidence/ci',context.platformKey),aenv=await json(join(prep,'environment.json')),gate=await json(join(prep,'gate.json'));
   sameIdentity(aenv,context);sameIdentity(gate,context);assert.equal(gate.status,'PASS_GENUINE_MAC_BASELINE_PREPARATION');
@@ -42,7 +145,8 @@ async function admission(context,run) {
   return {bundles,priorSources:{...aenv.sourceSha256,...environment.sourceSha256},receiptSha256:{a:await hashFile(join(prep,'baseline-build.json')),aGate:await hashFile(join(prep,'gate.json')),b:await hashFile(candidatePath),d:await hashFile(dp)}};
 }
 export async function main(mode) {
-  assert.ok(['gate','business'].includes(mode));const context={...nativeContext(),arch:process.arch};
+  assert.ok(['gate','business','recover'].includes(mode));const context={...nativeContext(),arch:process.arch};
+  if(mode==='recover')return recoverFixture(context);
   const outputDir=join(here,'evidence/keychain-fixture',context.platformKey);await mkdir(outputDir,{recursive:true});assert.deepEqual(await readdir(outputDir),[],'FRESH_FIXTURE_EVIDENCE_REQUIRED');
   const output=join(outputDir,'fixture.json'),run=join(here,'.runtime/keychain-fixture',randomUUID());await mkdir(dirname(run),{recursive:true});await mkdir(run,{mode:0o700});
   const early={schemaVersion:1,kind:'M6_MAC_PREPROVISIONED_KEYCHAIN_FIXTURE',...context,status:'ADMITTING',nativeFixtureExecuted:false};
