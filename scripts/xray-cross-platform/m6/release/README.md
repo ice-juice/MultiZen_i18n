@@ -89,9 +89,15 @@ python3 -B scripts/xray-cross-platform/m6/release/produce.py \
 
 `--artifact` 按该平台角色重复传入；Mac 必须提供 DMG 与 ZIP。源文件先与原 installation 的真实 SHA 对比，再流式复制、复核源文件 identity 和目标 SHA。只变更目标文件名为 `MultiZen-<version>-<platform>[-setup].<ext>`，没有重打包入口；缺文件和同名不同字节都留下明确 blocker。尚无往返/disabled/API 时可省略对应参数，producer 仍保留已核验的发行文件和报告，返回 exit 2；调用方应保存该退出码并继续上传诊断，不能把 exit 2 当作产品通过。
 
-平台 bundle 根文件是 `receipt.json`，kind=`XRAY_NATIVE_RELEASE_RECEIPT`。其状态仅有 `PASS_NATIVE_RELEASE_RECEIPT` 或 `INCOMPLETE_NATIVE_RELEASE_RECEIPT`；后者逐项记录 blockers。实际发行文件位于 `assets/`，原 JSON 字节位于 `raw/product/`、`raw/data-roundtrip/`、`raw/platform-disabled/`，API 原文位于 `provenance/`。`source-manifest.json` 由确切完整 Git commit 的全部 blobs 生成，包含 Git object IDs/modes 与 SHA256，canonical `yarn.lock` 不依赖当前工作树。`source-binding.json` 核实 native 冻结源码，Windows 仅允许可证明的 canonical/CRLF 表示；不同内容、Linux 上伪 CRLF、未提交文件均拒绝。producer 自身四份实现也必须属于候选源码；用新 adapter 回看旧提交可以保留诊断，不能为旧提交生成可发布 PASS。
+平台 bundle 根文件是 `receipt.json`，kind=`XRAY_NATIVE_RELEASE_RECEIPT`。其状态仅有 `PASS_NATIVE_RELEASE_RECEIPT` 或 `INCOMPLETE_NATIVE_RELEASE_RECEIPT`；后者逐项记录 blockers。实际发行文件位于 `assets/`，原 JSON 字节位于 `raw/product/`、`raw/data-roundtrip/`、`raw/platform-disabled/`，API 原文位于 `provenance/`。`source-manifest.json` 由确切完整 Git commit 的全部 blobs 生成，包含 Git object IDs/modes 与 SHA256，canonical `yarn.lock` 不依赖当前工作树。`source-binding.json` 核实 native 冻结源码，Windows 仅允许可证明的 canonical/CRLF 表示；不同内容、Linux 上伪 CRLF、未提交文件均拒绝。producer 的全部实现文件（以 IMPLEMENTATION_FILES 为准）也必须属于候选源码；用新 adapter 回看旧提交可以保留诊断，不能为旧提交生成可发布 PASS。
 
-Windows roundtrip 读取同目录 `roundtrip.json` 和 `gate.json`，核真实同 job gate、raw hash 与 fixture 回收；Mac 直接读取带真实 run/source 字段的 `roundtrip.json`。D 读取 `runtime.json`、`gate.json`、`preparation.json`，绑定单策略文件变体、B/D/B 原始阶段及同候选 B；不要求测试器捏造旧 proposal 的布尔字段。不存在的场景保持未完成。
+Windows roundtrip 读取同目录 `roundtrip.json` 和 `gate.json`，核真实同 job gate、raw hash 与 fixture 回收。D 读取 `runtime.json`、`gate.json`、`preparation.json`，绑定单策略文件变体、B/D/B 原始阶段及同候选 B。不存在的场景保持未完成。
+
+Mac 两项兼容性要求还必须提供 `--mac-keychain <business-proof目录>`。Producer 保留原 `proof.json` 所引用的配置、准入、fixture、独立 recovery、sealed/final 审计、18 份业务 hook 审计、两份业务 raw/environment/ciphertext 及 D command ledger/log；receipt 顶层 `macKeychain` 用 bundle 内相对路径关联它们。ABAB 从 `posix/evidence/keychain-roundtrip/<target>` 读取，不回退到原登录 Keychain 场景。
+
+`mac_keychain.py` 独立校验所有原件摘要、同源码/run/架构、原 B candidate 字节、A/B/D 精确身份、私有项与授权列表、阶段审计顺序、密文及恢复回收；`mac_keychain_runtime.py` 独立重验业务请求、签名、原状态、加密选项和清理结果。单有 business-gate PASS、重算包装摘要、fixture FAIL 后 recovery PASS、或 K2 gate PASS 均不能获得业务资格。config 文件 SHA256 与 `configSha256ForHooks` 规范化正文摘要分别验证，规范化 JSON 使用固定键排序和 UTF-8。
+
+该资格唯一名称为 `m6-macos-preprovisioned-private-keychain-v1`。它限定预置私有 Keychain，两个业务场景各自复用自己的 userData；首次系统建项、现有登录项迁移、Developer ID 免提示、安装器升级和最低 OS 资格仍为 false。恢复后的 business-gate 仅读取保留的原始审计，不再访问已删除的私有 Keychain。工作流依次执行 lease 恢复、独立 recovery、D 原门禁、只读 business-gate，再产生收据；`M6_MAC_KEYCHAIN_MODE=gate` 期间仍不执行业务。
 
 authenticated API 收集必须是独立只读步骤，令牌仅传给该收集进程，不传产品、浏览器或 producer。收集确切 run/attempt 的 run 对象，按本 job 的 runner/name 唯一选择 job，并保存该 job 的原始 API 对象；不得凭首个 jobs 条目猜测。`in_progress` 合法，conclusion 从不参与产品 PASS。直接入口核精确 workflow/job 名；`workflow_call` 则必须在原 run 的 `referenced_workflows` 中找到唯一、同候选 SHA 的 callee，job 名必须对应其真实后缀，caller 与 callee 文件都必须属于候选 Git 树。缺少 API 字段时失败并保留原文，不降级猜测。
 

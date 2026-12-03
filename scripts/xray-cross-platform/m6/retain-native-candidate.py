@@ -108,18 +108,19 @@ def main(output, environment):
     artifacts = choose_artifacts(ROOT, target, expected, candidate, installation)
     context_root = ROOT / f'scripts/xray-cross-platform/evidence/m6/actions-context/{target}'
     roundtrip = (reports / 'm6-roundtrip' if target.startswith('linux-') else
-                 HERE / ('compatibility/evidence/windows-roundtrip' if target == 'win32-x64' else f'compatibility/posix/evidence/roundtrip/{target}'))
+                 HERE / ('compatibility/evidence/windows-roundtrip' if target == 'win32-x64' else f'compatibility/posix/evidence/keychain-roundtrip/{target}'))
     disabled = (HERE / 'compatibility/disabled/evidence/windows' if target == 'win32-x64'
                 else HERE / f'compatibility/disabled-macos/evidence/{target}' if target.startswith('darwin-') else reports / 'm6-disabled')
     disabled_preparation = HERE / f'compatibility/disabled-linux/evidence/ci/{target}/preparation.json' if target.startswith('linux-') else None
     installer_roundtrip = HERE / 'installer-compatibility/evidence/windows' if target == 'win32-x64' else None
+    mac_keychain = HERE / f'compatibility/posix/evidence/keychain-fixture/{target}/business-proof' if target.startswith('darwin-') else None
     command = [sys.executable, '-B', str(HERE / 'release/produce.py'), '--source-repository', str(ROOT),
                '--reports', str(reports), '--target', target, '--output', str(output)]
     for role, path in artifacts.items():
         command += ['--artifact', role + '=' + str(path)]
     for flag, path in [('--run-record', context_root / 'run.json'), ('--job-record', context_root / 'job.json'),
                        ('--roundtrip', roundtrip), ('--disabled', disabled), ('--disabled-preparation', disabled_preparation),
-                       ('--installer-roundtrip', installer_roundtrip)]:
+                       ('--installer-roundtrip', installer_roundtrip), ('--mac-keychain', mac_keychain)]:
         if path is not None and path.exists():
             command += [flag, str(path)]
     return subprocess.run(command, check=False, timeout=600, env=dict(environment)).returncode

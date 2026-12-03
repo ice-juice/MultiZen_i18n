@@ -58,10 +58,11 @@ def source_names():
     return _SOURCE_NAMES
 
 
-def materialize(root, prefix, *, context, subject, source_map):
+def materialize(root, prefix, *, context, subject, source_map, candidate=None):
     """Copy validated original bytes, then relocate proof references only."""
     options = {'platformKey': context['platformKey'], 'context': context, 'subject': subject,
                'sourceSha256': source_map, 'includeGate': True}
+    if candidate is not None: options['candidate'] = candidate
     key = hashlib.sha256(json.dumps(options, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     if key not in _CACHE:
         temporary = tempfile.TemporaryDirectory(prefix='release-mac-proof-cache-')

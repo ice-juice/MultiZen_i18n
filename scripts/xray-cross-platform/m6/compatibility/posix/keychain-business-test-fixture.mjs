@@ -70,7 +70,7 @@ function disabledStages(b,d) {
         :{kind,outcome:'success',geoIp:'192.0.2.44',stale:false,controlledGeoHits:1,xrayPeerRequests:kind==='ordinary'?0:1,authenticatedExitRequests:['ordinary','chain'].includes(kind)?1:0}),
       independentBefore:structuredClone(witness),independentAfter:structuredClone(witness)};});
 }
-export async function writeSyntheticProof(directory,{mutate=()=>{},includeGate=true,platformKey='darwin-x64',context:providedContext={},subject={},sourceSha256:providedSources}={}) {
+export async function writeSyntheticProof(directory,{mutate=()=>{},includeGate=true,platformKey='darwin-x64',context:providedContext={},subject={},sourceSha256:providedSources,candidate:providedCandidate={}}={}) {
   directory=resolve(directory);await mkdir(directory,{recursive:true});
   if(providedContext.platformKey!==undefined)assert.equal(providedContext.platformKey,platformKey);
   const context={sourceCommit:'a'.repeat(64),runId:'12345',runAttempt:'2',...providedContext,platformKey,arch:platformKey.slice(7)};
@@ -91,7 +91,8 @@ export async function writeSyntheticProof(directory,{mutate=()=>{},includeGate=t
     for(const hash of Object.values(subject))assert.match(hash,/^[a-f0-9]{64}$/);Object.assign(packages.B,subject);
   }
   const proof={schemaVersion:1,kind:'M6_MAC_PREPROVISIONED_KEYCHAIN_PROOF',scenario:SCENARIO,admissionReports:{},auditReports:{},business:{}};
-  const candidate={sourceCommit:context.sourceCommit,platformKey,...Object.fromEntries(['executableSha256','appAsarSha256','runtimeManifestSha256','coreSha256','hostSha256','packagedSqliteSha256'].map(key=>[key,packages.B[key]]))};
+  const candidate={...providedCandidate,sourceCommit:context.sourceCommit,platformKey,...Object.fromEntries(['executableSha256','appAsarSha256','runtimeManifestSha256','coreSha256','hostSha256','packagedSqliteSha256'].map(key=>[key,packages.B[key]]))};
+  for(const field of ['sourceCommit','platformKey',...Object.keys(subject)])if(field in providedCandidate)assert.equal(candidate[field],providedCandidate[field],'SYNTHETIC_ORIGINAL_CANDIDATE_CHANGED');
   proof.admissionReports.b=await put('candidate.json',candidate);
   const a={status:'PASS_GENUINE_MAC_BASELINE_PACKAGE',baselineSourceCommit:BASELINE,package:packages.A,candidateB:{receiptSha256:proof.admissionReports.b.sha256}};
   proof.admissionReports.a=await put('a-build.json',a);

@@ -99,7 +99,7 @@ def validate_api(run, job, environment, target):
 
 class Producer:
     def __init__(self, repository, reports, output, target, artifacts=None, run_record=None, job_record=None,
-                 roundtrip=None, disabled=None, disabled_preparation=None, installer_roundtrip=None):
+                 roundtrip=None, disabled=None, disabled_preparation=None, installer_roundtrip=None, mac_keychain=None):
         self.repository, self.reports, self.output = Path(repository).resolve(strict=True), Path(reports).resolve(strict=True), Path(output).absolute()
         need(target in A.CONTRACT['targets'], 'EXPLICIT_RELEASE_TARGET_REQUIRED')
         need(not self.output.exists(), 'NEW_RELEASE_BUNDLE_REQUIRED')
@@ -109,6 +109,7 @@ class Producer:
         self.disabled = Path(disabled).resolve(strict=True) if disabled else None
         self.disabled_preparation = Path(disabled_preparation).resolve(strict=True) if disabled_preparation else None
         self.installer_roundtrip = Path(installer_roundtrip).resolve(strict=True) if installer_roundtrip else None
+        self.mac_keychain = Path(mac_keychain).resolve(strict=True) if mac_keychain else None
         self.refs = {}; self.blockers = []; self.output.mkdir(parents=True)
 
     def put(self, name, value):
@@ -158,6 +159,20 @@ class Producer:
 
     def blocked(self, stage, error):
         row = {'stage': stage, 'reason': str(error)}; self.blockers.append(row); return row
+
+    def mac_keychain_proof(self):
+        need(self.mac_keychain is not None, 'MAC_PREPROVISIONED_KEYCHAIN_PROOF_NOT_PROVIDED')
+        proof = read(A.owned_file(self.mac_keychain, 'proof.json')); A.MAC_KEYCHAIN.shape(proof)
+        def keep(value, parent=''):
+            if isinstance(value, list): return [keep(x, parent) for x in value]
+            if isinstance(value, dict):
+                if 'path' in value and 'sha256' in value:
+                    path = A.referenced(self.mac_keychain, value, as_json=False)
+                    name = 'raw/mac-keychain/' + value['path']
+                    return self.keep_text(path, name, A.MAX_JSON) if parent == 'commandLogs' else self.keep(path, name)
+                return {k: keep(v, 'commandLogs' if parent == 'commandLogs' or k == 'commandLogs' else k) for k, v in value.items()}
+            return value
+        return keep(proof)
 
     def execute(self):
         implementation = None
@@ -244,6 +259,9 @@ class Producer:
                     report['artifacts'].append({'role': role, 'name': name, 'path': destination.relative_to(self.output).as_posix(),
                         'sha256': checksum, 'bytes': destination.stat().st_size, 'payload': subject})
                 except Exception as error: self.blocked('artifact:' + role, error)
+            if self.target.startswith('darwin-'):
+                try: report['macKeychain'] = self.mac_keychain_proof()
+                except Exception as error: self.blocked('mac-keychain-proof', error)
             for name in A.requirement_names(self.target):
                 proof = {'status': 'NOT_RUN', 'sourceCommit': common['sourceCommit'], 'run': report['run'], 'subject': subject,
                          'artifactSha256': hashes, 'cleanupConfirmed': False}
@@ -299,11 +317,12 @@ def main():
     parser.add_argument('--roundtrip', type=Path); parser.add_argument('--disabled', type=Path)
     parser.add_argument('--disabled-preparation', type=Path)
     parser.add_argument('--installer-roundtrip', type=Path)
+    parser.add_argument('--mac-keychain', type=Path)
     args = parser.parse_args(); artifacts = {}
     for item in args.artifact:
         role, path = item.split('=', 1); need(role not in artifacts, 'DUPLICATE_ARTIFACT_ROLE'); artifacts[role] = Path(path)
     value = Producer(args.source_repository, args.reports, args.output, args.target, artifacts, args.run_record, args.job_record,
-                     args.roundtrip, args.disabled, args.disabled_preparation, args.installer_roundtrip).execute()
+                     args.roundtrip, args.disabled, args.disabled_preparation, args.installer_roundtrip, args.mac_keychain).execute()
     print(json.dumps({'status': value['status'], 'platformKey': value['platformKey'], 'blockers': value['blockers']}, ensure_ascii=False))
     return 0 if value['status'] == 'PASS_NATIVE_RELEASE_RECEIPT' else 2
 

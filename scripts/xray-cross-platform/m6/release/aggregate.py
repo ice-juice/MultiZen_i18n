@@ -21,7 +21,11 @@ _spec = importlib.util.spec_from_file_location('release_updater_evidence', HERE 
 UPDATER = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(UPDATER)
 _spec = importlib.util.spec_from_file_location('release_installer_evidence', HERE / 'installer.py')
 INSTALLER = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(INSTALLER)
-IMPLEMENTATION_FILES = ('produce.py', 'canonical.py', 'aggregate.py', 'contract.json', 'updater.py', 'installer.py')
+_spec = importlib.util.spec_from_file_location('release_mac_keychain_evidence', HERE / 'mac_keychain.py')
+MAC_KEYCHAIN = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(MAC_KEYCHAIN)
+_spec = importlib.util.spec_from_file_location('release_mac_keychain_runtime', HERE / 'mac_keychain_runtime.py')
+MAC_KEYCHAIN_RUNTIME = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(MAC_KEYCHAIN_RUNTIME)
+IMPLEMENTATION_FILES = ('produce.py', 'canonical.py', 'aggregate.py', 'contract.json', 'updater.py', 'installer.py', 'mac_keychain.py', 'mac_keychain_runtime.py')
 
 
 def requirement_names(target):
@@ -333,7 +337,12 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
                 validator(root, proof, receipt, raw, gate, source)
         else:
             need(gate == raw and raw.get('dataResetBetweenStages') is False, 'POSIX_SAME_RUN_RAW_REPORT_REQUIRED')
-    return {'status': 'PASS', 'rawReportSha256': proof['rawReport']['sha256'], 'rawResult': raw[field]}
+    result = {'status': 'PASS', 'rawReportSha256': proof['rawReport']['sha256'], 'rawResult': raw[field]}
+    if name in ('data-roundtrip', 'platform-disabled') and receipt['platformKey'].startswith('darwin-'):
+        from types import SimpleNamespace
+        result['qualification'] = MAC_KEYCHAIN.validate(root, receipt['macKeychain'], receipt, source,
+            SimpleNamespace(referenced=referenced, CANONICAL=CANONICAL, MAC_KEYCHAIN_RUNTIME=MAC_KEYCHAIN_RUNTIME), name)
+    return result
 
 
 def validate_target(root, target, receipt, common, published_names, source=None):
