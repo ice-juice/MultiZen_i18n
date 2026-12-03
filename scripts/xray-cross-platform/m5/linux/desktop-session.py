@@ -205,7 +205,7 @@ def main(argv=None):
         if args.in_session is not None or child is None or not output.exists() or failed:
             report['sourceSha256'] = {'wrapper': digest(Path(__file__)), 'storageProbe': digest(M0 / 'safe-storage.cjs'),
                                       'storageRunner': digest(M0 / 'run-safe-storage.py')}
-            report['scope'] = 'One private M5 desktop session; not AppImage or minimum-OS acceptance'
+            report['scope'] = 'One private M5 desktop session for complete unpacked validation and sequential mounted smoke; no mounted browser or minimum-OS acceptance'
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8'); print(json.dumps(report))
     return 0 if report['status'] == 'PASS_PRIVATE_DESKTOP_WRAPPER' else 2

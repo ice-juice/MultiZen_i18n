@@ -86,6 +86,66 @@ export async function captureApplicationProcesses(application, candidate) {
   }
   return records;
 }
+// ChildProcess retains the actual spawn vector even when the running process
+// later rewrites /proc/cmdline. These two probes are independent of /proc.
+export const linuxForbiddenElectronSwitches = Object.freeze([
+  'no-sandbox', 'disable-setuid-sandbox', 'disable-seccomp-filter-sandbox',
+  'disable-namespace-sandbox', 'disable-gpu-sandbox', 'no-zygote-sandbox',
+]);
+const portableLaunchText = value => value.replaceAll(projectRoot, '<repo>').replaceAll(projectRoot.split(sep).join('/'), '<repo>');
+const launchDigest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export async function captureLinuxElectronLaunch(application, actors, { timeoutMs = 5000 } = {}) {
+  const record = { schemaVersion: 1, status: 'OBSERVED_LINUX_ELECTRON_LAUNCH',
+    scope: 'Original ChildProcess spawnargs and independent Electron CommandLine; no UI renderer sandbox claim',
+    actor: actors.find(actor => actor.kind === 'product-main') ?? null,
+    spawn: { source: 'ChildProcess.spawnargs', status: 'FAIL' },
+    commandLine: { source: 'Electron.app.commandLine.hasSwitch', status: 'FAIL' } };
+  try {
+    const child = application.process(), args = child.spawnargs;
+    if (!Array.isArray(args) || args.length < 3 || args.length > 256
+        || args.some(arg => typeof arg !== 'string' || arg.length > 8192 || arg.includes('\0'))) throw fail('LINUX_SPAWN_ARGS_INVALID');
+    const raw = JSON.stringify(args);
+    if (Buffer.byteLength(raw) > 65536) throw fail('LINUX_SPAWN_ARGS_TOO_LARGE');
+    const portable = args.map(portableLaunchText);
+    record.spawn = { ...record.spawn, status: 'OBSERVED', pid: child.pid, complete: true,
+      args: portable, sha256: launchDigest(portable), originalSha256: launchDigest(args), originalBytes: Buffer.byteLength(raw) };
+  } catch (error) { record.spawn.errorCode = error.errorCode ?? 'LINUX_SPAWN_ARGS_UNOBSERVABLE'; }
+  let timer;
+  try {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10000) throw fail('LINUX_COMMAND_LINE_TIMEOUT_INVALID');
+    const observation = await Promise.race([
+      application.evaluate(({ app }, switches) => ({ pid: process.pid, platform: process.platform, executable: process.execPath,
+        switches: Object.fromEntries(switches.map(name => [name, app.commandLine.hasSwitch(name)])) }), [...linuxForbiddenElectronSwitches]),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(fail('LINUX_COMMAND_LINE_TIMEOUT')), timeoutMs); }),
+    ]);
+    if (!observation || typeof observation.executable !== 'string' || observation.executable.length > 8192) throw fail('LINUX_COMMAND_LINE_INVALID');
+    record.commandLine = { ...record.commandLine, status: 'OBSERVED', ...observation, executable: portableLaunchText(observation.executable), timeoutMs };
+  } catch (error) { record.commandLine.errorCode = error.errorCode ?? 'LINUX_COMMAND_LINE_UNOBSERVABLE'; }
+  finally { clearTimeout(timer); }
+  return record;
+}
+export function assertLinuxElectronLaunch(record) {
+  try {
+    const { actor, spawn, commandLine } = record;
+    if (!actor || actor.kind !== 'product-main' || !Number.isInteger(actor.pid) || actor.pid <= 1
+        || !/^[1-9][0-9]*$/.test(actor.start)) throw fail('LINUX_LAUNCH_ACTOR_UNOBSERVABLE');
+    if (spawn.source !== 'ChildProcess.spawnargs' || spawn.status !== 'OBSERVED' || spawn.complete !== true
+        || spawn.pid !== actor.pid || !Array.isArray(spawn.args) || spawn.args.length < 3 || spawn.args.length > 256
+        || spawn.args.some(arg => typeof arg !== 'string' || arg.length > 8192 || arg.includes('\0'))
+        || spawn.sha256 !== launchDigest(spawn.args) || !/^[a-f0-9]{64}$/.test(spawn.originalSha256)
+        || !Number.isInteger(spawn.originalBytes) || spawn.originalBytes < 1 || spawn.originalBytes > 65536) throw fail('LINUX_SPAWN_ARGS_UNOBSERVABLE');
+    const flags = spawn.args.slice(1).map(arg => arg.split('=', 1)[0].replace(/^--?/, ''));
+    if (!flags.includes('inspect') || !flags.includes('remote-debugging-port')) throw fail('LINUX_SPAWN_ARGS_INCOMPLETE');
+    if (flags.some(flag => linuxForbiddenElectronSwitches.includes(flag))) throw fail('LINUX_SPAWN_SANDBOX_DISABLED');
+    if (commandLine.source !== 'Electron.app.commandLine.hasSwitch' || commandLine.status !== 'OBSERVED'
+        || commandLine.pid !== actor.pid || commandLine.platform !== 'linux'
+        || !commandLine.executable || !commandLine.switches
+        || Object.keys(commandLine.switches).length !== linuxForbiddenElectronSwitches.length
+        || !linuxForbiddenElectronSwitches.every(name => commandLine.switches[name] === false)) throw fail('LINUX_COMMAND_LINE_UNOBSERVABLE_OR_DISABLED');
+    record.status = 'PASS_LINUX_ELECTRON_LAUNCH';
+    return record;
+  } catch (error) { record.status = 'FAIL_LINUX_ELECTRON_LAUNCH'; record.errorCode = error.errorCode ?? 'LINUX_ELECTRON_LAUNCH_INVALID'; throw error; }
+}
 export async function waitApplicationProcessesStopped(assets, records) {
   const started = performance.now(), deadline = started + 5000;
   let observations = [];

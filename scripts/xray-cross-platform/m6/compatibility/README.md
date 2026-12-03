@@ -96,7 +96,9 @@ node scripts/xray-cross-platform/m6/compatibility/run-windows-roundtrip.mjs --ba
 
 上传前先验证完整证据白名单：单份 JSON 最多 2 MiB、日志最多 1 MiB、证据输入总计最多 16 MiB，再加有界索引。成功与失败命令都会保存有界日志；截断会明确标注并保留首尾。只复制这些文件到专用上传目录，禁止上传源码 zip、旧包、缓存或整个 `.runtime`。上传的 baseline-input 内含该次 runner 临时包路径，不能拿到其他任务直接当可用包。
 
-该工作流的构建报告成功只表示 `PASS_BASELINE_SOURCE_PACKAGE`，所有索引均声明 `compatibilityResult=NOT_EXECUTED`。真实 A → B → A 后续必须和当前 Windows B 的完整构建、原生门禁位于同一 job，并核对确切 B；不得拼接其他 run 的候选包或 PASS 报告。本轮没有触发 CI，没有本机完整包运行/安装，也没有推送。
+该工作流的构建报告成功只表示 `PASS_BASELINE_SOURCE_PACKAGE`，所有索引均声明 `compatibilityResult=NOT_EXECUTED`。真实 A → B → A 后续必须和当前 Windows B 的完整构建、原生门禁位于同一 job，并核对确切 B；不得拼接其他 run 的候选包或 PASS 报告。
+
+首轮托管 CI `47098604013` 已通过原生环境、验证源码冻结和精确基线 fetch；纯检查为 12/17，五项均因系统 TEMP 的 `RUNNER~1` 短名与规范路径不同而被拒绝，完整 A 构建尚未开始。修复仅在 `mkdtemp` 新建测试夹具后取 `realpath`，生产 `noLinks`、junction 拒绝与门槛不变。本机使用真实 NTFS 8.3 别名作为子进程 TEMP/TMP 重跑三套纯检查，17/17 通过，并另证实原生产校验仍拒绝该短名；[回归记录](evidence/local/temp-alias-regression.json) 明确不是托管 CI 通过。仍需下一轮原生 CI 构建真实 A，完整兼容性保持 `NOT_EXECUTED`。
 
 可导入证据保留两种独立来源：`environment.json` 在依赖安装前冻结当前验证代码的 `sourceCommit=GITHUB_SHA`、仓库相对路径到 SHA256 的 `sourceSha256` 表、`platformKey=win32-x64`、`runId` 和 `runAttempt`；`baseline-build.json.sourceCommit` 始终是旧版 `6ff86…`。`gate.json` 使用当前验证提交作为 `sourceCommit`，另列 `baselineSourceCommit`、旧包完整摘要、绑定输入/构建报告 SHA 和六项检查；只有验证源码及旧源码未改、同次 fetch、纯检查、完整包绑定和有界构建日志均成立，才返回 `PASS_BASELINE_SOURCE_PACKAGE_PREPARATION`。它的 `candidateB=null`，`compatibilityResult=NOT_EXECUTED`。artifact 名为 `xray-m6-baseline-win32-x64-<attempt>`。
 

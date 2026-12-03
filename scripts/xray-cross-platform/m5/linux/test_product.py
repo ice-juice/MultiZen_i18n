@@ -20,10 +20,52 @@ lifecycle = load('m5_product_lifecycle_test', 'lifecycle.py')
 def actor(pid, kind='main'):
     return {'pid': pid, 'start': '100', 'sameExecutable': True, 'flags': [], 'disabledSandboxEnvironment': [],
             'type': kind, 'seccomp': '0' if kind == 'main' else '2', 'noNewPrivs': '0' if kind == 'main' else '1',
+            'firefoxProcessType': 'tab' if kind == 'firefox-content' else None,
             'namespaces': {'user': 'user:[10]', 'pid': 'pid:[20]' if kind == 'main' else 'pid:[21]'}}
 
 
 class ProductContracts(unittest.TestCase):
+    def test_aggregate_requires_compiled_text_and_kernel_binding_even_for_opaque_attach(self):
+        compiled = {'status': 'PASS_SINGLE_COMPILED_POLICY', 'profileName': 'multizen-cloakbrowser',
+                    'sourceTextSha256': 'a' * 64, 'compiledSha256': 'b' * 64, 'kernelProfileSha256': 'c' * 64,
+                    'compiledBytes': 256, 'interfaceVersion': 9}
+        kernel = {'revision': 21, 'policy': {'name': 'multizen-cloakbrowser', 'mode': 'unconfined', 'attach': '<unknown>', 'sha256': 'c' * 64}}
+        active = {'compiledPolicy': compiled, 'kernelIdentity': kernel, 'fileIdentity': {'sha256': 'a' * 64}, 'attachPath': '/owned/**/chrome'}
+        report = {'worker': {'active': active, 'compiledPolicy': compiled, 'kernelAfterLoad': kernel, 'kernelBefore': {'revision': 20}}}
+        lifecycle.LinuxLifecycle.check_compiled_policy(report)
+        for key, bad in [('kernelProfileSha256', 'f' * 64), ('sourceTextSha256', 'f' * 64), ('compiledBytes', 0)]:
+            changed = copy.deepcopy(report); changed['worker']['active']['compiledPolicy'][key] = bad
+            with self.subTest(key=key), self.assertRaises(RuntimeError): lifecycle.LinuxLifecycle.check_compiled_policy(changed)
+        changed = copy.deepcopy(report); changed['worker']['kernelBefore']['revision'] = 19
+        with self.assertRaises(RuntimeError): lifecycle.LinuxLifecycle.check_compiled_policy(changed)
+
+    def test_gecko_self_argument_does_not_make_auxiliary_process_web_content(self):
+        for role in ('gpu', 'rdd', 'socket', 'utility', 'forkserver', 'unknown'):
+            observed = observer.classify_argv(['/owned/camoufox', '-contentproc', '-parentBuildID', '152', role])
+            self.assertNotEqual(observed['type'], 'firefox-content')
+            self.assertEqual(observed['firefoxProcessType'], role)
+        content = observer.classify_argv(['/owned/camoufox', '-contentproc', '-parentBuildID', '152', 'tab'])
+        self.assertEqual(content['type'], 'firefox-content'); self.assertEqual(content['firefoxProcessType'], 'tab')
+        self.assertNotEqual(observer.classify_argv(['/owned/camoufox', '-contentproc'])['type'], 'firefox-content')
+        self.assertEqual(observer.classify_argv(['/owned/chrome', '--type=renderer'])['type'], 'renderer')
+
+    def test_failed_observation_retains_bounded_kernel_roles_without_raw_argv_or_environment(self):
+        value = {'readOnly': True, 'main': actor(10), 'content': [{**actor(11, 'firefox-content'), 'seccomp': '0',
+                 'rawArgv': ['sensitive'], 'environ': {'secret': 'sensitive'}}], 'descendants': [actor(12, 'firefox-socket')],
+                 'executableSha256': 'a' * 64, 'secret': 'sensitive'}
+        saved = observer.bounded_observation(value)
+        with self.assertRaisesRegex(RuntimeError, 'SECCOMP'): observer.validate(saved, 'camoufox', 'content')
+        self.assertEqual(saved['content'][0]['seccomp'], '0')
+        self.assertEqual(saved['descendants'][0]['type'], 'firefox-socket')
+        self.assertNotIn('rawArgv', saved['content'][0]); self.assertNotIn('environ', saved['content'][0]); self.assertNotIn('secret', saved)
+        with self.assertRaisesRegex(RuntimeError, 'LIMIT'): observer.bounded_observation({**value, 'content': [actor(11)] * 513})
+
+    def test_auxiliary_or_unknown_role_never_satisfies_content_sandbox_even_if_seccomp_is_set(self):
+        for role in ('firefox-socket', 'firefox-utility', 'firefox-unknown'):
+            value = {'readOnly': True, 'main': actor(10), 'content': [actor(11, role)], 'executableSha256': 'a' * 64}
+            with self.subTest(role=role), self.assertRaisesRegex(RuntimeError, 'WEB_CONTENT_ROLE'):
+                observer.validate(value, 'camoufox', 'content')
+
     def test_namespace_probe_requires_real_separation_and_single_host_mapping(self):
         parent = {'device': 4, 'inode': 10}
         proof = {'uid': 0, 'euid': 0, 'gid': 0, 'userNamespace': {'device': 4, 'inode': 11},

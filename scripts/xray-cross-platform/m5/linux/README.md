@@ -118,6 +118,10 @@ python -B scripts/xray-cross-platform/m5/linux/test_helpers.py
 
 wrapper 拒绝没有当轮真实证明的 userns/AppArmor 状态，不删除检查或伪造 active。完整 Ubuntu 24.04 产品能力、超时和分离进程组的取消传播仍须通过原生 job 验收，不能把退出码代替全部子进程回收证据。
 
+Linux 产品的每个 Electron launch 显式传 `chromiumSandbox:true`，避免 Playwright 1.60 默认添加 `--no-sandbox`。保存 application 和 actor 身份后，`m4/product/support.mjs` 独立采集原始 `ChildProcess.spawnargs` 与限时 Electron CommandLine 六开关读回；任何缺失、截断、超时、PID 不同或禁用开关均失败且保留证据供清理。`/proc` 是补充观察，空 flags 不说明原始启动安全。历史 run 的旧启动条件及最终 FAIL 保留在评审中，不改写归档证据；这也不把既有 UI `sandbox:false` 声称为已沙箱化。
+
+第二轮 `47098603985` 的 ARM64 首个 lease 失败于内核附加路径核对，未知状态被保留，随后 shared 正确拒绝 preexisting file。源码核验确认 parser 4.0.1 与 kernel 7.0 可将 attachment 显示为 `<unknown>`；当前合同通过单次编译固定文本、同字节 binary add-only load、内核 profile SHA 与原文本/文件身份/revision 绑定解决，不能只凭 `<unknown>` 或名称认领策略。失败保留 before/after 内核白名单字段。Firefox 152 的 `-contentproc` 也用于 GPU/RDD/socket 等辅助进程，当前仅 terminal type `tab` 可作网页内容样本。沙箱观察先存有界内核/角色证据再断言，保留被过滤后代及失败样本，拒绝原始 argv/环境值外泄。官方源码与明确边界见 [research](research/README.md)；这些修正仍需新一轮原生验收。
+
 ## 原生 CI 执行顺序
 
 1. 在明确的临时 GitHub-hosted runner job 安装系统包。22.04 使用 `libgtk-3-0 libasound2`；24.04 使用对应 `libgtk-3-0t64 libasound2t64`。共同依赖包括编译工具、Xvfb/xauth、dbus-x11、gnome-keyring、gdbus、libsecret、NSS 与 GBM。当前主机不执行这些安装。

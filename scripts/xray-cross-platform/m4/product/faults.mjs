@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
 import { performance } from 'node:perf_hooks';
-import { inspectProduct, inspectProcess, captureApplicationProcesses, terminateApplicationProcesses,
+import { inspectProduct, inspectProcess, captureApplicationProcesses, terminateApplicationProcesses, captureLinuxElectronLaunch, assertLinuxElectronLaunch,
   desktopRoot, projectRoot, taskRoot, hashFile } from './support.mjs';
 import { xrayAppPeer, startOwnedCorePeer, allocateFixturePort, ownedServer, within } from '../../../../apps/desktop/scripts/fixtures/xray-app-peers.mjs';
 
@@ -124,16 +124,23 @@ async function launch() {
   const {_electron}=await import(pathToFileURL(join(desktopRoot,'node_modules/playwright-core/index.mjs')));
   const env={...process.env,MULTIZEN_USER_DATA_DIR:data,MULTIZEN_NO_TELEMETRY:'1',MULTIZEN_SKIP_ENGINE_BOOTSTRAP:'1'};
   delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
-  app=await _electron.launch({executablePath:candidate.executable,args:[],cwd:desktopRoot,env,timeout:60000});
+  app=await _electron.launch({executablePath:candidate.executable,args:[],cwd:desktopRoot,env,timeout:60000,
+    ...(process.platform==='linux'?{chromiumSandbox:true}:{})});
   app.process().stdout?.on('data',chunk=>{logs=(logs+chunk).slice(-65536);});app.process().stderr?.on('data',chunk=>{logs=(logs+chunk).slice(-65536);});
-  const captured=await captureApplicationProcesses(app,candidate);appRoles=[];
+  const captured=await captureApplicationProcesses(app,candidate);
+  // Save all owned actors before any observation/assertion can fail.
+  appRoles=captured.map(actor=>({...actor}));allRoles.push(...appRoles);
+  const launched={roles:appRoles};applications.push(launched);
+  if(process.platform==='linux') {
+    launched.linuxLaunch=await captureLinuxElectronLaunch(app,appRoles);
+    assertLinuxElectronLaunch(launched.linuxLaunch);
+  }
   for(const actor of captured) {
     const details=await processDetails(actor.pid),identity=await inspectProcess(candidate.runtime.assets,actor.pid,actor.start);
     assert.equal(identity.status,'same-running');
     if(actor.kind==='product-main')assert.equal(await canonical(details.executable),await canonical(candidate.executable));
-    const role={...actor,ppid:details.ppid,executable:details.executable,children:details.children};appRoles.push(role);allRoles.push(role);
+    Object.assign(appRoles.find(role=>role.pid===actor.pid),{ppid:details.ppid,executable:details.executable,children:details.children});
   }
-  applications.push({roles:appRoles});
   await app.context().route(/^https?:/,route=>route.abort());page=await app.firstWindow();page.setDefaultTimeout(20000);
   page.on('pageerror',error=>{
     const value={phase,at:new Date().toISOString(),message:error.message};

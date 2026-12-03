@@ -97,6 +97,22 @@ class LinuxLifecycle:
             need(report['usernsPreflight']['sha256'] == preflight_sha and report['usernsPreflight']['strategy'] == strategy
                  and re.fullmatch('[0-9a-f]{64}', report['publicArchiveSha256']), 'BOUND_USERNS_ASSET_INPUT_REQUIRED')
 
+    @staticmethod
+    def check_compiled_policy(report):
+        worker = report['worker']; active = worker['active']; compiled = active['compiledPolicy']
+        kernel = active['kernelIdentity']; policy = kernel['policy']
+        need(compiled['status'] == 'PASS_SINGLE_COMPILED_POLICY' and compiled['profileName'] == 'multizen-cloakbrowser'
+             and compiled == worker['compiledPolicy'] and kernel == worker['kernelAfterLoad']
+             and compiled['sourceTextSha256'] == active['fileIdentity']['sha256']
+             and compiled['kernelProfileSha256'] == policy['sha256']
+             and all(re.fullmatch('[0-9a-f]{64}', compiled[key]) for key in ('sourceTextSha256', 'compiledSha256', 'kernelProfileSha256'))
+             and type(compiled['compiledBytes']) is int and 0 < compiled['compiledBytes'] <= 2 * 1024 * 1024
+             and type(compiled['interfaceVersion']) is int and 0 < compiled['interfaceVersion'] < 2 ** 32,
+             'EXACT_COMPILED_KERNEL_POLICY_BINDING_REQUIRED')
+        need(policy['name'] == compiled['profileName'] and policy['mode'] == 'unconfined'
+             and policy['attach'] in (active['attachPath'], '<unknown>')
+             and kernel['revision'] == worker['kernelBefore']['revision'] + 1, 'EXACT_NEW_KERNEL_PROFILE_REQUIRED')
+
     def validate_evidence(self, candidate, files, before):
         runner = self.runner
         need(self.prepared is not None and private_snapshot(runner.OUT / 'electron-runtime.json') == self.prepared['privateInputs'], 'PRIVATE_HELPER_OR_NATIVE_INPUT_REPLACED')
@@ -112,6 +128,7 @@ class LinuxLifecycle:
                  and row['linuxHelper']['officialHelperSha256'] == packaged['after']['sha256']
                  and row['linuxHelper']['sourceSha256'] == before['sourceSha256']['scripts/xray-cross-platform/m5/linux/copied-product-helper.py']
                  and row['linuxMain']['status'] == 'PASS_OWNED_MAIN_LAUNCH'
+                 and (row['linuxMain']['pid'], row['linuxMain']['start']) == (row['linuxLaunch']['actor']['pid'], row['linuxLaunch']['actor']['start'])
                  and row['linuxMain']['sourceSha256'] == before['sourceSha256']['scripts/xray-cross-platform/m5/linux/sandbox-observer.py'], 'COPIED_PACKAGE_HELPER_BINDING_MISMATCH')
         expected_sources = {name: before['sourceSha256']['scripts/xray-cross-platform/m5/linux/' + name]
                             for name in ('engine-checkpoint.mjs', 'sandbox-observer.py', 'sandbox-helpers.py', 'apparmor-checkpoint.py', 'apparmor-policy.py')}
@@ -135,12 +152,16 @@ class LinuxLifecycle:
             expected = {(row['pid'], row['start'], row['engine']) for row in report['browserProcesses']}
             need(observed == expected and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['mains']), 'EVERY_REAL_BROWSER_MAIN_MUST_BE_OBSERVED')
             need({row['engine'] for row in proof['contentSamples'] if row['status'] == 'PASS_OWNED_CONTENT_SANDBOX'} == {'cloakbrowser', 'camoufox'}, 'BOTH_REAL_ENGINE_CONTENT_SANDBOXES_REQUIRED')
-            need(proof['applications'] and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['applications']), 'APPLICATION_MAIN_FLAGS_UNOBSERVED')
+            need(len(proof['applications']) == len(report['linuxLaunches'])
+                 and all(row['status'] == 'PASS_OWNED_MAIN_LAUNCH' for row in proof['applications'])
+                 and {(row['pid'], row['start']) for row in proof['applications']} ==
+                     {(row['actor']['pid'], row['actor']['start']) for row in report['linuxLaunches']}, 'APPLICATION_MAIN_FLAGS_UNOBSERVED')
             if proof['strategy'] == 'scoped-apparmor':
                 need(proof['apparmor']['status'] == 'PASS_TASK_APPARMOR_LIFECYCLE'
                      and proof['apparmor']['cleanup']['confirmed'] is True and proof['apparmor']['worker']['observations'], 'REAL_SCOPED_APPARMOR_LIFECYCLE_REQUIRED')
+                self.check_compiled_policy(proof['apparmor'])
             else:
                 need(proof['strategy'] == 'native-userns' and proof['apparmor'] is None, 'UNEXPECTED_LINUX_SANDBOX_STRATEGY')
         runner.write('linux-lifecycle.json', {'status': 'PASS_LINUX_LIFECYCLE_GATES', 'privateRuntimeReprepared': False,
             'globalPolicyChanged': False, 'uiRendererSandbox': 'Existing sandbox=false retained and explicitly outside accepted engine sandbox evidence',
-            'scope': 'Exact helpers, same private keyring session, browser main flags, sampled content sandbox and owned profile cleanup'})
+            'scope': 'Exact helpers, same private keyring session, independent Electron spawn/CommandLine, supplementary main /proc observations, sampled content sandbox and owned profile cleanup'})

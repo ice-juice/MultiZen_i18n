@@ -1,0 +1,360 @@
+{
+  "schemaVersion": 1,
+  "objective": "M0 native verification, revise the implementation plan from M0 evidence, then implement and accept M1 through M6",
+  "sourceBaseline": "47a84bde5b8dc83344e857e4aae5f9ca5b555e57",
+  "implementationBranch": "feat/xray-cross-platform",
+  "verificationBranch": "ci/xray-m0-validation",
+  "status": "in_progress",
+  "stages": [
+    {
+      "id": "M0",
+      "status": "complete",
+      "gatePassed": true,
+      "evidence": "evidence/ci-runs/47010528271/verified-downloads.json"
+    },
+    {
+      "id": "M1",
+      "status": "complete",
+      "dependsOn": [
+        "M0"
+      ],
+      "owners": [
+        "m0_assets_signing",
+        "m0_platform_acceptance"
+      ],
+      "work": "Shared source/runtime asset contract, isolated preparation, platform and read-only runtime verification",
+      "gatePassed": true,
+      "evidence": "evidence/m1/ci-runs/47017992156/verified-downloads.json"
+    },
+    {
+      "id": "M2",
+      "status": "complete",
+      "dependsOn": [
+        "M0",
+        "M1"
+      ],
+      "owners": [
+        "m0_process_host",
+        "m0_platform_acceptance",
+        "m0_assets_signing"
+      ],
+      "work": "Native POSIX host, supervised Windows check/version, shared process adapter, native build and failure matrix",
+      "gatePassed": true,
+      "evidence": "evidence/m2/ci-runs/47033572361/verified-downloads.json"
+    },
+    {
+      "id": "M3",
+      "status": "complete",
+      "dependsOn": [
+        "M1",
+        "M2"
+      ],
+      "gatePassed": true,
+      "work": "Runtime adapter integration and platform-aware UI; five native targets accepted",
+      "evidence": "evidence/m3/ci-runs/47086367993/verified-downloads.json"
+    },
+    {
+      "id": "M4",
+      "status": "in_progress",
+      "dependsOn": [
+        "M3"
+      ],
+      "gatePassed": false,
+      "work": "Unified development and packaging entries; final signatures and artifact acceptance pending"
+    },
+    {
+      "id": "M5",
+      "status": "in_progress",
+      "dependsOn": [
+        "M3"
+      ]
+    },
+    {
+      "id": "M6",
+      "status": "preparation",
+      "dependsOn": [
+        "M4",
+        "M5"
+      ]
+    }
+  ],
+  "m0": {
+    "assets": {
+      "status": "PASS_STATIC",
+      "evidence": "evidence/m0/assets-signing/asset-lock-candidate.json"
+    },
+    "windowsHost": {
+      "status": "PASS",
+      "checks": 60,
+      "evidence": "evidence/m0/windows-baseline.json"
+    },
+    "windowsStorage": {
+      "status": "PASS",
+      "evidence": "evidence/m0/platform-acceptance/windows-ci-storage.json"
+    },
+    "linuxHost": {
+      "status": "PASS_NATIVE_CI",
+      "checks": 260,
+      "evidence": "evidence/ci-runs/47002890781/linux-x64/ci/linux-x64/process-host.json",
+      "note": "Both native Linux targets pass 260/260; native macOS targets pass 380/380 on the same source.",
+      "timeoutNegativeEvidence": "evidence/m0/process-host/timeout-verification.json",
+      "timeoutNegativeStatus": "PASS",
+      "sourceSha256": "7e565cc340062c806393da7f1c5891fef64bf9532402156a87d4ba87da103839"
+    },
+    "nativeCi": {
+      "status": "PASS_ALL_FIVE_TARGETS",
+      "targets": [
+        "darwin-arm64",
+        "darwin-x64",
+        "linux-x64",
+        "linux-arm64",
+        "win32-x64"
+      ],
+      "commit": "d7989190bed5e80fcadf5c04a8e008d407f67b9b794bc0311030d884895677bd",
+      "note": "All gates passed on one exact CI commit; scoped feasibility only, not packaged product acceptance.",
+      "evidence": "evidence/ci-runs/47010528271/verified-downloads.json",
+      "previousRunId": 47009710863,
+      "platforms": {
+        "darwin-arm64": "PASS_M0_NATIVE_GATE",
+        "darwin-x64": "PASS_M0_NATIVE_GATE",
+        "linux-arm64": "PASS_M0_NATIVE_GATE",
+        "linux-x64": "PASS_M0_NATIVE_GATE",
+        "win32-x64": "PASS_M0_WINDOWS_HOST_BASELINE"
+      },
+      "runId": 47010528271,
+      "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47010528271"
+    },
+    "planRevision": "completed_HTTP_UDS_exclusive_entry_signing_toolchain_and_FIN_boundary",
+    "privateEntry": {
+      "status": "PASS_ALL_FOUR_NATIVE_TARGETS_WITH_DOCUMENTED_UPSTREAM_LIMITATION",
+      "reason": "SOCKS UDS disproved. HTTP UDS/exclusive relay passes local transport checks; official request-FIN response limitation confirmed against existing SOCKS TCP and HTTP TCP/UDS baselines. Relay FIN is checked independently.",
+      "evidence": "evidence/ci-runs/47010528271/verified-downloads.json",
+      "transportCases": 25,
+      "relayFinCases": 10,
+      "upstreamBaselineObservations": 20,
+      "officialCoreEndToEndHalfCloseSupported": false,
+      "gateNegativeEvidence": "evidence/m0/private-entry/gate-negative-checks.json",
+      "gateNegativeCases": 11
+    }
+  },
+  "publication": {
+    "releaseCreated": false,
+    "versionTagCreated": false,
+    "mainMerged": false
+  },
+  "m1": {
+    "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
+    "ciCommit": "eea6b326f689b58630671adb4e49161d9f46756aa5eb5571cc8027c3f76153a9",
+    "verifierEvidence": "m1/platform-verifier-evidence.json",
+    "windowsActualAssets": "m1/windows-verifier-smoke.json",
+    "sourceCandidate": "m1/ci-source-candidate.json",
+    "developerIdFinalize": "EXPLICITLY_UNSUPPORTED_PENDING_INDEPENDENT_VALIDATION",
+    "productEntryPointsIntegrated": false,
+    "note": "All native gates pass; Git LF/CRLF checkout hashes explicitly bound to commit. Product entry integration remains M3/M4.",
+    "previousRunId": 47016926067,
+    "faultFixtureFix": "m1/platform-verifier-canonical-fixture-fix.json",
+    "runId": 47017992156,
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47017992156",
+    "evidence": "evidence/m1/ci-runs/47017992156/verified-downloads.json",
+    "sourceBinding": "evidence/m1/ci-runs/47017992156/source-binding-review.json"
+  },
+  "m2": {
+    "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
+    "runId": 47033572361,
+    "ciCommit": "8c6e694dbf78b0b2e0e9c134fcd0c629cc191428fa7ae42f831f8ce465c7dfe3",
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47033572361",
+    "localPosixCases": 410,
+    "localPosixScope": "Alpine musl x64 WSL; not native macOS or glibc acceptance",
+    "localWindowsHostGroups": 16,
+    "localWindowsAdapterChecks": 6,
+    "productAccepted": false,
+    "previousRunId": 47031481308,
+    "previousEvidence": "evidence/m2/ci-runs/47031481308/verified-downloads.json",
+    "firstRunFindings": [
+      "GCC rejected misleading indentation and unchecked fortified writes",
+      "Darwin readiness queried peer credentials after peer close; authenticate once before first byte then consume buffered response"
+    ],
+    "gatePassed": true,
+    "latestMacFindings": [
+      "All native host, relay, adapter and unit gates passed on both Macs",
+      "Test parent explicitly reaps its owned host before identity inspection; unknown remains a failure",
+      "Darwin UDS SO_SNDLOWAT=1 removes the reproduced small-receive-buffer stall"
+    ],
+    "evidence": "evidence/m2/ci-runs/47033572361/verified-downloads.json",
+    "sourceBinding": "evidence/m2/ci-runs/47033572361/source-binding-review.json",
+    "finalHostSourceSha256": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df"
+  },
+  "m3": {
+    "status": "PASS_ALL_FIVE_NATIVE_TARGETS",
+    "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
+    "windowsNetworkPassed": 170,
+    "windowsPlatformSkips": 6,
+    "windowsAutomationNetworkPassed": 18,
+    "windowsNativeRuntimePassed": 6,
+    "windowsNativeRuntimeRepeatRuns": 3,
+    "windowsRealProtocolPassed": 55,
+    "nativeFiveTargetGatePassed": true,
+    "productAccepted": false,
+    "runId": 47086367993,
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47086367993",
+    "evidence": "evidence/m3/ci-runs/47086367993/verified-downloads.json",
+    "sourceBinding": "evidence/m3/ci-runs/47086367993/source-binding-review.json",
+    "previousRunId": 47071439406,
+    "posixNetworkPassed": 176,
+    "regressionReason": "Native regression after read-only snapshot document metadata and Windows ZIP reader changes; product acceptance remains independent"
+  },
+  "m4": {
+    "status": "IN_PROGRESS",
+    "packagingMechanisms": {
+      "firstRunId": 47036489815,
+      "firstCiCommit": "75ff0b12edbab359d3b58c4a3b9312408b2561335be97b6815ef26f1def2ded5",
+      "evidence": "evidence/m4/packaging-ci-runs/47037806063/verified-downloads.json",
+      "firstResults": {
+        "win32-x64": "PASS_M4_PACKAGING_MECHANISMS",
+        "darwin-arm64": "FAIL_PRE_SIGNING_FILE_VALIDATION"
+      },
+      "nextCiCommit": "56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9",
+      "correction": "Builder child explicitly disables CI hardlink optimization; runtime nlink checks stay strict",
+      "status": "PASS_MAC_ARM64_AND_WINDOWS_MECHANISMS",
+      "runId": 47037806063,
+      "ciCommit": "56f15770d820fa958890641a09956beac7ef84f1eed96269c258ed9d2a1d91e9",
+      "sourceBinding": "evidence/m4/packaging-ci-runs/47037806063/source-binding-review.json",
+      "revalidateFinalEntryRequired": true
+    },
+    "windowsProductPackage": "PASS_LOCAL3_PACKAGE_ENTRY_SMOKE_AND_28_BINDING_NATIVE_ISOLATION",
+    "windowsElectronComponentChecks": 7,
+    "productGatePassed": false,
+    "actualProductCi": {
+      "runId": 47098603969,
+      "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+      "status": "PASS_BOTH_NATIVE_MAC_PRODUCT_GATES_WINDOWS_ORDINARY_FAIL_CLOSED_UNOBSERVABLE",
+      "evidence": "evidence/m4/product-ci-runs/47098603969/verified-downloads.json",
+      "sourceBinding": "evidence/m4/product-ci-runs/47098603969/source-binding-review.json",
+      "macSmokeChecks": 3,
+      "macComponentChecks": 7,
+      "macReadyFaultChecks": 5,
+      "macDmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
+      "macFreshEngines": "PASS",
+      "macSharedChecks": 9,
+      "macPackageNegatives": "PASS_1_BASELINE_AND_6_RUNTIME_REJECTIONS",
+      "windowsProductExecuted": true,
+      "previousRunId": 47086368096,
+      "windowsFailure": "CloakBrowser navigation outcome unknown; all four read-only extracts timed out without positive refusal evidence. Zero origin hits alone is not acceptance.",
+      "macIntel": {
+        "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+        "smokeChecks": 3,
+        "componentChecks": 7,
+        "readyFaultChecks": 5,
+        "packageRuntimeRejections": 6,
+        "sharedChecks": 9,
+        "ordinaryChecks": 22,
+        "dmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
+        "osRelease": "24.6.0"
+      },
+      "macOrdinaryChecks": 22,
+      "macArm64": {
+        "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+        "smokeChecks": 3,
+        "componentChecks": 7,
+        "readyFaultChecks": 5,
+        "packageRuntimeRejections": 6,
+        "sharedChecks": 9,
+        "ordinaryChecks": 22,
+        "dmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
+        "osRelease": "25.6.0"
+      },
+      "windowsOrdinaryChecksBeforeFailure": 20,
+      "windowsSharedChecks": 9,
+      "windowsNsisInstallation": "PASS_WINDOWS_NSIS_INSTALLATION; post-matrix acceptance remains failed"
+    },
+    "windowsProductMatrix": {
+      "status": "FAIL_CLOAKBROWSER_REFUSAL_EVIDENCE_UNOBSERVABLE",
+      "evidence": "evidence/m4/product-ci-runs/47098603969/win32-x64/product/product.json",
+      "positiveChecksBeforeFailure": 20,
+      "sharedChecks": 9,
+      "cleanupErrors": [],
+      "fixStatus": "Bounded public extract and document observation under investigation; no native rerun yet"
+    },
+    "macProductGatePassed": true
+  },
+  "m5": {
+    "status": "NATIVE_PRODUCT_FIXES_READY_FOR_NEXT_CANDIDATE",
+    "nativeProductGatePassed": false,
+    "linuxPlan": "m5/linux/README.md",
+    "readOnlyProbe": {
+      "runId": 47086367998,
+      "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
+      "status": "READ_ONLY_PROBE_COMPLETE_NO_PRODUCT_ACCEPTANCE",
+      "evidence": "evidence/m5/environment-ci-runs/47086367998/verified-downloads.json",
+      "sourceBinding": "evidence/m5/environment-ci-runs/47086367998/source-binding-review.json",
+      "linuxArm64": "PASS_READ_ONLY_ENVIRONMENT_CAPABILITIES; scoped AppArmor lifecycle ready but untested",
+      "linuxX64": "AppArmor4-only capability blockers; checkpoint not required under recorded policy; actual userns remains untested",
+      "nativeProductLaunched": false
+    },
+    "intelProductEvidence": "evidence/m4/product-ci-runs/47098603969/verified-downloads.json",
+    "nativeProductAttempt": {
+      "previousRunId": 47086368145,
+      "runId": 47098603985,
+      "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+      "status": "FAIL_NATIVE_SANDBOX_AND_APPARMOR_LIFECYCLE",
+      "evidence": "evidence/m5/product-ci-runs/47098603985/verified-downloads.json",
+      "sourceBinding": "evidence/m5/product-ci-runs/47098603985/source-binding-review.json",
+      "linuxX64": "Ordinary fails content sandbox observation; shared has no accepted owned content. Role diagnostics/classification fixed for rerun.",
+      "linuxArm64": "First scoped policy load attachment is unobservable under old text-only contract; unknown ownership preserved, shared correctly refuses pre-existing profile.",
+      "launchLimitation": "Historical Playwright Electron launches could inject --no-sandbox. Native acceptance requires new explicit chromiumSandbox and original spawn/runtime-switch evidence.",
+      "nextCandidateFixes": [
+        "Explicit Linux-only chromiumSandbox and independent launch evidence for every application",
+        "Single compiled policy bound to kernel SHA, owned file and revision; retain failed kernel observations",
+        "Firefox tab-only web-content classification and bounded failed observations",
+        "Sequential real AppImage mount smoke after complete unpacked gates"
+      ],
+      "appImageAcceptance": false,
+      "nativeProductGatePassed": false
+    },
+    "intelProductGatePassed": true
+  },
+  "minimumOperatingSystemDecision": {
+    "macOS": "13 remains the target; pending real-machine runtime validation",
+    "status": "DEFERRED_BY_USER_FOR_LATER_REAL_MACHINE_VALIDATION",
+    "userInstruction": "保留 macOS 13 目标，暂列待验，后续补真实机器验证",
+    "availableHostedMacImagesObserved": [
+      "macOS 15",
+      "macOS 26"
+    ],
+    "source": "https://github.com/actions/runner-images",
+    "scope": "Current hosted CI validates only its recorded native systems; it does not redefine or prove the macOS 13 baseline"
+  },
+  "validationCandidate": {
+    "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+    "implementationCommit": "160ad34635ffec7ea84d9abed3921d2ec5bb22de",
+    "runs": {
+      "m1": 47098603854,
+      "m3": 47098603998,
+      "packagingMechanisms": 47098604128,
+      "macWindowsProduct": 47098603969,
+      "linuxUnpackedProduct": 47098603985,
+      "linuxEnvironment": 47098603932,
+      "m6BaselinePreparation": 47098604013
+    },
+    "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
+  },
+  "m6": {
+    "status": "BASELINE_PREPARATION_FIX_READY_NATIVE_COMPATIBILITY_NOT_EXECUTED",
+    "contract": "m6/compatibility/contract.json",
+    "sourceAudit": "m6/compatibility/source-audit.json",
+    "runtimeAcceptance": false,
+    "installerVersionAcceptance": false,
+    "minimumMacOS13": "DEFERRED_BY_USER_FOR_REAL_MACHINE_VALIDATION",
+    "baselinePreparation": {
+      "runId": 47098604013,
+      "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+      "status": "FAIL_PURE_TEST_TEMP_ALIAS_BEFORE_BASELINE_BUILD",
+      "evidence": "evidence/m6/baseline-ci-runs/47098604013/verified-downloads.json",
+      "sourceBinding": "evidence/m6/baseline-ci-runs/47098604013/source-binding-review.json",
+      "fix": "Canonicalize newly owned test fixture directories only; production path guards unchanged",
+      "localRegression": "m6/compatibility/evidence/local/temp-alias-regression.json",
+      "localTestsPassed": 17,
+      "nativeBaselineBuildExecuted": false
+    }
+  }
+}
