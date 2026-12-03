@@ -118,6 +118,17 @@ def sources():
         names.update({'.github/workflows/xray-linux-product.yml', '.github/workflows/xray-linux-environment.yml',
                       '.github/workflows/xray-m0.yml'})
         directories.append(M5)
+        # Freeze pre-session preparation and all shared Linux/D verifier code.
+        # Only fixed contract JSON is source; generated reports are never inputs.
+        compatibility = ROOT / 'scripts/xray-cross-platform/m6/compatibility'
+        for folder in (compatibility, *(compatibility / name for name in ('linux', 'disabled-linux', 'disabled', 'posix'))):
+            names.update(path.relative_to(ROOT).as_posix() for path in folder.iterdir()
+                         if path.is_file() and path.suffix in ('.py', '.mjs', '.cjs', '.c', '.h', '.ps1'))
+        names.update((compatibility / name).relative_to(ROOT).as_posix() for name in
+                     ('contract.json', 'roundtrip-contract.json', 'windows-path-model.json',
+                      'linux/roundtrip-contract.json', 'disabled/contract.json', 'disabled-linux/contract.json'))
+        names.update('scripts/xray-cross-platform/m0/platform-acceptance/' + name for name in
+                     ('configure-linux-sandbox.py', 'run-safe-storage.py', 'safe-storage.cjs'))
     for directory in directories:
         for path in directory.rglob('*'):
             if (path.is_file() and not any(part in ('node_modules', '.runtime', 'dist', 'evidence') for part in path.relative_to(directory).parts)
