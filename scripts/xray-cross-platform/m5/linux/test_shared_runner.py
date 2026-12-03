@@ -54,5 +54,12 @@ class SharedRunner(unittest.TestCase):
         self.assertEqual(module['TARGETS']['darwin-x64'], ('Darwin', 'x86_64'))
         self.assertEqual(module['TARGETS']['darwin-arm64'], ('Darwin', 'arm64'))
 
+    def test_invalid_phase_is_rejected_before_output_paths_or_directory_creation(self):
+        for phase in ('', 'M5', '../outside', 'm5/../../outside', '/tmp/outside', 'm4\\..\\outside'):
+            with self.subTest(phase=phase), patch.object(Path, 'mkdir') as mkdir:
+                with self.assertRaisesRegex(ValueError, 'PRODUCT_PHASE_MUST_BE_M4_OR_M5'):
+                    self.load('linux-x64', phase)
+                mkdir.assert_not_called()
+
 
 if __name__ == '__main__': unittest.main()

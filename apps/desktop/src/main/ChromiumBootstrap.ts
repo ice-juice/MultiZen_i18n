@@ -17,7 +17,8 @@ import { extractWindowsBrowserArchive } from "./WindowsArchiveExtractor";
  *   - .zip on macOS: `ditto -xk` — Apple's official tool. Preserves
  *     symlinks, xattrs, resource forks, ACLs.
  *   - .tar.gz: `tar -xzf` (bundled on every Unix). Also preserves attrs.
- *   - Windows .zip/tar.gz: absolute SystemRoot/System32/tar.exe, never PATH.
+ *   - Windows .zip: existing extract-zip for locale-independent UTF-8 names.
+ *   - Windows .tar.gz: absolute system tar with a wide-opened stdin handle.
  *   - Linux .zip fallback: extract-zip lib.
  */
 async function extractArchive(archivePath: string, destDir: string): Promise<void> {

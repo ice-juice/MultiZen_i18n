@@ -373,10 +373,14 @@ class NativeOps:
         for path in Path('/proc').iterdir():
             if not path.name.isdigit(): continue
             try:
+                observed = stat_identity(read_text(path / 'stat'))
+                if observed['state'] in ('Z', 'X'): continue
+                # Kernel threads have no userspace executable and cannot be an
+                # attached task-owned Chromium process. Avoid their attr reads.
+                os.readlink(path / 'exe')
                 label = read_text(path / 'attr/current')
                 if label.startswith(PROFILE + ' (') or label.startswith(PROFILE + '//'):
-                    observed = stat_identity(read_text(path / 'stat'))
-                    if observed['state'] not in ('Z', 'X'): active.append(int(path.name))
+                    active.append(int(path.name))
             except (FileNotFoundError, ProcessLookupError): continue
         return active
 

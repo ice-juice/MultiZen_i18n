@@ -132,6 +132,13 @@ linux:
   artifactName: "${productName}-linux-${arch}.${ext}"
   icon: ../../build/icons
 
+# Builder 25 defaults an empty AppImage executableArgs list to --no-sandbox.
+# A standard end-of-options separator preserves URL arguments without that
+# global sandbox bypass or changing the application's renderer preferences.
+appImage:
+  executableArgs:
+    - "--"
+
 nsis:
   oneClick: false
   perMachine: false

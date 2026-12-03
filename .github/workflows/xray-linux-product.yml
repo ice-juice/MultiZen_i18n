@@ -1,0 +1,125 @@
+name: Xray M5 native Linux unpacked product
+
+on:
+  push:
+    branches: [ci/xray-m0-validation]
+    paths:
+      - '.github/workflows/xray-linux-product.yml'
+      - 'scripts/xray-cross-platform/m5/**'
+      - 'scripts/xray-cross-platform/m4/run-product-ci.py'
+      - 'scripts/xray-cross-platform/m4/product/**'
+      - 'apps/desktop/scripts/test-network-app.mjs'
+      - 'apps/desktop/scripts/xray/**'
+      - 'apps/desktop/src/**'
+      - 'apps/desktop/tests/automation-snapshot-document.test.ts'
+      - 'apps/desktop/vitest.automation.config.ts'
+      - 'apps/desktop/resources/**'
+      - 'apps/desktop/package.json'
+      - 'apps/desktop/electron-builder.yml'
+      - 'packages/**'
+      - 'yarn.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-linux-product-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux-product:
+    name: M5 UNPACKED ${{ matrix.platform }}
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux-x64
+            machine: x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            machine: aarch64
+    runs-on: ${{ matrix.os }}
+    env:
+      PRODUCT_PHASE: m5
+      PRODUCT_PLATFORM: ${{ matrix.platform }}
+      PRODUCT_MACHINE: ${{ matrix.machine }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+      GIT_OPTIONAL_LOCKS: '0'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - name: Require the explicitly authorized disposable native Linux job
+        run: |
+          python3 - <<'PY'
+          import os, platform, pathlib
+          assert os.geteuid() != 0 and platform.system() == 'Linux'
+          assert os.environ['GITHUB_ACTIONS'] == 'true' and os.environ['RUNNER_ENVIRONMENT'] == 'github-hosted'
+          assert platform.machine() == os.environ['PRODUCT_MACHINE']
+          release = dict(line.split('=',1) for line in pathlib.Path('/etc/os-release').read_text().splitlines() if '=' in line)
+          assert release['ID'].strip('"') == 'ubuntu'
+          assert release['VERSION_ID'].strip('"') == ('22.04' if os.environ['PRODUCT_PLATFORM'] == 'linux-x64' else '24.04')
+          PY
+      - name: Install desktop and native build prerequisites only in this disposable job
+        run: |
+          sudo -n apt-get update
+          . /etc/os-release
+          if [ "$VERSION_ID" = "24.04" ]; then
+            sudo -n apt-get install --yes build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1
+          else
+            sudo -n apt-get install --yes build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0 libnss3 libasound2 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1
+          fi
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Record exact source and native toolchain
+        run: |
+          python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py record
+          corepack yarn --version | tee "scripts/xray-cross-platform/evidence/m5/product-ci/$PRODUCT_PLATFORM/yarn-version.log"
+          test "$(cat "scripts/xray-cross-platform/evidence/m5/product-ci/$PRODUCT_PLATFORM/yarn-version.log")" = '4.5.0'
+      - name: Install locked workspace tools without native rebuilds
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Verify preparation, ownership and routing contracts
+        run: |
+          python3 -B scripts/xray-cross-platform/m5/linux/test_capabilities.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_apparmor.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_helpers.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_product.py
+          node --test scripts/xray-cross-platform/m5/linux/engine-checkpoint.test.mjs
+          node --test scripts/xray-cross-platform/m4/product/fail-closed-oracle.test.mjs
+          node --test scripts/xray-cross-platform/m4/product/package-negatives.test.mjs
+          node --test scripts/xray-cross-platform/m5/installation/test_desktop.mjs
+      - name: Regress read-only document identity without unblocking writes
+        working-directory: apps/desktop
+        run: >-
+          node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts
+          tests/automation-snapshot-document.test.ts --pool=threads --maxWorkers=2
+          --reporter=json
+          --outputFile.json=../../scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/snapshot-document-tests.json
+      - name: Prove current sandbox route and prepare exact private runtime once
+        run: python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py prepare
+      - name: Run all product phases in the same private desktop and keyring session
+        env:
+          XRAY_ENGINE_GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py session
+      - name: Upload bounded Linux reports including failed prerequisites
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m5-unpacked-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.json
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.log
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/product/*.png
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/shared/*.png
+          if-no-files-found: error
+          retention-days: 14

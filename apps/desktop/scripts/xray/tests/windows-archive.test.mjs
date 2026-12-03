@@ -3,16 +3,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { mkdtemp, mkdir, writeFile, readFile, rm, access, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { tinyZip, tinyTarGz } from './tiny-archive-fixtures.mjs';
 
 const source = fileURLToPath(new URL('../../../src/main/WindowsArchiveExtractor.ts', import.meta.url));
-const compiled = await build({ entryPoints: [source], bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent' });
+const require = createRequire(import.meta.url);
+const compiled = await build({ entryPoints: [source], bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent',
+  plugins: [{ name: 'actual-installed-extract-zip', setup(builder) {
+    builder.onResolve({ filter: /^extract-zip$/ }, () => ({ path: pathToFileURL(require.resolve('extract-zip')).href, external: true }));
+  } }] });
 const { windowsSystemTarPath, extractWindowsBrowserArchive } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 const execFileP = promisify(execFile);
 
@@ -24,7 +29,7 @@ test('the Windows extractor selects an explicit system executable, rejecting amb
   }
 });
 
-test('actual Windows tar receives ASCII argv and unchanged stdin bytes for Unicode ZIP/tar.gz paths', { skip: process.platform !== 'win32' }, async context => {
+test('actual ZIP reader and system TGZ extractor preserve Unicode paths and original archive bytes', { skip: process.platform !== 'win32' }, async context => {
   const systemTar = windowsSystemTarPath();
   await access(systemTar);
   const stage = await mkdtemp(join(tmpdir(), 'multizen-system-tar-'));
@@ -54,17 +59,19 @@ test('actual Windows tar receives ASCII argv and unchanged stdin bytes for Unico
       process.env.PATH = poison;
       const extracted = await extractWindowsBrowserArchive(archive, destination);
       process.env.PATH = originalPath;
-      assert.deepEqual(extracted.commandArgs, [format === 'zip' ? '-xf' : '-xzf', '-']);
+      assert.deepEqual(extracted.commandArgs, format === 'zip' ? [] : ['-xzf', '-']);
       assert.ok(extracted.commandArgs.every(argument => /^[\x20-\x7e]+$/.test(argument) && !argument.includes(':')));
-      assert.equal(extracted.transport, 'seekable-stdin-with-unicode-cwd');
+      assert.equal(extracted.extractor, format === 'zip' ? 'extract-zip' : 'windows-system-tar');
+      assert.equal(extracted.childSpawned, format !== 'zip');
+      assert.equal(extracted.transport, format === 'zip' ? 'node-unicode-filesystem' : 'seekable-stdin-with-unicode-cwd');
       assert.equal(extracted.inputSize, originalBytes.length); assert.equal(extracted.inputMetadataUnchanged, true);
       assert.deepEqual(await readFile(archive), originalBytes);
-      assert.equal(extracted.childExitCode, 0); assert.equal(extracted.cleanupConfirmed, true);
+      assert.equal(extracted.childExitCode, format === 'zip' ? null : 0); assert.equal(extracted.cleanupConfirmed, true);
       for (const [name, text] of entries) assert.equal(await readFile(join(destination, name), 'utf8'), text);
       checks.push({ format, partialSuffix: true, exactFiles: entries.length, passed: true, archiveSha256BeforeAndAfter: originalSha256, ...extracted });
     }
     await assert.rejects(access(marker), { code: 'ENOENT' });
-    const report = { status: 'PASS_NATIVE_WINDOWS_SYSTEM_TAR', systemTar, version,
+    const report = { status: 'PASS_WINDOWS_ARCHIVE_EXTRACTION', systemTar, version, systemTarFormats: ['tar.gz'],
       systemTarSha256: createHash('sha256').update(await readFile(systemTar)).digest('hex'),
       helperSha256: createHash('sha256').update(await readFile(source)).digest('hex'),
       fixtureGeneratorSha256: createHash('sha256').update(await readFile(new URL('./tiny-archive-fixtures.mjs', import.meta.url))).digest('hex'),
@@ -92,14 +99,27 @@ test('bad archives and missing input fail with owned-child cleanup and leave ori
       const invalid = Buffer.from('This is deliberately not a valid archive.\0binary\xff', 'latin1');
       await writeFile(archive, invalid);
       await assert.rejects(extractWindowsBrowserArchive(archive, destination), error => {
-        assert.match(error.message, /Windows system archive extraction failed/);
+        assert.match(error.message, format === 'zip' ? /central directory|zip|signature/i : /Windows system archive extraction failed/);
         assert.equal(error.cleanupConfirmed, true);
-        assert.deepEqual(error.commandArgs, [format === 'zip' ? '-xf' : '-xzf', '-']);
+        assert.deepEqual(error.commandArgs, format === 'zip' ? [] : ['-xzf', '-']);
+        assert.equal(error.childSpawned, format !== 'zip');
         return true;
       });
       assert.deepEqual(await readFile(archive), invalid);
     }
     await assert.rejects(extractWindowsBrowserArchive(join(stage, '不存在.zip.partial'), destination), { code: 'ENOENT' });
+    // An error after ZIP entry processing starts must not advertise quiesced
+    // writers or let the bootstrap delete partials under an unconfirmed write.
+    const blocked = join(destination, 'occupied.txt'); await mkdir(blocked);
+    const archive = join(stage, '输出 冲突.zip.partial');
+    const original = tinyZip([['occupied.txt', 'must never overwrite a directory']]);
+    await writeFile(archive, original);
+    await assert.rejects(extractWindowsBrowserArchive(archive, destination), error => {
+      assert.equal(error.extractor, 'extract-zip'); assert.equal(error.childSpawned, false);
+      assert.equal(error.cleanupConfirmed, false); assert.equal(error.partialWritesMayRemain, true);
+      return true;
+    });
+    assert.deepEqual(await readFile(archive), original);
   } finally {
     const suffix = relative(resolve(tmpdir()), resolve(stage));
     assert.ok(suffix.startsWith('multizen-system-tar-errors-') && !suffix.includes('..'));

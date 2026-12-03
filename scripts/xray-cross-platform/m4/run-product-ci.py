@@ -21,6 +21,8 @@ M4 = ROOT / 'scripts/xray-cross-platform/m4'
 M5 = ROOT / 'scripts/xray-cross-platform/m5'
 KEY = os.environ.get('PRODUCT_PLATFORM', '')
 PRODUCT_PHASE = os.environ.get('PRODUCT_PHASE', 'm4')
+if PRODUCT_PHASE not in ('m4', 'm5'):
+    raise ValueError('PRODUCT_PHASE_MUST_BE_M4_OR_M5')
 TARGETS = {'darwin-arm64': ('Darwin', 'arm64'), 'darwin-x64': ('Darwin', 'x86_64'), 'win32-x64': ('Windows', 'AMD64'),
            'linux-x64': ('Linux', 'x86_64'), 'linux-arm64': ('Linux', 'aarch64')}
 MAC = KEY.startswith('darwin-')
@@ -107,6 +109,7 @@ def sources():
     names = {'.github/workflows/xray-product.yml', 'scripts/xray-cross-platform/m4/run-product-ci.py',
              'scripts/xray-cross-platform/m4/test-runner-environment.py',
              'scripts/xray-cross-platform/m5/linux/test_shared_runner.py',
+             'apps/desktop/tests/automation-snapshot-document.test.ts', 'apps/desktop/vitest.automation.config.ts',
              'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py', 'scripts/xray-cross-platform/m0/asset-lock.json',
              'package.json', 'yarn.lock', '.yarnrc.yml', 'tsconfig.base.json', 'apps/desktop/package.json',
              'apps/desktop/electron-builder.yml', 'apps/desktop/electron.vite.config.ts'}
@@ -275,6 +278,8 @@ def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, exe
     expected_sources['browserIdentity'] = frozen['scripts/xray-cross-platform/m4/product/browser-identity.mjs']
     expected_sources['processObserver'] = frozen['scripts/xray-cross-platform/m4/product/process-observer.c']
     expected_sources['failClosedOracle'] = frozen['scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs']
+    expected_sources['snapshotRegistry'] = frozen['packages/browser-automation/src/execution/SnapshotRegistry.ts']
+    expected_sources['snapshotTypes'] = frozen['packages/browser-automation/src/execution/types.ts']
     need(report['sourceSha256'] == expected_sources, 'Product harness source binding differs')
     need(report['isolation'] == {'userDataVerified': True, 'sessionDataVerified': True, 'userProfilesReused': False}, 'Product data isolation not verified')
     engines = report['engines']
@@ -362,9 +367,9 @@ def locate_product():
         need(isinstance(name, str) and name and '/' not in name and '\\' not in name and name not in ('.', '..'), 'Invalid product executable')
         executable = app / 'Contents/MacOS' / name
     elif LINUX:
-        # Use the same locked builder-util filename rule as LinuxPackager.
+        # Use the same locked app-builder-lib filename rule as LinuxPackager.
         name = subprocess.check_output([NODE, '-e',
-            "const fs=require('fs');const {sanitizeFileName}=require('builder-util/out/filename');process.stdout.write(sanitizeFileName(JSON.parse(fs.readFileSync('package.json','utf8')).name).toLowerCase())"], cwd=DESKTOP, text=True, timeout=10)
+            "const fs=require('fs');const {sanitizeFileName}=require('app-builder-lib/out/util/filename');process.stdout.write(sanitizeFileName(JSON.parse(fs.readFileSync('package.json','utf8')).name).toLowerCase())"], cwd=DESKTOP, text=True, timeout=10)
         need(re.fullmatch(r'[A-Za-z0-9@._-]+', name), 'Invalid Linux product executable')
         executable = resources.parent.parent / name
     else:

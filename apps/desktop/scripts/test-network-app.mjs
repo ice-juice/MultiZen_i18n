@@ -24,7 +24,7 @@ import { xrayAppPeer, within } from "./fixtures/xray-app-peers.mjs";
 import { inspectProduct, copyVerifiedEngines, sealOwnedEngineCache, firefoxPolicyDirectory, hashFile, captureProductCores, waitProductCoresStopped,
   captureApplicationProcesses, waitApplicationProcessesStopped, terminateApplicationProcesses, inspectProcess } from "../../../scripts/xray-cross-platform/m4/product/support.mjs";
 import { createBrowserIdentityObserver } from "../../../scripts/xray-cross-platform/m4/product/browser-identity.mjs";
-import { classifyFailClosed, readErrorDocumentExpression } from "../../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs";
+import { classifyFailClosed } from "../../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const { values } = parseArgs({ strict: true, options: { executable: { type: "string" }, output: { type: "string" },
@@ -66,6 +66,7 @@ const browserProcesses = [];
 let app;
 let applicationActors = [];
 let browserIdentityObserver;
+let linuxCheckpoint;
 let page;
 let stage = "prepare";
 const errors = [];
@@ -161,6 +162,7 @@ async function rememberBrowser(launched, engine, osIdentity) {
     if (endpoint) assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname));
     browserProcesses.push({ kind: "browser-main", engine, profileId: launched.id, ...osIdentity, pid, start: observed.start,
       controlPort: endpoint ? Number(endpoint.port) : null });
+    if (linuxCheckpoint) await linuxCheckpoint.main(browserProcesses.at(-1));
   }
   return launched;
 }
@@ -184,6 +186,7 @@ async function waitMcpText(client, id, expected, phase) {
       textLength: typeof snapshot.text === "string" ? snapshot.text.length : 0 };
     if (!response.isError && typeof snapshot.text === "string" && snapshot.text.includes(expected)) {
       report.domReadiness.push({ phase, profileId: id, expected, attempts, coverageFailures, elapsedMs: Date.now() - started, ready: true, last });
+      if (linuxCheckpoint) await linuxCheckpoint.content(id);
       return;
     }
     await new Promise(yes => setTimeout(yes, 100));
@@ -204,6 +207,8 @@ try {
   report.sourceSha256.browserIdentity = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/browser-identity.mjs"));
   report.sourceSha256.processObserver = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/process-observer.c"));
   report.sourceSha256.failClosedOracle = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs"));
+  report.sourceSha256.snapshotRegistry = await hashFile(resolve(root, "../../packages/browser-automation/src/execution/SnapshotRegistry.ts"));
+  report.sourceSha256.snapshotTypes = await hashFile(resolve(root, "../../packages/browser-automation/src/execution/types.ts"));
   console.log("Preparing isolated browser engine copies...");
   const engineSource = reuseId ? resolve(root, "release/network-acceptance/runs", reuseId, "userData") : resolve(values["engines-directory"]);
   report.engines = await copyVerifiedEngines(engineSource, data);
@@ -217,6 +222,11 @@ try {
     JSON.stringify({ policies: { Certificates: { Install: [caPath] }, DisableAppUpdate: true } }),
   );
   await sealOwnedEngineCache(data, { verified: true, source: "copied-owned-cache", sourceReceiptSha256: report.engines.sourceReceiptSha256 });
+  if (process.platform === "linux" && process.env.PRODUCT_PHASE === "m5") {
+    const { openLinuxEngineCheckpoint } = await import("../../../scripts/xray-cross-platform/m5/linux/engine-checkpoint.mjs");
+    linuxCheckpoint = await openLinuxEngineCheckpoint({ data, engineSource, candidate, evidence });
+    report.linuxSandbox = linuxCheckpoint.proof;
+  }
   browserIdentityObserver = await createBrowserIdentityObserver({ candidate, data, stage: run });
   report.browserIdentity = browserIdentityObserver.evidence;
   const portProbe = tcpServer();
@@ -351,6 +361,7 @@ try {
   });
   applicationActors = await captureApplicationProcesses(app, candidate);
   report.applicationActors = applicationActors;
+  if (linuxCheckpoint) await linuxCheckpoint.application(applicationActors);
   await app.context().route(/^https?:/, (route) => route.abort());
   page = await app.firstWindow();
   page.setDefaultTimeout(20000);
@@ -849,22 +860,13 @@ try {
           observation.navigation = { isError: failed.isError === true, value: mcpValue(failed) };
         } catch (error) { observation.navigationCallError = { errorCode: error.errorCode ?? error.code ?? null, message: error.message }; }
         const started = Date.now(), deadline = started + 5000;
-        let documentProbeBlocked = mcpValue(failed).state === "outcome_unknown";
         do {
-          let extracted, documentResponse;
+          let extracted;
           const attempt = { elapsedMs: Date.now() - started };
           try { extracted = await within(call("extract", { profile_id: id }), Math.max(1, Math.min(1500, deadline - Date.now())), "PRODUCT_NEGATIVE_EXTRACT_TIMEOUT"); }
           catch (error) { attempt.extractCallError = { errorCode: error.errorCode ?? error.code ?? null, message: error.message }; }
-          let classified = classifyFailClosed({ engine, targetUrl: negativeUrl, navigationResponse: failed, extractResponse: extracted, originHits: bypassHits });
-          if (!classified.confirmed && engine === "camoufox" && !documentProbeBlocked && Date.now() < deadline) {
-            try {
-              documentResponse = await within(call("evaluate_js", { profile_id: id, expression: readErrorDocumentExpression }),
-                Math.max(1, Math.min(1500, deadline - Date.now())), "PRODUCT_NEGATIVE_DOCUMENT_TIMEOUT");
-              attempt.documentProbe = { isError: documentResponse.isError === true, value: mcpValue(documentResponse) };
-              if (mcpValue(documentResponse).state === "outcome_unknown") documentProbeBlocked = true;
-            } catch (error) { attempt.documentCallError = { errorCode: error.errorCode ?? error.code ?? null, message: error.message }; }
-            classified = classifyFailClosed({ engine, targetUrl: negativeUrl, navigationResponse: failed, extractResponse: extracted, documentResponse, originHits: bypassHits });
-          } else if (documentProbeBlocked) attempt.documentProbeSkipped = "outcome_unknown: preserve the product writer block; no automatic reconciliation";
+          const classified = classifyFailClosed({ engine, targetUrl: negativeUrl, navigationResponse: failed, extractResponse: extracted, originHits: bypassHits });
+          attempt.documentProbeSource = "read-only snapshot.document; no legacy evaluation or reconciliation";
           Object.assign(attempt, classified);
           observation.attempts.push(attempt);
           Object.assign(observation, { confirmed: classified.confirmed, reason: classified.reason, navigationError: classified.navigationError,
@@ -907,6 +909,7 @@ try {
       });
       applicationActors = await captureApplicationProcesses(app, candidate);
       report.restartedApplicationActors = applicationActors;
+      if (linuxCheckpoint) await linuxCheckpoint.application(applicationActors);
       page = await app.firstWindow();
       page.on("pageerror", error => errors.push(error.message));
       await page.waitForFunction(() => !!window.multizen?.xray);
@@ -978,6 +981,10 @@ try {
   }
   if (peerRecords.some(record => !record.stopped || record.credentialInArgvOrEnv || record.credentialInOutput))
     report.cleanupErrors.push({ stage: "fixture-boundary", errorCode: "PRODUCT_FIXTURE_BOUNDARY_FAILED" });
+  if (linuxCheckpoint) {
+    try { report.linuxSandbox = await linuxCheckpoint.close(); }
+    catch (error) { report.cleanupErrors.push({ stage: "linux-sandbox-checkpoint", errorCode: error.errorCode ?? error.name }); }
+  }
   if (report.cleanupErrors.length || errors.length) { report.result = "FAIL";process.exitCode = 1; }
   report.pageErrors = errors;
   report.finishedAt = new Date().toISOString();

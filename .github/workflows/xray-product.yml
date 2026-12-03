@@ -13,6 +13,8 @@ on:
       - 'apps/desktop/scripts/**'
       - 'apps/desktop/resources/**'
       - 'apps/desktop/tests/fixtures/**'
+      - 'apps/desktop/tests/automation-snapshot-document.test.ts'
+      - 'apps/desktop/vitest.automation.config.ts'
       - 'apps/desktop/package.json'
       - 'apps/desktop/electron-builder.yml'
       - 'apps/desktop/electron.vite.config.ts'
@@ -87,6 +89,13 @@ jobs:
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/target-routing-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/test_installation.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/installation-unit-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/windows/test_windows.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/nsis-unit-tests.log"
+      - name: Regress read-only document identity without unblocking writes
+        working-directory: apps/desktop
+        run: >-
+          node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts
+          tests/automation-snapshot-document.test.ts --pool=threads --maxWorkers=2
+          --reporter=json
+          --outputFile.json=../../scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/snapshot-document-tests.json
       - name: Build and validate the same product and Mac installation archives
         env:
           XRAY_ENGINE_GITHUB_TOKEN: ${{ github.token }}

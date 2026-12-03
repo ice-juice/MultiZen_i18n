@@ -1,8 +1,4 @@
-"""One owned Xvfb/D-Bus/keyring session around a future Linux product validation.
-
-Preparatory helper: current M4 runner still rejects Linux. This wrapper neither
-installs prerequisites nor configures SUID helpers or global sandbox policy.
-"""
+"""One private Xvfb/D-Bus/keyring session for the explicit M5 Linux product job."""
 import argparse
 import ast
 import hashlib
@@ -21,7 +17,7 @@ import uuid
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parents[3]
 M0 = ROOT / 'scripts/xray-cross-platform/m0/platform-acceptance'
-RUNNER = ROOT / 'scripts/xray-cross-platform/m4/run-product-ci.py'
+RUNNER = ROOT / 'scripts/xray-cross-platform/m5/run-linux-ci.py'
 TARGETS = {'linux-x64': 'x86_64', 'linux-arm64': 'aarch64'}
 PROOF_SPEC = importlib.util.spec_from_file_location('m5_exact_helper_proofs', BASE / 'sandbox-helpers.py')
 PROOFS = importlib.util.module_from_spec(PROOF_SPEC)
@@ -40,7 +36,7 @@ def digest(path):
 def session_environment(parent, directory):
     allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR',
                'GITHUB_ACTIONS', 'GITHUB_WORKSPACE', 'GITHUB_SHA', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT',
-               'RUNNER_OS', 'RUNNER_ENVIRONMENT', 'PRODUCT_PLATFORM', 'PRODUCT_MACHINE',
+               'GITHUB_SERVER_URL', 'RUNNER_OS', 'RUNNER_ARCH', 'RUNNER_ENVIRONMENT', 'PRODUCT_PHASE', 'PRODUCT_PLATFORM', 'PRODUCT_MACHINE',
                'YARN_ENABLE_SCRIPTS', 'YARN_ENABLE_GLOBAL_CACHE', 'PYTHONDONTWRITEBYTECODE']
     environment = {name: parent[name] for name in allowed if name in parent}
     environment.update({'XDG_DATA_HOME': str(directory / 'data'), 'XDG_CONFIG_HOME': str(directory / 'config'),
@@ -77,9 +73,17 @@ def main(argv=None):
     parser.add_argument('--sqlite-module', type=Path, required=True)
     parser.add_argument('--runtime-report', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--timeout', type=int, default=2400)
+    parser.add_argument('--timeout', type=int, default=4200)
     parser.add_argument('--in-session', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    # A pipe carries the optional scoped GitHub engine token through desktop
+    # launchers without exposing it in their environment, argv or keyring logs.
+    if args.in_session is None:
+        engine_token = os.environ.pop('XRAY_ENGINE_GITHUB_TOKEN', '')
+    else:
+        message = sys.stdin.buffer.readline(16385)
+        need(len(message) <= 16384, 'ENGINE_AUTH_PIPE_MESSAGE_TOO_LARGE')
+        engine_token = json.loads(message or b'{}').get('engineToken', '')
     output = args.output.resolve()
     need(output.is_relative_to(ROOT / 'scripts/xray-cross-platform'), 'TASK_REPORT_PATH_REQUIRED')
     report = {'schemaVersion': 1, 'status': 'BLOCKED', 'platformKey': args.target,
@@ -93,13 +97,13 @@ def main(argv=None):
         release = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
         need(release.get('ID', '').strip('"') == 'ubuntu'
              and release.get('VERSION_ID', '').strip('"') == ('22.04' if args.target == 'linux-x64' else '24.04'), 'DECLARED_UBUNTU_RUNNER_REQUIRED')
-        need(args.target in runner_targets(), 'M4_LINUX_RUNNER_NOT_INTEGRATED')
+        need(os.environ.get('PRODUCT_PHASE') == 'm5' and args.target in runner_targets(), 'EXPLICIT_M5_LINUX_RUNNER_REQUIRED')
         prepared, _private_root, electron, helper = PROOFS.pinned_electron(args.runtime_report, args.target)
         need(args.electron.resolve() == electron and prepared['nativeSqlite'] == 'PREPARED_NOT_RUNTIME_VERIFIED', 'PINNED_PRIVATE_RUNTIME_REQUIRED')
         need(args.sqlite_module.resolve() == (M0 / '.runtime/ci-electron-33.4.11/node_modules/better-sqlite3'), 'PRIVATE_ELECTRON_SQLITE_REQUIRED')
         helper_stat = helper.stat()
         need(helper_stat.st_uid == helper_stat.st_gid == 0 and (helper_stat.st_mode & 0o7777) == 0o4755, 'VERIFIED_PRIVATE_SANDBOX_HELPER_REQUIRED')
-        need(60 <= args.timeout <= 2700, 'BOUNDED_SESSION_TIMEOUT_REQUIRED')
+        need(60 <= args.timeout <= 5400, 'BOUNDED_SESSION_TIMEOUT_REQUIRED')
         missing = [name for name in ('xvfb-run', 'xauth', 'dbus-run-session', 'gdbus', 'gnome-keyring-daemon', 'unshare') if shutil.which(name) is None]
         need(not missing, 'DESKTOP_PREREQUISITES_MISSING')
         if args.in_session is None:
@@ -110,9 +114,14 @@ def main(argv=None):
             command = ['xvfb-run', '-a', 'dbus-run-session', '--', sys.executable, str(Path(__file__).resolve()),
                        '--target', args.target, '--electron', str(args.electron.resolve()), '--sqlite-module', str(args.sqlite_module.resolve()),
                        '--runtime-report', str(args.runtime_report.resolve()), '--output', str(output), '--timeout', str(args.timeout), '--in-session', str(runtime)]
-            child = subprocess.Popen(command, env=environment, start_new_session=True)
+            child = subprocess.Popen(command, env=environment, start_new_session=True, stdin=subprocess.PIPE)
+            child.stdin.write((json.dumps({'engineToken': engine_token}) + '\n').encode()); child.stdin.close()
             try:
-                return child.wait(timeout=args.timeout + 45)
+                code = child.wait(timeout=args.timeout + 45)
+                if output.is_file():
+                    final = json.loads(output.read_text(encoding='utf-8')); final['outerLauncherExitCode'] = code
+                    output.write_text(json.dumps(final, indent=2) + '\n', encoding='utf-8')
+                return code
             except subprocess.TimeoutExpired:
                 os.killpg(child.pid, signal.SIGKILL); child.wait(timeout=10)
                 raise RuntimeError('PRIVATE_DESKTOP_SESSION_TIMEOUT')
@@ -121,14 +130,18 @@ def main(argv=None):
         need(os.environ.get('XDG_RUNTIME_DIR') == str(runtime / 'runtime') and os.environ.get('DBUS_SESSION_BUS_ADDRESS')
              and os.environ.get('DISPLAY'), 'PRIVATE_DESKTOP_CONTEXT_MISSING')
         before = policy_snapshot(); report['policyBefore'] = before
-        # Current production code explicitly falls back to --no-sandbox for these
-        # states. Do not start the product or install a broad profile to evade it.
         need(all(item['status'] != 'unknown' for item in before.values()), 'SANDBOX_POLICY_UNOBSERVABLE')
-        need(before['unprivilegedUsernsClone']['value'] != '0' and before['apparmorRestrictUserns']['value'] != '1', 'PRODUCTION_SANDBOX_DECISION_REQUIRES_INTEGRATION')
-        namespace = subprocess.run(['unshare', '--user', '--map-root-user', '/usr/bin/true'], capture_output=True, timeout=5)
-        need(namespace.returncode == 0, 'UNPRIVILEGED_NAMESPACE_UNAVAILABLE')
+        preflight = json.loads((output.parent / 'sandbox-preflight.json').read_text(encoding='utf-8'))
+        need(preflight['status'] == 'PASS_LINUX_SANDBOX_PREFLIGHT' and preflight['platformKey'] == args.target
+             and preflight['sourceCommit'] == os.environ['GITHUB_SHA'] and preflight['runId'] == os.environ['GITHUB_RUN_ID'], 'SAME_RUN_REAL_SANDBOX_PREFLIGHT_REQUIRED')
+        need(all(before[name]['value'] == preflight['policyBefore'][name].get('value') for name in before), 'SANDBOX_POLICY_CHANGED_AFTER_PREFLIGHT')
+        need(before['unprivilegedUsernsClone']['value'] != '0', 'USERNS_CLONE_DISABLED')
+        if before['apparmorRestrictUserns']['value'] == '1':
+            need(preflight['engineStrategy'] == 'scoped-apparmor', 'REAL_SCOPED_CHECKPOINT_REQUIRED')
+        else:
+            need(preflight['engineStrategy'] == 'native-userns' and preflight['usernsProbe']['status'] == 'PASS_REAL_UNPRIVILEGED_USERNS', 'REAL_NAMESPACE_PROBE_REQUIRED')
         report.update(privateElectronSha256=prepared['electronSha256'], privateHelperSha256=prepared['linuxSandboxHelper']['sha256'],
-                      runnerSourceSha256=digest(RUNNER), namespaceProbeExitCode=namespace.returncode)
+                      runnerSourceSha256=digest(RUNNER), sandboxPreflightSha256=digest(output.parent / 'sandbox-preflight.json'))
         with (runtime / 'keyring-stdout.log').open('wb') as stdout, (runtime / 'keyring-stderr.log').open('wb') as stderr:
             keyring = subprocess.Popen(['gnome-keyring-daemon', '--foreground', '--unlock', '--components=secrets',
                                         '--control-directory=' + str(runtime / 'control')], stdin=subprocess.PIPE, stdout=stdout, stderr=stderr)
@@ -149,16 +162,23 @@ def main(argv=None):
                  and result['safeStorage']['roundTrip'] is True and result['nativeSqlite']['result'] == 'PASS', 'REAL_PRIVATE_SECRET_SERVICE_OR_SQLITE_FAILED')
             report['storage'] = result
             environment = dict(os.environ)
-            environment.update(PRODUCT_PLATFORM=args.target, PRODUCT_MACHINE=TARGETS[args.target])
-            command = [sys.executable, str(RUNNER), 'validate']
-            child = subprocess.Popen(command, cwd=ROOT, env=environment)
+            environment.update(PRODUCT_PLATFORM=args.target, PRODUCT_MACHINE=TARGETS[args.target], PRODUCT_PHASE='m5', XRAY_M5_SESSION_ID=runtime.name)
+            context = {'status': 'READY_PRIVATE_DESKTOP_SESSION', 'sessionId': runtime.name,
+                       'preparedProofSha256': digest(output.parent / 'prepared-runtime.json'),
+                       'dbusAddressSha256': hashlib.sha256(environment['DBUS_SESSION_BUS_ADDRESS'].encode()).hexdigest(),
+                       'display': environment['DISPLAY'], 'storage': result, 'sourceSha256': digest(Path(__file__))}
+            (output.parent / 'session-context.json').write_text(json.dumps(context, indent=2) + '\n', encoding='utf-8')
+            command = [sys.executable, str(RUNNER), 'validate', '--engine-auth-stdin']
+            child = subprocess.Popen(command, cwd=ROOT, env=environment, stdin=subprocess.PIPE)
+            child.stdin.write((json.dumps({'engineToken': engine_token}) + '\n').encode()); child.stdin.close()
             try: code = child.wait(timeout=args.timeout)
             except subprocess.TimeoutExpired:
                 child.terminate()
                 try: child.wait(timeout=5)
                 except subprocess.TimeoutExpired: child.kill(); child.wait(timeout=5)
                 raise RuntimeError('OWNED_PRODUCT_RUNNER_TIMEOUT')
-            need(code == 0, 'PRODUCT_LINUX_BRANCH_NOT_PASSED')
+            gate = json.loads((output.parent / 'gate.json').read_text(encoding='utf-8'))
+            need(code == 0 and gate['status'] == 'PASS_LINUX_UNPACKED_PRODUCT', 'PRODUCT_LINUX_BRANCH_NOT_PASSED')
             need(policy_snapshot() == before, 'GLOBAL_POLICY_CHANGED_DURING_SESSION')
             report.update(status='PASS_PRIVATE_DESKTOP_WRAPPER', privateDbusSession=True, privateXdgKeyring=True,
                           secretServiceOwnerConfirmed=True, forcedPasswordStore=False, policyAfter=policy_snapshot())
@@ -166,16 +186,26 @@ def main(argv=None):
         failed = True
         report.update(errorType=type(error).__name__, reasonCode=str(error) if isinstance(error, RuntimeError) else 'PRIVATE_DESKTOP_PREPARATION_FAILED')
     finally:
+        keyring_forced = False
         if keyring is not None and keyring.poll() is None:
             keyring.terminate()
             try: keyring.wait(timeout=5)
-            except subprocess.TimeoutExpired: keyring.kill(); keyring.wait(timeout=5)
+            except subprocess.TimeoutExpired: keyring_forced = True; keyring.kill(); keyring.wait(timeout=5)
+        if keyring is not None:
+            report['cleanup'] = {'keyringPid': keyring.pid, 'keyringStopped': keyring.poll() is not None, 'forced': keyring_forced}
+            if keyring_forced or keyring.poll() is None: report['status'] = 'FAIL_PRIVATE_DESKTOP_CLEANUP'
+            for name in ('keyring-stdout.log', 'keyring-stderr.log'):
+                path = runtime / name
+                if path.is_file():
+                    with path.open('rb') as stream:
+                        stream.seek(0, os.SEEK_END); size = stream.tell(); stream.seek(max(0, size - 32768))
+                        (output.parent / name).write_bytes(stream.read(32768))
         # The outer invocation delegates the report to its still-owned inner
         # session and must not overwrite that final report with its initial state.
         if args.in_session is not None or child is None or not output.exists() or failed:
             report['sourceSha256'] = {'wrapper': digest(Path(__file__)), 'storageProbe': digest(M0 / 'safe-storage.cjs'),
                                       'storageRunner': digest(M0 / 'run-safe-storage.py')}
-            report['scope'] = 'Preparatory M5 private session wrapper; not AppImage or minimum-OS acceptance'
+            report['scope'] = 'One private M5 desktop session; not AppImage or minimum-OS acceptance'
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8'); print(json.dumps(report))
     return 0 if report['status'] == 'PASS_PRIVATE_DESKTOP_WRAPPER' else 2

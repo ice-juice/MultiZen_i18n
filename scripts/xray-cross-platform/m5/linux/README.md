@@ -1,6 +1,6 @@
 # M5 Linux desktop preparation
 
-状态：准备与衔接设计。没有运行 Linux 产品验收，没有改动现有 M0、M4 runner 或生产代码，也没有在当前 Windows/WSL 主机安装依赖、运行 sudo 或修改系统配置。本目录尚未接入发布 workflow。
+状态：独立 Linux unpacked 产品 CI 候选和联接接口已实现，本地仅通过逻辑/语法检查，尚未执行原生完整产品验收。独立只读环境报告 `47062599539` 已确认两条候选路线。共享 runner 和两处测试 harness 已加入受限 M5 接口，未更改 M0 或生产 sandbox 决策，也没有在当前 Windows/WSL 主机安装依赖、运行 sudo 或修改系统配置。此处不是发布 workflow。
 
 ## 独立只读环境能力探针
 
@@ -30,9 +30,9 @@ workflow 只上传指定 evidence 目录中的 JSON/log；即使门禁被阻塞�
 
 Chromium 的实际目录是 `<isolated userData>/chromium/cloakbrowser/<version>/.../chrome`，精确路径来自引擎 receipt 的 `provenance.engines.cloakbrowser.binaryRelative`。Camoufox 是 `<isolated userData>/camoufox`，不使用 Chromium 的 SUID helper，仍需保留其原生 sandbox 并单独取证。
 
-M4 的 `test-network-app.mjs` 在内部创建新的 run UUID 和 userData，再调用 `copyVerifiedEngines()`。文件复制不会保留 helper 的 root 所有权；只处理下载缓存没有作用。每一份 Chromium 副本都必须在复制/摘要校验完成后、启动实际产品前，通过一个未来的测试 harness 检查点配置其精确 helper。当前 M4 harness 没有这个 Linux 检查点，本目录不私自修改它。
+共享 `test-network-app.mjs` 在内部创建新的 run UUID 和 userData，再调用 `copyVerifiedEngines()`。文件复制不会保留 helper 的 root 所有权；只处理下载缓存没有作用。现已加入仅在真实 Linux 且 `PRODUCT_PHASE=m5` 时启用的检查点，在复制/seal 后、启动实际产品前配置精确 helper，随后观察实际浏览器，并在既有 cleanup 后释放 profile。Mac/Windows 不进入这条路径。
 
-当前 M4 runner 的第一步还会重新执行 M0 `prepare-ci-runtime.py`。`npm ci` 或重新提取 Electron 可能替换已配置的私有 helper。未来 Linux 分支需要拆清准备阶段，或只读复核并复用已有精确 receipt；不能先配置 helper，再无条件重装该输入。
+M4 默认路径仍自行准备私有运行时。新增 M5 显式 `prepared_runtime_report` 入口在验证原生工具链、当轮 source/commit、receipt、Electron/SQLite 和 root helper 身份后复用已准备输入，不再次执行 M0 `prepare-ci-runtime.py`，防止 `npm ci` 或重新提取覆盖已配置权限。
 
 ## Ubuntu 24.04 的最小 scoped AppArmor 候选
 
@@ -51,16 +51,16 @@ profile multizen-cloakbrowser <本轮绝对userData>/chromium/cloakbrowser/**/ch
 
 这里只允许本轮 `<项目根目录>/apps/desktop/release/network-acceptance/runs/<UUID>/userData` 的引擎版本目录。禁止 workspace 根、用户 HOME、公共缓存或多轮目录的 wildcard。`flags=(unconfined)` 是当前生产 canonical profile 的语义，不是关闭全局 AppArmor；它只为附着到该任务路径的程序明确允许 user namespace。仍要验证 Chromium 实际启动参数与内核 profile label，不能从 profile 名称推断全部 renderer/GPU 的 confinement。
 
-未来 CI wrapper 的步骤与验证边界：
+当前 CI guard 的步骤与验证边界：
 
 1. 取得该固定 profile 名的独占任务锁。安装前读取 `/etc/apparmor.d/multizen-cloakbrowser` 的 lstat 和内核 loaded-profile 列表，保存“文件完全不存在、内核无精确同名 profile”的证据。存在文件、符号链接、目录、已有同名加载项或无法读取状态时拒绝，不覆盖、备份后替换或删除他人的配置。
 2. 在完成引擎复制和 receipt/版本/SHA校验后计算唯一 attach path；额外拒绝路径中的空白、遍历和 AppArmor 元字符。生产 installer 的正则只验证路径形状，不验证任务所有权、binary SHA 或现存 profile；这些必须由 CI wrapper 补足。
-3. 使用相同 canonical 文本，先执行 parser 的 `-Q -K` 语法检查。生产 installer 自身使用固定文件覆盖和 `apparmor_parser -r`，没有并发所有权保护。最稳妥的 CI 初次加载使用独占创建与 parser 的 add-only 语义，或在独占且确认不存在的受控区间内调用经摘要验证的生产 installer；不能盲目把它的 `--remove` 用作通用 cleanup。
+3. 使用相同 canonical 文本，先执行 parser 的 `-Q -K` 语法检查。生产 installer 自身使用固定文件覆盖和 `apparmor_parser -r`，没有并发所有权保护。当前 CI 检查点采用独占创建与 parser 的 add-only 语义，不执行 production installer，也不把它的 `--remove` 用作 cleanup。
 4. 加载后要求内核精确 profile 名与预期模式。生产 `verifyActive()` 使用名称前缀匹配、在列表不可读时可能仅凭文件判断；CI不能沿用这两个宽松条件。每次真实 Chromium launch 保存的 PID/start 必须仍匹配，`/proc/<pid>/exe` 必须等于 receipt 中该版本的 chrome，摘要不变，`/proc/<pid>/attr/current` 必须表明该进程实际附着到本次 profile。argv出现 sandbox禁用开关或 driver 的无sandbox重试即失败，不得计为通过。
 5. 普通与共享矩阵按顺序执行。每轮产品重启保持同一 userData，profile覆盖该轮所有版本/环境；换到新 run UUID之前，先让旧轮所有owned browsers、产品与fixture清理完成，再卸载旧profile并安装新轮profile。不能让两个不同userData同时争用固定 `multizen-cloakbrowser` 名称。
 6. `finally` 只能清理本轮拥有的状态：检查保存的文件inode/hash/owner、canonical attach path和可取得的内核profile身份仍一致，再卸载并删除该文件，确认同名内核项和文件均消失。发现外部替换或身份不可确认时保留现场并报cleanup失败，不能执行无条件 `--remove`。接口现已按 Linux v6.8 的实际内核源码实现，policy identity/attach/hash/revision 的运行时可读性仍须在原生 runner 上确认。
 
-该候选只解决本任务 CloakBrowser 的 userns attach，不代表全系统策略放开，也不替代私有/实际包 Electron 的精确SUID helper、Camoufox原生边界、AppImage或未知设备验收。当前 `desktop-session.py` 仍保守阻止受限AppArmor状态；只有新增wrapper实际验证上述profile生命周期后，才能把这条BLOCKED分支改为接收其已验证证明。检查点代码与纯逻辑测试已补齐，尚未执行原生 profile 安装，也没有修改生产代码或启用 M5 runner。
+该候选只解决本任务 CloakBrowser 的 userns attach，不代表全系统策略放开，也不替代私有/实际包 Electron 的精确SUID helper、Camoufox原生边界、AppImage或未知设备验收。`desktop-session.py` 现在只接受当轮真实 preflight：不受限时必须有实际 namespace 证明，受限时必须逐轮取得真实 scoped profile 生命周期证据。Linux unpacked runner 和独立 workflow 的首轮候选已实现，原生完整产品验收仍待执行。
 
 ## 新增 canonical AppArmor 检查点接口
 
@@ -111,11 +111,11 @@ python -B scripts/xray-cross-platform/m5/linux/test_helpers.py
 
 `desktop-session.py` 在一个任务目录内创建私有 XDG_DATA_HOME、XDG_CONFIG_HOME、XDG_CACHE_HOME、XDG_RUNTIME_DIR 和 keyring control 目录。HOME 保持原义和原值，CODEX_HOME 不被改写或借作任务变量。外层不继承现有 D-Bus session；`xvfb-run` 与 `dbus-run-session` 创建该任务的 DISPLAY、Xauthority 和总线，前台 gnome-keyring 以随机一次性密码解锁，密码不进入 argv 或报告。
 
-同一会话先运行原 M0 storage probe，要求真实安全 backend、加密往返与 Electron ABI SQLite 加载通过，拒绝 basic_text。随后才运行未来 Linux 分支的 M4 runner，直到所有产品阶段完成后关闭该 keyring。程序不主动选择 `--password-store`，不访问用户 keyring，不使用 `--no-sandbox`。当前 M4 TARGETS 不含 Linux，wrapper 会在创建桌面前返回 `M4_LINUX_RUNNER_NOT_INTEGRATED`。
+同一会话先运行原 M0 storage probe，要求真实安全 backend、加密往返与 Electron ABI SQLite 加载通过，拒绝 basic_text。随后运行 M5 驱动的共享 validator，直到所有产品阶段完成后关闭该 keyring。程序不主动选择 `--password-store`，不访问用户 keyring，不使用 `--no-sandbox`。Linux 分支要求显式 `PRODUCT_PHASE=m5`，完整最终结果另以 `m5-gate.json` 绑定正常收尾证据。
 
-当前 wrapper 保守拒绝生产代码会触发不安全退化的 userns/AppArmor 状态；它不是 Ubuntu 24.04 的完成方案。优先验证上面的 scoped profile能否直接满足现有生产决策，再按真实证明调整门禁；不删除检查或伪造active。对产品 runner 超时和分离进程组的取消传播也需要在接入时验收，不能把退出码代替全部子进程回收证据。
+wrapper 拒绝没有当轮真实证明的 userns/AppArmor 状态，不删除检查或伪造 active。完整 Ubuntu 24.04 产品能力、超时和分离进程组的取消传播仍须通过原生 job 验收，不能把退出码代替全部子进程回收证据。
 
-## 未来接入顺序
+## 原生 CI 执行顺序
 
 1. 在明确的临时 GitHub-hosted runner job 安装系统包。22.04 使用 `libgtk-3-0 libasound2`；24.04 使用对应 `libgtk-3-0t64 libasound2t64`。共同依赖包括编译工具、Xvfb/xauth、dbus-x11、gnome-keyring、gdbus、libsecret、NSS 与 GBM。当前主机不执行这些安装。
 2. 用未修改的 M0 工具准备精确 Node 22.23.5、Electron 33.4.11、Electron ABI 130 SQLite，形成准备 receipt。显式准备私有 Electron helper；再次校验后，在一个私有桌面/keyring 会话中完成后续阶段。
@@ -132,7 +132,7 @@ python scripts/xray-cross-platform/m5/linux/sandbox-helpers.py --role packaged-e
 python scripts/xray-cross-platform/m5/linux/sandbox-helpers.py --role copied-chromium --target linux-x64 --engine-cache <fresh-owned-cache> --copied-user-data <new-run/userData> --output <task-evidence>/browser-helper.json
 ```
 
-在未来 Linux runner 和检查点完成后，session CLI 为：
+正常 job 使用 `m5/run-linux-ci.py session` 进入同一私有会话。其内部 session CLI 为：
 
 ```text
 python scripts/xray-cross-platform/m5/linux/desktop-session.py --target linux-x64 --electron <pinned-private-electron> --sqlite-module <private-Electron-ABI-SQLite> --runtime-report <M0-runtime.json> --output <task-evidence>/desktop-session.json
