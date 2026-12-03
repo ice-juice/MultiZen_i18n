@@ -225,11 +225,11 @@
     "windowsElectronComponentChecks": 7,
     "productGatePassed": false,
     "actualProductCi": {
-      "runId": 47086368096,
-      "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
-      "status": "PASS_BOTH_NATIVE_MAC_PRODUCT_GATES_WINDOWS_EXTRACTION_PRECHECK_FAILED",
-      "evidence": "evidence/m4/product-ci-runs/47086368096/verified-downloads.json",
-      "sourceBinding": "evidence/m4/product-ci-runs/47086368096/source-binding-review.json",
+      "runId": 47098603969,
+      "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+      "status": "PASS_BOTH_NATIVE_MAC_PRODUCT_GATES_WINDOWS_ORDINARY_FAIL_CLOSED_UNOBSERVABLE",
+      "evidence": "evidence/m4/product-ci-runs/47098603969/verified-downloads.json",
+      "sourceBinding": "evidence/m4/product-ci-runs/47098603969/source-binding-review.json",
       "macSmokeChecks": 3,
       "macComponentChecks": 7,
       "macReadyFaultChecks": 5,
@@ -237,9 +237,9 @@
       "macFreshEngines": "PASS",
       "macSharedChecks": 9,
       "macPackageNegatives": "PASS_1_BASELINE_AND_6_RUNTIME_REJECTIONS",
-      "windowsProductExecuted": false,
-      "previousRunId": 47078653445,
-      "windowsFailure": "TGZ Unicode extraction fails in native tar; output-conflict ZIP test remains pending under extract-zip private yauzl 2.10.0",
+      "windowsProductExecuted": true,
+      "previousRunId": 47086368096,
+      "windowsFailure": "CloakBrowser navigation outcome unknown; all four read-only extracts timed out without positive refusal evidence. Zero origin hits alone is not acceptance.",
       "macIntel": {
         "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
         "smokeChecks": 3,
@@ -262,19 +262,23 @@
         "ordinaryChecks": 22,
         "dmgZipDirectoryInstallation": "PASS_INCLUDING_POST_MATRIX_GATE",
         "osRelease": "25.6.0"
-      }
+      },
+      "windowsOrdinaryChecksBeforeFailure": 20,
+      "windowsSharedChecks": 9,
+      "windowsNsisInstallation": "PASS_WINDOWS_NSIS_INSTALLATION; post-matrix acceptance remains failed"
     },
     "windowsProductMatrix": {
-      "status": "FAIL_FIREFOX_UNKNOWN_PID_OBSERVATION",
-      "evidence": "m4/product/evidence/windows-product-final.json",
-      "preparationExceeded900SecondBudget": true,
-      "positiveChecksBeforeFailure": 6,
-      "fix": "OS direct-child identity observation; targeted diagnostic passed, full CI pending"
+      "status": "FAIL_CLOAKBROWSER_REFUSAL_EVIDENCE_UNOBSERVABLE",
+      "evidence": "evidence/m4/product-ci-runs/47098603969/win32-x64/product/product.json",
+      "positiveChecksBeforeFailure": 20,
+      "sharedChecks": 9,
+      "cleanupErrors": [],
+      "fixStatus": "Bounded public extract and document observation under investigation; no native rerun yet"
     },
     "macProductGatePassed": true
   },
   "m5": {
-    "status": "NATIVE_PRODUCT_FIRST_RUN_FIXING_UPSTREAM_HELPER_CONTRACT",
+    "status": "NATIVE_PRODUCT_FIXES_READY_FOR_NEXT_CANDIDATE",
     "nativeProductGatePassed": false,
     "linuxPlan": "m5/linux/README.md",
     "readOnlyProbe": {
@@ -287,29 +291,25 @@
       "linuxX64": "AppArmor4-only capability blockers; checkpoint not required under recorded policy; actual userns remains untested",
       "nativeProductLaunched": false
     },
-    "intelProductEvidence": "evidence/m4/product-ci-runs/47086368096/verified-downloads.json",
+    "intelProductEvidence": "evidence/m4/product-ci-runs/47098603969/verified-downloads.json",
     "nativeProductAttempt": {
-      "runId": 47086368145,
-      "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
-      "status": "FAIL_CLOAKBROWSER_UPSTREAM_HAS_NO_SUID_HELPER",
-      "evidence": "evidence/m5/product-ci-runs/47086368145/verified-downloads.json",
-      "sourceBinding": "evidence/m5/product-ci-runs/47086368145/source-binding-review.json",
-      "bothTargets": {
-        "build": "PASS",
-        "privateStorageAndSqlite": "PASS",
-        "smokeChecks": 3,
-        "componentChecks": 7,
-        "readyFaultChecks": 4,
-        "invalidPackageCases": "PASS_BASELINE_AND_SIX_REJECTIONS",
-        "freshEngines": "PASS",
-        "ordinaryAndShared": "STOPPED_BEFORE_LAUNCH_AT_COPIED_CHROMIUM_HELPER",
-        "keyringStopped": true,
-        "keyringForced": false
-      },
-      "linuxX64RealUnprivilegedUserns": "PASS",
-      "linuxArm64AppArmorLifecycle": "NOT_ENTERED",
-      "realBrowserSandbox": "NOT_ACCEPTED",
-      "appImageAcceptance": false
+      "previousRunId": 47086368145,
+      "runId": 47098603985,
+      "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+      "status": "FAIL_NATIVE_SANDBOX_AND_APPARMOR_LIFECYCLE",
+      "evidence": "evidence/m5/product-ci-runs/47098603985/verified-downloads.json",
+      "sourceBinding": "evidence/m5/product-ci-runs/47098603985/source-binding-review.json",
+      "linuxX64": "Ordinary fails content sandbox observation; shared has no accepted owned content. Role diagnostics/classification fixed for rerun.",
+      "linuxArm64": "First scoped policy load attachment is unobservable under old text-only contract; unknown ownership preserved, shared correctly refuses pre-existing profile.",
+      "launchLimitation": "Historical Playwright Electron launches could inject --no-sandbox. Native acceptance requires new explicit chromiumSandbox and original spawn/runtime-switch evidence.",
+      "nextCandidateFixes": [
+        "Explicit Linux-only chromiumSandbox and independent launch evidence for every application",
+        "Single compiled policy bound to kernel SHA, owned file and revision; retain failed kernel observations",
+        "Firefox tab-only web-content classification and bounded failed observations",
+        "Sequential real AppImage mount smoke after complete unpacked gates"
+      ],
+      "appImageAcceptance": false,
+      "nativeProductGatePassed": false
     },
     "intelProductGatePassed": true
   },
@@ -325,24 +325,36 @@
     "scope": "Current hosted CI validates only its recorded native systems; it does not redefine or prove the macOS 13 baseline"
   },
   "validationCandidate": {
-    "ciCommit": "4e4963031d289a34ec9120f49b3a0e2c469c04f1241287fc7bcaa9cb721138ca",
-    "implementationCommit": "4542af46dca7b3e90a70d539b67d63784644af68",
+    "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+    "implementationCommit": "160ad34635ffec7ea84d9abed3921d2ec5bb22de",
     "runs": {
-      "m1": 47086367987,
-      "m3": 47086367993,
-      "packagingMechanisms": 47086368079,
-      "macWindowsProduct": 47086368096,
-      "linuxUnpackedProduct": 47086368145,
-      "linuxEnvironment": 47086367998
+      "m1": 47098603854,
+      "m3": 47098603998,
+      "packagingMechanisms": 47098604128,
+      "macWindowsProduct": 47098603969,
+      "linuxUnpackedProduct": 47098603985,
+      "linuxEnvironment": 47098603932,
+      "m6BaselinePreparation": 47098604013
     },
-    "scope": "Validation branch only; no main merge, release or version tag"
+    "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "COMPATIBILITY_HARNESS_IMPLEMENTATION_NATIVE_NOT_EXECUTED",
+    "status": "BASELINE_PREPARATION_FIX_READY_NATIVE_COMPATIBILITY_NOT_EXECUTED",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
     "installerVersionAcceptance": false,
-    "minimumMacOS13": "DEFERRED_BY_USER_FOR_REAL_MACHINE_VALIDATION"
+    "minimumMacOS13": "DEFERRED_BY_USER_FOR_REAL_MACHINE_VALIDATION",
+    "baselinePreparation": {
+      "runId": 47098604013,
+      "ciCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+      "status": "FAIL_PURE_TEST_TEMP_ALIAS_BEFORE_BASELINE_BUILD",
+      "evidence": "evidence/m6/baseline-ci-runs/47098604013/verified-downloads.json",
+      "sourceBinding": "evidence/m6/baseline-ci-runs/47098604013/source-binding-review.json",
+      "fix": "Canonicalize newly owned test fixture directories only; production path guards unchanged",
+      "localRegression": "m6/compatibility/evidence/local/temp-alias-regression.json",
+      "localTestsPassed": 17,
+      "nativeBaselineBuildExecuted": false
+    }
   }
 }
