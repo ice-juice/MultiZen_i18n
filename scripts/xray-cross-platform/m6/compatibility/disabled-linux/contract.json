@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_LINUX_SAME_SESSION_DISABLED_POLICY_CONTRACT",
+  "targets": ["linux-x64", "linux-arm64"],
+  "preparationSteps": ["verify-m5-private-before","yarn-version","locked-dependencies","private-electron-download","unchanged-unified-package-entry","configure-one-official-d-helper","packaged-electron-sqlite-abi","verify-m5-private-after"],
+  "stages": [
+    {"name":"B-create","role":"candidate","packageRole":"B","disabled":false},
+    {"name":"D-disabled","role":"baseline","packageRole":"D","disabled":true},
+    {"name":"B-restored","role":"candidate","packageRole":"B","disabled":false}
+  ],
+  "policy": {"profilePrefix":"multizen-xray-m6-disabled-","mutations":6,"maximumActiveProfiles":1,"legacyMountedOrderChanged":false,"ababOrderChanged":false},
+  "actorKinds": ["product-main","application-child","host","core","guardian"],
+  "budgets": {"preparationSeconds":3000,"admissionSeconds":120,"stageSeconds":180,"cleanupSeconds":60,"workerStartSeconds":90,"workerCloseSeconds":70,"extensionSeconds":1000},
+  "result": "PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP",
+  "boundaries": {"prepareDBeforeSession":true,"candidateBPackageRequiredForPreparation":false,"admitOnlyAfterM5AndABAB":true,"samePrivateSessionRequired":true,"sameNewUserDataRequired":true,"databaseWritesByHarnessAllowed":false,"environmentPolicyOverrideAllowed":false,"nativeAcceptanceEstablishedByContract":false}
+}
