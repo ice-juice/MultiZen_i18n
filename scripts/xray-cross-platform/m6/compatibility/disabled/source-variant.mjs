@@ -5,7 +5,6 @@ import {promisify} from 'node:util';
 import {createHash,randomUUID} from 'node:crypto';
 import {lstat,readFile,writeFile,readdir,mkdir,mkdtemp,realpath} from 'node:fs/promises';
 import {join,resolve,relative,sep,isAbsolute} from 'node:path';
-import {snapshotNativeFiles} from '../../../../../apps/desktop/scripts/xray/workspace-native.mjs';
 import {noLinks} from '../baseline-support.mjs';
 import {credentialFreeChildEnvironment} from '../roundtrip-contract.mjs';
 
@@ -74,6 +73,9 @@ async function fileInventory(root,entries) {
   return files;
 }
 export async function snapshotPrimary(root,expectedCommit) {
+  // Environment cleanup/source freezing and failure collection run before
+  // install. The native inventory's archive dependencies belong to this phase.
+  const {snapshotNativeFiles}=await import('../../../../../apps/desktop/scripts/xray/workspace-native.mjs');
   root=await noLinks(root);
   assert.match(expectedCommit,/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
   const head=(await git(root,['rev-parse','HEAD'])).trim();assert.equal(head,expectedCommit,'B HEAD must be the admitted exact source');

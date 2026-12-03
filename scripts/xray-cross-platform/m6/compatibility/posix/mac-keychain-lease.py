@@ -606,7 +606,14 @@ if __name__ == '__main__':
         elif operation == 'execute':
             execute(config_path, sys.argv[3])
         elif operation == 'audit':
-            Lease(config_path).audit('hook-' + str(os.getpid()) + '-' + str(time.monotonic_ns()))
+            lease = Lease(config_path)
+            name = 'hook-' + str(os.getpid()) + '-' + str(time.monotonic_ns())
+            lease.audit(name)
+            path = lease.run / ('audit-' + name + '.json')
+            print(json.dumps({'status': 'PASS_READ_ONLY_SEALED_AUDIT',
+                              'auditReport': {'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()},
+                              'configSha256': lease.config['configSha256ForHooks'],
+                              'sealedSha256': hashlib.sha256((lease.run / 'sealed.json').read_bytes()).hexdigest()}))
         elif operation == 'recover':
             lease = Lease(config_path)
             owner = read(lease.journal_path)['owner']

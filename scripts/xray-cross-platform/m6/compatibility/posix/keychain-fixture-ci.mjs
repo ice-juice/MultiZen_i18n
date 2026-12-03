@@ -12,6 +12,7 @@ import { frozenEnvironment } from '../disabled-macos/admission.mjs';
 import { inspectCurrentMac, validateMacPreparation } from '../disabled-macos/package-contract.mjs';
 import { stable } from './keychain-fixture-contract.mjs';
 import { FIXTURE_SOURCE_FILES } from './keychain-fixture-hooks.mjs';
+import { createBusinessGate } from './keychain-business-gate.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
 const json=async path=>JSON.parse(await readFile(path,'utf8'));
 const portable=path=>relative(root,path).split('\\').join('/');
@@ -33,7 +34,7 @@ export function validatePythonBinding(binding,expected={}) {
   assert.equal(binding?.schemaVersion,1);assert.equal(binding.kind,'M6_PYTHON_LAUNCHER_RUNTIME_BINDING');
   assert.equal(binding.probes.length,2);const witnesses=[];
   for(const [index,proof]of binding.probes.entries()){witnesses.push(validatePythonProbe(proof,expected));
-    assert.equal(proof.expectedLauncher,index===0?null:binding.launcher.path,'FIXED_PYTHON_PROBE_INVOCATION_CHANGED');
+    assert.equal(proof.expectedLauncher,index===0?undefined:binding.launcher.path,'FIXED_PYTHON_PROBE_INVOCATION_CHANGED');
     assert.deepEqual(proof.launcher,binding.launcher);assert.deepEqual(proof.runtime,binding.runtime);
   }
   assert.equal(witnesses[0].ppid,witnesses[1].ppid);assert.notEqual(witnesses[0].pid+':'+witnesses[0].start,witnesses[1].pid+':'+witnesses[1].start,'FIXED_PYTHON_PROBE_NOT_REEXECUTED');
@@ -45,7 +46,7 @@ export async function discoverPythonIdentity(python,helper,context,io={execute:b
   const run=async(command,expected)=>{const result=await io.execute(command,['-B',script,helper.binary,helper.binarySha256,...(expected?[expected]:[])],{timeout:15000,max:65536,env:safeEnvironment()});
     assert.equal(result.code,0,'NATIVE_PYTHON_IDENTITY_PROBE_FAILED:'+(result.stderr??'').slice(0,1200));return JSON.parse(result.stdout);};
   const expected={uid:io.uid(),parentPid:io.pid(),helperSha256:helper.binarySha256,probeSha256,arch:context.arch},discovered=await run(python);
-  validatePythonProbe(discovered,expected);assert.equal(discovered.expectedLauncher,null);
+  validatePythonProbe(discovered,expected);assert.equal(discovered.expectedLauncher,undefined);
   for(const image of [discovered.launcher,discovered.runtime]){assert.equal(await io.realpath(image.path),image.path);assert.equal(digest(await io.readFile(image.path)),image.sha256,'PYTHON_DISCOVERY_IMAGE_BYTES_CHANGED');}
   const exact=await run(discovered.launcher.path,discovered.launcher.path),binding={schemaVersion:1,kind:'M6_PYTHON_LAUNCHER_RUNTIME_BINDING',
     launcher:discovered.launcher,runtime:discovered.runtime,probes:[discovered,exact]};
@@ -259,9 +260,22 @@ async function admission(context,run,persist) {
       assert.equal(row.inventorySha256,expected[row.role].bundleInventorySha256,'BUNDLE_CHANGED_DURING_ADMISSION:'+row.role);}});
   return {bundles,diagnostics,priorSources:{...aenv.sourceSha256,...environment.sourceSha256},receiptSha256:{a:await hashFile(join(prep,'baseline-build.json')),aGate:await hashFile(join(prep,'gate.json')),b:await hashFile(candidatePath),d:await hashFile(dp)}};
 }
+export function plistFailureDiagnostic(result) {
+  const last=String(result.stderr??'').trim().split(/\r?\n/).at(-1)??'',kind=/^(TypeError|ValueError|OverflowError|OSError):/.exec(last)?.[1]??'UnknownError';
+  return {operation:'serialize-bound-config-plist',exitCode:result.code,errorClass:kind,
+    diagnostic:last==="TypeError: unsupported type: <class 'NoneType'>"?last:'Fixed config-to-plist command failed; raw output omitted'};
+}
+export async function postAdmissionStage(report,name,work,persist) {
+  report.phase=name;const row={name,status:'RUNNING'};(report.postAdmissionSteps??=[]).push(row);await persist(report);
+  try{const result=await work();row.status='PASS';return result;}
+  catch(error){row.status='FAIL';report.postAdmissionFailureStage=name;row.errorClass=error.name;
+    if(error.safeDiagnostic)row.diagnostic=error.safeDiagnostic;throw error;}
+  finally{await persist(report);}
+}
 export async function main(mode) {
-  assert.ok(['gate','business','recover'].includes(mode));const context={...nativeContext(),arch:process.arch};
+  assert.ok(['gate','business','recover','business-gate'].includes(mode));const context={...nativeContext(),arch:process.arch};
   if(mode==='recover')return recoverFixture(context);
+  if(mode==='business-gate')return createBusinessGate(context);
   const outputDir=join(here,'evidence/keychain-fixture',context.platformKey);await mkdir(outputDir,{recursive:true});assert.deepEqual(await readdir(outputDir),[],'FRESH_FIXTURE_EVIDENCE_REQUIRED');
   const output=join(outputDir,'fixture.json'),run=join(here,'.runtime/keychain-fixture',randomUUID());await mkdir(dirname(run),{recursive:true});await mkdir(run,{mode:0o700});
   const early={schemaVersion:1,kind:'M6_MAC_PREPROVISIONED_KEYCHAIN_FIXTURE',...context,status:'ADMITTING',nativeFixtureExecuted:false};
@@ -271,19 +285,23 @@ export async function main(mode) {
     const compile=await json(join(here,'evidence/keychain-compile',context.platformKey,'compile.json'));sameIdentity(compile,context);
     assert.equal(compile.status,'PASS_NATIVE_KEYCHAIN_COMPILE_INSPECT_ONLY');
     for(const [name,hash]of Object.entries(compile.sourceSha256))assert.equal(await hashFile(join(root,name)),hash,'EARLY_COMPILE_SOURCE_CHANGED');
-    const prepared=await admission(context,run,async diagnostics=>{early.admission=structuredClone(diagnostics);await writeFile(output,JSON.stringify(early,null,2)+'\n');}),
+    const persist=value=>writeFile(output,JSON.stringify(value,null,2)+'\n'),post=(name,work)=>postAdmissionStage(early,name,work,persist);
+    const prepared=await admission(context,run,async diagnostics=>{early.admission=structuredClone(diagnostics);await persist(early);}),
       names=[...Object.keys(prepared.priorSources),...SOURCES.map(x=>portable(join(here,x)))];
-    const sourceSha256=await bindSources(names,context);requireUnchangedEarlySources(ownSources,sourceSha256);
-    for(const [name,hash]of Object.entries(prepared.priorSources))assert.equal(sourceSha256[name],hash,'ADMITTED_SOURCE_CHANGED:'+name);
-    const helper=await compileHelper(run),pythonIdentity=await discoverPythonIdentity(process.env.PRODUCT_PYTHON??'python3',helper,context),pythonExecutable=pythonIdentity.launcher.path;
+    const sourceSha256=await post('freeze-admitted-sources',async()=>{const value=await bindSources(names,context);requireUnchangedEarlySources(ownSources,value);
+      for(const [name,hash]of Object.entries(prepared.priorSources))assert.equal(value[name],hash,'ADMITTED_SOURCE_CHANGED:'+name);return value;});
+    const helper=await post('compile-admitted-fixture-helper',()=>compileHelper(run)),
+      pythonIdentity=await post('bind-native-python-images',()=>discoverPythonIdentity(process.env.PRODUCT_PYTHON??'python3',helper,context)),pythonExecutable=pythonIdentity.launcher.path;
     const body={schemaVersion:1,runDirectory:run,projectRoot:root,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID(),
       uid:process.getuid(),nodeExecutable:await realpath(process.execPath),pythonExecutable,pythonIdentity,context,sourceSha256,bundles:prepared.bundles,receiptSha256:prepared.receiptSha256,
       helperSha256:helper.binarySha256,output,roundtripOutput:join(here,'evidence/keychain-roundtrip',context.platformKey,'roundtrip.json'),
       disabledOutput:join(here,'../disabled-macos/evidence',context.platformKey,'runtime.json')};
-    const config={...body,configSha256ForHooks:digest(stable(body))},configPath=join(run,'config.json');await atomicJson(configPath,config);
-    const plist=await bounded(pythonExecutable,['-B','-c','import json,plistlib,os,sys; p=sys.argv[1]; v=json.load(open(p,encoding="utf-8")); f=os.open(sys.argv[2],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600); s=os.fdopen(f,"wb"); plistlib.dump(v,s); s.flush(); os.fsync(s.fileno()); s.close()',configPath,join(run,'config.plist')]);assert.equal(plist.code,0);
-    await atomicJson(join(outputDir,'environment.json'),{schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',status:'PASS_NATIVE_IDENTITY',...context,sourceSha256,
-      receiptSha256:prepared.receiptSha256,helper,pythonIdentity,configSha256:config.configSha256ForHooks,runDirectory:run,admission:prepared.diagnostics,nativeFixtureExecuted:false});
+    const config={...body,configSha256ForHooks:digest(stable(body))},configPath=join(run,'config.json');await post('write-bound-config-json',()=>atomicJson(configPath,config));
+    await post('serialize-bound-config-plist',async()=>{const plist=await bounded(pythonExecutable,['-B','-c','import json,plistlib,os,sys; p=sys.argv[1]; v=json.load(open(p,encoding="utf-8")); f=os.open(sys.argv[2],os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600); s=os.fdopen(f,"wb"); plistlib.dump(v,s); s.flush(); os.fsync(s.fileno()); s.close()',configPath,join(run,'config.plist')],{max:65536,timeout:30000});
+      if(plist.code!==0)throw Object.assign(Error('CONFIG_PLIST_SERIALIZATION_FAILED'),{safeDiagnostic:plistFailureDiagnostic(plist)});});
+    await post('write-frozen-fixture-environment',()=>atomicJson(join(outputDir,'environment.json'),{schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',status:'PASS_NATIVE_IDENTITY',...context,sourceSha256,
+      receiptSha256:prepared.receiptSha256,helper,pythonIdentity,configSha256:config.configSha256ForHooks,runDirectory:run,admission:prepared.diagnostics,nativeFixtureExecuted:false}));
+    early.phase='execute-native-fixture';await persist(early);
     // Output is deliberately bounded and contains no password, Keychain, userData or raw PTY stream.
     const execution=await bounded(pythonExecutable,['-B',join(here,'mac-keychain-lease.py'),'execute',configPath,mode],{timeout:55*60*1000,max:65536,env:safeEnvironment()});
     for(const row of prepared.bundles)assert.equal(inventoryHash(await inventory(row.bundle,process.arch)),row.inventorySha256,'PACKAGE_CHANGED_DURING_FIXTURE');

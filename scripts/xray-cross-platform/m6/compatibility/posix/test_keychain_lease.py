@@ -2,6 +2,7 @@
 import copy
 import errno
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -347,6 +348,39 @@ class LeaseDecisions(unittest.TestCase):
 
 
 class PythonIdentityProof(unittest.TestCase):
+    def test_real_discovery_structure_roundtrips_in_the_complete_fixture_config(self):
+        module=lease.PYTHON_IDENTITY
+        entry={'path':'/fixture/bin/python','sha256':'a'*64};runtime={'path':'/fixture/Python.app/Python','sha256':'b'*64}
+        actor={'status':'running','pid':700,'ppid':600,'uid':501,'pgid':600,'start':'100','executable':runtime['path']}
+        images={entry['path']:entry,runtime['path']:runtime}
+        # Invoke the production probe twice; only native process/filesystem I/O
+        # is simulated. This exercises its actual discovery serialization shape.
+        with (patch.object(module.sys,'platform','darwin'),patch.object(module.os,'getuid',return_value=501,create=True),
+              patch.object(module.os,'geteuid',return_value=501,create=True),patch.object(module.os.path,'realpath',return_value=entry['path']),
+              patch.object(module.platform,'machine',return_value='arm64'),patch.object(module,'fingerprint',side_effect=lambda path:images[path]),
+              patch.object(module,'observe',side_effect=[actor,actor,{**actor,'pid':701,'start':'101'},{**actor,'pid':701,'start':'101'}])):
+            discovery=module.probe('/fixture/signed-helper','c'*64)
+            fixed=module.probe('/fixture/signed-helper','c'*64,entry['path'])
+        self.assertNotIn('expectedLauncher',discovery);self.assertEqual(fixed['expectedLauncher'],entry['path'])
+        binding={'schemaVersion':1,'kind':'M6_PYTHON_LAUNCHER_RUNTIME_BINDING','launcher':entry,'runtime':runtime,'probes':[discovery,fixed]}
+        run='/fixture/owned-run'
+        body={'schemaVersion':1,'runDirectory':run,'projectRoot':'/fixture/project','keychainPath':run+'/private.keychain-db',
+            'label':'m6-keychain-123e4567-e89b-42d3-a456-426614174000','uid':501,'nodeExecutable':'/fixture/bin/node',
+            'pythonExecutable':entry['path'],'pythonIdentity':binding,
+            'context':{'sourceCommit':'d'*64,'platformKey':'darwin-arm64','runId':'123','runAttempt':'1','arch':'arm64'},
+            'sourceSha256':{'scripts/xray-cross-platform/m6/compatibility/posix/mac-python-identity.py':discovery['probeSha256']},
+            'bundles':[{'role':role,'bundle':run+'/'+role+'.app','executable':run+'/'+role+'.app/Contents/MacOS/MultiZen',
+                        'inventorySha256':'e'*64,**({'aliasBundle':run+'/installed-B.app'} if role=='B' else {})} for role in ('A','B','D')],
+            'receiptSha256':{name:'f'*64 for name in ('a','aGate','b','d')},'helperSha256':'c'*64,
+            'output':run+'/fixture.json','roundtripOutput':run+'/roundtrip.json','disabledOutput':run+'/disabled.json'}
+        config={**body,'configSha256ForHooks':lease.hashlib.sha256(json.dumps(body,sort_keys=True,separators=(',',':')).encode()).hexdigest()}
+        # Exactly the entrypoint's JSON -> plist conversion, fully in memory.
+        from_json=json.loads(json.dumps(config));stream=io.BytesIO();lease.plistlib.dump(from_json,stream);stream.seek(0)
+        self.assertEqual(lease.plistlib.load(stream),config)
+        former=copy.deepcopy(config);former['pythonIdentity']['probes'][0]['expectedLauncher']=None
+        with self.assertRaisesRegex(TypeError,'NoneType'):
+            lease.plistlib.dump(former,io.BytesIO())
+
     def test_two_kernel_observations_bind_distinct_launcher_and_runtime_bytes(self):
         module=lease.PYTHON_IDENTITY;entry={'path':'/fixed/bin/python','sha256':'a'*64};runtime={'path':'/fixed/Python.app/Python','sha256':'b'*64}
         actor={'status':'running','pid':700,'ppid':600,'uid':501,'pgid':600,'start':'100','executable':runtime['path']}
