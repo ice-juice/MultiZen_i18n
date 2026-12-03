@@ -97,6 +97,8 @@ node scripts/xray-cross-platform/m6/compatibility/run-windows-roundtrip.mjs --ba
 
 第二轮托管基线 CI `47119070217` 已通过 17 项纯检查、源码导出、锁定依赖安装与私有 Electron 下载；在 native SQLite 准备前，完整依赖投影检测到 255 字符路径并正确停止。过长项为 Camoufox 嵌套的 `diagnostics-channel-browser.d.ts.map`，旧 YAML 的 `!**/*.map` 实际排除它，锁定打包器还默认排除 `.d.ts`；原模型把暂存文件错误地全部投影到了最终 unpacked。修订仅对最终载荷应用这两类已验证排除，源码和 robocopy 暂存仍完整计数，并记录未过滤最大值。应用前核对旧配置与 app-builder-lib 25.1.8 三份文件选择实现的固定 SHA256，构建门禁再次核对它们未变。真实保留的 `diagnostics-channel.js` 在原 `m6a-` 目录仍为 241，因此前缀同时缩短为 `m6-`，变为 240；未修改基线源码、lock、36 位 UUID 或 240 上限。新的真实 A 构建仍待托管 CI 重跑。
 
+第三轮 `47127925255` 已通过 18 项纯检查、两次 240 字符路径门槛、Node SQLite、旧 Xray 和旧应用构建；最终原 package-stage 在复制 `xray.exe` 时返回 `EBUSY`。锁定的 25.1.8 会把父、子配置的 extraResources 数组合并，两份相同资源映射到同一输出，并发 `copyFile` 会发生 Windows 共享冲突。[本机真实打包器复制夹具](evidence/local/baseline-copy-race.json) 中，4 个文件工作线程三次均复现相同错误，1 个线程三次成功且摘要完全相同。准备器仅向原 package-stage 子 Node 及其 builder 后代传入 `UV_THREADPOOL_SIZE=1`，其他步骤与宿主环境不变；receipt/gate 记录检查该设置。旧源码、配置、资源内容、lock 与上限均不修改，不忽略复制错误，不自动重试。此夹具未构建或运行完整 A；下一轮托管 CI 仍需完成真正打包。
+
 上传前先验证完整证据白名单：单份 JSON 最多 2 MiB、日志最多 1 MiB、证据输入总计最多 16 MiB，再加有界索引。成功与失败命令都会保存有界日志；截断会明确标注并保留首尾。只复制这些文件到专用上传目录，禁止上传源码 zip、旧包、缓存或整个 `.runtime`。上传的 baseline-input 内含该次 runner 临时包路径，不能拿到其他任务直接当可用包。
 
 该工作流的构建报告成功只表示 `PASS_BASELINE_SOURCE_PACKAGE`，所有索引均声明 `compatibilityResult=NOT_EXECUTED`。真实 A → B → A 后续必须和当前 Windows B 的完整构建、原生门禁位于同一 job，并核对确切 B；不得拼接其他 run 的候选包或 PASS 报告。

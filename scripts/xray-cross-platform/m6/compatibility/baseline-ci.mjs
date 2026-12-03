@@ -116,6 +116,7 @@ export async function preparationGate(context) {
       'original-baseline-xray-preparation','original-baseline-application-build','original-baseline-private-package-stage']);
     for(const step of build.steps) {
       assert.equal(step.status,'PASS');assert.equal(step.log.file,step.name+'.log');
+      if(step.name==='original-baseline-private-package-stage')assert.equal(step.nodeFsWorkerPoolSize,1,'Legacy duplicate resource copies must use the isolated serial filesystem pool');
       const path=await noLinks(join(evidenceRoot,step.log.file)),stat=await lstat(path);
       assert.ok(stat.size<=MAX_LOG_BYTES);assert.equal(stat.size,step.log.bytes);assert.equal(await hashFile(path),step.log.sha256);
     }

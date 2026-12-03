@@ -8,6 +8,10 @@ import {shortStaging,verifyStaging,noLinks,writeLog,MAX_LOG_BYTES,measureDepende
 import {fetchEnvironment,fetchBaseline,collectEvidence,validateSourceIdentities} from './baseline-ci.mjs';
 import {BASELINE_REMOTE} from './inputs.mjs';
 import {desktopRoot} from '../../m4/product/support.mjs';
+import {packageStageEnvironment} from './prepare-windows-baseline.mjs';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {createHash} from 'node:crypto';
 
 async function fixture(t) {
   // Hosted Windows TEMP may contain RUNNER~1. Canonicalize only the new owned
@@ -64,6 +68,26 @@ test('the real pinned builder excludes map and declaration payloads but retains 
   const actual=new Set(sets.flatMap(set=>set.files));
   for(const name of names)assert.equal(actual.has(join(browser,name)),['diagnostics-channel.js','binding.node'].includes(name),name);
   assert.deepEqual((await readdir(browser)).sort(),[...names].sort(),'Payload selection must not delete source or staging files');
+});
+
+test('legacy duplicate destination copying uses one filesystem worker only in the isolated package-stage child',async t=>{
+  const temp=await fixture(t),original=join(temp,'original'),staged=join(temp,'staged');await mkdir(original);await mkdir(staged);
+  const payload=Buffer.alloc(512*1024,0x61),expected=createHash('sha256').update(payload).digest('hex');
+  await writeFile(join(original,'xray.exe'),payload);await writeFile(join(staged,'xray.exe'),payload);
+  const script=join(temp,'copy.cjs');
+  await writeFile(script,`const {createRequire}=require('node:module'),r=createRequire(${JSON.stringify(join(desktopRoot,'package.json'))});
+const {doMergeConfigs}=r('app-builder-lib/out/util/config/config.js'),{getFileMatchers,copyFiles}=r('app-builder-lib/out/fileMatcher.js');
+const {readFile}=require('node:fs/promises'),{createHash}=require('node:crypto'),{join}=require('node:path');
+(async()=>{const base=process.argv[2],output=join(base,'output');
+const config=doMergeConfigs([{extraResources:[{from:join(base,'original'),to:'xray',filter:['*.exe']}]},{extraResources:[{from:join(base,'staged'),to:'xray'}]}]);
+const matchers=getFileMatchers(config,'extraResources',output,{defaultSrc:base,globalOutDir:output,customBuildOptions:{},macroExpander:x=>x});
+await copyFiles(matchers);console.log(JSON.stringify({workerPool:process.env.UV_THREADPOOL_SIZE,mappings:matchers.length,sameDestination:matchers[0].to===matchers[1].to,
+sha256:createHash('sha256').update(await readFile(join(output,'xray/xray.exe'))).digest('hex')}));})();`);
+  const inherited={...process.env,UV_THREADPOOL_SIZE:'4',USE_HARD_LINKS:'false'};
+  assert.equal(packageStageEnvironment('locked-dependencies',inherited).UV_THREADPOOL_SIZE,'4');
+  const env=packageStageEnvironment('original-baseline-private-package-stage',inherited);assert.equal(inherited.UV_THREADPOOL_SIZE,'4');
+  const result=JSON.parse((await promisify(execFile)(process.execPath,[script,temp],{env,windowsHide:true,timeout:30000,maxBuffer:8192})).stdout.trim());
+  assert.deepEqual(result,{workerPool:'1',mappings:2,sameDestination:true,sha256:expected});
 });
 
 test('fetch authentication is scoped to child environment with trace and inherited Git injection removed',()=>{

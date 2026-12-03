@@ -12,6 +12,14 @@ import {hostedContext,noLinks,shortStaging,verifyStaging,writeJson,writeLog,meas
 export {requireHostedBuild} from './baseline-support.mjs';
 
 export function requireBaselineCommit(commit) {assert.ok([BASELINE_LOCAL,BASELINE_REMOTE].includes(commit),'Source must be the genuine pinned baseline commit');}
+export function packageStageEnvironment(name,environment) {
+  const result={...environment};
+  // The unchanged legacy config inherits two resource mappings to one target.
+  // Serial native copyFile work prevents Windows sharing violations without
+  // patching that source/config, skipping files or retrying the package build.
+  if(name==='original-baseline-private-package-stage')result.UV_THREADPOOL_SIZE='1';
+  return result;
+}
 export function validateExportEntry(mode,path) {
   assert.ok(['100644','100755'].includes(mode),'Baseline export accepts only audited regular source files');
   assert.ok(path&&!path.startsWith('/')&&!path.includes('\\')&&!path.includes(':')&&!path.split('/').some(part=>!part||part==='.'||part==='..'),'Unsafe Git export entry');
@@ -36,8 +44,9 @@ export async function prepareBaseline(values) {
     const step={name,startedAt:new Date().toISOString(),status:'RUNNING'};report.steps.push(step);await save();console.log('BASELINE '+name);
     try {
       await verifyStaging(owned);
-      const env={...process.env,YARN_ENABLE_SCRIPTS:'false',YARN_ENABLE_GLOBAL_CACHE:'false',USE_HARD_LINKS:'false',
-        PATH:dirname(process.execPath)+';'+(process.env.PATH??'')};
+      const env=packageStageEnvironment(name,{...process.env,YARN_ENABLE_SCRIPTS:'false',YARN_ENABLE_GLOBAL_CACHE:'false',USE_HARD_LINKS:'false',
+        PATH:dirname(process.execPath)+';'+(process.env.PATH??'')});
+      if(name==='original-baseline-private-package-stage')step.nodeFsWorkerPoolSize=Number(env.UV_THREADPOOL_SIZE);
       delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
       delete env.GH_TOKEN;delete env.GITHUB_TOKEN;
       for(const key of Object.keys(env))if(/^GIT_(?:TRACE|CONFIG)|^GIT_CURL_VERBOSE$/.test(key))delete env[key];
