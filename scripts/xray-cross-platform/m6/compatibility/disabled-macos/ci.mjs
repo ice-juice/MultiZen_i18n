@@ -13,7 +13,7 @@ import {inspectCurrentMac,validateMacPreparation} from './package-contract.mjs';
 import {validateMacRuntimeReport} from './runtime-contract.mjs';
 import {root,here,paths,nativeContext,json,writeJson,hashFile,ordinary,command,writeLog,MAX_JSON,MAX_LOG,MAX_TOTAL} from './mac-support.mjs';
 
-export const TESTS=['source-variant.test.mjs','package-contract.test.mjs','runtime-contract.test.mjs','admission.test.mjs','ci.test.mjs'];
+export const TESTS=['source-variant.test.mjs','package-contract.test.mjs','runtime-contract.test.mjs','admission.test.mjs','ci.test.mjs','../disabled/ciphertext-source.test.mjs'];
 export const PREPARATION_STEPS=['yarn-version','locked-dependencies','private-electron-download','unchanged-unified-package-entry','packaged-electron-sqlite-abi'];
 async function runCommand(ctx,name,executable,args,timeout) {
   const {evidence}=paths(ctx),path=join(evidence,'commands.json');let rows=[];try{rows=await json(path);}catch(error){if(error.code!=='ENOENT')throw error;}
