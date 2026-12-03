@@ -127,12 +127,12 @@ static CSSM_LIST_ELEMENT *list_slot(const CSSM_LIST *list,unsigned index) {
 static unsigned list_count(const CSSM_LIST *list) {
   unsigned count=0;for(CSSM_LIST_ELEMENT *node=list->Head;node;node=node->NextElement)require(++count<=16,"TEMPLATE_SUBJECT_BOUND");return count;
 }
-static void subject_word(const CSSM_LIST *list,unsigned index,uint32 value) {
+static void subject_word(const CSSM_LIST *list,unsigned index,CSSM_WORDID_TYPE value) {
   CSSM_LIST_ELEMENT *node=list_slot(list,index);require(node->ElementType==CSSM_LIST_ELEMENT_WORDID&&node->WordID==value,"TEMPLATE_SUBJECT_WORD");
 }
 static void template_subject(const CSSM_LIST *list,CFArrayRef expected) {
   CFIndex n=CFArrayGetCount(expected);require(n==0||n==3,"TEMPLATE_EXACT_APPLICATION_COUNT");
-  require(list_count(list)==(unsigned)n+4,"TEMPLATE_SUBJECT_SHAPE");subject_word(list,0,CSSM_ACL_SUBJECT_TYPE_THRESHOLD);subject_word(list,1,1);subject_word(list,2,(uint32)n+1);
+  require(list_count(list)==(unsigned)n+4,"TEMPLATE_SUBJECT_SHAPE");subject_word(list,0,CSSM_ACL_SUBJECT_TYPE_THRESHOLD);subject_word(list,1,1);subject_word(list,2,n==0?1:4);
   int matched[3]={0,0,0};
   for(CFIndex i=0;i<n;i++){
     CSSM_LIST_ELEMENT *slot=list_slot(list,(unsigned)i+3);require(slot->ElementType==CSSM_LIST_ELEMENT_SUBLIST,"TEMPLATE_SIGNED_APP_REQUIRED");CSSM_LIST *code=&slot->Element.Sublist;
