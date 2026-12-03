@@ -28,7 +28,7 @@ import type {
   SandboxStatus,
   UpdateStatus,
 } from "@multizen/types";
-import { isBrowserEngine, resolveEngine } from "@multizen/types";
+import { isBrowserEngine, resolveEngine, profileSearchStatus, DEFAULT_SEARCH_PROVIDER } from "@multizen/types";
 import { ChromiumBrowserDriver } from "./ChromiumBrowserDriver.ts";
 import { EngineRegistry } from "./engineRegistry.ts";
 import { EngineRouter } from "./engineRouter.ts";
@@ -363,7 +363,8 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   const extensionStoreRoot = join(dataRoot, "extension-store");
 
   settingsStore = new SettingsStore(defaultSettingsPath(userData));
-  profileManager = new ProfileManager({ dbPath: join(dataRoot, "profiles.db"), profilesRoot: join(dataRoot, "profiles"), proxySecrets, migrationSettingsPath: defaultSettingsPath(userData) });
+  profileManager = new ProfileManager({ dbPath: join(dataRoot, "profiles.db"), profilesRoot: join(dataRoot, "profiles"), proxySecrets, migrationSettingsPath: defaultSettingsPath(userData),
+    getDefaultSearchProvider: () => cachedSettings?.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER });
   setAppProxyCatalogResolver(id => profileManager.proxies.resolve(id));
   xrayRuntime=new VlessRuntimeService(profileManager,app.isPackaged?join(process.resourcesPath,"xray"):join(app.getAppPath(),"resources/xray"),kind=>{sendToRenderer("xray:changed");if(kind!=="usage")sendToRenderer("network:changed");});
   setAppXrayRuntime(xrayRuntime);
@@ -557,6 +558,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     engineRegistry,
     getDefaultEngine: () => cachedSettings?.browserEngine ?? "cloakbrowser",
     extensionStoreRoot,
+    onSearchStateChanged: (profileId, result) => sendToRenderer("profiles:search-changed", { profileId, result }),
     resolveSandboxDecision: (ctx) => linuxSandbox.resolveForLaunch(ctx),
     onSandboxInactive: (binaryPath) => linuxSandbox.markBinaryInactive(binaryPath),
     // The companion's "Add to MultiZen" button routes here (profile-scoped).
@@ -621,6 +623,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     getDefaultEngine: () => cachedSettings?.browserEngine ?? "cloakbrowser",
     chromiumDriver,
   });
+  browserDriver.on("search-changed", change => sendToRenderer("profiles:search-changed", change));
 
   const mcpNetwork = {
     instances:()=>xrayRuntime.states(),
@@ -631,7 +634,8 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     track: operation => lifecycle.run(operation), changed: () => sendToRenderer("automation:changed") });
   await automationHost.initialize();
   const automation = createAutomationGateway(automationHost);
-  const mcp = createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, automation, runOperation: operation => lifecycle.run(operation) });
+  const onProfileSearchChanged = (profileId: string): void => sendToRenderer("profiles:search-changed", { profileId });
+  const mcp = createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, automation, onProfileSearchChanged, runOperation: operation => lifecycle.run(operation) });
   activityLog = mcp.activityLog;
 
   // Forward activity events to renderer
@@ -673,7 +677,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
       // that reuses the same profileManager/browserDriver AND the shared
       // activityLog, so every transport's tool calls land in the one live feed.
       await httpTransport.start(
-        () => createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, activityLog, automation, runOperation: operation => lifecycle.run(operation) }).server,
+        () => createMultizenMcpServer({ profileManager, browserDriver, network: mcpNetwork, activityLog, automation, onProfileSearchChanged, runOperation: operation => lifecycle.run(operation) }).server,
       );
     } catch (e) {
       // Port collision is non-fatal — log and continue
@@ -692,6 +696,11 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     })),
   );
   handle("profiles:get", (_e, id: string) => profileManager.get(id));
+  uiHandle("profiles:searchState", "PROFILE_UPDATE_FAILED", (_e, id: string) => {
+    const profile = profileManager.get(id);
+    if (!profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { errorCode: "PROFILE_NOT_FOUND" });
+    return profileSearchStatus(profile, browserDriver.isRunning(id), browserDriver.getSearchState(id));
+  });
   uiHandle("profiles:create", "PROFILE_UPDATE_FAILED", (event, input: Parameters<ProfileManager["create"]>[0], automation?: { jevEnabled: boolean }) => {
     if (automation && (event.sender !== mainWindow?.webContents || typeof automation.jevEnabled !== "boolean")) throw new Error("INVALID_AUTOMATION_POLICY");
     return (
@@ -709,7 +718,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
       // is tied to the current engine's binary + user-data-dir. Reject only a
       // real change (the edit sheet autosaves the whole form, so an unrelated
       // edit re-sends the unchanged engine, which must still save).
-      if (patch.engine !== undefined && browserDriver.isRunning(id)) {
+      if (patch.engine !== undefined && (browserDriver.isRunning(id) || browserDriver.isLaunching(id))) {
         const current = profileManager.get(id);
         const defaultEngine = cachedSettings?.browserEngine ?? "cloakbrowser";
         if (resolveEngine(current?.engine, defaultEngine) !== resolveEngine(patch.engine, defaultEngine)) {
@@ -718,6 +727,9 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
       }
       const before = profileManager.get(id);
       const updated = profileManager.update(id, patch);
+      if (before?.searchProvider !== updated.searchProvider || before?.searchProviderManaged !== updated.searchProviderManaged) {
+        sendToRenderer("profiles:search-changed", { profileId: id });
+      }
       if (JSON.stringify(before?.network) !== JSON.stringify(updated.network) || JSON.stringify(before?.proxy) !== JSON.stringify(updated.proxy)) sendToRenderer("network:changed");
       return updated;
     },

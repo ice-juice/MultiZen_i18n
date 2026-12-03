@@ -1,0 +1,12 @@
+import { createRequire } from 'node:module';
+import { resolve,join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { mkdir,writeFile } from 'node:fs/promises';
+const root=process.cwd(),require=createRequire(join(root,'apps/desktop/package.json'));
+const data=resolve('scripts/search-engine-p0/.runtime/options-diagnostic');await mkdir(data,{recursive:true});
+await require('esbuild').build({stdin:{contents:`export {defaultFingerprint} from './packages/profile-manager/src/fingerprint.ts';export {camoufoxConfigForProfile} from './apps/desktop/src/main/firefoxFingerprint.ts';`,resolveDir:root},outfile:join(data,'mapping.cjs'),bundle:true,platform:'node',format:'cjs',alias:{'@multizen/types':join(root,'packages/types/src/index.ts')},logLevel:'warning'});
+const code=`import {app} from 'electron';import {createRequire} from 'node:module';import {pathToFileURL} from 'node:url';const require=createRequire(${JSON.stringify(join(root,'apps/desktop/package.json'))});const {defaultFingerprint,camoufoxConfigForProfile}=require(${JSON.stringify(join(data,'mapping.cjs'))});app.setPath('userData',${JSON.stringify(join(data,'electron'))});app.whenReady().then(async()=>{const started=Date.now();try{console.log('DIAG start');const {launchOptions}=await import(pathToFileURL(require.resolve('camoufox-js')).href);console.log('DIAG import',Date.now()-started);const fp=defaultFingerprint('15e7ab79-b6b6-489e-baa3-4f3287e1939f');const config=camoufoxConfigForProfile({fingerprint:fp});console.log('DIAG config',JSON.stringify(config));const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>['PATH','SystemRoot','WINDIR','SystemDrive','USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP','PROGRAMFILES','PATHEXT','LANG'].some(n=>n.toLowerCase()===k.toLowerCase())));const opts=await launchOptions({headless:false,exclude_addons:['UBO'],env,...config});console.log('DIAG launchOptions completed',Date.now()-started,opts.executablePath,opts.args);app.exit(0);}catch(e){console.error(e);app.exit(1);}});`;
+const host=join(data,'host.mjs');await writeFile(host,code);
+const env={...process.env,CAMOUFOX_INSTALL_DIR:resolve(process.argv[2])};delete env.ELECTRON_RUN_AS_NODE;
+const p=spawn(require('electron'),[host],{env,cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe']});
+p.stdout.pipe(process.stdout);p.stderr.pipe(process.stderr);const codeOut=await new Promise(r=>p.once('exit',r));process.exitCode=codeOut;

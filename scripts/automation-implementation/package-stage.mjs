@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, cp, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, cp, readdir, lstat, realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, join, dirname } from 'node:path';
@@ -7,17 +7,45 @@ import { spawn } from 'node:child_process';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const desktop = join(repo, 'apps/desktop');
+const require = createRequire(join(desktop, 'package.json'));
+const baseConfig = require('js-yaml').load(await readFile(join(desktop, 'electron-builder.yml'), 'utf8'));
 const installer = process.argv.includes('--installer');
 const reuseIndex = process.argv.indexOf('--reuse-stage');
 const stage = reuseIndex >= 0 ? resolve(process.argv[reuseIndex + 1]) : join(desktop, 'release/automation-staging', randomUUID());
 if (!stage.startsWith(join(desktop, 'release/automation-staging') + '\\') && !stage.startsWith(join(desktop, 'release/automation-staging') + '/')) throw Error('Stage must belong to this worktree');
 const appDir = join(stage, 'app');
-const output = join(stage, 'output');
+const outputIndex = process.argv.indexOf('--output-name');
+const outputName = outputIndex < 0 ? 'output' : process.argv[outputIndex + 1];
+if (!/^output(?:-[A-Za-z0-9._-]+)?$/.test(outputName ?? '')) throw Error('Invalid output directory name');
+const output = join(stage, outputName);
 await mkdir(appDir, { recursive: true });
 const metadata = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'));
+// Local acceptance candidates need an explicit identity without changing the
+// workspace/release version or overwriting another installer.
+const versionIndex = process.argv.indexOf('--version');
+if (versionIndex >= 0) {
+  const candidateVersion = process.argv[versionIndex + 1];
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(candidateVersion ?? '')) throw Error('Invalid candidate version');
+  metadata.version = candidateVersion;
+}
 metadata.dependencies = Object.fromEntries(Object.entries(metadata.dependencies).filter(([key]) => !key.startsWith('@multizen/')));
 delete metadata.devDependencies; delete metadata.scripts;
 await writeFile(join(appDir, 'package.json'), JSON.stringify(metadata, null, 2));
+// Chunk filenames change between builds. A reused stage must not merge old
+// compiled chunks into the new payload. Only replace this owned build copy;
+// the source output and each versioned packaged output remain untouched.
+const stagedOutput = join(appDir, 'out');
+const stagedOutputInfo = await lstat(stagedOutput).catch(error => {
+  if (error.code === 'ENOENT') return undefined;
+  throw error;
+});
+if (stagedOutputInfo) {
+  const canonicalStage = await realpath(stage);
+  const canonicalOutput = await realpath(stagedOutput);
+  if (!stagedOutputInfo.isDirectory() || stagedOutputInfo.isSymbolicLink()
+    || canonicalOutput.toLowerCase() !== join(canonicalStage, 'app', 'out').toLowerCase()) throw Error('Unsafe staged build output');
+  await rm(stagedOutput, { recursive: true });
+}
 await cp(join(desktop, 'out'), join(appDir, 'out'), { recursive: true });
 await cp(join(desktop, 'resources'), join(appDir, 'resources'), { recursive: true });
 if (reuseIndex < 0) await run('robocopy.exe', [join(desktop, 'node_modules'), join(appDir, 'node_modules'), '/E', '/XJ', '/MT:16', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS',
@@ -49,19 +77,27 @@ const nativeModules = [];
 }
 if (!nativeModules.length) throw Error('Staged SQLite runtime was not prepared');
 const config = {
-  extends: join(desktop, 'electron-builder.yml'),
+  // electron-builder concatenates inherited arrays. Extending the base while
+  // overriding extraResources copies the same destinations concurrently and
+  // can fail with EBUSY (notably xray.exe). Resolve the base once, then replace
+  // its resource list with this stage's explicit, unique destinations.
+  ...baseConfig,
+  extends: null,
   electronVersion,
   electronDist: join(desktop, 'node_modules/electron/dist'),
   // Native preparation above operates only on copies. Do not let builder's
   // workspace discovery rebuild modules outside this staged application.
   npmRebuild: false,
   directories: { app: appDir, output, buildResources: join(repo, 'build') },
-  win: { icon: join(repo, 'build/icon.png'), signAndEditExecutable: false,
+  win: { ...baseConfig.win, icon: join(repo, 'build/icon.png'), signAndEditExecutable: false,
     ...(installer ? { target: [{ target: 'nsis', arch: ['x64'] }], artifactName: '${productName}-${version}-windows-x64-setup.${ext}' } : {}) },
-  ...(installer ? { nsis: { include: join(desktop, 'packaging/windows/x64.nsh'),
+  ...(installer ? { nsis: { ...baseConfig.nsis, include: join(desktop, 'packaging/windows/x64.nsh'),
     installerLanguages: ['en_US', 'zh_CN', 'zh_TW'], displayLanguageSelector: true,
     runAfterFinish: false, deleteAppDataOnUninstall: false } } : {}),
   extraResources: [
+    { from: join(appDir, 'resources/search-source'), to: 'search-source' },
+    { from: join(desktop, 'src/main/search/camoufoxSearchPatch.ts'), to: 'search-source/camoufoxSearchPatch.ts' },
+    { from: join(repo, 'packages/types/src/search.ts'), to: 'search-source/search.ts' },
     ...['xray', 'tray', 'companion', 'linux'].map(name => ({ from: join(appDir, 'resources', name), to: name === 'linux' ? 'linux-sandbox' : name })),
     { from: join(repo, 'LICENSE'), to: 'LICENSE' },
   ],

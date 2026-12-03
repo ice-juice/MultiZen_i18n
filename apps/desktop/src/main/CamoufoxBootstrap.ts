@@ -86,6 +86,19 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
    *  callers onto one download (see ensure()). */
   private ensureInFlight: Promise<ChromiumStatus> | null = null;
 
+  getSearchCandidateRoot(): string {
+    return join(app.getPath("userData"), "camoufox-search-candidates");
+  }
+
+  /** An adopted profile can use its verified resource generation even if the
+   * upstream cache was upgraded or removed. This never changes the global pin. */
+  async resolveAdoptedSearchCandidate(browserProfileDirectory: string): Promise<import("./search/camoufoxSearch").CamoufoxSearchCandidate | undefined> {
+    const { resolveAdoptedCamoufoxSearchCandidate } = await import("./search/camoufoxSearch");
+    // A missing generation on a new device may be rebuilt after the original
+    // archive is verified. An existing but corrupt generation still throws.
+    return resolveAdoptedCamoufoxSearchCandidate(browserProfileDirectory, this.getSearchCandidateRoot(), { allowMissing: true });
+  }
+
   override on<K extends keyof CamoufoxBootstrapEvents>(
     event: K,
     listener: CamoufoxBootstrapEvents[K],
@@ -130,6 +143,9 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
 
   private async doEnsure(): Promise<ChromiumStatus> {
     const installDir = join(app.getPath("userData"), "camoufox");
+    // This remains the original pinned package. The Firefox driver may select
+    // a separately verified, derived search-resource candidate per adopted
+    // profile; it never modifies this source install or this global location.
     // Always app-controlled. We deliberately OVERRIDE any inherited
     // CAMOUFOX_INSTALL_DIR: honoring it would let anyone able to influence the
     // app's environment (launchd user env, a poisoned shell profile, a wrapper

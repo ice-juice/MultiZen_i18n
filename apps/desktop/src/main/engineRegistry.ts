@@ -18,6 +18,9 @@ export function isChromiumEngine(engine: BrowserEngine): boolean {
  * live on ChromiumBootstrap; reach them via {@link EngineRegistry.getChromiumBootstrap}.
  */
 export interface EngineBootstrap {
+  /** Camoufox may reuse a verified adopted search candidate without its old source install. */
+  getSearchCandidateRoot?(): string;
+  resolveAdoptedSearchCandidate?(profileDirectory: string): Promise<{ executablePath: string } | undefined>;
   ensure(): Promise<ChromiumStatus>;
   getStatus(): ChromiumStatus;
   resolveBinaryPath(): string;

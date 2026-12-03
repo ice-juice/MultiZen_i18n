@@ -4,12 +4,14 @@ import { AutomationExecutionError, type AutomationContextBinding } from "@multiz
 import { firefox, type BrowserContext, type Page } from "playwright-core";
 import { launchOptions } from "camoufox-js";
 import type { BrowserDriver } from "@multizen/mcp-server";
-import type { LaunchedProfile, Profile, ProfileId } from "@multizen/types";
+import type { LaunchedProfile, Profile, ProfileId, SearchApplicationResult } from "@multizen/types";
+import { isSearchProviderId } from "@multizen/types";
 import type { ProfileManager } from "@multizen/profile-manager";
 import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { sanitizeStartUrl } from "./startPage";
 import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
+import { prepareCamoufoxSearch, resolveAdoptedCamoufoxSearchCandidate, type PreparedCamoufoxSearch } from "./search/camoufoxSearch";
 
 /**
  * BrowserDriver for the Firefox-family engine (Camoufox). Drives the browser
@@ -22,8 +24,9 @@ import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
  *   - The binary is app-vendored: CamoufoxBootstrap downloads it into
  *     CAMOUFOX_INSTALL_DIR before launch, and camoufox-js resolves it from there
  *     (launchPath), so it never lazy-downloads a ~600MB browser at launch. (We
- *     do NOT pass executable_path — that would break camoufox-js's
- *     properties.json lookup; see the launch() comment.)
+ *     use launchPath for the ordinary install. Adopted Windows x64 search
+ *     candidates pass an exact verified executable and matching Firefox major;
+ *     macOS continues using launchPath's separate Resources layout.)
  *   - `exclude_addons: ["UBO"]` disables camoufox-js's runtime uBlock XPI fetch.
  *   - the child gets an explicit MINIMAL env (allowlist), never the whole
  *     process.env — so the main process's secrets can't leak into the browser.
@@ -61,6 +64,9 @@ export interface FirefoxBrowserDriverOptions {
   /** T20 seam: map the profile's fingerprint to a Camoufox `launchOptions`
    *  config. When absent, Camoufox generates its own coherent fingerprint. */
   buildFingerprintConfig?: (profile: Profile) => Record<string, unknown>;
+  onSearchStateChanged?: (profileId: ProfileId, result: SearchApplicationResult) => void;
+  /** App-owned versioned candidate cache, also usable before upstream bootstrap. */
+  searchCandidatesDirectory?: string;
 }
 
 /** Only these env vars are forwarded to the browser child — deliberately NOT
@@ -117,6 +123,9 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
   private readonly profileManager: ProfileManager;
   private readonly browserDataDir: (profile: Profile) => string;
   private readonly buildFingerprintConfig?: (profile: Profile) => Record<string, unknown>;
+  private readonly onSearchStateChanged?: FirefoxBrowserDriverOptions["onSearchStateChanged"];
+  private readonly searchCandidatesDirectory?: string;
+  private readonly searchStates = new Map<ProfileId, SearchApplicationResult>();
 
   constructor(opts: FirefoxBrowserDriverOptions) {
     super();
@@ -124,6 +133,19 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     this.networkService = opts.networkService;
     this.browserDataDir = opts.browserDataDir;
     this.buildFingerprintConfig = opts.buildFingerprintConfig;
+    this.onSearchStateChanged = opts.onSearchStateChanged;
+    this.searchCandidatesDirectory = opts.searchCandidatesDirectory;
+  }
+
+  getSearchState(profileId: ProfileId): SearchApplicationResult | undefined {
+    const result = this.searchStates.get(profileId);
+    return result ? { ...result } : undefined;
+  }
+
+  private setSearchState(profileId: ProfileId, result: SearchApplicationResult): void {
+    this.searchStates.set(profileId, { ...result });
+    try { this.onSearchStateChanged?.(profileId, { ...result }); }
+    catch (error) { console.warn("[multizen] search state listener failed", error); }
   }
 
   override on<K extends keyof FirefoxDriverEvents>(event: K, listener: FirefoxDriverEvents[K]): this {
@@ -145,6 +167,11 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
 
     const profile = this.profileManager.get(profileId);
     if (!profile) throw new Error(`Profile ${profileId} not found`);
+    this.setSearchState(profileId, {
+      state: profile.searchProviderManaged === true ? "pending" : "unmanaged",
+      requestedProvider: isSearchProviderId(profile.searchProvider) ? profile.searchProvider : undefined,
+      checkedAt: new Date().toISOString(),
+    });
     const network = this.networkService?.current(profileId);
     if (this.networkService && !network) throw new Error("NETWORK_NOT_RUNNING");
     this.profileManager.markOpened(profileId);
@@ -162,7 +189,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       hasProxyBridge = true;
     }
 
-    // We deliberately do NOT pass executable_path. camoufox-js's launchOptions
+    // The ordinary path does not pass executable_path. camoufox-js's launchOptions
     // resolves the binary via launchPath() — which respects our
     // CAMOUFOX_INSTALL_DIR (set in CamoufoxBootstrap, and the binary is already
     // downloaded there before we get here) — and, crucially, only then finds
@@ -195,10 +222,24 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     };
 
     let context: BrowserContext;
+    let search: PreparedCamoufoxSearch | undefined;
     try {
+      if (this.searchCandidatesDirectory) {
+        const adopted = await resolveAdoptedCamoufoxSearchCandidate(userDataDir, this.searchCandidatesDirectory, { allowMissing: true });
+        if (adopted) {
+          // This path is validated only for Windows x64, whose properties.json
+          // lives beside the executable. Other platform layouts are untouched.
+          config.executable_path = adopted.executablePath;
+          config.ff_version = 152;
+          config.i_know_what_im_doing = true;
+        }
+      }
+      const launchOptionsStarted = Date.now();
+      if (process.env.MULTIZEN_SEARCH_DIAGNOSTICS === "1") console.info("[multizen-search] firefox-launch-options-start", { profileId });
       const opts = (await launchOptions(
         config as Parameters<typeof launchOptions>[0],
       )) as NonNullable<Parameters<typeof firefox.launchPersistentContext>[1]>;
+      if (process.env.MULTIZEN_SEARCH_DIAGNOSTICS === "1") console.info("[multizen-search] firefox-launch-options-done", { profileId, elapsedMs: Date.now() - launchOptionsStarted });
       // Hand the credential-free bridge URL straight to Playwright, overriding
       // whatever camoufox produced. Keeps the socks5 scheme intact end-to-end.
       if (proxy) opts.proxy = proxy;
@@ -207,15 +248,35 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
         "network.proxy.allow_hijacking_localhost": true, "network.trr.mode": 5,
         "network.http.http3.enable": false, "media.peerconnection.enabled": false };
       if (network?.direct) { delete opts.proxy; opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, "network.proxy.type": 0 }; }
+      // Build fingerprints using the original verified package/schema, then
+      // select a derived resource candidate only for opted-in/adopted profiles.
+      // The source binary and global CAMOUFOX_INSTALL_DIR are never rewritten.
+      search = await prepareCamoufoxSearch(profile, userDataDir, opts.executablePath!, { candidatesDirectory: this.searchCandidatesDirectory });
+      this.setSearchState(profileId, search.result);
+      if (search.executablePath) opts.executablePath = search.executablePath;
+      if (search.firefoxUserPrefs) opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...search.firefoxUserPrefs };
+      if (search.browserEnv) opts.env = { ...opts.env, ...search.browserEnv };
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
-      if (hasProxyBridge) stopBridgeForProfile(profileId);
+      this.setSearchState(profileId, {
+        state: "failed", reasonCode: (e as { errorCode?: string }).errorCode ?? "SEARCH_BROWSER_LAUNCH_FAILED",
+        checkedAt: new Date().toISOString(),
+      });
+      if (hasProxyBridge) await stopBridgeForProfile(profileId);
       throw e;
     }
 
     const startedAt = new Date().toISOString();
     const pageIds = new Map<Page, string>();
     let nextPageId = 1;
+    const initializationAbort = new AbortController();
+    const onInitializationClose = (): void => initializationAbort.abort();
+    context.on("close", onInitializationClose);
+    try {
+    // A launch-specific native acknowledgment is required before exposing ready
+    // state; status files from previous launches cannot count as success.
+    if (search) this.setSearchState(profileId, await search.finish({ signal: initializationAbort.signal }));
+    if (initializationAbort.signal.aborted) throw new Error("SEARCH_BROWSER_CLOSED");
     const initial = context.pages();
     if (initial.length === 0) initial.push(await context.newPage());
     for (const p of initial) pageIds.set(p, String(nextPageId++));
@@ -230,9 +291,17 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     const startUrl = sanitizeStartUrl(profile.startUrl);
     await initial[0]?.goto(startUrl, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
     if (initial[0]?.isClosed()) {
+      throw new Error("Browser closed during startup");
+    }
+    } catch (error) {
+      this.setSearchState(profileId, {
+        ...this.getSearchState(profileId), state: "failed", reasonCode: "SEARCH_BROWSER_INITIALIZATION_FAILED", checkedAt: new Date().toISOString(),
+      });
       await context.close().catch(() => {});
       if (hasProxyBridge) await stopBridgeForProfile(profileId);
-      throw new Error("Browser closed during startup");
+      throw error;
+    } finally {
+      context.off("close", onInitializationClose);
     }
 
     const record: RunningFirefox = {

@@ -94,6 +94,8 @@ export interface MultizenApi {
   };
   language: LanguageApi;
   profiles: {
+    searchState: (id: ProfileId) => Promise<import("@multizen/types").ProfileSearchStatus>;
+    onSearchChanged: (cb: (profileId: ProfileId) => void) => () => void;
     list: () => Promise<ProfileSummary[]>;
     get: (id: ProfileId) => Promise<Profile | null>;
     create: (input: CreateProfileInput, automation?: { jevEnabled: boolean }) => Promise<Profile>;

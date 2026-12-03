@@ -125,6 +125,12 @@ const api = {
     },
   },
   profiles: {
+    searchState: (id: ProfileId): Promise<import("@multizen/types").ProfileSearchStatus> => invokeUi("profiles:searchState", id),
+    onSearchChanged: (cb: (profileId: ProfileId) => void): (() => void) => {
+      const listener = (_: unknown, change: { profileId: ProfileId }): void => cb(change.profileId);
+      ipcRenderer.on("profiles:search-changed", listener);
+      return () => ipcRenderer.off("profiles:search-changed", listener);
+    },
     list: (): Promise<ProfileSummary[]> => ipcRenderer.invoke("profiles:list"),
     get: (id: ProfileId): Promise<Profile | null> => ipcRenderer.invoke("profiles:get", id),
     create: (input: CreateProfileInput, automation?: { jevEnabled: boolean }): Promise<Profile> =>

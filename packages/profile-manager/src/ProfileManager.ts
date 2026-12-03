@@ -12,6 +12,7 @@ import type {
   FingerprintConfig,
   ExtensionConfig,
   BrowserEngine,
+  SearchProviderId,
 } from "@multizen/types";
 import { defaultFingerprint } from "./fingerprint.js";
 import { ProxyCatalogStore, type ProxySecretCodec } from "./ProxyCatalogStore.js";
@@ -21,6 +22,7 @@ import { networkError, normalizeProfileNetwork, networkProxyIds } from "@multize
 import type { ArchivedProxy, ProfileNetwork,ArchivedXray } from "@multizen/types";
 import { defaultAutomationConfig, parseAutomationConfig } from "@multizen/types";
 import type { ProfileAutomationConfig, ProfileAutomationState } from "@multizen/types";
+import { DEFAULT_SEARCH_PROVIDER, assertSearchProviderId, normalizeImportedSearchConfig, searchConfigError } from "@multizen/types";
 
 interface ProfileRow {
   profile_number: number;
@@ -42,10 +44,13 @@ interface ProfileRow {
   icon: string | null;
   start_url: string | null;
   search_provider: string | null;
+  search_provider_managed: number;
   engine: string | null;
 }
 
 export interface ProfileManagerOptions {
+  /** Snapshot the current setting at create time; never apply it to old/imported rows. */
+  getDefaultSearchProvider?: () => SearchProviderId;
   migrationSettingsPath?: string;
   proxySecrets?: ProxySecretCodec;
   dbPath: string;
@@ -59,10 +64,12 @@ export class ProfileManager {
   readonly proxies: ProxyCatalogStore;
   private readonly db: Database.Database;
   private readonly profilesRoot: string;
+  private readonly getDefaultSearchProvider: () => SearchProviderId;
 
   constructor(opts: ProfileManagerOptions) {
     mkdirSync(opts.profilesRoot, { recursive: true });
     this.profilesRoot = opts.profilesRoot;
+    this.getDefaultSearchProvider = opts.getDefaultSearchProvider ?? (() => DEFAULT_SEARCH_PROVIDER);
     this.db = new Database(opts.dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
@@ -121,6 +128,9 @@ export class ProfileManager {
     if (!cols.some((c) => c.name === "search_provider")) {
       this.db.exec(`ALTER TABLE profiles ADD COLUMN search_provider TEXT`);
     }
+    if (!cols.some(c => c.name === "search_provider_managed")) {
+      this.db.exec("ALTER TABLE profiles ADD COLUMN search_provider_managed INTEGER NOT NULL DEFAULT 0");
+    }
     if (!cols.some((c) => c.name === "engine")) {
       this.db.exec(`ALTER TABLE profiles ADD COLUMN engine TEXT`);
     }
@@ -168,7 +178,7 @@ export class ProfileManager {
   list(): ProfileSummary[] {
     const rows = this.db
       .prepare(
-        `SELECT id, profile_number, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config, automation_config, automation_revision
+        `SELECT id, profile_number, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config, automation_config, automation_revision, search_provider, search_provider_managed
          FROM profiles ORDER BY updated_at DESC`,
       )
       .all() as Pick<
@@ -186,6 +196,8 @@ export class ProfileManager {
       | "network_config"
       | "automation_config"
       | "automation_revision"
+      | "search_provider"
+      | "search_provider_managed"
     >[];
     return rows.map((r) => {
       const fingerprint = JSON.parse(r.fingerprint) as FingerprintConfig;
@@ -194,6 +206,8 @@ export class ProfileManager {
         automation: automation.config,
         automationRevision: automation.revision,
         automationDiagnostic: automation.diagnostic,
+        searchProvider: r.search_provider ?? undefined,
+        searchProviderManaged: r.search_provider_managed === 1,
         id: r.id,
         profileNumber: r.profile_number,
         name: r.name,
@@ -224,6 +238,9 @@ export class ProfileManager {
   create(input: CreateProfileInput, trusted?: { automation?: ProfileAutomationConfig }): Profile {
     rejectProfileNumber(input);
     rejectAutomationMetadata(input);
+    rejectSearchManagementMetadata(input);
+    const searchProvider = input.searchProvider === undefined ? this.getDefaultSearchProvider() : input.searchProvider;
+    assertSearchProviderId(searchProvider);
     const parsedAutomation = parseAutomationConfig(trusted?.automation);
     if (parsedAutomation.diagnostic) throw automationError("AUTOMATION_INVALID_INPUT");
     const network = input.network === undefined ? undefined : this.validNetwork(input.network);
@@ -251,7 +268,8 @@ export class ProfileManager {
       extensions: input.extensions ?? [],
       icon: input.icon,
       startUrl: input.startUrl,
-      searchProvider: input.searchProvider,
+      searchProvider,
+      searchProviderManaged: true,
       engine: input.engine,
       dataDir,
       createdAt: now,
@@ -263,8 +281,8 @@ export class ProfileManager {
       this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision, profile_number)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision, profile_number, search_provider_managed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -285,6 +303,7 @@ export class ProfileManager {
         JSON.stringify(profile.automation),
         profile.automationRevision,
         profile.profileNumber,
+        1,
       );
     }).immediate();
 
@@ -301,7 +320,7 @@ export class ProfileManager {
    * before extracting files.
    */
   insertImported(profile: Profile): Profile {
-    profile = { ...profile, profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
+    profile = { ...profile, ...normalizeImportedSearchConfig(profile), profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
     if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network,false) };
     if (this.get(profile.id)) {
       throw new Error(`Profile ${profile.id} already exists`);
@@ -312,8 +331,8 @@ export class ProfileManager {
       this.db
       .prepare(
         `INSERT INTO profiles
-         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision, profile_number)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (id, name, notes, tags, proxy, fingerprint, extensions, icon, start_url, search_provider, engine, data_dir, created_at, updated_at, network_config, automation_config, automation_revision, profile_number, search_provider_managed)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         profile.id,
@@ -334,6 +353,7 @@ export class ProfileManager {
         JSON.stringify(profile.automation),
         0,
         profile.profileNumber,
+        profile.searchProviderManaged === true ? 1 : 0,
       );
     }).immediate();
     return this.get(profile.id)!;
@@ -342,6 +362,8 @@ export class ProfileManager {
   update(id: ProfileId, patch: UpdateProfileInput): Profile {
     rejectProfileNumber(patch);
     rejectAutomationMetadata(patch);
+    rejectSearchManagementMetadata(patch);
+    if (patch.searchProvider !== undefined && patch.searchProvider !== null) assertSearchProviderId(patch.searchProvider);
     const existing = this.get(id);
     if (!existing) throw new Error(`Profile ${id} not found`);
 
@@ -366,11 +388,14 @@ export class ProfileManager {
       icon: patch.icon === null ? undefined : (patch.icon ?? existing.icon),
       // null clears → app default start page; undefined keeps existing.
       startUrl: patch.startUrl === null ? undefined : (patch.startUrl ?? existing.startUrl),
-      // null clears → no search seeding; undefined keeps existing.
+      // null cancels management; omitted leaves even legacy reserved values untouched.
       searchProvider:
         patch.searchProvider === null
           ? undefined
           : (patch.searchProvider ?? existing.searchProvider),
+      searchProviderManaged: patch.searchProvider === undefined
+        ? existing.searchProviderManaged
+        : patch.searchProvider !== null,
       // null clears → revert to the app default engine; undefined keeps existing.
       engine: patch.engine === null ? undefined : (patch.engine ?? existing.engine),
       updatedAt: now,
@@ -382,7 +407,7 @@ export class ProfileManager {
       .prepare(
         `UPDATE profiles SET
            name = ?, notes = ?, tags = ?, proxy = ?, fingerprint = ?, extensions = ?,
-           icon = ?, start_url = ?, search_provider = ?, engine = ?, updated_at = ?, proxy_country = ?, network_config = ?
+           icon = ?, start_url = ?, search_provider = ?, engine = ?, updated_at = ?, proxy_country = ?, network_config = ?, search_provider_managed = ?
          WHERE id = ?`,
       )
       .run(
@@ -399,6 +424,7 @@ export class ProfileManager {
         merged.updatedAt,
         merged.proxyCountry ?? null,
         network ? JSON.stringify(network) : null,
+        merged.searchProviderManaged === true ? 1 : 0,
         id,
       );
 
@@ -554,6 +580,7 @@ export class ProfileManager {
       icon: row.icon ?? undefined,
       startUrl: row.start_url ?? undefined,
       searchProvider: row.search_provider ?? undefined,
+      searchProviderManaged: row.search_provider_managed === 1,
       engine: (row.engine as BrowserEngine | null) ?? undefined,
       dataDir: row.data_dir,
       createdAt: row.created_at,
@@ -585,6 +612,12 @@ function rejectAutomationMetadata(value: object): void {
 
 function rejectProfileNumber(value: object): void {
   if (Object.hasOwn(value, "profileNumber") || Object.hasOwn(value, "profile_number")) throw automationError("PROFILE_NUMBER_READ_ONLY");
+}
+
+function rejectSearchManagementMetadata(value: object): void {
+  if (Object.hasOwn(value, "searchProviderManaged") || Object.hasOwn(value, "search_provider_managed")) {
+    throw searchConfigError("SEARCH_MANAGEMENT_READ_ONLY");
+  }
 }
 
 /**

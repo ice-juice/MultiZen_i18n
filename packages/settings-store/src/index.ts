@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, unlinkS
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import type { BrowserEngine } from "@multizen/types";
-import { defaultJevSettings, isJevSettings, type JevSettings } from "@multizen/types";
+import { defaultJevSettings, isJevSettings, type JevSettings, DEFAULT_SEARCH_PROVIDER, isSearchProviderId, assertSearchProviderId, type SearchProviderId } from "@multizen/types";
 import { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy.js";
 export { isAppProxyMode, normalizeAppProxyUrl, type AppProxyMode } from "./appProxy.js";
 
@@ -26,6 +26,8 @@ export function isUiLanguage(value: unknown): value is UiLanguage {
 export type LinuxSandboxState = "unset" | "declined" | "unsupported";
 
 export interface AppSettings {
+  /** Copied into new profiles only; existing profiles retain their own choice. */
+  defaultSearchProvider: SearchProviderId;
   /** Non-sensitive model selection only. Jev always uses application networking. */
   jevSettings?: JevSettings;
   /** Network route for application updates and browser-engine downloads. */
@@ -76,6 +78,7 @@ export interface AppSettings {
 }
 
 const DEFAULTS: AppSettings = {
+  defaultSearchProvider: DEFAULT_SEARCH_PROVIDER,
   jevSettings: defaultJevSettings(),
   appProxyMode: "system",
   appProxyUrl: "",
@@ -124,6 +127,7 @@ export class SettingsStore {
     }
 
     const merged: AppSettings = { ...DEFAULTS, ...raw };
+    if (!isSearchProviderId(merged.defaultSearchProvider)) merged.defaultSearchProvider = DEFAULT_SEARCH_PROVIDER;
     for (const key of Object.keys(merged)) {
       if (/^jev/i.test(key) && key !== "jevSettings") delete (merged as unknown as Record<string, unknown>)[key];
     }
@@ -165,6 +169,7 @@ export class SettingsStore {
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
       throw new Error("Invalid settings patch");
     }
+    if (Object.hasOwn(patch, "defaultSearchProvider")) assertSearchProviderId(patch.defaultSearchProvider);
     if (Object.keys(patch).some(key => /^jev/i.test(key) && key !== "jevSettings")
       || (Object.hasOwn(patch, "jevSettings") && !isJevSettings(patch.jevSettings))) {
       throw Object.assign(new Error("JEV_SETTINGS_INVALID"), { code: "JEV_SETTINGS_INVALID", errorCode: "JEV_SETTINGS_INVALID" });
