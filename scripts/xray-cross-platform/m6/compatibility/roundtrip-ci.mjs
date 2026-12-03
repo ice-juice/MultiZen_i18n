@@ -9,7 +9,7 @@ import {projectRoot,hashFile,inside,waitProductCoresStopped} from '../../m4/prod
 import {BASELINE_REMOTE,compatibilityRoot,bindInput,readBoundInput} from './inputs.mjs';
 import {hostedContext,noLinks,writeJson,writeLog,MAX_JSON_BYTES,MAX_LOG_BYTES} from './baseline-support.mjs';
 import {main as baselineMain,preparationGate,verificationSources,evidenceRoot as baselineRoot,collectEvidence as collectBaseline,uploadRoot as baselineUpload} from './baseline-ci.mjs';
-import {validateM4Admission,validateRoundTripReport,requireRunIdentity,credentialFreeChildEnvironment} from './roundtrip-contract.mjs';
+import {validateM4Admission,verifyM4AdmissionFiles,validateRoundTripReport,requireRunIdentity,credentialFreeChildEnvironment} from './roundtrip-contract.mjs';
 
 const execute=promisify(execFile);
 export const roundtripRoot=join(compatibilityRoot,'evidence/windows-roundtrip');
@@ -49,8 +49,7 @@ async function receipts(ctx) {
     const path=resolve(projectRoot,name);assert.ok(inside(projectRoot,path));
     assert.equal(await hashFile(await noLinks(path)),expected,'Frozen M4 source changed: '+name);
   }
-  const installer=resolve(projectRoot,value.installation.producer.installer);assert.ok(inside(projectRoot,installer));await noLinks(installer);
-  assert.equal(await hashFile(installer),selected.installerSha256,'The same-job NSIS artifact changed');
+  assert.deepEqual(await verifyM4AdmissionFiles(projectRoot,value),selected);
   return {value,selected};
 }
 async function command(name,args,timeout,executable=process.execPath) {
