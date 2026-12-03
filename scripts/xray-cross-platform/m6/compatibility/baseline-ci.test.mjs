@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,rm,readdir,symlink} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm,readdir,symlink,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {shortStaging,verifyStaging,noLinks,writeLog,MAX_LOG_BYTES,measureDependencyPaths,measureApplicationPaths} from './baseline-support.mjs';
@@ -8,7 +8,9 @@ import {fetchEnvironment,fetchBaseline,collectEvidence,validateSourceIdentities}
 import {BASELINE_REMOTE} from './inputs.mjs';
 
 async function fixture(t) {
-  const path=await mkdtemp(join(tmpdir(),'m6-pure-'));
+  // Hosted Windows TEMP may contain RUNNER~1. Canonicalize only the new owned
+  // fixture; production noLinks still rejects aliases and redirected paths.
+  const path=await realpath(await mkdtemp(join(tmpdir(),'m6-pure-')));
   // This is the exact newly created test fixture, never a product/user directory.
   t.after(()=>rm(path,{recursive:true,force:true}));return path;
 }

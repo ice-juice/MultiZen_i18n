@@ -1,6 +1,7 @@
 """Read-only observations of saved owned browser identities and real content sandbox state."""
 import argparse
 import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,26 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[4]
 DISABLED = {'--no-sandbox', '--disable-setuid-sandbox', '--disable-seccomp-filter-sandbox', '--disable-namespace-sandbox', '--disable-gpu-sandbox', '--no-zygote-sandbox'}
-READ_OWNED = r'''
+
+
+def classify_argv(args):
+    """Gecko Self includes -contentproc for GPU/RDD/socket/utility too.
+
+    Firefox 152 Unix launch appends ChildProcessType() last; only tab denotes
+    web content. Unknown or rewritten argv cannot establish a content role.
+    """
+    chromium = [arg.split('=', 1)[1] for arg in args if arg.startswith('--type=')]
+    if chromium:
+        role = chromium[0] if len(chromium) == 1 and chromium[0] in ('renderer', 'zygote', 'gpu-process', 'utility') else 'unknown'
+        return {'type': role, 'roleSource': 'chromium-type-switch', 'firefoxProcessType': None}
+    if '-contentproc' in args:
+        role = args[-1] if args and args[-1] in ('tab', 'gpu', 'rdd', 'socket', 'utility', 'forkserver', 'gmplugin', 'ipdlunittest', 'vr') else 'unknown'
+        return {'type': 'firefox-content' if role == 'tab' else 'firefox-' + role,
+                'roleSource': 'gecko-terminal-process-type', 'firefoxProcessType': role}
+    return {'type': 'main', 'roleSource': 'no-content-role-marker', 'firefoxProcessType': None}
+
+
+READ_OWNED = inspect.getsource(classify_argv) + r'''
 import hashlib,json,os,pathlib,re,stat,sys,time
 r=json.loads(sys.stdin.buffer.readline(65537)); assert sys.platform=='linux' and os.geteuid()==0
 assert int(os.environ['SUDO_UID'])==r['uid']>0 and type(r['pid']) is int and r['pid']>1 and re.fullmatch('[1-9][0-9]*',r['start'])
@@ -38,15 +58,16 @@ def process(pid):
  disabled=[name for name in names if env.get(name,b'') not in (b'',b'0')]
  observed=(p/'exe').stat(); namespaces={name:os.readlink(p/'ns'/name) for name in ('user','pid','net','mnt')}
  return {'pid':pid,'start':fields[19],'state':fields[0],'ppid':int(fields[1]),'uid':p.stat().st_uid,
+  'statusUids':[int(value) for value in values.get('Uid','').split()],
   'sameExecutable':(observed.st_dev,observed.st_ino)==(actual.st_dev,actual.st_ino),
   'flags':sorted({arg.split('=',1)[0] for arg in args if arg.startswith('-')}),
-  'type':next((arg.split('=',1)[1] for arg in args if arg.startswith('--type=')), 'firefox-content' if '-contentproc' in args else 'main'),
+  **classify_argv(args),
   'disabledSandboxEnvironment':disabled,'seccomp':values.get('Seccomp'),'noNewPrivs':values.get('NoNewPrivs'),
   'namespaces':namespaces,'apparmorLabel':read(p/'attr/current',8192).decode().strip()}
 main=process(r['pid']); assert main['start']==r['start'] and main['sameExecutable'] and main['uid']==r['uid'] and main['state'] not in ('Z','X')
-found=[]; deadline=time.monotonic()+(5 if r['mode']=='content' else 0)
+found=[]; descendants=[]; scans=0; started=time.monotonic(); deadline=started+(5 if r['mode']=='content' else 0)
 while r['mode']=='content':
- queue=[main]; seen={main['pid']}; found=[]
+ queue=[main]; seen={main['pid']}; found=[]; descendants=[]; scans+=1
  while queue:
   parent=queue.pop(0)
   try:
@@ -68,14 +89,39 @@ while r['mode']=='content':
    seen.add(pid)
    try: item=process(pid)
    except (FileNotFoundError,ProcessLookupError): continue
-   if item['ppid']!=parent['pid'] or item['uid']!=r['uid'] or item['state'] in ('Z','X'): continue
+   reason='parent-changed' if item['ppid']!=parent['pid'] else 'proc-owner-mismatch' if item['uid']!=r['uid'] else 'stopped' if item['state'] in ('Z','X') else 'accepted'
+   descendants.append({**item,'treeEligibility':reason})
+   if reason!='accepted': continue
    queue.append(item)
    if item['sameExecutable'] and item['type'] in ('renderer','firefox-content'): found.append(item)
  if found or time.monotonic()>=deadline: break
  time.sleep(.05)
 end=process(r['pid']); assert end['start']==main['start'] and end['sameExecutable']
-print(json.dumps({'readOnly':True,'main':main,'content':found,'executableSha256':h.hexdigest()}))
+print(json.dumps({'readOnly':True,'main':main,'content':found,'descendants':descendants,'executableSha256':h.hexdigest(),
+ 'scan':{'iterations':scans,'elapsedMs':round((time.monotonic()-started)*1000),'descendantLimit':512,'allThreadChildren':True}}))
 '''
+
+
+def bounded_observation(value):
+    """Retain only bounded kernel/identity/role fields, including on rejection."""
+    if not isinstance(value, dict): raise RuntimeError('OWNED_OBSERVATION_INVALID')
+    fields = ('pid', 'start', 'state', 'ppid', 'uid', 'statusUids', 'treeEligibility', 'sameExecutable', 'flags', 'type', 'roleSource', 'firefoxProcessType',
+              'disabledSandboxEnvironment', 'seccomp', 'noNewPrivs', 'namespaces', 'apparmorLabel')
+    def actor(row):
+        if not isinstance(row, dict): raise RuntimeError('OWNED_OBSERVATION_ACTOR_INVALID')
+        result = {key: row[key] for key in fields if key in row}
+        if len(json.dumps(result).encode()) > 16384: raise RuntimeError('OWNED_OBSERVATION_ACTOR_TOO_LARGE')
+        return result
+    result = {'readOnly': value.get('readOnly'), 'main': actor(value.get('main')),
+              'executableSha256': value.get('executableSha256')}
+    for group in ('content', 'descendants'):
+        rows = value.get(group, [])
+        if not isinstance(rows, list) or len(rows) > 512: raise RuntimeError('OWNED_OBSERVATION_ACTOR_LIMIT')
+        result[group] = [actor(row) for row in rows]
+    if isinstance(value.get('scan'), dict):
+        result['scan'] = {key: value['scan'][key] for key in ('iterations', 'elapsedMs', 'descendantLimit', 'allThreadChildren') if key in value['scan']}
+    if len(json.dumps(result).encode()) > 1024 * 1024: raise RuntimeError('OWNED_OBSERVATION_TOO_LARGE')
+    return result
 
 
 def validate(value, engine, mode):
@@ -89,6 +135,8 @@ def validate(value, engine, mode):
     if mode == 'content':
         selected = []
         for item in value['content']:
+            require(item['sameExecutable'] is True and item['type'] == ('renderer' if engine == 'cloakbrowser' else 'firefox-content')
+                    and (engine != 'camoufox' or item.get('firefoxProcessType') == 'tab'), 'REAL_WEB_CONTENT_ROLE_REQUIRED')
             require(not (set(item['flags']) & DISABLED) and not item['disabledSandboxEnvironment'], 'REAL_CONTENT_SANDBOX_DISABLED')
             require(item['seccomp'] == '2' and item['noNewPrivs'] == '1', 'REAL_CONTENT_SECCOMP_OR_NO_NEW_PRIVS_MISSING')
             separated = any(item['namespaces'][name] != main['namespaces'][name] for name in ('user', 'pid'))
@@ -119,7 +167,11 @@ def main(argv=None):
         child = subprocess.run(['/usr/bin/sudo', '-n', '--', '/usr/bin/python3', '-I', '-c', READ_OWNED],
                                input=(json.dumps(request)+'\n').encode(), capture_output=True, timeout=12, check=False)
         if child.returncode != 0 or len(child.stdout) > 1024 * 1024: raise RuntimeError('READ_ONLY_OWNED_PROCESS_OBSERVATION_FAILED')
-        report = validate(json.loads(child.stdout), args.engine, args.mode)
+        observed = bounded_observation(json.loads(child.stdout))
+        # Assign before validation so failed sandbox claims retain the actual
+        # whitelisted observation. Raw argv/environ/credentials are not emitted.
+        report['observation'] = observed
+        report = {**validate(observed, args.engine, args.mode), 'observation': observed}
     except Exception as error: report['reasonCode'] = str(error) if isinstance(error, RuntimeError) else type(error).__name__
     report['sourceSha256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     output.parent.mkdir(parents=True, exist_ok=True); output.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')

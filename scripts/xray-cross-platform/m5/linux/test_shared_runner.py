@@ -1,5 +1,8 @@
 """Pure routing/contract tests plus existing M4 child-environment regressions."""
 import os
+import copy
+import hashlib
+import json
 from pathlib import Path
 import runpy
 import unittest
@@ -60,6 +63,30 @@ class SharedRunner(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'PRODUCT_PHASE_MUST_BE_M4_OR_M5'):
                     self.load('linux-x64', phase)
                 mkdir.assert_not_called()
+
+    def test_linux_launch_gate_requires_two_bound_independent_observations(self):
+        module = self.load('linux-x64', 'm5'); gate = module['linux_launch_gate']
+        actor = {'kind': 'product-main', 'pid': 1234, 'start': '500'}
+        args = ['<repo>/apps/desktop/release/product', '--inspect=0', '--remote-debugging-port=0']
+        record = {'schemaVersion': 1, 'status': 'PASS_LINUX_ELECTRON_LAUNCH', 'actor': actor,
+                  'spawn': {'source': 'ChildProcess.spawnargs', 'status': 'OBSERVED', 'pid': 1234, 'complete': True,
+                            'args': args, 'sha256': hashlib.sha256(json.dumps(args, separators=(',', ':')).encode()).hexdigest(),
+                            'originalSha256': 'a' * 64, 'originalBytes': 123},
+                  'commandLine': {'source': 'Electron.app.commandLine.hasSwitch', 'status': 'OBSERVED', 'platform': 'linux',
+                                  'pid': 1234, 'executable': args[0], 'timeoutMs': 5000,
+                                  'switches': {name: False for name in module['LINUX_FORBIDDEN_ELECTRON_SWITCHES']}}}
+        gate(record, [actor], 'apps/desktop/release/product')
+        for group, field, bad in [('spawn', 'source', '/proc/cmdline'), ('spawn', 'complete', False),
+                ('spawn', 'args', []), ('spawn', 'sha256', 'b' * 64), ('commandLine', 'pid', 999),
+                ('commandLine', 'switches', {}), ('commandLine', 'status', 'FAIL')]:
+            changed = copy.deepcopy(record); changed[group][field] = bad
+            with self.subTest(group=group, field=field), self.assertRaises((AssertionError, KeyError)):
+                gate(changed, [actor], 'apps/desktop/release/product')
+        for name in module['LINUX_FORBIDDEN_ELECTRON_SWITCHES']:
+            changed = copy.deepcopy(record); changed['spawn']['args'].append('--' + name)
+            changed['spawn']['sha256'] = hashlib.sha256(json.dumps(changed['spawn']['args'], separators=(',', ':')).encode()).hexdigest()
+            with self.subTest(switch=name), self.assertRaises(AssertionError): gate(changed, [actor], 'apps/desktop/release/product')
+        with self.assertRaises(AssertionError): gate(record, [{**actor, 'start': '501'}], 'apps/desktop/release/product')
 
 
 if __name__ == '__main__': unittest.main()

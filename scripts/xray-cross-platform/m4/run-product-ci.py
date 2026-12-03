@@ -147,7 +147,7 @@ def record():
     write('environment.json', {'status': 'PASS_NATIVE_IDENTITY', 'platformKey': KEY, 'node': node,
           'system': platform.system(), 'machine': platform.machine(), 'osRelease': platform.release(),
           'sourceCommit': commit, 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
-          'sourceSha256': sources(), 'scope': 'Linux unpacked product only; no AppImage or release acceptance' if LINUX else 'Native product and isolated macOS DMG/ZIP or Windows NSIS installation; no release or full M4 completion'})
+          'sourceSha256': sources(), 'scope': 'Linux unpacked product and sequential mounted AppImage smoke; full AppImage and release acceptance remain separate' if LINUX else 'Native product and isolated macOS DMG/ZIP or Windows NSIS installation; no release or full M4 completion'})
 
 
 def linux_lifecycle_module():
@@ -264,6 +264,36 @@ def browser_gate(report, shared):
             need(any(value.startswith('EXIT_') for value in observed) and any(value.startswith('WS_') for value in observed), 'Shared profile lacks real HTTP/WS body evidence')
 
 
+LINUX_FORBIDDEN_ELECTRON_SWITCHES = {'no-sandbox', 'disable-setuid-sandbox', 'disable-seccomp-filter-sandbox',
+    'disable-namespace-sandbox', 'disable-gpu-sandbox', 'no-zygote-sandbox'}
+
+
+def linux_launch_gate(record, actors, executable):
+    """Require both original spawn-vector and independent runtime switch proof."""
+    mains = [actor for actor in actors if actor['kind'] == 'product-main']
+    need(len(mains) == 1 and record['schemaVersion'] == 1 and record['status'] == 'PASS_LINUX_ELECTRON_LAUNCH', 'Linux launch evidence missing')
+    actor, spawn, command = record['actor'], record['spawn'], record['commandLine']
+    need(all(actor[name] == mains[0][name] for name in ('kind', 'pid', 'start'))
+         and type(actor['pid']) is int and actor['pid'] > 1 and re.fullmatch('[1-9][0-9]*', actor['start']), 'Linux launch saved actor differs')
+    args = spawn['args']
+    need(spawn['source'] == 'ChildProcess.spawnargs' and spawn['status'] == 'OBSERVED' and spawn['complete'] is True
+         and spawn['pid'] == actor['pid'] and isinstance(args, list) and 3 <= len(args) <= 256
+         and all(isinstance(arg, str) and len(arg) <= 8192 and '\0' not in arg for arg in args), 'Linux original spawn arguments unobserved')
+    encoded = json.dumps(args, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    need(len(encoded) <= 65536 and hashlib.sha256(encoded).hexdigest() == spawn['sha256']
+         and re.fullmatch('[a-f0-9]{64}', spawn['originalSha256']) and type(spawn['originalBytes']) is int
+         and 0 < spawn['originalBytes'] <= 65536, 'Linux spawn evidence digest or bounds differ')
+    expected = '<repo>/' + executable
+    flags = {arg.split('=', 1)[0].lstrip('-') for arg in args[1:]}
+    need(args[0] == expected and {'inspect', 'remote-debugging-port'} <= flags
+         and not (flags & LINUX_FORBIDDEN_ELECTRON_SWITCHES), 'Linux spawn executable differs or sandbox was disabled')
+    need(command['source'] == 'Electron.app.commandLine.hasSwitch' and command['status'] == 'OBSERVED'
+         and command['platform'] == 'linux' and command['pid'] == actor['pid'] and command['executable'] == expected
+         and type(command['timeoutMs']) is int and 1 <= command['timeoutMs'] <= 10000
+         and set(command['switches']) == LINUX_FORBIDDEN_ELECTRON_SWITCHES
+         and all(value is False for value in command['switches'].values()), 'Linux independent Electron CommandLine unobserved or disabled')
+
+
 def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, executable=None):
     expected = SHARED_NAMES if shared else ORDINARY_NAMES
     need(report['result'] == 'PASS' and report['platformKey'] == KEY and report['packaged'] is True, 'Actual product matrix did not pass')
@@ -281,6 +311,14 @@ def app_report_gate(report, candidate, frozen, engine_receipt, shared=False, exe
     expected_sources['snapshotRegistry'] = frozen['packages/browser-automation/src/execution/SnapshotRegistry.ts']
     expected_sources['snapshotTypes'] = frozen['packages/browser-automation/src/execution/types.ts']
     need(report['sourceSha256'] == expected_sources, 'Product harness source binding differs')
+    if LINUX:
+        launches = report['linuxLaunches']
+        need(len(launches) == (1 if shared else 2), 'Every actual Linux matrix launch needs independent evidence')
+        linux_launch_gate(launches[0], report['applicationActors'], report['applicationExecutable'])
+        if not shared:
+            linux_launch_gate(launches[1], report['restartedApplicationActors'], report['applicationExecutable'])
+            need((launches[0]['actor']['pid'], launches[0]['actor']['start']) !=
+                 (launches[1]['actor']['pid'], launches[1]['actor']['start']), 'Linux restart reused launch evidence')
     need(report['isolation'] == {'userDataVerified': True, 'sessionDataVerified': True, 'userProfilesReused': False}, 'Product data isolation not verified')
     engines = report['engines']
     need(engines['sourceReceiptSha256'] == candidate['engineReceiptSha256'] and engines['verifiedEntries'] == len(engine_receipt['files'])
@@ -493,7 +531,7 @@ def engine_gate(report, receipt, frozen, private):
     need(len(expected) == len(receipt['files']) and actual == expected, 'Fresh engine inventory changed')
 
 
-def smoke_gate(report, candidate, manifest):
+def smoke_gate(report, candidate, manifest, frozen=None):
     need(report['status'] == 'PASS_PACKAGED_MULTIZEN_SMOKE' and report['platformKey'] == KEY and report['executableSha256'] == candidate['executableSha256']
          and report['runtimeManifest'] == manifest, 'Packaged smoke candidate differs')
     need(len(report['checks']) == 3 and {item['name'] for item in report['checks']} == SMOKE_NAMES and all(item['passed'] is True for item in report['checks']), 'Packaged smoke cases missing')
@@ -501,6 +539,12 @@ def smoke_gate(report, candidate, manifest):
     need(item['runtime']['packaged'] is True and item['runtime']['electron'] == '33.4.11' and item['runtime']['abi'] == '130'
          and item['runtime']['platformKey'] == KEY and item['runtime']['userData'] == '<isolated task userData>', 'Actual packaged Electron ABI/isolation differs')
     need(item['preflight']['platform'] == KEY and all(item['preflight'][field] is True for field in ('integrity', 'loopback', 'storage')), 'Actual application preflight failed')
+    if LINUX:
+        need(report['sourceSha256'] == {'packageSmoke': frozen['apps/desktop/scripts/xray/tests/product-package-smoke.mjs'],
+             'productHarnessSupport': frozen['scripts/xray-cross-platform/m4/product/support.mjs']}, 'Linux smoke launch source differs')
+        linux_launch_gate(report['linuxLaunch'], report['applicationActors'], report['executable'])
+        cleanup_gate(report['applicationCleanup'], 1)
+        need(report['cleanupErrors'] == [], 'Linux smoke actor cleanup failed')
 
 
 def package_negatives_gate(report, candidate, frozen, executable):
@@ -533,6 +577,7 @@ def package_negatives_gate(report, candidate, frozen, executable):
              and row['ipcUnresponsive'] is False and row['cleanupErrors'] == [] and row['pageErrors'] == [], 'A package case did not reach verified runtime behavior')
         need(row['copyLinkAudit']['allTargetsInsideCopy'] is True and row['copy']['before'] == report['candidate'], 'Package copy was not bound to source')
         isolation = row['isolation']
+        if LINUX: linux_launch_gate(row['linuxLaunch'], row['applicationActors'], row['copy']['executable'])
         need(isolation['userDataVerified'] is True and isolation['sessionDataVerified'] is True and isolation['userProfilesReused'] is False
              and isolation['applicationExecutable'] == row['copy']['executable'], 'Negative case did not execute its isolated copy')
         cleanup_gate(row['applicationCleanup'], 1); cleanup_gate(row['productCleanup'], 1 if baseline else 0)
@@ -581,6 +626,13 @@ def faults_gate(report, candidate, frozen, executable):
                         'openTunnel': 'apps/desktop/src/main/network/openTunnel.ts',
                         'networkServers': 'apps/desktop/tests/fixtures/networkServers.ts'}
     need(report['sourceSha256'] == {name: frozen[path] for name, path in expected_sources.items()}, 'Fault harness source binding differs')
+    if LINUX:
+        need(len(report['applications']) == 2, 'Every actual Linux fault launch needs independent evidence')
+        identities = set()
+        for application in report['applications']:
+            linux_launch_gate(application['linuxLaunch'], application['roles'], report['applicationExecutable'])
+            actor = application['linuxLaunch']['actor']; identities.add((actor['pid'], actor['start']))
+        need(len(identities) == 2, 'Linux fault restart reused launch evidence')
     need(report['isolation'] == {'userDataVerified': True, 'sessionDataVerified': True, 'userProfilesReused': False, 'engineBootstrapSkipped': True}, 'Fault test escaped isolated data')
     for error in report['expectedTeardownPageErrors']:
         need(error['phase'] in ('normal-close', 'final-cleanup') and re.fullmatch(r"Error invoking remote method '[^']+': Error: Application is shutting down", error['message']), 'Non-teardown fault error suppressed')
@@ -699,7 +751,7 @@ def validate(prepared_runtime_report=None, lifecycle=None):
          'Engine authorization boundary self-test failed')
     config = TASK / 'builder.json'
     config.write_text(json.dumps({'extends': str(DESKTOP / 'electron-builder.yml'), 'electronDist': str(ELECTRON_MODULE / 'dist'), 'electronVersion': '33.4.11', 'publish': None}), encoding='utf-8')
-    built = run('build-product', [NODE, DESKTOP / 'scripts/xray/entry.mjs', 'package', '--target', KEY, *([] if MAC else ['--dir']), '--publish', 'never',
+    built = run('build-product', [NODE, DESKTOP / 'scripts/xray/entry.mjs', 'package', '--target', KEY, *(['--dir'] if KEY == 'win32-x64' else []), '--publish', 'never',
                                  '--output', OUTPUT, '--config', config], 1200)
     need(built, 'Controlled product build failed')
     candidate, files, stage, resources = locate_product()
@@ -784,7 +836,7 @@ def validate(prepared_runtime_report=None, lifecycle=None):
              'inheritedChildEnvironmentEmpty': True, 'diagnosticsRedacted': True, 'externalRequests': 0},
          'Engine authorization self-test is incomplete'))
     gate('real isolated build, native module guard and package receipts', lambda: package_gate(candidate, files, stage, resources, before['sourceSha256']))
-    gate('actual product startup, storage, ABI and normal exit', lambda: smoke_gate(read(OUT / 'product-smoke.json'), candidate, read(resources / 'manifest.runtime.json')))
+    gate('actual product startup, storage, ABI and normal exit', lambda: smoke_gate(read(OUT / 'product-smoke.json'), candidate, read(resources / 'manifest.runtime.json'), before['sourceSha256']))
     gate('private real Electron component and exact package Xray', lambda: component_gate(read(OUT / 'electron-component.json'), candidate, before['sourceSha256'], private))
     gate('actual ready-phase faults and independent witnesses', lambda: faults_gate(read(OUT / 'product-faults.json'), candidate, before['sourceSha256'], matrix_executables['product']))
     gate('actual copied-package runtime asset rejection', lambda: package_negatives_gate(read(OUT / 'package-negatives.json'), candidate, before['sourceSha256'], files['executableSha256']))

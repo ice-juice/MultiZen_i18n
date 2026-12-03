@@ -22,7 +22,8 @@ import { _electron } from "playwright-core";
 import { WebSocketServer } from "ws";
 import { xrayAppPeer, within } from "./fixtures/xray-app-peers.mjs";
 import { inspectProduct, copyVerifiedEngines, sealOwnedEngineCache, firefoxPolicyDirectory, hashFile, captureProductCores, waitProductCoresStopped,
-  captureApplicationProcesses, waitApplicationProcessesStopped, terminateApplicationProcesses, inspectProcess } from "../../../scripts/xray-cross-platform/m4/product/support.mjs";
+  captureApplicationProcesses, waitApplicationProcessesStopped, terminateApplicationProcesses, inspectProcess,
+  captureLinuxElectronLaunch, assertLinuxElectronLaunch } from "../../../scripts/xray-cross-platform/m4/product/support.mjs";
 import { createBrowserIdentityObserver } from "../../../scripts/xray-cross-platform/m4/product/browser-identity.mjs";
 import { classifyFailClosed } from "../../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs";
 
@@ -347,6 +348,7 @@ try {
   stage = "launch";
   console.log("Launching isolated desktop application...");
   app = await _electron.launch({
+    ...(process.platform === "linux" ? { chromiumSandbox: true } : {}),
     executablePath,
     args: packaged ? [] : [root],
     cwd: root,
@@ -361,6 +363,10 @@ try {
   });
   applicationActors = await captureApplicationProcesses(app, candidate);
   report.applicationActors = applicationActors;
+  if (process.platform === "linux") {
+    report.linuxLaunches = [await captureLinuxElectronLaunch(app, applicationActors)];
+    assertLinuxElectronLaunch(report.linuxLaunches[0]);
+  }
   if (linuxCheckpoint) await linuxCheckpoint.application(applicationActors);
   await app.context().route(/^https?:/, (route) => route.abort());
   page = await app.firstWindow();
@@ -901,6 +907,7 @@ try {
       report.restartApplicationCleanup = await waitApplicationProcessesStopped(candidate.runtime.assets, applicationActors);
       report.restartCleanup = await waitProductCoresStopped(candidate.runtime.assets, previousRoles);
       app = await _electron.launch({
+        ...(process.platform === "linux" ? { chromiumSandbox: true } : {}),
         executablePath,
         args: packaged ? [] : [root],
         cwd: root,
@@ -909,6 +916,10 @@ try {
       });
       applicationActors = await captureApplicationProcesses(app, candidate);
       report.restartedApplicationActors = applicationActors;
+      if (process.platform === "linux") {
+        report.linuxLaunches.push(await captureLinuxElectronLaunch(app, applicationActors));
+        assertLinuxElectronLaunch(report.linuxLaunches.at(-1));
+      }
       if (linuxCheckpoint) await linuxCheckpoint.application(applicationActors);
       page = await app.firstWindow();
       page.on("pageerror", error => errors.push(error.message));

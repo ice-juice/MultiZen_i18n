@@ -210,18 +210,66 @@ def file_identity(path, expected_uid=None):
     finally: os.close(fd)
 
 
-def exact_profile(state, attach):
+def compiled_policy_proof(data, source_text, profile_name=PROFILE):
+    """Bind a single serialized profile using the kernel's profile-hash recipe.
+
+    AppArmor 4.0.1 SD tokens and Linux 7.0 aa_calc_profile_hash are retained in
+    research/. Reject namespaces, extra profiles, unknown/truncated tokens and
+    trailing bytes. Never infer ownership from an opaque attach string alone.
+    """
+    need(isinstance(data, bytes) and 0 < len(data) <= 2 * 1024 * 1024, 'COMPILED_POLICY_SIZE_INVALID')
+    position = 0
+    def take(size):
+        nonlocal position
+        need(type(size) is int and size >= 0 and position + size <= len(data), 'COMPILED_POLICY_TRUNCATED')
+        result = data[position:position + size]; position += size; return result
+    def number(size): return int.from_bytes(take(size), 'little')
+    def text_token(code):
+        need(number(1) == code, 'COMPILED_POLICY_TOKEN_MISMATCH')
+        raw = take(number(2))
+        need(raw and raw[-1:] == b'\0' and b'\0' not in raw[:-1], 'COMPILED_POLICY_STRING_INVALID')
+        return raw[:-1].decode('utf-8')
+    need(text_token(4) == 'version' and number(1) == 2, 'COMPILED_POLICY_HEADER_INVALID')
+    version = take(4)
+    start = position
+    need(text_token(4) == 'profile' and number(1) == 7, 'SINGLE_COMPILED_PROFILE_REQUIRED')
+    need(text_token(5) == profile_name, 'COMPILED_PROFILE_NAME_MISMATCH')
+    stack = [8]; tokens = 0
+    while stack:
+        tokens += 1
+        need(tokens <= 100000 and len(stack) <= 64, 'COMPILED_POLICY_STRUCTURE_LIMIT')
+        code = number(1)
+        if code in (0, 1, 2, 3): take((1, 2, 4, 8)[code])
+        elif code in (4, 5):
+            raw = take(number(2))
+            need(raw and raw[-1:] == b'\0', 'COMPILED_POLICY_STRING_INVALID')
+        elif code == 6: take(number(4))
+        elif code in (7, 9, 11):
+            if code == 11: take(2)
+            stack.append({7: 8, 9: 10, 11: 12}[code])
+        elif code in (8, 10, 12): need(code == stack.pop(), 'COMPILED_POLICY_STRUCTURE_MISMATCH')
+        else: raise RuntimeError('COMPILED_POLICY_UNKNOWN_TOKEN')
+    need(position == len(data), 'SINGLE_COMPILED_PROFILE_REQUIRED')
+    return {'status': 'PASS_SINGLE_COMPILED_POLICY', 'profileName': profile_name, 'sourceTextSha256': sha(source_text),
+            'compiledSha256': sha(data), 'compiledBytes': len(data), 'interfaceVersion': int.from_bytes(version, 'little'),
+            'kernelProfileSha256': sha(version + data[start:]),
+            'hashRecipe': 'Linux aa_calc_profile_hash: original interface u32 little-endian followed by exact serialized profile body'}
+
+
+def exact_profile(state, attach, compiled):
     need(state['loaded'] == [{'name': PROFILE, 'mode': 'unconfined'}], 'EXACT_LIVE_PROFILE_REQUIRED')
     value = state['policy']
-    need(value and value['name'] == PROFILE and value['mode'] == 'unconfined' and value['attach'] == attach, 'KERNEL_PROFILE_ATTACHMENT_MISMATCH')
+    need(value and value['name'] == PROFILE and value['mode'] == 'unconfined' and value['attach'] in (attach, '<unknown>'), 'KERNEL_PROFILE_ATTACHMENT_MISMATCH')
     need(re.fullmatch(r'[0-9a-f]{64}', value['sha256']), 'KERNEL_PROFILE_HASH_REQUIRED')
+    need(compiled['status'] == 'PASS_SINGLE_COMPILED_POLICY' and compiled['profileName'] == PROFILE
+         and value['sha256'] == compiled['kernelProfileSha256'], 'COMPILED_KERNEL_POLICY_HASH_MISMATCH')
 
 
 class PolicyLease:
     """The same lifecycle is exercised by pure fake-OS tests and the native worker."""
     def __init__(self, ops, attach):
         self.ops, self.attach = ops, attach
-        self.before = self.owned_file = self.kernel = None
+        self.before = self.owned_file = self.kernel = self.after_load = self.compiled = None
         self.observed = {}
         self.ready = False
 
@@ -232,19 +280,22 @@ class PolicyLease:
         self.before = self.ops.kernel_state()
         need(not self.before['loaded'] and self.before['policy'] is None, 'PREEXISTING_LOADED_PROFILE_REFUSED')
         body = canonical_text(self.attach).encode('utf-8')
-        self.ops.syntax_check(body)
+        self.compiled = self.ops.syntax_check(body)
+        need(self.compiled['sourceTextSha256'] == sha(body), 'COMPILED_POLICY_SOURCE_MISMATCH')
         # Re-observe immediately before exclusive creation and add-only load.
         need(not self.ops.profile_exists() and self.ops.kernel_state() == self.before, 'PROFILE_STATE_CHANGED_BEFORE_CREATE')
         self.owned_file = self.ops.create_profile(body)
         self.ops.load_profile()
         current = self.ops.kernel_state()
-        exact_profile(current, self.attach)
+        self.after_load = current
+        exact_profile(current, self.attach, self.compiled)
         need(current['revision'] == self.before['revision'] + 1, 'POLICY_REVISION_CHANGED_DURING_LOAD')
         self.kernel = current
         need(self.ops.current_file_identity() == self.owned_file, 'CREATED_PROFILE_IDENTITY_CHANGED')
         self.ready = True
         return {'status': 'ACTIVE_TASK_APPARMOR', 'preexistingFile': False, 'preexistingProfile': False,
-                'attachPath': self.attach, 'fileIdentity': self.owned_file, 'kernelIdentity': self.kernel}
+                'attachPath': self.attach, 'fileIdentity': self.owned_file, 'kernelIdentity': self.kernel,
+                'compiledPolicy': self.compiled, 'attachmentProof': 'Exact locally compiled policy hash; securityfs attach may be opaque'}
 
     def observe(self, pid, start):
         need(self.ready and type(pid) is int and pid > 1 and isinstance(start, str) and re.fullmatch(r'[1-9][0-9]*', start), 'SAVED_BROWSER_IDENTITY_REQUIRED')
@@ -402,6 +453,15 @@ class NativeOps:
 
     def syntax_check(self, body):
         self.parser_command(['-Q', '-K'], body)
+        # Compile reviewed text once without a kernel write. The identical byte
+        # buffer is subsequently loaded with -B -a, so the expected kernel hash
+        # is not a second, potentially different compilation of the input.
+        self.verify_lock()
+        child = subprocess.run([str(self.parser), '-S', '-K'], input=body, capture_output=True, timeout=12, check=False)
+        need(child.returncode == 0, 'APPARMOR_PARSER_COMPILE_FAILED')
+        self.compiled_bytes = child.stdout
+        self.compiled_proof = compiled_policy_proof(self.compiled_bytes, body, PROFILE)
+        return self.compiled_proof
 
     def create_profile(self, body):
         self.profile_fd = os.open(PROFILE_PATH, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
@@ -424,7 +484,9 @@ class NativeOps:
         return current
 
     def load_profile(self):
-        self.parser_command(['-a', '-K', '/proc/self/fd/' + str(self.profile_fd)])
+        need(self.current_file_identity()['sha256'] == self.compiled_proof['sourceTextSha256']
+             and sha(self.compiled_bytes) == self.compiled_proof['compiledSha256'], 'COMPILED_POLICY_CHANGED_BEFORE_LOAD')
+        self.parser_command(['-B', '-a', '-K'], self.compiled_bytes)
 
     def unload_profile(self):
         self.parser_command(['-R', '-K', '/proc/self/fd/' + str(self.profile_fd)])
@@ -543,6 +605,9 @@ def worker_main():
     except Exception as error:
         report['reasonCode'] = str(error) if isinstance(error, RuntimeError) else type(error).__name__
     finally:
+        report['kernelBefore'] = lease.before
+        report['kernelAfterLoad'] = lease.after_load
+        report['compiledPolicy'] = lease.compiled
         try: report['cleanup'] = lease.cleanup()
         except Exception as error:
             report['cleanup'] = {'confirmed': False, 'reasonCode': str(error) if isinstance(error, RuntimeError) else type(error).__name__, 'unknownStatePreserved': True}

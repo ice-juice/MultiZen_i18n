@@ -8,7 +8,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { parseArgs, promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import { inspectProduct, inspectProcess, captureApplicationProcesses, captureProductCores, waitProductCoresStopped,
+import { inspectProduct, inspectProcess, captureApplicationProcesses, captureProductCores, waitProductCoresStopped, captureLinuxElectronLaunch, assertLinuxElectronLaunch,
   waitApplicationProcessesStopped, terminateApplicationProcesses, inside, hashFile, projectRoot, desktopRoot, taskRoot } from './support.mjs';
 import { ownedServer, within } from '../../../../apps/desktop/scripts/fixtures/xray-app-peers.mjs';
 
@@ -284,8 +284,15 @@ export async function runPackageNegatives(values) {
       delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
       for(const key of Object.keys(env))if(key.startsWith('MULTIZEN_XRAY_'))delete env[key];
       launchAttempted=true;
-      app=await stage('launch',65000,()=>_electron.launch({executablePath:copyExecutable,args:[],cwd:desktopRoot,env,timeout:60000}),true);
-      actors=await stage('capture-application-identities',10000,()=>captureApplicationProcesses(app,caseCandidate));record.applicationActors=actors;await checkpoint();
+      await stage('launch',65000,async()=>app=await _electron.launch({executablePath:copyExecutable,args:[],cwd:desktopRoot,env,timeout:60000,
+        ...(process.platform==='linux'?{chromiumSandbox:true}:{})}),true);
+      await stage('capture-application-identities',10000,async()=>{
+        actors=await captureApplicationProcesses(app,caseCandidate);record.applicationActors=actors;return actors;
+      });await checkpoint();
+      if(process.platform==='linux') {
+        record.linuxLaunch=await captureLinuxElectronLaunch(app,actors);await checkpoint();
+        assertLinuxElectronLaunch(record.linuxLaunch);
+      }
       if(process.platform==='linux'&&process.env.PRODUCT_PHASE==='m5') {
         const {observeLinuxApplication}=await import('../../m5/linux/engine-checkpoint.mjs');
         record.linuxMain=await stage('observe-linux-main',20000,()=>observeLinuxApplication(actors,caseCandidate,caseRoot));

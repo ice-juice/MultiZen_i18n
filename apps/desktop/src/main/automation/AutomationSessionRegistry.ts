@@ -16,12 +16,25 @@ export class AutomationSessionRegistry implements AutomationPageProvider {
     const binding = await this.source.getAutomationContext(profileId);
     binding.assertCurrent();
     const results: RuntimePageSummary[] = [];
+    // Scope selection cannot wait indefinitely for a renderer context created
+    // by a failed navigation. Titles are optional summaries, never identity.
+    const titleDeadline = Date.now() + 250;
     for (const page of binding.context.pages()) {
       if (page.isClosed()) continue;
       const tabId = await binding.tabId(page);
-      const title = await page.title().catch(() => "");
+      let timer: ReturnType<typeof setTimeout> | undefined, navigated = false;
+      const changed = () => { navigated = true; };
+      page.on("framenavigated", changed);
+      let title = "";
+      try {
+        const remaining = titleDeadline - Date.now();
+        if (remaining > 0) title = await Promise.race([page.title().catch(() => ""), new Promise<string>(resolve => {
+          timer = setTimeout(() => resolve(""), remaining);
+        })]);
+      } finally { clearTimeout(timer); page.off("framenavigated", changed); }
       binding.assertCurrent();
       if (page.isClosed()) continue;
+      if (navigated) title = ""; // Never pair an old title with a new document URL.
       results.push({ scope: { serviceGeneration: this.serviceGeneration, profileId,
         launchGeneration: binding.launchGeneration, tabId }, url: page.url(), title });
     }

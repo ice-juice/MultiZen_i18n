@@ -1,4 +1,4 @@
-name: Xray M5 native Linux unpacked product
+name: Xray M5 native Linux product and AppImage smoke
 
 on:
   push:
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   linux-product:
-    name: M5 UNPACKED ${{ matrix.platform }}
+    name: M5 UNPACKED + APPIMAGE SMOKE ${{ matrix.platform }}
     timeout-minutes: 95
     strategy:
       fail-fast: false
@@ -72,10 +72,12 @@ jobs:
           sudo -n apt-get update
           . /etc/os-release
           if [ "$VERSION_ID" = "24.04" ]; then
-            sudo -n apt-get install --yes build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1
+            sudo -n apt-get install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2t64 fuse3
           else
-            sudo -n apt-get install --yes build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0 libnss3 libasound2 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1
+            sudo -n apt-get install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0 libnss3 libasound2 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2 fuse3
           fi
+          test -c /dev/fuse && test -r /dev/fuse && test -w /dev/fuse
+          command -v fusermount3
       - uses: actions/setup-node@v5
         with:
           node-version: '22.23.5'
@@ -95,9 +97,12 @@ jobs:
           python3 -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py
           python3 -B scripts/xray-cross-platform/m5/linux/test_product.py
           node --test scripts/xray-cross-platform/m5/linux/engine-checkpoint.test.mjs
+          node --test scripts/xray-cross-platform/m4/product/linux-launch.test.mjs
           node --test scripts/xray-cross-platform/m4/product/fail-closed-oracle.test.mjs
           node --test scripts/xray-cross-platform/m4/product/package-negatives.test.mjs
           node --test scripts/xray-cross-platform/m5/installation/test_desktop.mjs
+          python3 -B scripts/xray-cross-platform/m5/installation/test_appimage.py
+          node --test scripts/xray-cross-platform/m5/installation/test_electron_launch.mjs
       - name: Regress read-only document identity without unblocking writes
         working-directory: apps/desktop
         run: >-
@@ -119,6 +124,7 @@ jobs:
           path: |
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.json
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.log
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/*.jsonl
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/product/*.png
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/shared/*.png
           if-no-files-found: error

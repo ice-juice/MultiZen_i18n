@@ -28,6 +28,19 @@ DATA = ROOT + '/apps/desktop/release/network-acceptance/runs/' + RUN + '/userDat
 ATTACH = policy.attach_for_user_data(ROOT, DATA)
 
 
+def compiled_fixture(name=policy.PROFILE, suffix=b''):
+    def string(code, value):
+        encoded = value.encode() + b'\0'
+        return bytes([code]) + len(encoded).to_bytes(2, 'little') + encoded
+    header = string(4, 'version') + b'\x02' + (0x01000009).to_bytes(4, 'little')
+    # Include a blob containing token-looking bytes, proving traversal uses
+    # binary lengths rather than searching for textual profile markers.
+    body = string(4, 'profile') + b'\x07' + string(5, name)
+    blob = b'\x08\x04\x08\0profile\0\x07'
+    body += string(4, 'aadfa') + b'\x06' + len(blob).to_bytes(4, 'little') + blob + b'\x08'
+    return header + body + suffix
+
+
 class FakeOps:
     """In-memory kernel/filesystem stand-in. No real paths are accessed."""
     def __init__(self):
@@ -47,7 +60,9 @@ class FakeOps:
     def profile_exists(self): return self.exists
     def creation_started(self): return self.created
     def kernel_state(self): return copy.deepcopy(self.state)
-    def syntax_check(self, body): self.calls.append('syntax')
+    def syntax_check(self, body):
+        self.calls.append('syntax'); self.compiled = policy.compiled_policy_proof(compiled_fixture(), body)
+        return self.compiled
 
     def create_profile(self, body):
         self.calls.append('create'); self.exists = self.created = True
@@ -60,9 +75,11 @@ class FakeOps:
         if self.load_failure == 'before': raise RuntimeError('APPARMOR_PARSER_ADD_FAILED')
         self.state = {'revision': 21, 'loaded': [{'name': policy.PROFILE, 'mode': 'unconfined'}], 'policy': {
             'directory': policy.PROFILE + '.42', 'device': 9, 'inode': 1001,
-            'name': policy.PROFILE, 'mode': 'unconfined', 'attach': ATTACH, 'sha256': 'a' * 64}}
+            'name': policy.PROFILE, 'mode': 'unconfined', 'attach': ATTACH, 'sha256': self.compiled['kernelProfileSha256']}}
         if self.load_failure == 'after': raise RuntimeError('APPARMOR_PARSER_ADD_FAILED')
         if self.load_failure == 'revision': self.state['revision'] += 1
+        if self.load_failure == 'opaque': self.state['policy']['attach'] = '<unknown>'
+        if self.load_failure == 'hash': self.state['policy'].update(attach='<unknown>', sha256='f' * 64)
 
     def current_file_identity(self): return copy.deepcopy(self.identity)
     def observe_browser(self, pid, start): return {'pid': pid, 'start': start, 'apparmorLabel': policy.PROFILE + ' (unconfined)'}
@@ -78,6 +95,27 @@ class FakeOps:
 
 
 class AppArmorGuards(unittest.TestCase):
+    def test_compiled_profile_hash_matches_kernel_recipe_and_rejects_non_single_or_malformed_input(self):
+        data = compiled_fixture(); result = policy.compiled_policy_proof(data, b'reviewed')
+        offset = len(b'\x04\x08\0version\0\x02') + 4
+        self.assertEqual(result['kernelProfileSha256'], policy.sha((0x01000009).to_bytes(4, 'little') + data[offset:]))
+        self.assertEqual(result['compiledSha256'], policy.sha(data)); self.assertEqual(result['sourceTextSha256'], policy.sha(b'reviewed'))
+        for bad in [b'', data[:-1], data + b'\0', data + data, compiled_fixture('other'),
+                    data.replace(b'profile\0', b'profiles', 1), data[:-1] + b'\x0c', b'x' * (2 * 1024 * 1024 + 1)]:
+            with self.subTest(size=len(bad)), self.assertRaises((RuntimeError, UnicodeError)):
+                policy.compiled_policy_proof(bad, b'reviewed')
+
+    def test_opaque_kernel_attach_is_accepted_only_with_exact_compiled_hash(self):
+        ops = FakeOps(); ops.load_failure = 'opaque'; lease = policy.PolicyLease(ops, ATTACH)
+        active = lease.start(); self.assertEqual(active['kernelIdentity']['policy']['attach'], '<unknown>')
+        self.assertEqual(active['kernelIdentity']['policy']['sha256'], active['compiledPolicy']['kernelProfileSha256'])
+        self.assertTrue(lease.cleanup()['confirmed']); self.assertIn('unload', ops.calls)
+        ops = FakeOps(); ops.load_failure = 'hash'; lease = policy.PolicyLease(ops, ATTACH)
+        with self.assertRaisesRegex(RuntimeError, 'COMPILED_KERNEL_POLICY_HASH_MISMATCH'): lease.start()
+        self.assertEqual(lease.after_load['policy']['attach'], '<unknown>')
+        with self.assertRaisesRegex(RuntimeError, 'OWNERSHIP_UNKNOWN'): lease.cleanup()
+        self.assertNotIn('unload', ops.calls)
+
     def test_only_one_uuid_user_data_can_generate_canonical_profile(self):
         text = policy.canonical_text(ATTACH)
         self.assertEqual(text, 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile multizen-cloakbrowser ' + DATA + '/chromium/cloakbrowser/**/chrome flags=(unconfined) {\n  userns,\n}\n')
@@ -254,14 +292,22 @@ class AppArmorGuards(unittest.TestCase):
     def test_parser_interface_uses_add_only_and_exact_owned_descriptor(self):
         ops = policy.NativeOps.__new__(policy.NativeOps)
         ops.parser = PurePosixPath('/usr/sbin/apparmor_parser'); ops.profile_fd = 123
-        ops.verify_lock = Mock()
-        with patch.object(policy.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run, patch.object(policy.os, 'lseek'):
+        ops.verify_lock = Mock(); ops.current_file_identity = Mock(return_value={'sha256': policy.sha(b'fixture')})
+        compiled = compiled_fixture()
+        with patch.object(policy.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout=compiled)) as run, patch.object(policy.os, 'lseek'):
             ops.syntax_check(b'fixture'); ops.load_profile(); ops.unload_profile()
         self.assertEqual([call.args[0] for call in run.call_args_list], [
             ['/usr/sbin/apparmor_parser', '-Q', '-K'],
-            ['/usr/sbin/apparmor_parser', '-a', '-K', '/proc/self/fd/123'],
+            ['/usr/sbin/apparmor_parser', '-S', '-K'],
+            ['/usr/sbin/apparmor_parser', '-B', '-a', '-K'],
             ['/usr/sbin/apparmor_parser', '-R', '-K', '/proc/self/fd/123']])
-        self.assertTrue(all(call.kwargs['timeout'] == 12 and call.kwargs['pass_fds'] == (123,) for call in run.call_args_list))
+        self.assertTrue(all(call.kwargs['timeout'] == 12 for call in run.call_args_list))
+        self.assertTrue(all(run.call_args_list[index].kwargs['pass_fds'] == (123,) for index in (0, 2, 3)))
+        self.assertEqual(run.call_args_list[2].kwargs['input'], compiled)
+        ops.compiled_bytes += b'changed'
+        with patch.object(policy.subprocess, 'run') as run:
+            with self.assertRaisesRegex(RuntimeError, 'COMPILED_POLICY_CHANGED'): ops.load_profile()
+            run.assert_not_called()
 
     def test_local_apply_refuses_before_any_privileged_process(self):
         (BASE / '.runtime').mkdir(exist_ok=True)

@@ -1,0 +1,64 @@
+# AppImage 原生挂载与冷启动阶段
+
+当前实现已接入 `xray-linux-product.yml` 和 `m5/run-linux-ci.py`，待 root 发布后由原生 CI 执行。本地仅完成逻辑/语法验证，尚无本阶段的真实 FUSE / AppArmor / 产品冷启动通过证据。此阶段只接受 mounted smoke，**mounted 双浏览器完整验收仍未完成**，聚合报告始终保持 `appImageDualBrowserAcceptance=false` 与 `appImageAcceptance=false`。
+
+## 已确定的生产行为
+
+固定 electron-builder 25.1.8 的真实 `.desktop` 生成器，在省略、空数组或空字符串参数时都会回退到 `Exec=AppRun --no-sandbox %U`。现有配置使用标准参数分隔符 `--`，真实生成结果为 `Exec=AppRun -- %U`，URL 占位符只出现一次。这两项实际 builder 单元验证已经通过。
+
+AppRun 自身不解析 `.desktop`；它保留 argv，并通过 EXIT trap 执行挂载目录中的产品。因此验证器按桌面入口的实际参数启动已审核的 AppRun，检查 URL 一次性传入、真实挂载 executable/resources、可见本地 UI、SQLite ABI、safeStorage 非 basic_text backend、Xray core version 与进程身份。产品当前没有 URL/deep-link handler，因此不宣称受控 URL 会被打开为网页。
+
+具体调用入口是固定 Playwright 1.60.0 `lib/coreBundle.js` 的服务端 `Electron.launch`：Linux 且 `options.chromiumSandbox` 为 falsy 时，它会对 electronArguments 执行 `unshift("--no-sandbox")`；客户端仅转发选项，没有默认 true。这不是根据 Chromium browserType 的行为推断。mounted 包装器明确传入 `chromiumSandbox: true`，复用共享 `captureLinuxElectronLaunch` / `assertLinuxElectronLaunch`，保存有界 `ChildProcess.spawnargs` 及摘要，并独立查询 Electron `app.commandLine.hasSwitch` 的固定六项开关。历史 negative 的事后 `/proc` flags=[] 连必加的调试参数也未显示，不能作为原始启动参数完整证明；这里的 `/proc` 仅补充记录。Linux CI 的 `test_electron_launch.mjs` 调用真实库参数构造路径并在 OS spawn 前拦截，验证默认注入与显式启用的差异，完全不启动进程。
+
+既有产品窗口的 `sandbox:false` / ESM preload 不在本任务中改造，报告逐项记录实际 renderer preference；没有把“未传全局禁用参数”等同于 renderer 全部受沙箱保护。
+
+## 输入和执行边界
+
+只接受 Ubuntu 22.04 x64 / Ubuntu 24.04 ARM64 的原生 GitHub hosted M5 job。必须以普通 runner 用户运行，`PRODUCT_PHASE=m5`、`PRODUCT_PLATFORM`、runner 架构、`GITHUB_SHA`、真实 HEAD 与 candidate sourceCommit 全部一致。Windows、root、非 hosted 或错误发行版在任何原生命令前拒绝。
+
+一次正常统一 `package` 入口产生 AppImage 和 unpacked candidate。验证器消费该 candidate、同输出目录唯一 AppImage，以及统一入口和资源 receipt；不追加第二次打包，不使用 `--appimage-extract`，不扩展 Windows repackage 绕过入口。
+
+CI 顺序固定为：现有普通/共享矩阵及所有 unpacked 门禁完整通过 → 核实两轮 canonical policy 的 worker/cleanup receipt → `ci-stage.py` 在同一 `XRAY_M5_SESSION_ID`、DISPLAY、D-Bus/keyring 会话中执行真实挂载 smoke → 全部 owned controller、产品、policy、mount 收尾 → 外层私有会话关闭 → `m5-gate.json` 聚合原 gate、stage、candidate、源码和 session 的摘要。AppImage 阶段不修改原 shared COMMANDS/PHASES 计数，不用它替代任何现有矩阵。
+
+workflow 只在明确的 hosted job 中安装 Ubuntu 22.04 的 `libfuse2` 或 Ubuntu 24.04 的 `libfuse2t64`，以及 `fuse3` 卸载工具，使用 `apt --no-remove` 避免隐含移除既有包，并检查 `/dev/fuse` 是普通 runner 可读写的字符设备。缺失真实 FUSE 能力直接失败，不切换到解包或降低系统设置。
+
+在已准备好的私有 Xvfb / D-Bus / keyring 会话中，从仓库根目录执行：
+
+```sh
+python3 scripts/xray-cross-platform/m5/installation/run-appimage.py \
+  --candidate <同一次正常打包产生的candidate.json> \
+  --node <固定Node22.23.5的绝对路径> \
+  --output scripts/xray-cross-platform/evidence/<本次唯一目录>/appimage-installation.json
+```
+
+Ubuntu 24.04 ARM64 若系统启用了 restricted userns，只有显式传入 `--apply-scoped-policy` 才能申请下述精确路径策略。所需 FUSE、Xvfb、D-Bus、keyring 和 sudo 权限由 native job 的已审查前置步骤提供；验证器不安装依赖，不修改 HOME，不降低系统 sysctl。
+
+## 挂载与策略所有权
+
+AppImage 复制到任务 UUID 下的中文空格路径；用该 UUID 下的 `挂载 路径` 作为 `TMPDIR`，执行实际 runtime `--appimage-mount`。只接受该目录中新出现的 `.mount_*` FUSE mount，并绑定 mount ID/source/device、RO/nosuid/nodev flags、镜像字节 hash/inode、controller PID/start 与 runtime 进程身份。逐文件比较 unpacked 与 mounted payload、架构、manifest、关键二进制、AppRun 和桌面入口。
+
+固定 app-builder 的 `mksquashfs -all-root` 会让挂载 payload 归 root 所有。Chromium 130 优先选择相邻 chrome-sandbox；当前镜像包含它，所以 `CHROME_DEVEL_SANDBOX` 不能作为有效替代。验证器使用 user namespace 路径；restricted userns 时添加单个精确挂载 Electron 路径的 AppArmor `userns,` profile，名称含任务 UUID，路径带引号且不含通配符。
+
+`mounted-policy.py` 复用 `m5/linux/apparmor-policy.py` 的严格 PolicyLease 和同一个 canonical flock。拿锁后还须确认 canonical Cloak profile 的文件与 live kernel profile 均不存在，才创建本次 mounted profile。sudo root interpreter 只执行父进程传入的冻结源码，不从可变 workspace import；读取 FUSE 文件时临时切回挂载者 UID，并在 finally 恢复 root。现有 profile、文件 inode/hash 或内核 attach/hash/revision 不匹配均保留现场并失败。完整 root worker JSONL、PID/start、stderr 单独保存，startup 失败也保留最终 cleanup receipt；不能用 pure fake 内核数据推断真实 securityfs attach 的格式。
+
+目前 **禁止嵌套策略变更**。完整双浏览器集成若要同时使用 canonical Cloak profile，必须先与 M5 Linux 负责人设计绑定同一运行的嵌套 lifecycle receipt，明确允许的 namespace revision 序列；不能忽略 revision 或扩大现有 sandbox helper 的路径白名单。
+
+## 收尾与协议
+
+共享 NativeOps 现将固定策略文本编译为单个 SD profile，以同一编译字节执行 binary add-only load。mounted worker 保留编译证明、加载前与加载后的内核快照；外层 gate 要求 `sourceTextSha256` 等于创建文件的 SHA、编译证明与 active receipt 相同、内核 profile SHA 等于按内核算法计算的编译期 SHA、after-load 等于 active kernel identity，且 load/unload 各只推进一个 revision。`attach=<unknown>` 只有在这些绑定全部成立时可接受；已知不同路径或错误哈希仍拒绝并保留未知状态。此合同的纯逻辑回归通过，不代表下一轮原生加载已经通过。
+
+smoke 收尾先停止其拥有的 harness，随后按保存的产品 PID/start/group 清理产品，再关闭策略。任一步失败都保留其它收尾步骤及原始错误。缺失/未知 spawn receipt 不能报告“未产生进程”。只要 harness、产品或策略退出未确认，就保留挂载；不通过卸载掩盖活跃使用者。确认无消费者后才卸载精确 mount，不使用 lazy/force unmount，最后确认 mount、controller/daemon 均已消失，并复核原制品、原 unpacked bytes/权限与验证源码未变化。
+
+`--serve` 仅提供一个有界 mount lease：输出 `ready` 后，只接受一条 `{"op":"smoke"}` 和最终 `{"op":"release"}`；重复 smoke、未知命令、EOF、超时都失败并进入同一收尾。mounted-candidate 只在该 mount lease 活跃时有效。此接口还不能用于外部双浏览器测试或长期保留策略。
+
+挂载报告状态为 `PASS_APPIMAGE_MOUNTED_SMOKE`、`FAIL_APPIMAGE_MOUNTED_SMOKE` 或构造期的 `REFUSED_APPIMAGE_INSTALLATION`；CI wrapper 另产出 `PASS_APPIMAGE_MOUNTED_SMOKE_STAGE` / `FAIL_APPIMAGE_MOUNTED_SMOKE_STAGE`。只有 smoke、进程/策略/mount 清理、上游 gate 不变及原制品不变均确认才允许 PASS。新输出路径、原始错误、源码 hash、mount/process/policy receipts 和 smoke logs 一同保留，不覆盖已有报告。
+
+## 本地证据和仍待原生确认的项目
+
+本地 29 项纯逻辑测试通过，涵盖 mount/path/ELF/desktop/payload guards、实际 scoped package 的 `@multizendesktop` 名称、精确策略、FUSE UID finally、严格 policy lifecycle、编译/内核哈希绑定与 opaque attach 拒绝、未知进程/策略状态、cleanup 异常链，以及先前完整矩阵/两轮策略释放/同一 candidate/session/source 的聚合拒绝测试。Python AST 与 MJS 语法通过。真实 builder 的两项桌面入口测试通过；Linux 专属的两项 Electron launch 拦截测试在 Windows 本地跳过，交原生 CI 执行。测试不触发本机 mount、sudo、AppArmor、keyring 或产品进程。
+
+原生 CI 仍须确认：真实 FUSE runtime 能力与 daemon 生命周期；真实 builder AppRun 字节与固定模板渲染完全一致；中文挂载目录中的冷启动；restricted userns profile 添加/进程 attach/精确卸载；私有 keyring 下的 safeStorage；SQLite ABI 与 Xray host；卸载后无残留且原制品未变。静态模板检查和逻辑测试不能代替这些结果。
+
+`research/sources.json` 记录公开源码 URL 与 SHA-256。AppImageKit 12 runtime 源码仅解释行为，尚未证明构建产物中的 runtime bytes 就是该 tag；最终以真实产物行为、制品绑定和清理证据判定。
+
+外层 mounted-smoke.json 与内层 product-smoke.json 是固定且不同的文件。外层保留 productSmokeArtifact 的文件名/SHA，CI stage 在成功前重算内层和环境报告摘要，避免最终报告覆盖原始三项产品 smoke 证据。

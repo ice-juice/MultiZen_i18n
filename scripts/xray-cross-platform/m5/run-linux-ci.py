@@ -1,4 +1,4 @@
-"""Explicit native Linux product entry; shares M4 gates and never installs AppImages."""
+"""Native Linux entry: complete unpacked gates, then same-session AppImage smoke."""
 import argparse
 import importlib.util
 import json
@@ -22,6 +22,10 @@ def shared():
     if os.environ.get('PRODUCT_PHASE') != 'm5' or os.environ.get('PRODUCT_PLATFORM') not in TARGETS:
         raise RuntimeError('EXPLICIT_NATIVE_M5_PHASE_REQUIRED')
     return load('xray_shared_native_product', ROOT / 'scripts/xray-cross-platform/m4/run-product-ci.py')
+
+
+def appimage_stage():
+    return load('xray_m5_appimage_stage', BASE / 'installation/ci-stage.py')
 
 
 def prepare(runner):
@@ -79,6 +83,18 @@ def main(argv=None):
         product = runner.read(output / 'gate.json') if (output / 'gate.json').is_file() else {}
         before = runner.read(output / 'environment.json')
         unchanged = runner.sources() == before['sourceSha256']
+        appimage_check = {'name': 'same normal package AppImage mounted smoke and cleanup', 'passed': False}
+        try:
+            context = runner.read(output / 'session-context.json')
+            stage = runner.read(output / 'appimage-stage.json')
+            mounted = runner.read(output / 'appimage/mounted-smoke.json')
+            identity = {'platformKey': key, 'sourceCommit': before['sourceCommit'], 'runId': os.environ['GITHUB_RUN_ID'],
+                        'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'sessionId': context['sessionId']}
+            appimage_stage().validate_stage(stage, mounted, identity, runner.digest(output / 'candidate.json'), before['sourceSha256'],
+                                           runner.digest(output / 'appimage/mounted-smoke.json'), runner.digest(output / 'gate.json'))
+            appimage_check['passed'] = True
+        except Exception as error:
+            appimage_check.update(errorType=type(error).__name__, error=str(error))
         checks = [
             {'name': 'complete shared product gates', 'passed': product.get('status') == 'PASS_LINUX_UNPACKED_PRODUCT'
                 and bool(product.get('checks')) and all(row['passed'] is True for row in product['checks'])},
@@ -89,13 +105,16 @@ def main(argv=None):
                 and session['status'] == 'PASS_PRIVATE_DESKTOP_WRAPPER' and session.get('outerLauncherExitCode') == 0
                 and session.get('cleanup', {}).get('keyringStopped') is True and session['cleanup']['forced'] is False},
             {'name': 'unchanged source after private session', 'passed': unchanged},
+            appimage_check,
         ]
         passed = all(row['passed'] for row in checks)
         runner.write('m5-gate.json', {'status': 'PASS_M5_LINUX_UNPACKED_PRODUCT' if passed else 'FAIL',
             'platformKey': key, 'sourceCommit': before['sourceCommit'], 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
             'checks': checks, 'productGateSha256': runner.digest(output / 'gate.json') if product else None,
             'privateSessionSha256': runner.digest(output / 'private-session.json'), 'preparedRuntimeSha256': runner.digest(output / 'prepared-runtime.json'),
-            'sameSourceAfterSession': unchanged, 'scope': 'Complete unpacked Linux suite in one successfully closed private desktop/keyring session',
+            'sameSourceAfterSession': unchanged, 'scope': 'Complete unpacked suite followed by actual AppImage mounted smoke in the same successfully closed private session; mounted two-browser acceptance is pending',
+            'appImageStageSha256': runner.digest(output / 'appimage-stage.json') if (output / 'appimage-stage.json').is_file() else None,
+            'appImageMountedSmoke': appimage_check['passed'], 'appImageDualBrowserAcceptance': False,
             'appImageAcceptance': False, 'uiRendererSandboxAccepted': False})
         return 0 if passed else 2
     if args.engine_auth_stdin:
@@ -107,7 +126,11 @@ def main(argv=None):
     if args.mode == 'record': runner.record(); return 0
     if args.mode == 'prepare': return prepare(runner)
     lifecycle = runner.linux_lifecycle_module().LinuxLifecycle(runner)
-    return runner.validate(prepared_runtime_report=runner.OUT / 'prepared-runtime.json', lifecycle=lifecycle)
+    code = runner.validate(prepared_runtime_report=runner.OUT / 'prepared-runtime.json', lifecycle=lifecycle)
+    if code != 0:
+        runner.write('appimage-stage.json', {'status': 'NOT_RUN_UNPACKED_GATE_FAILED', 'appImageDualBrowserAcceptance': False})
+        return code
+    return appimage_stage().run_after_unpacked(runner)
 
 
 if __name__ == '__main__': raise SystemExit(main())
