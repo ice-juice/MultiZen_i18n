@@ -65,10 +65,13 @@
     },
     {
       "id": "M5",
-      "status": "in_progress",
+      "status": "complete",
       "dependsOn": [
         "M3"
-      ]
+      ],
+      "gatePassed": true,
+      "evidence": "m5/RESULTS.md",
+      "work": "Intel Mac and both Linux native product targets accepted; real mounted Linux matrices complete; macOS13 remains user-deferred"
     },
     {
       "id": "M6",
@@ -319,8 +322,8 @@
     }
   },
   "m5": {
-    "status": "PASS_UNPACKED_AND_REAL_APPIMAGE_SMOKE_DUAL_NATIVE_PENDING",
-    "nativeProductGatePassed": false,
+    "status": "PASS_CURRENT_NATIVE_PRODUCT_SCOPE",
+    "nativeProductGatePassed": true,
     "linuxPlan": "m5/linux/README.md",
     "readOnlyProbe": {
       "runId": 47086367998,
@@ -379,7 +382,7 @@
       "implementationCommit": "9fe5d9f4f7a614c87dec1c446d532680f49f137f",
       "ciCommit": "b25e750a4c5885e3b8b33f6272119ed3da22451f46e8fa7cadb13f32c12d4f0a",
       "runId": 47149816497,
-      "status": "ARM_PASS_X64_UNCHANGED_SOURCE_RETRY_REQUESTED",
+      "status": "PASS_ARM_ATTEMPT_1_X64_ATTEMPT_2",
       "sourceFiles": 19,
       "localPythonPassed": 123,
       "localPythonSkipped": 1,
@@ -391,7 +394,15 @@
       "sourceBinding": "evidence/m5/product-ci-runs/47149816497/source-binding-review.json",
       "x64InitialFailure": "Initial unpacked ordinary page readiness condition timed out at existing20s; no AppImage execution",
       "attempt1Preserved": true,
-      "retryScope": "Failed x64 job only, same b25e750 candidate and unchanged timeout"
+      "retryScope": "Failed x64 job only, same b25e750 candidate and unchanged timeout",
+      "firstFailureRetained": true,
+      "readinessRootCauseResolved": false,
+      "x64Retry": {
+        "attempt": 2,
+        "status": "PASS",
+        "evidence": "evidence/m5/product-ci-runs/47149816497-attempt-2/verified-downloads.json",
+        "sourceBinding": "evidence/m5/product-ci-runs/47149816497-attempt-2/source-binding-review.json"
+      }
     }
   },
   "minimumOperatingSystemDecision": {
@@ -420,7 +431,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "WINDOWS_A_B_A_PASS_MAC_A_READY_POSIX_AND_DISABLED_IN_PROGRESS",
+    "status": "WINDOWS_A_B_A_PASS_MAC_CRYPTO_OBSERVATION_DIAGNOSIS_LINUX_BASELINE_AND_DISABLED_PREPARED",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
@@ -479,7 +490,7 @@
     "macRoundtripCandidate": {
       "implementationCommit": "e3072bff269fc4c8b94a2e0d8c87b49f2567b982",
       "ciCommit": "c5a75471c34ba8676cdbc670ab7a20672a39d1158e6ff6244519cb739bdde287",
-      "status": "NATIVE_QUEUED_NOT_ACCEPTED",
+      "status": "FAIL_BOTH_MACS_FIRST_RUNTIME_ACCOUNT_STORAGE_OBSERVATION",
       "stages": [
         "A",
         "B",
@@ -489,7 +500,11 @@
       "localContractTestsPassed": 6,
       "localReadOnlySqliteTestsPassed": 4,
       "scope": "Same account, original encrypted credentials, public IPC and owned cleanup; no installer semver or macOS13 acceptance",
-      "runId": 47151034795
+      "runId": 47151034795,
+      "evidence": "evidence/m6/posix-roundtrip-ci-runs/47151034795/verified-downloads.json",
+      "sourceBinding": "evidence/m6/posix-roundtrip-ci-runs/47151034795/source-binding-review.json",
+      "stagesCompleted": 0,
+      "diagnosisPending": true
     },
     "windowsDisabledCandidate": {
       "status": "IMPLEMENTED_REVIEWED_NOT_PUBLISHED",
@@ -499,6 +514,20 @@
       "importerTests": 5,
       "runtimeAcceptance": false,
       "scope": "Private full D build with sole B parent and one declared policy file difference; B-D-B uses public IPC and original encrypted credentials"
+    },
+    "linuxBaselinePreparationCandidate": {
+      "implementationCommit": "f3824859a747003dc2a54f11f7bc9c6e639378a1",
+      "status": "IMPLEMENTED_REVIEWED_NATIVE_PENDING",
+      "localNodeTests": 8,
+      "localPythonTests": 3,
+      "compatibilityResult": "NOT_EXECUTED"
+    },
+    "releaseReceiptProducer": {
+      "implementationCommit": "7cb1f0112cc3a0a7be24515bd799f516b75321ba",
+      "status": "IMPLEMENTED_REVIEWED_NATIVE_RETENTION_PENDING",
+      "localTests": 27,
+      "realRawReportCases": 4,
+      "publicationAuthorized": false
     }
   },
   "pendingValidationCandidate": {
