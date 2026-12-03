@@ -19,13 +19,14 @@ root = Path(__file__).resolve().parent
 receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
 run_id, commit = receipt['runId'], receipt['sourceCommit']
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment')
+assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
 rows, seen = [], set()
 evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
-                  'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs'}.get(phase, phase + '/ci-runs')
+                  'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs',
+                  'm5-product': 'm5/product-ci-runs'}.get(phase, phase + '/ci-runs')
 destination = root / 'evidence' / evidence_group / str(run_id)
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
@@ -121,10 +122,10 @@ for artifact in receipt['artifacts']:
                               'passed': sum(check.get('passed') is True for check in fixture.get('checks', [])),
                               'candidate': report('candidate.json'),
                               'scope': 'Package/signature mechanisms only; full M4 product gate remains separate'}
-    if phase == 'm4-product':
-        row['m4Product'] = {'candidate': report('candidate.json'),
+    if phase in ('m4-product', 'm5-product'):
+        row['m4Product' if phase == 'm4-product' else 'm5Product'] = {'candidate': report('candidate.json'),
                             'commands': report('commands.json'),
-                            'scope': 'Native product and installation phases as reported; full M4 acceptance remains separate'}
+                            'scope': 'Native product phases as reported; full product, installation and release acceptance remain separate'}
     if phase == 'm5-environment':
         capability = report('capabilities.json')
         row['environment'] = {**capability['native'], 'sourceSha256': capability.get('sourceSha256')}

@@ -2,7 +2,7 @@
 
 Status: in progress. The package/signature mechanism gate has passed on macOS arm64 and Windows x64. This is separate from the complete product gate: actual browsers, installed artifacts, minimum OS and upgrade/rollback remain required.
 
-Latest actual product evidence: [run 47065343804 review](review-47065343804.md). macOS passed all six package-runtime rejections and the shared nine-check matrix; ordinary validation completed twenty checks before failing the Camoufox network-error observation. Windows stopped while its test fixture writer created a ZIP. Neither result completes M4. The five-target M3 regression subsequently passed run 47071439406; it does not replace installed product acceptance.
+Latest actual product evidence: [run 47078653445 review](review-47078653445.md). Both native Macs passed installation cold-start checks, all six package-runtime rejections and the shared nine-check matrix; ordinary validation completed twenty checks before failing the Camoufox network-error observation. Windows reached real ZIP extraction and rejected Unicode entry names. Neither result completes M4. The five-target M3 regression passed run 47071439406; it does not replace installed product acceptance. [The previous product review](review-47065343804.md) is preserved separately.
 
 ## Package/signature mechanism
 

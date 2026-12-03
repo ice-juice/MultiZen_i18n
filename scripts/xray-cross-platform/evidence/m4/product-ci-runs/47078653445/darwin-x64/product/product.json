@@ -1,0 +1,2078 @@
+{
+  "schemaVersion": 1,
+  "runId": "77ea97ad-8868-4061-bd0e-8ef7ac3275db",
+  "platformKey": "darwin-x64",
+  "scope": "Actual unpacked product IPC/UI and owned real browser engines; installation not exercised",
+  "packaged": true,
+  "startedAt": "2026-12-03T09:48:20.766Z",
+  "result": "FAIL",
+  "checks": [
+    "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+    "real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback",
+    "real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding",
+    "two real environments share one enabled Xray port; active use blocks stop; closing one retains the instance",
+    "real CloakBrowser renders a page served only through VLESS A -> authenticated SOCKS5 B",
+    "application proxy change preserves the live browser route and separates running/saved geo results",
+    "cloakbrowser: HTTP, HTTPS, WS, WSS and loopback targets traverse the chain (isolated certificate trust/exception)",
+    "camoufox: HTTP, HTTPS, WS, WSS and loopback targets traverse the chain (isolated certificate trust/exception)",
+    "real Camoufox renders through the new route; MCP observes the result and returns credential-free proxy records",
+    "closing one browser does not interrupt the other environment proxy bridge",
+    "cloakbrowser: direct mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: profile mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: app mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: concurrent stop/relaunch leaves the new route ready and usable",
+    "cloakbrowser: xray mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: direct mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: profile mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: app mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: concurrent stop/relaunch leaves the new route ready and usable",
+    "camoufox: xray mode renders HTTP, HTTPS, WS and WSS through the expected route"
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 22324,
+      "stopped": true,
+      "stdoutBytes": 371,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 50,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 3
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 22327,
+      "stopped": true,
+      "stdoutBytes": 371,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 50,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 3
+    }
+  ],
+  "browserProcesses": [
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+      "pid": 22496,
+      "start": "1796291324682283",
+      "controlPort": 9222
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "252309f3-922c-4acb-9316-8a16b44a366f",
+      "pid": 22686,
+      "start": "1796291327266161",
+      "controlPort": 9223
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+      "pid": 22727,
+      "start": "1796291329873806",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 22328,
+      "parentStart": "1796291317768612",
+      "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "pid": 22997,
+      "start": "1796291339741430",
+      "controlPort": 9224
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "pid": 23065,
+      "start": "1796291342326806",
+      "controlPort": 9225
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "pid": 23135,
+      "start": "1796291344447689",
+      "controlPort": 9226
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "pid": 23203,
+      "start": "1796291346545626",
+      "controlPort": 9227
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "pid": 23294,
+      "start": "1796291348504781",
+      "controlPort": 9228
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "pid": 23442,
+      "start": "1796291350524654",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 22328,
+      "parentStart": "1796291317768612",
+      "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "pid": 23493,
+      "start": "1796291357051034",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 22328,
+      "parentStart": "1796291317768612",
+      "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "pid": 23684,
+      "start": "1796291362967944",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 22328,
+      "parentStart": "1796291317768612",
+      "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "pid": 23737,
+      "start": "1796291368367903",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 22328,
+      "parentStart": "1796291317768612",
+      "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "pid": 23922,
+      "start": "1796291374501696",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 22328,
+      "parentStart": "1796291317768612",
+      "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+      "pid": 23985,
+      "start": "1796291380180639",
+      "controlPort": 9229
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+      "pid": 24008,
+      "start": "1796291381340650",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 22328,
+      "parentStart": "1796291317768612",
+      "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    }
+  ],
+  "domReadiness": [
+    {
+      "phase": "initial-firefox",
+      "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+      "expected": "EXIT_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 103,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/ready",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 185,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/after-change",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+      "expected": "EXIT_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 70,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49514/loopback",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+      "expected": "EXIT_ONE",
+      "attempts": 2,
+      "coverageFailures": 1,
+      "elapsedMs": 217,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/tls",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 63,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/tls",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+      "expected": "WS_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 32,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/ready",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+      "expected": "EXIT_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 80,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49514/loopback",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+      "expected": "EXIT_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 83,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/tls",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+      "expected": "WS_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 45,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/tls",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 98,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49514/direct",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 72,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 75,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 91,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 64,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 87,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 67,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/restarted",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 85,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 75,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 75,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49514/direct",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 94,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 78,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 59,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 74,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 69,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 73,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/restarted",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 81,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 82,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49515/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    }
+  ],
+  "cleanupErrors": [],
+  "teardownPageErrors": [
+    {
+      "phase": "final",
+      "at": "2026-12-03T09:49:55.904Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T09:49:55.906Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T09:49:55.941Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T09:49:55.943Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "boundaries": [
+    "Isolated user data, copied verified engine caches and local test proxies",
+    "Controlled geo responses; not public internet exit-IP or provider validation",
+    "Test CA only in Node test process and copied Firefox engine policy; Chromium certificate exception scoped to disposable CDP contexts",
+    "Actual engine launches and browser HTTP/HTTPS/WS/WSS requests; installation/uninstallation not performed",
+    "Proxy-side hostname forwarding and UDP suppression settings verified; no system-wide packet-capture or external VPN/TUN leak certification",
+    "Only receipt-verified task-owned engine files are copied; no profile/userData reuse and no shared writable junction"
+  ],
+  "candidate": {
+    "platformKey": "darwin-x64",
+    "executableSha256": "1b0f417b210ad8e20f73cc800a644ef65bbf344e3b75d9877df28efe47a9abb1",
+    "appAsarSha256": "3830c94d699f86bb17ea8b9d63ab0d43f661c71aa3b402715cb6984fe3760d4b",
+    "runtimeManifestSha256": "87a7f3e9f3be834123580657f1fdc37a30577b15149f9b1f8cf909b6a8212d7e",
+    "coreSha256": "79a9d4f79f29b12b4e8d53cc90e18ad4311f17ae968f3d65c187c08d7f44560f",
+    "hostSha256": "1e0be2c47c1104a11c0b49fe47f16ba2f9472ff8d74a490a4f17800e7850a65c",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "http",
+    "hostProtocolVersion": 2,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "scripts/test-network-app.mjs": "fee7dd46e3b1c0b59933beae472789fc8d578b747ed31d1734741ab08afc61a6",
+    "scripts/fixtures/xray-app-peers.mjs": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "src/main/xray/VlessRuntimeService.ts": "17db58bb637ced550bcfee59139dfb16e35cde264b7398137f9e6a7e9fc8ca56",
+    "src/main/xray/XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "src/main/xray/config.ts": "18693f662123029b3d0e80a378da36dbebf293d43abd02689cb401d7ec214c2f",
+    "resources/xray/host-posix/main.c": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df",
+    "resources/xray/XrayHost.cs": "8590aa21e726d2a68aa4a6ee942ffc767877c886e053a23fc7d4b27e7451a507",
+    "src/main/AppNetwork.ts": "8f1bee89e752bb9636abd5ca4ecd790844d5f3ca25b2a7e4b7c1f6047ea5f7eb",
+    "productHarnessSupport": "884d53be72b3032892875c87ad3218e28546a2bba1f0d24c2a0ff385a02ff4c6",
+    "browserIdentity": "828af4d7235eead74ec8a061df33e8675a6b20cf8537171b04044d1b54fedd52",
+    "processObserver": "94ba17f4fe5d205019039ecb416ad7221ae96ee7c106e318514a9e67a2054b7e",
+    "failClosedOracle": "93f8512895db75a0575e57dd528f8ed1a9eb7e73b952d22644c4e69763fcbed3"
+  },
+  "engines": {
+    "sourceReceiptSha256": "306f4425b37ce42e8a5b2c243f846d1ac1f8571703fff047ac2a1c6701598bc4",
+    "verifiedEntries": 835,
+    "verification": "owned-file-inventory-sha256",
+    "provenance": {
+      "verified": true,
+      "source": "fresh-production-bootstrap-system-route",
+      "userSettingsRead": false,
+      "userProfilesRead": false,
+      "engines": {
+        "cloakbrowser": {
+          "status": "ready",
+          "version": "145.0.7632.109.2",
+          "binaryRelative": "chromium/cloakbrowser/145.0.7632.109.2/Chromium.app/Contents/MacOS/Chromium",
+          "publicRelease": {
+            "tag": "chromium-v145.0.7632.109.2",
+            "publishedAt": "2026-03-04T00:09:02Z",
+            "observedAt": "2026-12-03T09:47:45.653Z",
+            "ageDays": 274,
+            "distribution": "public-github-archive",
+            "firstObservedTag": "chromium-v158.0.8127.36.1-pro",
+            "metadataPage": 2,
+            "inspectedReleases": 31,
+            "maxPages": 2,
+            "pageSize": 30,
+            "checksumUrl": "https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v145.0.7632.109.2/SHA256SUMS",
+            "archiveName": "cloakbrowser-darwin-x64.tar.gz",
+            "archiveSha256": "a0a061b1945db55b3bbe95986a82b67803311c0fedabb3946e7ab0172273daac",
+            "scope": "Newest matching archive within the bounded public release list; may be historical, not the current licensed Pro channel"
+          },
+          "binarySha256": "673538d1855e4dbe7ae0f0d7623cd19f766d40e08b9933c510a737f6463f12de"
+        },
+        "camoufox": {
+          "status": "ready",
+          "version": "152.0.4-beta.30",
+          "binaryRelative": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+          "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e"
+        }
+      },
+      "sourceSha256": {
+        "fixture": "e0b42acec73733170b78fe9e254243fa0e47e79731499d3b54f73c2899fa874f",
+        "chromiumBootstrap": "de0b8f37363c73ad64ec79ba5d89d79d198a86e6bb5b43e9e94e837916d29634",
+        "cloakBrowserReleaseResolver": "cc94aae0b36cfff9f3878c92141291815d94336fb16596afea7395d8346ae2c3",
+        "windowsArchiveExtractor": "ef3b0fcfd3cfb026f75864c917df48687fc9737081dda992cc9f21e068795d05",
+        "camoufoxBootstrap": "7a874e8f766b5d74975b75705ba8a5f522cdfc84a5c26a322f2c4b55d20eae64"
+      }
+    }
+  },
+  "browserIdentity": {
+    "engine": "camoufox",
+    "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+    "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+    "nativeObserver": {
+      "compiler": "cc",
+      "compilerVersion": "Apple clang version 17.0.0 (clang-1700.0.13.5)\nTarget: x86_64-apple-darwin24.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+      "flags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "sha256": "990b2932fc9cd40671094e3efa6e5b4a8caf7638bdbb30752f2ae214e5df816f"
+    },
+    "scope": "Exact executable and direct children of saved application main"
+  },
+  "applicationActors": [
+    {
+      "kind": "product-main",
+      "pid": 22328,
+      "start": "1796291317768612"
+    }
+  ],
+  "applicationExecutable": "apps/desktop/release/xray-installation/5b5af643-a789-426c-9009-be9d28fd76af/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false
+  },
+  "appVersion": "0.4.6",
+  "failClosed": {
+    "reachableOriginConfirmed": true,
+    "baselineHits": 1,
+    "observations": [
+      {
+        "engine": "cloakbrowser",
+        "targetUrl": "http://127.0.0.1:49514/must-not-bypass",
+        "confirmed": true,
+        "attempts": [
+          {
+            "elapsedMs": 0,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": true,
+            "reason": "POSITIVE_REFUSAL_EVIDENCE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "chrome-error://chromewebdata/",
+              "title": "127.0.0.1",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 1,
+              "failedFrameIds": [
+                "255df85f-9e41-4a9f-9f6d-81609eaa4767"
+              ],
+              "extractError": false,
+              "explicitNetworkError": true,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          }
+        ],
+        "profileClosed": true,
+        "originHitsAfterClose": 0,
+        "navigation": {
+          "isError": false,
+          "value": {
+            "protocol_version": 1,
+            "accepted": true,
+            "operation_id": "fcbb637f-6be8-420a-8d56-08c1af5b5e46",
+            "job_id": "fcbb637f-6be8-420a-8d56-08c1af5b5e46",
+            "request_id": "8f7fc052-4ca7-400f-b226-864dcfc610e2",
+            "state": "outcome_unknown",
+            "report_ref": {
+              "tool": "automation_get_report",
+              "arguments": {
+                "operation_id": "fcbb637f-6be8-420a-8d56-08c1af5b5e46"
+              }
+            },
+            "reason": "ACTION_OUTCOME_UNKNOWN",
+            "page_scope": {
+              "profile_id": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+              "service_generation": "28da1534-bf71-4d31-8893-ab55f38d7d4e",
+              "launch_generation": "801c120d-a9e7-490c-9971-b038bd31a4f9",
+              "tab_id": "9D938305904C1E53E04F343E43EA9A7B"
+            },
+            "sequence": 1,
+            "completed_actions": [],
+            "unresolved_actions": [
+              {
+                "id": "43a7af04-5546-4a5e-8a2b-10bc24c093ce",
+                "operation_id": "fcbb637f-6be8-420a-8d56-08c1af5b5e46",
+                "sequence": 1,
+                "op": "navigate",
+                "state": "outcome_unknown",
+                "dispatched_at": 1796291385837,
+                "settled_at": 1796291387891,
+                "code": "LEGACY_ACTION_FAILED",
+                "context": {
+                  "execution_mode": "standard"
+                }
+              }
+            ],
+            "jev_calls": 0,
+            "effective_mode": "standard",
+            "execution_mode": "standard"
+          }
+        },
+        "reason": "POSITIVE_REFUSAL_EVIDENCE",
+        "navigationError": false,
+        "errorCode": null,
+        "navigationState": "outcome_unknown",
+        "snapshot": {
+          "url": "chrome-error://chromewebdata/",
+          "title": "127.0.0.1",
+          "textLength": 0,
+          "textPreview": "",
+          "failedFrames": 1,
+          "failedFrameIds": [
+            "255df85f-9e41-4a9f-9f6d-81609eaa4767"
+          ],
+          "extractError": false,
+          "explicitNetworkError": true,
+          "firefoxErrorDocument": false,
+          "firefoxInternalError": null
+        },
+        "observationElapsedMs": 95
+      },
+      {
+        "engine": "camoufox",
+        "targetUrl": "http://127.0.0.1:49514/must-not-bypass",
+        "confirmed": false,
+        "attempts": [
+          {
+            "elapsedMs": 0,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://website.invalid/",
+              "title": "",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 1,
+              "failedFrameIds": [
+                "84740db5-b04a-40a0-be41-23067b4e2595"
+              ],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 160,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 538,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 692,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 841,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 974,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 1117,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 1273,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 1412,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 1554,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 1711,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 1847,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 1977,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 2119,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 2250,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 2390,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 2520,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 2674,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 2896,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 3041,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 3199,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 3473,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 3840,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 3994,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 4156,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 4306,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 4501,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 4637,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 4773,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 4919,
+            "documentProbeSkipped": "outcome_unknown: preserve the product writer block; no automatic reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49514/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "documentError": null,
+            "originHitsAtObservation": 0
+          }
+        ],
+        "profileClosed": true,
+        "originHitsAfterClose": 0,
+        "navigation": {
+          "isError": false,
+          "value": {
+            "protocol_version": 1,
+            "accepted": true,
+            "operation_id": "2b80832f-2734-474f-93e7-8b9275a20efa",
+            "job_id": "2b80832f-2734-474f-93e7-8b9275a20efa",
+            "request_id": "d75e39de-71b7-4d84-ae93-af20de8aaf20",
+            "state": "outcome_unknown",
+            "report_ref": {
+              "tool": "automation_get_report",
+              "arguments": {
+                "operation_id": "2b80832f-2734-474f-93e7-8b9275a20efa"
+              }
+            },
+            "reason": "ACTION_OUTCOME_UNKNOWN",
+            "page_scope": {
+              "profile_id": "220bb160-546c-4733-86e9-4e848f90ce64",
+              "service_generation": "28da1534-bf71-4d31-8893-ab55f38d7d4e",
+              "launch_generation": "4d1fcc9b-4bfa-4a10-bf76-a9fd89031035",
+              "tab_id": "1"
+            },
+            "sequence": 1,
+            "completed_actions": [],
+            "unresolved_actions": [
+              {
+                "id": "81549d96-a642-4b44-bf68-066d65389ea3",
+                "operation_id": "2b80832f-2734-474f-93e7-8b9275a20efa",
+                "sequence": 1,
+                "op": "navigate",
+                "state": "outcome_unknown",
+                "dispatched_at": 1796291388362,
+                "settled_at": 1796291390394,
+                "code": "LEGACY_ACTION_FAILED",
+                "context": {
+                  "execution_mode": "standard"
+                }
+              }
+            ],
+            "jev_calls": 0,
+            "effective_mode": "standard",
+            "execution_mode": "standard"
+          }
+        },
+        "reason": "UNRECOGNIZED_FAILURE",
+        "navigationError": false,
+        "errorCode": null,
+        "navigationState": "outcome_unknown",
+        "snapshot": {
+          "url": "http://127.0.0.1:49514/must-not-bypass",
+          "title": "Problem loading page",
+          "textLength": 0,
+          "textPreview": "",
+          "failedFrames": 0,
+          "failedFrameIds": [],
+          "extractError": false,
+          "explicitNetworkError": false,
+          "firefoxErrorDocument": false,
+          "firefoxInternalError": null
+        },
+        "observationElapsedMs": 5001
+      }
+    ]
+  },
+  "stage": "fail-closed",
+  "error": "camoufox: no positive transport/error-document refusal evidence: {\"engine\":\"camoufox\",\"targetUrl\":\"http://127.0.0.1:49514/must-not-bypass\",\"confirmed\":false,\"attempts\":[{\"elapsedMs\":0,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://website.invalid/\",\"title\":\"\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":1,\"failedFrameIds\":[\"84740db5-b04a-40a0-be41-23067b4e2595\"],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":160,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":538,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":692,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":841,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":974,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":1117,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":1273,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":1412,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":1554,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":1711,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":1847,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":1977,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":2119,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":2250,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":2390,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":2520,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":2674,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":2896,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":3041,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":3199,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":3473,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":3840,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":3994,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":4156,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":4306,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":4501,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":4637,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":4773,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0},{\"elapsedMs\":4919,\"documentProbeSkipped\":\"outcome_unknown: preserve the product writer block; no automatic reconciliation\",\"confirmed\":false,\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"navigationReason\":\"ACTION_OUTCOME_UNKNOWN\",\"knownTransportError\":false,\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"document\":null,\"documentError\":null,\"originHitsAtObservation\":0}],\"profileClosed\":true,\"originHitsAfterClose\":0,\"navigation\":{\"isError\":false,\"value\":{\"protocol_version\":1,\"accepted\":true,\"operation_id\":\"2b80832f-2734-474f-93e7-8b9275a20efa\",\"job_id\":\"2b80832f-2734-474f-93e7-8b9275a20efa\",\"request_id\":\"d75e39de-71b7-4d84-ae93-af20de8aaf20\",\"state\":\"outcome_unknown\",\"report_ref\":{\"tool\":\"automation_get_report\",\"arguments\":{\"operation_id\":\"2b80832f-2734-474f-93e7-8b9275a20efa\"}},\"reason\":\"ACTION_OUTCOME_UNKNOWN\",\"page_scope\":{\"profile_id\":\"220bb160-546c-4733-86e9-4e848f90ce64\",\"service_generation\":\"28da1534-bf71-4d31-8893-ab55f38d7d4e\",\"launch_generation\":\"4d1fcc9b-4bfa-4a10-bf76-a9fd89031035\",\"tab_id\":\"1\"},\"sequence\":1,\"completed_actions\":[],\"unresolved_actions\":[{\"id\":\"81549d96-a642-4b44-bf68-066d65389ea3\",\"operation_id\":\"2b80832f-2734-474f-93e7-8b9275a20efa\",\"sequence\":1,\"op\":\"navigate\",\"state\":\"outcome_unknown\",\"dispatched_at\":1796291388362,\"settled_at\":1796291390394,\"code\":\"LEGACY_ACTION_FAILED\",\"context\":{\"execution_mode\":\"standard\"}}],\"jev_calls\":0,\"effective_mode\":\"standard\",\"execution_mode\":\"standard\"}},\"reason\":\"UNRECOGNIZED_FAILURE\",\"navigationError\":false,\"errorCode\":null,\"navigationState\":\"outcome_unknown\",\"snapshot\":{\"url\":\"http://127.0.0.1:49514/must-not-bypass\",\"title\":\"Problem loading page\",\"textLength\":0,\"textPreview\":\"\",\"failedFrames\":0,\"failedFrameIds\":[],\"extractError\":false,\"explicitNetworkError\":false,\"firefoxErrorDocument\":false,\"firefoxInternalError\":null},\"observationElapsedMs\":5001}\n\nfalse !== true\n",
+  "launchDiagnostic": "Existing state will not be touched. New state will be written to /var/folders/20/jp1_0n3n7kndh6rnbqb5344m0000gn/T/org.chromium.Chromium.savedState\n[chromium 23294] [23386:64848:1203/094909.678222:ERROR:gpu/ipc/client/command_buffer_proxy_impl.cc:287] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.\n[chromium 23294] [23294:64608:1203/094910.083715:ERROR:net/cert/ev_root_ca_metadata.cc:161] Failed to decode OID: 0\n[chromium 23294] [23332:64711:1203/094910.085512:ERROR:net/socket/ssl_client_socket_impl.cc:920] handshake failed; returned -1, SSL error code 1, net_error -202\n[chromium 23294] [23332:64711:1203/094910.157484:ERROR:net/socket/ssl_client_socket_impl.cc:920] handshake failed; returned -1, SSL error code 1, net_error -202\n[multizen] close() profile=efc06e84-1a2d-4998-b2f8-ff472a16b0e7 pid=23294\n[multizen] close() done profile=efc06e84-1a2d-4998-b2f8-ff472a16b0e7 pid=23294 alive=false\n[multizen] aligning fingerprint timezone Europe/Zurich \u2192 America/New_York (proxy geo)\n[chromium 23985] DevTools listening on ws://127.0.0.1:9229/devtools/browser/480724a8-c005-4651-bc9f-42852f8fd9ff\n[chromium 23985] 2026-12-03 09:49:40.639 Chromium[23985:67250] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/20/jp1_0n3n7kndh6rnbqb5344m0000gn/T/org.chromium.Chromium.savedState\n[chromium 23985] [23994:67405:1203/094941.082581:ERROR:gpu/ipc/client/command_buffer_proxy_impl.cc:287] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.\n[chromium 23985] [23985:67272:1203/094941.084839:ERROR:net/cert/ev_root_ca_metadata.cc:161] Failed to decode OID: 0\n[chromium 23985] [23989:67323:1203/094941.095346:ERROR:net/socket/ssl_client_socket_impl.cc:920] handshake failed; returned -1, SSL error code 1, net_error -202\n[multizen] close() profile=6ef20be2-e607-47c4-8f90-3f0343a017fa pid=23985\n[multizen] close() done profile=6ef20be2-e607-47c4-8f90-3f0343a017fa pid=23985 alive=false\n",
+  "applicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 5,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 22328,
+        "start": "1796291317768612",
+        "observation": {
+          "pid": 22328,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "productCleanup": {
+    "confirmed": true,
+    "elapsedMs": 9,
+    "roles": [
+      {
+        "pid": 22433,
+        "start": "1796291323055336",
+        "port": 49553,
+        "generation": "2c1966d8-4415-4bac-a693-f0260c2271ad",
+        "observation": {
+          "pid": 22433,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 22456,
+        "start": "1796291324014989",
+        "port": 49556,
+        "generation": "e3cb3a89-bebd-4be4-97f2-d52deb2f4621",
+        "observation": {
+          "pid": 22456,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ]
+  },
+  "browserCleanup": {
+    "confirmed": true,
+    "elapsedMs": 38,
+    "roles": [
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+        "pid": 22496,
+        "start": "1796291324682283",
+        "controlPort": 9222,
+        "port": 9222,
+        "observation": {
+          "pid": 22496,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "252309f3-922c-4acb-9316-8a16b44a366f",
+        "pid": 22686,
+        "start": "1796291327266161",
+        "controlPort": 9223,
+        "port": 9223,
+        "observation": {
+          "pid": 22686,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+        "pid": 22727,
+        "start": "1796291329873806",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 22328,
+        "parentStart": "1796291317768612",
+        "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 22727,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+        "pid": 22997,
+        "start": "1796291339741430",
+        "controlPort": 9224,
+        "port": 9224,
+        "observation": {
+          "pid": 22997,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+        "pid": 23065,
+        "start": "1796291342326806",
+        "controlPort": 9225,
+        "port": 9225,
+        "observation": {
+          "pid": 23065,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+        "pid": 23135,
+        "start": "1796291344447689",
+        "controlPort": 9226,
+        "port": 9226,
+        "observation": {
+          "pid": 23135,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+        "pid": 23203,
+        "start": "1796291346545626",
+        "controlPort": 9227,
+        "port": 9227,
+        "observation": {
+          "pid": 23203,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "efc06e84-1a2d-4998-b2f8-ff472a16b0e7",
+        "pid": 23294,
+        "start": "1796291348504781",
+        "controlPort": 9228,
+        "port": 9228,
+        "observation": {
+          "pid": 23294,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+        "pid": 23442,
+        "start": "1796291350524654",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 22328,
+        "parentStart": "1796291317768612",
+        "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 23442,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+        "pid": 23493,
+        "start": "1796291357051034",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 22328,
+        "parentStart": "1796291317768612",
+        "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 23493,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+        "pid": 23684,
+        "start": "1796291362967944",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 22328,
+        "parentStart": "1796291317768612",
+        "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 23684,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+        "pid": 23737,
+        "start": "1796291368367903",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 22328,
+        "parentStart": "1796291317768612",
+        "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 23737,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "fba821b5-2dbe-4c67-b1e3-89f752b14dfc",
+        "pid": 23922,
+        "start": "1796291374501696",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 22328,
+        "parentStart": "1796291317768612",
+        "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 23922,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "6ef20be2-e607-47c4-8f90-3f0343a017fa",
+        "pid": 23985,
+        "start": "1796291380180639",
+        "controlPort": 9229,
+        "port": 9229,
+        "observation": {
+          "pid": 23985,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "220bb160-546c-4733-86e9-4e848f90ce64",
+        "pid": 24008,
+        "start": "1796291381340650",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 22328,
+        "parentStart": "1796291317768612",
+        "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 24008,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      }
+    ],
+    "scope": "Browser main identities and published control ports; descendants rely on production driver lifecycle",
+    "descendantsIndividuallyInspected": false
+  },
+  "pageErrors": [],
+  "finishedAt": "2026-12-03T09:49:56.501Z"
+}

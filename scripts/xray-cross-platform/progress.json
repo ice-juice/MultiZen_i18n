@@ -225,11 +225,11 @@
     "windowsElectronComponentChecks": 7,
     "productGatePassed": false,
     "actualProductCi": {
-      "runId": 47065343804,
-      "ciCommit": "1da2eb449e3a76ad5e1da98ee1739e1edd791f3bab76af6a9d5ea666cb47e127",
-      "status": "FAIL_WINDOWS_ARCHIVE_FIXTURE_CREATION_AND_MAC_FAILURE_OBSERVATION",
-      "evidence": "evidence/m4/product-ci-runs/47065343804/verified-downloads.json",
-      "sourceBinding": "evidence/m4/product-ci-runs/47065343804/source-binding-review.json",
+      "runId": 47078653445,
+      "ciCommit": "17feab0e0d9c1a75b7c30980106eec87dbb967c188c430b15e57146a3dd994f7",
+      "status": "FAIL_WINDOWS_ZIP_INTERNAL_UNICODE_AND_MAC_ERROR_DOCUMENT_OBSERVATION",
+      "evidence": "evidence/m4/product-ci-runs/47078653445/verified-downloads.json",
+      "sourceBinding": "evidence/m4/product-ci-runs/47078653445/source-binding-review.json",
       "macSmokeChecks": 3,
       "macComponentChecks": 7,
       "macReadyFaultChecks": 5,
@@ -239,9 +239,18 @@
       "macOrdinaryChecksBeforeFailure": 20,
       "macPackageNegatives": "PASS_1_BASELINE_AND_6_RUNTIME_REJECTIONS",
       "windowsProductExecuted": false,
-      "previousRunId": 47057278265,
-      "windowsFailure": "System tar access violation while creating ZIP test fixture, before production extraction",
-      "macOrdinaryFailure": "Camoufox failure observation did not satisfy strict network-error oracle; old harness omitted its failure snapshot"
+      "previousRunId": 47065343804,
+      "windowsFailure": "Native ZIP reader rejects internal Unicode names; production extraction now reached by the test, product build not executed",
+      "macOrdinaryFailure": "Both native Macs observe exact target URL and Problem loading page but zero snapshot extraction failures; no internal network-error classification is exposed by read-only extract",
+      "macIntel": {
+        "smokeChecks": 3,
+        "componentChecks": 7,
+        "readyFaultChecks": 5,
+        "packageRuntimeRejections": 6,
+        "sharedChecks": 9,
+        "ordinaryChecksBeforeFailure": 20,
+        "dmgZipDirectoryInstallation": "PASS_PRE_MATRIX_ONLY_POST_MATRIX_PENDING"
+      }
     },
     "windowsProductMatrix": {
       "status": "FAIL_FIREFOX_UNKNOWN_PID_OBSERVATION",
@@ -264,6 +273,18 @@
       "linuxArm64": "PASS_READ_ONLY_ENVIRONMENT_CAPABILITIES; scoped AppArmor lifecycle ready but untested",
       "linuxX64": "AppArmor4-only capability blockers; checkpoint not required under recorded policy; actual userns remains untested",
       "nativeProductLaunched": false
-    }
+    },
+    "intelProductEvidence": "evidence/m4/product-ci-runs/47078653445/verified-downloads.json"
+  },
+  "minimumOperatingSystemDecision": {
+    "macOS": "13 remains the target; pending real-machine runtime validation",
+    "status": "DEFERRED_BY_USER_FOR_LATER_REAL_MACHINE_VALIDATION",
+    "userInstruction": "保留 macOS 13 目标，暂列待验，后续补真实机器验证",
+    "availableHostedMacImagesObserved": [
+      "macOS 15",
+      "macOS 26"
+    ],
+    "source": "https://github.com/actions/runner-images",
+    "scope": "Current hosted CI validates only its recorded native systems; it does not redefine or prove the macOS 13 baseline"
   }
 }
