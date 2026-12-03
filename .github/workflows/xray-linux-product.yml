@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/xray-linux-product.yml'
       - 'scripts/xray-cross-platform/m5/**'
+      - 'scripts/xray-cross-platform/m6/compatibility/linux/**'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/contract.mjs'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-package.mjs'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/prepare-macos-baseline.mjs'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs'
       - 'scripts/xray-cross-platform/m4/run-product-ci.py'
       - 'scripts/xray-cross-platform/m4/product/**'
       - 'apps/desktop/scripts/test-network-app.mjs'
@@ -17,6 +22,11 @@ on:
       - 'apps/desktop/package.json'
       - 'apps/desktop/electron-builder.yml'
       - 'packages/**'
+      - 'scripts/xray-cross-platform/m6/release/**'
+      - 'scripts/xray-cross-platform/m6/collect-actions-context.py'
+      - 'scripts/xray-cross-platform/m6/retain-native-candidate.py'
+      - 'scripts/xray-cross-platform/m6/test_actions_context.py'
+      - 'scripts/xray-cross-platform/m6/test_native_retention.py'
       - 'yarn.lock'
   workflow_dispatch:
     inputs:
@@ -25,8 +35,18 @@ on:
         options: [dual-browser, smoke]
         default: dual-browser
 
+  workflow_call:
+    inputs:
+      require_release_receipt:
+        type: boolean
+        default: false
+      appimage_mode:
+        type: string
+        default: dual-browser
+
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: xray-linux-product-${{ github.ref }}
@@ -35,8 +55,8 @@ concurrency:
 jobs:
   linux-product:
     name: M5 UNPACKED + APPIMAGE ${{ matrix.platform }}
-    # Existing 95 min + ceil((2*(900+120)+90+70)/60) = 132 min for dual mode.
-    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 95 || 132 }}
+    # Native budget: 95 min smoke / 132 min dual; add 60 min genuine-A preparation and 20 min receipt retention.
+    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 175 || 212 }}
     strategy:
       fail-fast: false
       matrix:
@@ -121,7 +141,36 @@ jobs:
           --outputFile.json=../../scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/snapshot-document-tests.json
       - name: Prove current sandbox route and prepare exact private runtime once
         run: python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py prepare
+      - name: Check genuine Linux baseline source and exact helper boundaries
+        run: |
+          node --test scripts/xray-cross-platform/m6/compatibility/linux/contract.test.mjs
+          python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/linux -p test_helper.py
+      - name: Fetch only the immutable genuine Linux A source object
+        id: linux_a_fetch
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/xray-cross-platform/m6/compatibility/linux/baseline-ci.mjs fetch
+      - name: Prepare genuine Linux A without holding the private desktop session
+        id: linux_a_prepare
+        timeout-minutes: 50
+        run: node scripts/xray-cross-platform/m6/compatibility/linux/baseline-ci.mjs prepare
+      - name: Collect bounded genuine Linux A preparation evidence
+        id: linux_a_collect
+        if: ${{ !cancelled() && steps.linux_a_fetch.outcome != 'skipped' }}
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/linux/baseline-ci.mjs collect
+      - name: Upload genuine Linux A preparation reports without application data
+        if: ${{ !cancelled() && steps.linux_a_collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-linux-baseline-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/linux/.runtime/ci-upload/${{ matrix.platform }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: Run all product phases in the same private desktop and keyring session
+        id: native_product
         env:
           XRAY_ENGINE_GITHUB_TOKEN: ${{ github.token }}
         run: python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py session
@@ -139,3 +188,42 @@ jobs:
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/shared/*.png
           if-no-files-found: error
           retention-days: 14
+
+      - name: Check native Actions identity and tested-byte selection
+        if: ${{ !cancelled() && steps.native_product.outcome == 'success' }}
+        run: |
+          python3 -B scripts/xray-cross-platform/m6/test_actions_context.py
+          python3 -B scripts/xray-cross-platform/m6/test_native_retention.py
+      - name: Collect authenticated current run and native job identity
+        id: native_api
+        if: ${{ !cancelled() && steps.native_product.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -B scripts/xray-cross-platform/m6/collect-actions-context.py
+          --output scripts/xray-cross-platform/evidence/m6/actions-context/${{ matrix.platform }}
+      - name: Retain exact tested distribution bytes and produce scoped receipt
+        id: native_receipt
+        if: ${{ !cancelled() && steps.native_product.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 12
+        run: >-
+          python3 -B scripts/xray-cross-platform/m6/retain-native-candidate.py
+          --output scripts/xray-cross-platform/evidence/m6/release-ci/${{ matrix.platform }}
+      - name: Upload candidate bytes and raw evidence even when release gates are incomplete
+        if: ${{ !cancelled() && steps.native_receipt.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-native-release-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/evidence/m6/release-ci/${{ matrix.platform }}/
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Enforce the complete receipt when invoked for a release candidate
+        if: ${{ !cancelled() && inputs.require_release_receipt == true }}
+        env:
+          RECEIPT_OUTCOME: ${{ steps.native_receipt.outcome }}
+        run: test "$RECEIPT_OUTCOME" = success

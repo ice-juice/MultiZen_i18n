@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { stableState } from '../inputs.mjs';
 import { ROUNDTRIP } from './contract.mjs';
+import { assertRealStorageLaunch } from './mac-storage-diagnostics.mjs';
 
 export const PUBLIC_METHODS = ['xray.nodes', 'xray.list', 'network.list', 'profiles.list', 'settings.get', 'xray.preflight',
   'xray.parse', 'xray.saveNode', 'xray.create', 'xray.action', 'network.create', 'profiles.create', 'settings.update', 'network.testSaved'];
@@ -56,6 +57,8 @@ export function assertFourStages(stages) {
     assert.equal(value.isolation.userDataVerified, true); assert.equal(value.isolation.sessionDataVerified, true); assert.equal(value.isolation.userProfilesReused, false);
     assert.deepEqual(value.account, first.account); assert.equal(value.isolation.userData, first.isolation.userData);
     assert.equal(value.storage.available, true); assert.equal(value.storage.platform, 'darwin');
+    assert.equal(value.storage.status, 'OBSERVED'); assert.equal(value.storage.requestCount, 1); assert.equal(value.storage.outcome, 'returned');
+    assertRealStorageLaunch(value.launchArguments.args, value.runtimeStorageSwitches);
     assert.deepEqual(value.runtime, { electron: '33.4.11', modules: '130' });
     assert.equal(value.savedState.stable.nodes.length, 1); assert.equal(value.savedState.stable.proxies.length, 1); assert.equal(value.savedState.stable.instances.length, 2);
     assert.equal(value.savedState.stable.instances.filter(row => row.enabled).length, index === 0 ? 0 : 1);

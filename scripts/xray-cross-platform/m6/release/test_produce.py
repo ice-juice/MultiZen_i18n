@@ -1,0 +1,208 @@
+"""Source/retention rejection tests; optional real downloaded native adapters."""
+import argparse
+import copy
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+BASE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location('tested_release_producer', BASE / 'produce.py')
+P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)
+REAL_REPOSITORY = REAL_EVIDENCE = None
+
+
+class ProducerBoundaries(unittest.TestCase):
+    def test_git_objects_are_canonical_across_checkout_endings_and_never_follow_head(self):
+        for object_format in ('sha1', 'sha256'):
+            with self.subTest(object_format=object_format), tempfile.TemporaryDirectory(prefix='release-source-contract-') as temporary:
+                repository = Path(temporary)
+                def git(*args): return P.C.git(repository, *args)
+                git('init', '--object-format=' + object_format)
+                git('config', 'user.name', 'Release fixture'); git('config', 'user.email', 'fixture@example.invalid')
+                git('config', 'core.autocrlf', 'false')
+                (repository / 'apps/desktop').mkdir(parents=True)
+                (repository / 'package.json').write_bytes(b'{"packageManager":"yarn@4.5.0"}\n')
+                (repository / 'apps/desktop/package.json').write_bytes(b'{"version":"0.4.6"}\n')
+                (repository / 'yarn.lock').write_bytes(b'fixture\nlock\n')
+                git('add', '.'); git('commit', '-m', 'synthetic canonical source fixture')
+                commit = git('rev-parse', 'HEAD').decode().strip(); before = git('for-each-ref')
+                manifest, inputs = P.C.source_manifest(repository, commit)
+                self.assertEqual(manifest['gitObjectFormat'], object_format)
+                self.assertEqual(inputs['yarn.lock'], b'fixture\nlock\n')
+                (repository / 'yarn.lock').write_bytes(b'uncommitted checkout differs')
+                self.assertEqual(P.C.source_manifest(repository, commit), (manifest, inputs))
+                env = {'platformKey': 'win32-x64', 'sourceCommit': commit, 'sourceSha256': {'yarn.lock': hashlib.sha256(b'fixture\r\nlock\r\n').hexdigest()}}
+                self.assertEqual(P.C.validate_checkout(env, manifest)['files'][0]['representation'], 'CRLF-checkout')
+                with self.assertRaisesRegex(ValueError, 'NATIVE_SOURCE_BYTES_DIFFER'): P.C.validate_checkout({**env, 'platformKey': 'linux-x64'}, manifest)
+                with self.assertRaisesRegex(ValueError, 'UNCOMMITTED_NATIVE_SOURCE'): P.C.validate_checkout({**env, 'sourceSha256': {'unknown.py': 'a' * 64}}, manifest)
+                self.assertEqual(git('for-each-ref'), before)
+
+    def test_unbounded_symbolic_git_input_is_rejected_before_running_git(self):
+        for value in ('HEAD', 'main', '--help', 'a' * 63, 'a' * 40 + ':yarn.lock'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'FULL_SOURCE_OBJECT_REQUIRED'):
+                P.C.source_manifest(Path('/unopened'), value)
+
+    def test_copy_retains_exact_bytes_and_rejects_changed_hash_size_or_existing_destination(self):
+        with tempfile.TemporaryDirectory(prefix='release-retention-contract-') as temporary:
+            root = Path(temporary); source = root / 'tested.exe'; data = b'synthetic tested package bytes\0' * 1000
+            source.write_bytes(data); checksum = hashlib.sha256(data).hexdigest(); destination = root / 'retained.exe'
+            self.assertEqual(P.stable_copy(source, destination, checksum), checksum)
+            self.assertEqual(destination.read_bytes(), data); self.assertEqual(source.read_bytes(), data)
+            with self.assertRaises(FileExistsError): P.stable_copy(source, destination, checksum)
+            with self.assertRaisesRegex(ValueError, 'UNTESTED_DISTRIBUTION_BYTES'): P.stable_copy(source, root / 'wrong.exe', 'f' * 64)
+            with self.assertRaisesRegex(ValueError, 'INPUT_SIZE_INVALID'): P.stable_copy(source, root / 'large.exe', checksum, limit=10)
+            self.assertFalse((root / 'large.exe').exists())
+
+    def test_native_job_metadata_binds_attempt_source_workflow_and_exact_job_not_conclusion(self):
+        commit = 'a' * 64; env = {'sourceCommit': commit, 'runId': '123', 'runAttempt': '2'}
+        run = {'id': 123, 'run_attempt': 2, 'head_sha': commit, 'repository': {'full_name': 'ice-juice/MultiZen_i18n'},
+            'path': '.github/workflows/xray-linux-product.yml', 'conclusion': 'failure'}
+        job = {'id': 456, 'run_id': 123, 'run_attempt': 2, 'head_sha': commit, 'name': 'M5 UNPACKED + APPIMAGE linux-arm64', 'runner_name': 'owned-hosted-runner'}
+        self.assertEqual(P.validate_api(run, job, env, 'linux-arm64')['jobId'], 456)
+        reusable = {**run, 'path': '.github/workflows/release.yml', 'referenced_workflows': [
+            {'path': 'ice-juice/MultiZen_i18n/.github/workflows/xray-linux-product.yml@main', 'sha': commit}]}
+        called_job = {**job, 'name': 'native-linux / ' + job['name']}
+        self.assertEqual(P.validate_api(reusable, called_job, env, 'linux-arm64')['invocation']['kind'], 'reusable')
+        foreign = copy.deepcopy(reusable); foreign['referenced_workflows'][0]['sha'] = 'f' * 64
+        with self.assertRaisesRegex(ValueError, 'EXACT_REUSABLE_WORKFLOW_SOURCE_REQUIRED'): P.validate_api(foreign, called_job, env, 'linux-arm64')
+        for part, field, bad in [('run','run_attempt',1),('run','head_sha','b'*64),('run','path','.github/workflows/release.yml'),
+            ('job','run_id',124),('job','name','different job linux-arm64'),('job','runner_name','')]:
+            first, second = copy.deepcopy(run), copy.deepcopy(job); (first if part == 'run' else second)[field] = bad
+            with self.subTest(part=part, field=field), self.assertRaises(ValueError): P.validate_api(first, second, env, 'linux-arm64')
+
+    def test_output_directory_cannot_overwrite_an_existing_native_bundle(self):
+        with tempfile.TemporaryDirectory(prefix='release-new-bundle-') as temporary:
+            with self.assertRaisesRegex(ValueError, 'NEW_RELEASE_BUNDLE_REQUIRED'):
+                P.Producer(temporary, temporary, temporary, 'win32-x64')
+
+
+class RealNativeArtifacts(unittest.TestCase):
+    def test_actual_windows_mac_and_both_mounted_linux_reports_remain_incomplete_without_bytes_and_api_records(self):
+        if REAL_REPOSITORY is None or REAL_EVIDENCE is None: self.skipTest('explicit original evidence/Git paths not supplied')
+        cases = [('win32-x64', 'm4/product-ci-runs/47142913114', 'm6/roundtrip-ci-runs/47142913114', True),
+                 ('darwin-x64', 'm4/product-ci-runs/47142913114', None, False),
+                 ('linux-arm64', 'm5/product-ci-runs/47149816497', None, False),
+                 ('linux-x64', 'm5/product-ci-runs/47149816497-attempt-2', None, False)]
+        with tempfile.TemporaryDirectory(prefix='release-real-native-adapters-') as temporary:
+            for target, reports, roundtrip, has_roundtrip in cases:
+                with self.subTest(target=target):
+                    output = Path(temporary) / target
+                    value = P.Producer(REAL_REPOSITORY, REAL_EVIDENCE / reports / target, output, target,
+                        roundtrip=REAL_EVIDENCE / roundtrip / target if roundtrip else None).execute()
+                    self.assertEqual(value['status'], 'INCOMPLETE_NATIVE_RELEASE_RECEIPT')
+                    self.assertEqual(value['artifacts'], [])
+                    self.assertFalse(value['publicationAuthorized'])
+                    self.assertEqual(value['minimumMacOS']['target'], '13')
+                    for name in ('product', 'installation', 'runtime'): self.assertEqual(value['requirements'][name]['status'], 'PASS', value['blockers'])
+                    self.assertEqual(value['requirements']['data-roundtrip']['status'], 'PASS' if has_roundtrip else 'INCOMPLETE')
+                    self.assertEqual(value['requirements']['platform-disabled']['status'], 'INCOMPLETE')
+                    self.assertIn('native-job-provenance', [row['stage'] for row in value['blockers']])
+                    self.assertNotIn('producer', [row['stage'] for row in value['blockers']])
+                    native = value['requirements']['runtime']['rawReport']
+                    original = REAL_EVIDENCE / reports / target / P.layout(target)['runtime']
+                    self.assertEqual((output / native['path']).read_bytes(), original.read_bytes())
+                    changed = P.read(output / native['path']); changed['sourceCommit'] = 'f' * 64
+                    (output / native['path']).write_bytes(json.dumps(changed).encode()); native['sha256'] = P.A.digest(output / native['path'])
+                    with self.assertRaisesRegex(ValueError, 'RAW_NATIVE_RUN_MISMATCH'):
+                        P.A.validate_requirement(output, 'runtime', value['requirements']['runtime'], value, P.A.CONTRACT['targets'][target], value['testedArtifactSha256'])
+
+
+class CollectionBoundaries(unittest.TestCase):
+    def setUp(self):
+        fixture_spec = importlib.util.spec_from_file_location('release_collection_fixture', BASE / 'test_aggregate.py')
+        fixture_module = importlib.util.module_from_spec(fixture_spec); fixture_spec.loader.exec_module(fixture_module)
+        self.fixture = fixture_module.ReleaseEvidence(); self.fixture.setUp()
+        assembly_spec = importlib.util.spec_from_file_location('tested_release_collection', BASE / 'assemble.py')
+        self.assembly = importlib.util.module_from_spec(assembly_spec); assembly_spec.loader.exec_module(self.assembly)
+        self.inputs = {}
+        for target in P.A.CONTRACT['targets']:
+            receipt = self.fixture.target(target)
+            receipt.update(sourceManifest=self.fixture.source, lockfile=self.fixture.lock)
+            folder = self.fixture.root / 'native-bundles' / target; folder.mkdir(parents=True)
+            seen = set()
+            def retain(value):
+                if isinstance(value, dict):
+                    if 'path' in value and 'sha256' in value:
+                        if value['path'] not in seen:
+                            P.stable_copy(P.A.referenced(self.fixture.root, value, as_json=False), folder / value['path'], value['sha256'])
+                            seen.add(value['path'])
+                    else:
+                        for item in value.values(): retain(item)
+                elif isinstance(value, list):
+                    for item in value: retain(item)
+            retain(receipt); (folder / 'receipt.json').write_bytes(json.dumps(receipt).encode()); self.inputs[target] = folder
+
+    def tearDown(self): self.fixture.tearDown()
+
+    def test_five_bundles_keep_all_seven_asset_bytes_and_original_reports_through_aggregation(self):
+        output = self.fixture.root / 'assembled'; result = self.assembly.assemble(self.inputs, output)
+        self.assertTrue(result['fiveTargetCandidateReady'], result)
+        self.assertFalse(result['publicationAuthorized']); self.assertFalse(result['minimumOsValidationComplete'])
+        manifest = P.read(output / 'candidate.json'); count = 0
+        for target, reference in manifest['targets'].items():
+            receipt = P.A.referenced(output, reference); original = P.read(self.inputs[target] / 'receipt.json')
+            for asset, source in zip(receipt['artifacts'], original['artifacts']):
+                self.assertEqual((output / asset['path']).read_bytes(), (self.inputs[target] / source['path']).read_bytes()); count += 1
+            for name in P.A.CONTRACT['requirements']:
+                self.assertEqual((output / receipt['requirements'][name]['rawReport']['path']).read_bytes(),
+                    (self.inputs[target] / original['requirements'][name]['rawReport']['path']).read_bytes())
+        self.assertEqual(count, 7)
+
+    def test_different_source_or_changed_native_archive_cannot_be_collected_as_a_ready_candidate(self):
+        folder = self.inputs['linux-arm64']; receipt = P.read(folder / 'receipt.json')
+        receipt['candidate']['sourceCommit'] = 'f' * 64; (folder / 'receipt.json').write_bytes(json.dumps(receipt).encode())
+        result = self.assembly.assemble(self.inputs, self.fixture.root / 'mixed-source')
+        self.assertFalse(result['fiveTargetCandidateReady']); self.assertIn('SOURCE_TOOLCHAIN_OR_VERSION_MISMATCH', json.dumps(result))
+        artifact = folder / receipt['artifacts'][0]['path']; artifact.write_bytes(b'changed after native retention')
+        result = self.assembly.assemble(self.inputs, self.fixture.root / 'changed-asset')
+        self.assertFalse(result['fiveTargetCandidateReady']); self.assertIn('EVIDENCE_BYTES_CHANGED', json.dumps(result))
+
+    def test_producer_composes_existing_native_reports_and_retains_passed_asset_when_disabled_is_missing(self):
+        target = 'win32-x64'; receipt = self.fixture.target(target); root = self.fixture.root
+        reports = root / 'producer-input'; reports.mkdir()
+        def retain(reference, name, base=reports):
+            source = P.A.referenced(root, reference, as_json=False); P.stable_copy(source, base / name, reference['sha256'])
+        for key, name in [('environmentEvidence','environment.json'),('candidateEvidence','candidate.json'),('toolchainEvidence','toolchain.json')]: retain(receipt[key], name)
+        environment = P.read(reports/'environment.json'); environment['status']='PASS_NATIVE_IDENTITY'
+        (reports/'environment.json').write_bytes(json.dumps(environment).encode())
+        retain(receipt['requirements']['product']['rawReport'], 'gate.json')
+        runtime = receipt['requirements']['runtime']; retain(runtime['startupReport'], 'product-smoke.json')
+        retain(runtime['matrices']['ordinary'], 'product/product.json'); retain(runtime['matrices']['shared'], 'shared/shared.json')
+        installed = self.fixture.read(receipt['requirements']['installation']['rawReport'])
+        installed.update(checks=[{'passed': True}], sourceAppUnchanged=True,
+            producer={'sourceCandidateUnmodified': True, 'publish':'never', 'installerSha256': receipt['artifacts'][0]['sha256']})
+        installed['installed'].update(receipt['subject'])
+        for name, value in [('windows-installation/evidence.json', installed),
+            ('package/entry-receipt.json', {'status':'PASS_PACKAGE_ENTRY','target':target,'publish':'never'}),
+            ('package/package-receipt.json', {'status':'VERIFIED_PACKAGE_RESOURCES','platformKey':target,'sourceCommit':receipt['candidate']['sourceCommit'],
+                'signingMode':'none','runtime':{'signing':{'mode':'none'}}})]:
+            path = reports / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(json.dumps(value).encode())
+        roundtrip = root / 'rt-input'; disabled = root / 'd-input'
+        for key, folder, raw_name in [('data-roundtrip',roundtrip,'roundtrip.json'),('platform-disabled',disabled,'runtime.json')]:
+            proof=receipt['requirements'][key]; retain(proof['rawReport'], raw_name, folder); retain(proof['gateReport'], 'gate.json', folder)
+            if key=='platform-disabled': retain(proof['preparationReport'], 'preparation.json', folder)
+        manifest = self.fixture.read(self.fixture.source); manifest['gitObjectFormat']='sha256'
+        manifest['files'].update({'scripts/xray-cross-platform/m6/release/' + name: P.A.digest(BASE/name)
+                                 for name in ('produce.py','canonical.py','aggregate.py','contract.json')})
+        inputs = {'package.json':b'{"packageManager":"yarn@4.5.0"}', 'apps/desktop/package.json':json.dumps({'version':receipt['candidate']['version']}).encode(), 'yarn.lock':b'canonical fixture lock'}
+        for with_disabled in (True, False):
+            with patch.object(P.C, 'source_manifest', return_value=(manifest, inputs)):
+                result=P.Producer(root,reports,root/('produced-' + str(with_disabled)),target,
+                    {'nsis':root/receipt['artifacts'][0]['path']},root/receipt['runEvidence']['path'],root/receipt['jobEvidence']['path'],
+                    roundtrip,disabled if with_disabled else None).execute()
+            self.assertEqual(len(result['artifacts']),1,result['blockers'])
+            self.assertEqual(result['artifacts'][0]['sha256'],receipt['artifacts'][0]['sha256'])
+            self.assertEqual(result['requirements']['runtime']['status'],'PASS',result['blockers'])
+            self.assertEqual(result['status'],'PASS_NATIVE_RELEASE_RECEIPT' if with_disabled else 'INCOMPLETE_NATIVE_RELEASE_RECEIPT',result['blockers'])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--source-repository', type=Path); parser.add_argument('--evidence-root', type=Path)
+    args, remaining = parser.parse_known_args(); REAL_REPOSITORY, REAL_EVIDENCE = args.source_repository, args.evidence_root
+    unittest.main(argv=['test_produce.py', *remaining], verbosity=2)

@@ -20,6 +20,7 @@ import { hashFile, hashBytes, inventory, inventoryHash, inspectMacPackage, insid
 import { bInputs } from './prepare-macos-baseline.mjs';
 import { childEnvironment, sameIdentity, validatePreparedBuild } from './mac-baseline-ci.mjs';
 import { invokePublic, preservedState, assertUnavailableInstances, assertRequest, assertFourStages } from './roundtrip-contract.mjs';
+import { createStorageDiagnostics, assertRealStorageLaunch } from './mac-storage-diagnostics.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), portable = value => relative(projectRoot, value).split(sep).join('/');
 const MAX_REPORT = 8 * 1024 * 1024;
@@ -43,7 +44,7 @@ export async function runMacRoundtrip(output) {
     scope: 'Native Mac application/data A-B-A-B using public network.testSaved and controlled authenticated peers; ad-hoc application trust only, not installer or browser upgrade acceptance.',
     ciphertextScope: 'Supplementary unchanged ciphertext check only because this scenario makes no credential edits or re-encryption calls; actual product traffic remains primary.' };
   const redact = value => secrets.reduce((text, secret) => text.replaceAll(secret, '[redacted]'), String(value));
-  let saveQueue = Promise.resolve(), observer, detailsExecutable, fixture, initialState, configuredState, a, b, sourceRefs;
+  let saveQueue = Promise.resolve(), observer, detailsExecutable, fixture, initialState, configuredState, a, b, sourceRefs, storageDiagnostics;
   async function ownedData() {
     assert.equal(await realpath(run), run); assert.equal(await realpath(data), data);
     assert.deepEqual(JSON.parse(await readFile(join(run, 'owner.json'), 'utf8')), owner, 'ROUNDTRIP_OWNER_CHANGED');
@@ -119,7 +120,20 @@ export async function runMacRoundtrip(output) {
   async function stage(plan, bound, index) {
     const record = { name: plan.name, packageRole: bound.role, package: bound.package, result: 'RUNNING', requests: [],
       pageErrors: [], teardownPageErrors: [], cleanupErrors: [], runtimeRoles: [], unsupportedObservations: [] };
-    report.stages.push(record); let app, page, actors = [], roles = [], cores = [], unresponsive = false, closing = false;
+    report.stages.push(record); let app, page, actors = [], roles = [], cores = [], unresponsive = false, closing = false, forcedAttempted = false;
+    async function diagnoseFailure(error, label) {
+      if (error.errorCode === 'M6_POSIX_STAGE_TIMEOUT') unresponsive = true;
+      record.nativeProbeFailure = { phase: label, error: redact(error.message), outcome: record.storage?.outcome ?? 'unknown', retried: false };
+      record.nativeProbeDiagnostics = await storageDiagnostics.blocked({ actor: actors.find(row => row.kind === 'product-main'), assets: observer,
+        executable: bound.executable, processDetails: details, name: plan.name + '-' + label });
+      await save();
+    }
+    async function forcedCleanup() {
+      assert.equal(forcedAttempted, false); forcedAttempted = true;
+      record.forcedActorCleanup = { attempted: true, scope: 'Saved owned PID/start identities only', status: 'RUNNING' };
+      try { const result = await terminateApplicationProcesses(observer, actors); Object.assign(record.forcedActorCleanup, { status: 'CONFIRMED', evidence: result }); return { ...result, forced: true }; }
+      catch (error) { Object.assign(record.forcedActorCleanup, { status: 'UNKNOWN_OR_FAILED', error: redact(error.message) }); throw error; }
+    }
     async function ipc(method, args = [], expectedError) {
       const result = await step(record, 'ipc-' + method, () => page.evaluate(invokePublic, { method, args }), 30000).catch(error => { if (error.errorCode === 'M6_POSIX_STAGE_TIMEOUT') unresponsive = true; throw error; });
       if (!result.ok) {
@@ -140,28 +154,47 @@ export async function runMacRoundtrip(output) {
     try {
       await ownedData();
       await step(record, 'package-before', () => packageSame(bound));
+      record.systemBeforeLaunch = await storageDiagnostics.beforeLaunch();
       const { _electron } = await import(pathToFileURL(join(desktopRoot, 'node_modules/playwright-core/index.mjs')));
       const env = credentialFreeChildEnvironment(process.env);
       for (const key of ['ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'NODE_OPTIONS', 'MULTIZEN_XRAY_PREPARED_DIRECTORY']) delete env[key];
       Object.assign(env, { MULTIZEN_USER_DATA_DIR: data, MULTIZEN_NO_TELEMETRY: '1', MULTIZEN_SKIP_ENGINE_BOOTSTRAP: '1', NODE_EXTRA_CA_CERTS: fixture.caPath });
       app = await step(record, 'launch', () => _electron.launch({ executablePath: bound.executable, args: [], cwd: desktopRoot, env, timeout: 60000 }), 65000);
       actors = await captureApplicationProcesses(app, { executable: bound.executable, runtime: { assets: observer } }); record.applicationActors = actors;
+      const spawnargs = app.process().spawnargs;
+      assert.ok(secrets.every(secret => !JSON.stringify(spawnargs).includes(secret)), 'CREDENTIAL_IN_APP_SPAWN_ARGUMENTS');
+      record.launchArguments = { source: 'ChildProcess.spawnargs', pid: app.process().pid, args: [...spawnargs], sha256: hashBytes(JSON.stringify(spawnargs)) };
       await app.context().route(/^https?:/, route => route.abort()); page = await step(record, 'first-window', () => app.firstWindow(), 20000);
       page.on('pageerror', error => { const message = redact(error.message); if (closing && /^Error invoking remote method '[^']+': Error: Application is shutting down$/.test(message)) record.teardownPageErrors.push(message); else record.pageErrors.push(message); });
       await step(record, 'public-bridge-ready', () => page.waitForFunction(() => !!window.multizen?.xray && !!window.multizen?.network), 25000);
-      const identity = await step(record, 'actual-runtime-account-storage', () => app.evaluate(({ app, safeStorage }) => ({ packaged: app.isPackaged,
-        userData: app.getPath('userData'), sessionData: app.getPath('sessionData'), executable: process.execPath, version: app.getVersion(), applicationName: app.getName(),
-        electron: process.versions.electron, modules: process.versions.modules, platform: process.platform, arch: process.arch,
-        uid: process.getuid(), euid: process.geteuid(), home: process.env.HOME,
-        storage: { available: safeStorage.isEncryptionAvailable(), platform: process.platform } })), 10000);
+      record.storage = { status: 'NOT_EXECUTED', available: null, platform: 'darwin', requestCount: 0, outcome: 'unknown' };
+      let identity;
+      try {
+        identity = await step(record, 'actual-runtime-account-identity', () => app.evaluate(({ app }) => ({ packaged: app.isPackaged, pid: process.pid,
+          userData: app.getPath('userData'), sessionData: app.getPath('sessionData'), executable: process.execPath, version: app.getVersion(), applicationName: app.getName(),
+          electron: process.versions.electron, modules: process.versions.modules, platform: process.platform, arch: process.arch,
+          uid: process.getuid(), euid: process.geteuid(), home: process.env.HOME,
+          storageSwitches: { mockKeychain: app.commandLine.hasSwitch('use-mock-keychain'), passwordStorePresent: app.commandLine.hasSwitch('password-store'), passwordStoreValue: app.commandLine.getSwitchValue('password-store') } })), 10000);
+      } catch (error) { await diagnoseFailure(error, 'pure-identity'); throw error; }
+      record.runtimeStorageSwitches = identity.storageSwitches; assertRealStorageLaunch(spawnargs, identity.storageSwitches);
+      assert.equal(identity.pid, actors.find(row => row.kind === 'product-main').pid);
       assert.equal(identity.packaged, true); assert.equal(await realpath(identity.executable), bound.executable); assert.equal(identity.version, bound.package.version);
       assert.equal(await realpath(identity.userData), data); assert.equal(await realpath(identity.sessionData), data);
       assert.equal(identity.uid, process.getuid()); assert.equal(identity.euid, process.geteuid()); assert.equal(identity.home, process.env.HOME);
-      assert.equal(identity.electron, '33.4.11'); assert.equal(identity.modules, '130'); assert.equal(identity.storage.available, true);
+      assert.equal(identity.electron, '33.4.11'); assert.equal(identity.modules, '130');
       assert.equal(identity.platform, 'darwin'); assert.equal(identity.arch, process.arch); record.nativeApplicationArchitecture = identity.arch;
       record.account = { uid: identity.uid, euid: identity.euid, homeSha256: hashBytes(identity.home), applicationName: identity.applicationName, appId: 'com.multizen.desktop', productName: 'MultiZen' };
-      record.storage = identity.storage; record.runtime = { electron: identity.electron, modules: identity.modules };
+      record.runtime = { electron: identity.electron, modules: identity.modules };
       record.isolation = { userDataVerified: true, sessionDataVerified: true, userData: portable(data), userProfilesReused: false, applicationExecutable: portable(bound.executable) };
+      record.storage = { ...record.storage, status: 'PENDING', requestCount: 1 }; await save();
+      try {
+        const value = await step(record, 'native-storage-availability', () => app.evaluate(({ safeStorage }) => ({ available: safeStorage.isEncryptionAvailable(), platform: process.platform })), 10000);
+        record.storage = { ...value, status: 'OBSERVED', requestCount: 1, outcome: 'returned' }; assert.equal(value.platform, 'darwin'); assert.equal(value.available, true);
+      } catch (error) {
+        record.storage = { ...record.storage, status: error.errorCode === 'M6_POSIX_STAGE_TIMEOUT' ? 'TIMED_OUT' : 'FAILED',
+          outcome: record.storage.status === 'OBSERVED' ? 'returned' : 'unknown' };
+        await diagnoseFailure(error, 'native-storage'); throw error;
+      }
       await capture();
       if (plan.xraySupported) { const value = await ipc('xray.preflight'); assert.equal(value.integrity, true); assert.equal(value.storage, true); record.preflight = { ok: true, value }; }
       else record.preflight = await ipc('xray.preflight', [], 'XRAY_PLATFORM_UNSUPPORTED');
@@ -221,9 +254,15 @@ export async function runMacRoundtrip(output) {
       if (actors.length) {
         try { if ((await inspectProcess(observer, actors[0].pid, actors[0].start)).status === 'same-running') await capture(); } catch (error) { record.cleanupErrors.push(redact(error.message)); }
         try {
-          if (app && !unresponsive) { await within(app.close(), 15000, 'ROUNDTRIP_APPLICATION_CLOSE_TIMEOUT'); record.applicationCleanup = await waitApplicationProcessesStopped(observer, actors); }
-          else record.applicationCleanup = { ...await terminateApplicationProcesses(observer, actors), forced: true };
-        } catch (error) { record.cleanupErrors.push(redact(error.message)); try { record.applicationCleanup = { ...await terminateApplicationProcesses(observer, actors), forced: true }; } catch (failure) { record.cleanupErrors.push(redact(failure.message)); } }
+          if (app && !unresponsive) {
+            record.normalExit = { attempted: true, status: 'RUNNING' }; await within(app.close(), 15000, 'ROUNDTRIP_APPLICATION_CLOSE_TIMEOUT');
+            record.normalExit.status = 'RETURNED'; record.applicationCleanup = await waitApplicationProcessesStopped(observer, actors);
+          } else { record.normalExit = { attempted: false, status: 'SKIPPED_KNOWN_UNRESPONSIVE_MAIN' }; record.applicationCleanup = await forcedCleanup(); }
+        } catch (error) {
+          record.cleanupErrors.push(redact(error.message));
+          if (record.normalExit?.status === 'RUNNING') Object.assign(record.normalExit, { status: 'FAILED_OR_TIMED_OUT', error: redact(error.message) });
+          if (!forcedAttempted) try { record.applicationCleanup = await forcedCleanup(); } catch (failure) { record.cleanupErrors.push(redact(failure.message)); }
+        }
         try { record.allApplicationActorsStopped = await waitApplicationProcessesStopped(observer, actors); } catch (error) { record.cleanupErrors.push(redact(error.message)); }
       } else record.applicationCleanup = { confirmed: null, reason: 'No launch identity obtained; no cleanup success invented' };
       try { record.runtimeCleanup = await waitProductCoresStopped(observer, unique([...roles, ...cores])); } catch (error) {
@@ -259,6 +298,7 @@ export async function runMacRoundtrip(output) {
     assert.deepEqual(await bInputs(candidate), build.candidateB.files);
     const additionalSources = [fileURLToPath(import.meta.url), join(here, 'roundtrip-contract.mjs'), join(here, 'ciphertext-snapshot.py'),
       join(here, 'roundtrip-contract.test.mjs'), join(here, 'test_ciphertext.py'),
+      join(here, 'mac-storage-diagnostics.mjs'), join(here, 'mac-storage-diagnostics.test.mjs'), join(here, 'mac-auth-windows.c'),
       join(projectRoot, 'scripts/xray-cross-platform/m4/product/package-negatives.mjs'), join(projectRoot, 'scripts/xray-cross-platform/m4/product/process-observer.c'),
       join(projectRoot, 'scripts/xray-cross-platform/m6/compatibility/roundtrip-contract.mjs'), join(desktopRoot, 'scripts/fixtures/xray-app-peers.mjs'),
       join(desktopRoot, 'tests/fixtures/networkServers.ts'), join(desktopRoot, 'tests/fixtures/network-test-key.pem'), join(desktopRoot, 'tests/fixtures/network-geo-cert.pem'), join(desktopRoot, 'tests/fixtures/network-test-cert.pem')];
@@ -292,6 +332,7 @@ export async function runMacRoundtrip(output) {
     detailsExecutable = join(run, 'owned-process-observer'); const flags = ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror'];
     report.processObserver = { sourceSha256: await hashFile(join(projectRoot, 'scripts/xray-cross-platform/m4/product/process-observer.c')), compilerVersion: (await command('cc', ['--version'])).trim(), flags };
     await command('cc', [...flags, join(projectRoot, 'scripts/xray-cross-platform/m4/product/process-observer.c'), '-o', detailsExecutable]); report.processObserver.binarySha256 = await hashFile(detailsExecutable);
+    storageDiagnostics = await createStorageDiagnostics(run, redact); report.storageDiagnosticsHelper = storageDiagnostics.helper;
     const { build: bundleFixture } = await import(pathToFileURL(join(desktopRoot, 'node_modules/esbuild/lib/main.js'))), fixtureSource = join(desktopRoot, 'tests/fixtures/networkServers.ts'), bundle = join(run, 'network-servers.cjs');
     await bundleFixture({ entryPoints: [fixtureSource], outfile: bundle, bundle: true, platform: 'node', format: 'cjs', define: { 'import.meta.url': JSON.stringify(pathToFileURL(fixtureSource).href) }, logLevel: 'warning' });
     const { proxyFixture } = (await import(pathToFileURL(bundle))).default;
