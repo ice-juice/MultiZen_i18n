@@ -13,7 +13,7 @@ import {
   realpath,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve, dirname, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -23,6 +23,7 @@ import { WebSocketServer } from "ws";
 import { xrayAppPeer, within } from "./fixtures/xray-app-peers.mjs";
 import { inspectProduct, copyVerifiedEngines, sealOwnedEngineCache, firefoxPolicyDirectory, hashFile, captureProductCores, waitProductCoresStopped,
   captureApplicationProcesses, waitApplicationProcessesStopped, terminateApplicationProcesses, inspectProcess } from "../../../scripts/xray-cross-platform/m4/product/support.mjs";
+import { createBrowserIdentityObserver } from "../../../scripts/xray-cross-platform/m4/product/browser-identity.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const { values } = parseArgs({ strict: true, options: { executable: { type: "string" }, output: { type: "string" },
@@ -63,6 +64,7 @@ const peerRecords = [], credentialValues = ["fixture-pass"];
 const browserProcesses = [];
 let app;
 let applicationActors = [];
+let browserIdentityObserver;
 let page;
 let stage = "prepare";
 const errors = [];
@@ -122,10 +124,13 @@ async function api(fn, arg) {
   return page.evaluate(fn, arg);
 }
 async function verifyApplicationIsolation() {
-  const paths = await app.evaluate(({ app }) => ({ userData: app.getPath("userData"), sessionData: app.getPath("sessionData") }));
+  const paths = await app.evaluate(({ app }) => ({ userData: app.getPath("userData"), sessionData: app.getPath("sessionData"), executable: process.execPath }));
   const expected = await realpath(data);
   assert.equal(await realpath(paths.userData), expected, "Product ignored isolated userData");
   assert.equal(await realpath(paths.sessionData), expected, "Product sessionData escaped the isolated run");
+  const actualExecutable = await realpath(paths.executable);
+  assert.equal(actualExecutable, candidate.executable, "Product executed an unexpected candidate path");
+  report.applicationExecutable = relative(resolve(root, "../.."), actualExecutable).split(sep).join("/");
   report.isolation = { userDataVerified: true, sessionDataVerified: true, userProfilesReused: false };
 }
 function beginPageShutdown(phase) {
@@ -144,20 +149,27 @@ function mcpValue(response) {
   }
   return {};
 }
-async function rememberBrowser(launched, engine) {
-  assert.ok(Number.isInteger(launched.pid) && launched.pid > 1);
-  const observed = await inspectProcess(candidate.runtime.assets, launched.pid);
+async function rememberBrowser(launched, engine, osIdentity) {
+  const pid = osIdentity?.pid ?? launched.pid;
+  assert.ok(Number.isInteger(pid) && pid > 1);
+  const observed = await inspectProcess(candidate.runtime.assets, pid, osIdentity?.start);
   assert.ok(observed.start && ["same-running", "different"].includes(observed.status), "Browser main identity unavailable");
-  if (!browserProcesses.some(value => value.pid === launched.pid && value.start === observed.start)) {
+  if (osIdentity) assert.equal(observed.status, "same-running", "Observed browser identity changed");
+  if (!browserProcesses.some(value => value.pid === pid && value.start === observed.start)) {
     const endpoint = launched.cdpEndpoint ? new URL(launched.cdpEndpoint) : undefined;
     if (endpoint) assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(endpoint.hostname));
-    browserProcesses.push({ kind: "browser-main", engine, profileId: launched.id, pid: launched.pid, start: observed.start,
+    browserProcesses.push({ kind: "browser-main", engine, profileId: launched.id, ...osIdentity, pid, start: observed.start,
       controlPort: endpoint ? Number(endpoint.port) : null });
   }
   return launched;
 }
 async function launchProfile(id, engine) {
-  return await rememberBrowser(await api(value => window.multizen.profiles.launch(value), id), engine);
+  const parent = applicationActors.find(value => value.kind === "product-main");
+  const before = engine === "camoufox" ? await browserIdentityObserver.snapshot(parent) : undefined;
+  const launched = await api(value => window.multizen.profiles.launch(value), id);
+  const observed = engine === "camoufox" && launched.pid === 0
+    ? await browserIdentityObserver.afterLaunch(parent, before, launched.pid) : undefined;
+  return await rememberBrowser(launched, engine, observed);
 }
 async function waitMcpText(client, id, expected, phase) {
   const started = Date.now(), end = started + 20000;
@@ -188,6 +200,8 @@ try {
     "resources/xray/XrayHost.cs", "src/main/AppNetwork.ts",
   ].map(async name => [name, await hashFile(join(root, name))])));
   report.sourceSha256.productHarnessSupport = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/support.mjs"));
+  report.sourceSha256.browserIdentity = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/browser-identity.mjs"));
+  report.sourceSha256.processObserver = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/process-observer.c"));
   console.log("Preparing isolated browser engine copies...");
   const engineSource = reuseId ? resolve(root, "release/network-acceptance/runs", reuseId, "userData") : resolve(values["engines-directory"]);
   report.engines = await copyVerifiedEngines(engineSource, data);
@@ -201,6 +215,8 @@ try {
     JSON.stringify({ policies: { Certificates: { Install: [caPath] }, DisableAppUpdate: true } }),
   );
   await sealOwnedEngineCache(data, { verified: true, source: "copied-owned-cache", sourceReceiptSha256: report.engines.sourceReceiptSha256 });
+  browserIdentityObserver = await createBrowserIdentityObserver({ candidate, data, stage: run });
+  report.browserIdentity = browserIdentityObserver.evidence;
   const portProbe = tcpServer();
   await new Promise((resolve) => portProbe.listen(0, "127.0.0.1", resolve));
   const mcpPort = portProbe.address().port;

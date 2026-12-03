@@ -1,4 +1,4 @@
-name: Xray unpacked product validation
+name: Xray product and macOS installation validation
 
 on:
   push:
@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   product:
-    name: UNPACKED_PRODUCT ${{ matrix.platform }}
+    name: PRODUCT ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -71,11 +71,15 @@ jobs:
           test "$(cat "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/yarn-version.log")" = '4.5.0'
       - name: Install locked build tools without changing native ABIs
         run: corepack yarn install --immutable --mode=skip-build
-      - name: Regress native rebuild isolation against the actual rebuild library
+      - name: Regress build isolation and product verification boundaries
         run: |
           mkdir -p apps/desktop/release
           node --test apps/desktop/scripts/xray/tests/native-isolation.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/native-isolation-tests.log"
-      - name: Build and validate the same unpacked product
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/test-runner-environment.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/runner-environment-tests.log"
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/test_installation.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/installation-unit-tests.log"
+      - name: Build and validate the same product and Mac installation archives
+        env:
+          XRAY_ENGINE_GITHUB_TOKEN: ${{ github.token }}
         run: '"$PRODUCT_PYTHON" scripts/xray-cross-platform/m4/run-product-ci.py validate'
       - name: Upload reports and selected screenshots only
         if: ${{ !cancelled() }}
