@@ -24,6 +24,8 @@ PROOFS = importlib.util.module_from_spec(PROOF_SPEC)
 PROOF_SPEC.loader.exec_module(PROOFS)
 BUDGET_SPEC = importlib.util.spec_from_file_location('m5_session_time_envelopes', BASE.parent / 'installation/budgets.py')
 BUDGET = importlib.util.module_from_spec(BUDGET_SPEC); BUDGET_SPEC.loader.exec_module(BUDGET)
+M6_SPEC = importlib.util.spec_from_file_location('m6_same_session_extension', ROOT / 'scripts/xray-cross-platform/m6/compatibility/linux/roundtrip-ci.py')
+M6 = importlib.util.module_from_spec(M6_SPEC); M6_SPEC.loader.exec_module(M6)
 
 
 def need(value, code):
@@ -36,9 +38,9 @@ def digest(path):
 
 
 def session_environment(parent, directory):
-    allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'XRAY_M5_APPIMAGE_MODE',
+    allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'XRAY_M5_APPIMAGE_MODE', 'XRAY_M6_LINUX_ROUNDTRIP',
                'GITHUB_ACTIONS', 'GITHUB_WORKSPACE', 'GITHUB_SHA', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT',
-               'GITHUB_SERVER_URL', 'RUNNER_OS', 'RUNNER_ARCH', 'RUNNER_ENVIRONMENT', 'PRODUCT_PHASE', 'PRODUCT_PLATFORM', 'PRODUCT_MACHINE',
+               'GITHUB_SERVER_URL', 'GITHUB_JOB', 'GITHUB_REPOSITORY', 'RUNNER_TEMP', 'RUNNER_OS', 'RUNNER_ARCH', 'RUNNER_ENVIRONMENT', 'PRODUCT_PHASE', 'PRODUCT_PLATFORM', 'PRODUCT_MACHINE',
                'YARN_ENABLE_SCRIPTS', 'YARN_ENABLE_GLOBAL_CACHE', 'PYTHONDONTWRITEBYTECODE']
     environment = {name: parent[name] for name in allowed if name in parent}
     environment.update({'XDG_DATA_HOME': str(directory / 'data'), 'XDG_CONFIG_HOME': str(directory / 'config'),
@@ -79,7 +81,7 @@ def main(argv=None):
     parser.add_argument('--appimage-mode', choices=('smoke', 'dual-browser'), default=BUDGET.mode(os.environ))
     parser.add_argument('--in-session', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    budget = BUDGET.limits(args.appimage_mode)
+    budget = M6.session_budget(BUDGET.limits(args.appimage_mode))
     if args.timeout is None: args.timeout = budget['sessionSeconds']
     # A pipe carries the optional scoped GitHub engine token through desktop
     # launchers without exposing it in their environment, argv or keyring logs.
