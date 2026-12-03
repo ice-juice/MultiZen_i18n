@@ -19,18 +19,19 @@ root = Path(__file__).resolve().parent
 receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
 run_id, commit = receipt['runId'], receipt['sourceCommit']
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product')
+assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
 rows, seen = [], set()
 evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
                   'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs',
-                  'm5-product': 'm5/product-ci-runs'}.get(phase, phase + '/ci-runs')
+                  'm5-product': 'm5/product-ci-runs', 'm6-baseline': 'm6/baseline-ci-runs'}.get(phase, phase + '/ci-runs')
 destination = root / 'evidence' / evidence_group / str(run_id)
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
+    assert phase != 'm6-baseline' or platform == 'win32-x64'
     assert re.fullmatch('[0-9a-f]{64}', expected)
     seen.add(platform)
     prefix = {'m5-environment': 'xray-linux-environment', 'm5-product': 'xray-m5-unpacked'}.get(phase, f'xray-{phase}')
@@ -131,6 +132,12 @@ for artifact in receipt['artifacts']:
         capability = report('capabilities.json')
         row['environment'] = {**capability['native'], 'sourceSha256': capability.get('sourceSha256')}
         row['m5Environment'] = {key: capability.get(key) for key in ('scope', 'sourceUnchanged', 'usernsRoute', 'canonicalCheckpoint', 'blockers', 'productAcceptance', 'm5Enabled')}
+    if phase == 'm6-baseline':
+        row['m6Baseline'] = {'baselineSourceCommit': gate.get('baselineSourceCommit'),
+                             'compatibilityResult': gate.get('compatibilityResult', 'NOT_EXECUTED'),
+                             'candidateB': gate.get('candidateB'),
+                             'baselinePackage': gate.get('baselinePackage'),
+                             'scope': 'Genuine old application preparation only; no A/B/A compatibility, installer upgrade or release acceptance'}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)

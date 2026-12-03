@@ -1,17 +1,17 @@
 # Windows 档案解压与 Unicode 路径
 
-CI `47053421327` 首先暴露 GNU tar 的盘符误判：工作流的 Bash PATH 优先选择 GNU tar，把 `D:` 视作远端主机。固定使用 `SystemRoot/System32/tar.exe` 后，CI `47057278265` 的英文 Windows runner 又暴露系统 tar 的 ANSI argv：中文 archive 参数变为 `??`。本地中文 ACP 的成功不能覆盖此差异。
+CI `47053421327` 暴露 Git Bash GNU tar 把 `D:` 视作远端主机；固定系统 tar 后，`47057278265` 暴露英文 Windows 的 ANSI argv。Node 文件句柄 stdin 与 Unicode cwd 解决外部路径后，`47078653445` / `47086368096` 继续证明系统 tar 不能可靠解析内部 Unicode ZIP / PAX TGZ 名称。最终方案不依赖系统 tar、PATH、ACP 或 locale。
 
-CI `47078653445` 进一步证明 Windows tar 在英文系统读取 ZIP 内部 UTF-8 文件名时仍可能报“Archive entry has empty or unreadable filename”。这与外部路径无关；当时循环的 ZIP 首项失败，TGZ 尚未执行，不能据此推断 TGZ 的 PAX 路径也失败。
+Windows ZIP 使用已有生产依赖 `yauzl 3.4.0` 的公开 reader API；TGZ 新增精确固定的 `tar 7.5.24`，仅使用公开 `Parser` 解析标准 gzip、tar 与 PAX。两者共用 Node `pipeline` 写入，等待文件流关闭后才返回。没有自制档案解析器。选择 tar 7.5.24 是因为它支持 Node >=18，且已在 Electron 33.4.11 内嵌 Node 20.18.3 实际加载与提取；最新 tar 8.1.0 要求 Node >=22，不能仅凭构建 Node 22 成功就使用它。tar 7.5.24 于 2026-11-26 发布，npm integrity 为 `sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==`。
 
-当前生产实现区分格式：Windows ZIP 使用已有生产依赖 `extract-zip`（yauzl 解析 UTF-8 名称，Node Unicode 文件 API 写入），不产生子进程。TGZ 保留真实 Windows 系统 tar：Node 只读打开 archive，将文件句柄继承为 stdin；解压目录经 `CreateProcessW` 的 cwd 参数传入。TGZ 参数严格只有 ASCII 的 `-xzf -`，不包含盘符或中文路径。没有新增依赖、修改 locale、转码档案或使用 PATH 中的 tar。
+路径在创建目录前校验，拒绝穿越、绝对路径、Windows ADS/保留名称、符号链接、硬链接与特殊文件；输出使用独占创建，既有目录必须是真实目录。ZIP 等待每个 pipeline 与 archive close；中央目录解析失败也等待所拥有文件描述符的 close 回调。TGZ 由库解析，由本模块跟踪所有输出 pipeline 和 mkdir，在取消时中止输入并等待已开始的操作。没有依赖 tar Unpack 的错误 close 时序。输入大小与修改时间前后复核只声明元数据检查，不冒充内容 hash；下载流程原有 SHA-256 校验继续负责制品完整性。
 
-此前没有采用普通 stdin 管道的原因来自本地真实小档案诊断：同一系统 bsdtar `3.7.7`，ZIP 通过 Python/Node pipe 输入均以 `tar.exe: (null)` 失败，而只读文件句柄 stdin 在中文本机成功；tar.gz 两种输入均成功。现在 ZIP 已转由真实 ZIP reader 完成，TGZ 继续保留文件句柄通路；不能把当时本地 ZIP 成功当作英文系统兼容证明。
+五分钟 watchdog 保持引用，使卡住的 Promise 不会造成测试/工具悄悄以 0 退出。超时先取消已有 IO，五秒仍无法确认清理则返回 `cleanupConfirmed=false`，保留目标 lease。`ChromiumBootstrap.installVersion` 在下载/删除 partial 之前检查该 lease；未确认结束的操作不会被下一次重试覆盖。错误路径必须满足已创建输出流与已关闭输出流计数相同，且已关闭元数据句柄，才能报告清理已确认。
 
-TGZ 提取器限制执行时间，保留有界 stderr 和文件/流/子进程错误，只能终止本次 spawn 返回的进程。成功要求退出码 0。ZIP 完整等待库自身 Promise；它没有可取消接口，因此不使用会提前返回、留下写入任务的独立超时竞赛。ZIP 若在 entry 开始后出错，保守返回 `cleanupConfirmed=false`，bootstrap 保留 partial，不把可能尚未结束的写入当作已清理；尚未开始任何 entry 的格式错误与缺失输入另行区分。两种成功路径都复核输入大小与修改时间；该检查不冒充内容 hash。既有生产下载官方 SHA-256 校验仍先于提取执行。
+保留 `extract-zip/yauzl: 3.4.0` 定向 resolution 有真实剩余调用点：`CamoufoxBootstrap.ts` 的 ZIP 安装，以及 `ChromiumBootstrap.ts` 的 Linux ZIP fallback。`extract-zip 2.0.1` 私有 `yauzl 2.10.0` 的 destroy 不发 close，原始 64 KiB 输出冲突诊断会一直等待；仅在隔离诊断进程换为已有 yauzl 3.4.0 后，真实 API 正常拒绝并关闭。`evidence/zip-close-regression.json` 是依赖更新前的真实证据；`zip-stream-close-probe.mjs` 现在检查确切版本，拒绝在已更新树中把现代版本伪称旧版本或覆盖历史报告。没有全局覆盖其它 yauzl 消费者。
 
-CI `47065343804` 在 fixture 生成阶段遇到 Windows 系统 tar 写 ZIP 时的 native access violation（3221225477），当时尚未执行有效档案的提取。为避免生成器依赖被测原生工具，`tiny-archive-fixtures.mjs` 现在只用 Node 标准库生成确定性 ZIP（UTF-8 名称、deflate、CRC-32、中央目录）和 PAX UTF-8 tar.gz 小档案；不再调用 tar 的创建功能，也没有新增依赖。
+Yarn 4.5.0 用 `install --mode=update-lockfile` 更新锁，再以 `YARN_ENABLE_SCRIPTS=0`、`install --mode=skip-build` 更新依赖。保护证据在 `.runtime/dependency-tools/install-a72d94e3-11f3-4812-a561-8c2956cc91f8/workspace-native-guard.json`：36 个 native 文件前后不变，`changed: []`。`tar`、`yauzl` 均在主进程构建和引擎准备工具中显式 external，在 electron-builder extraMetadata 中列为生产依赖。
 
-`windows-archive.test.mjs` 先由 Node 将 archive 重命名到中文空格路径，再执行真实 `extract-zip` 与真实系统 tar 两条生产路径，均保留内部中文文件名。污染 PATH 下逐字节比较原 archive 前后内容及输出文件；另验证损坏档案、缺失输入和 entry 开始后的输出冲突。证据 `product/evidence/windows-system-tar.json` 保留文件名以兼容采集位置，成功状态改为 `PASS_WINDOWS_ARCHIVE_EXTRACTION`，明确 ZIP 无子进程、TGZ 有受控子进程，同时绑定生成器源码 hash、声明 tar 创建调用次数为 0。没有跳过 TGZ 的真实原生提取，英文系统结果仍由下一轮 CI 决定。
+`windows-archive.test.mjs` 使用确定性的 Node ZIP-deflate/PAX-TGZ 小制品，保持内部/外部中文与空格，不使用系统 tar 创建 fixture。18 项测试包括依赖图、两格式逐字节成功验证、损坏/缺失输入、64 KiB 输出冲突、穿越/绝对路径/ADS、ZIP 符号链接和 TGZ 符号/硬链接拒绝；每个错误用例在相同输出目录立即真实重试。每项开始/完成均输出独立诊断，另有 20 秒测试进程 watchdog。
 
-本地通过代表此机制在当前系统 tar 上可用；英文 Windows runner 的完整验证必须以修复后 CI 为准。当前未在本机下载浏览器包、启动 MultiZen 或安装产品，也没有改变系统 locale/ACP。
+本地 Node 22.23.5 和私有 Electron 33.4.11 的 `ELECTRON_RUN_AS_NODE=1` / Node 20.18.3 各通过 18/18。两份报告为 `evidence/windows-archive-node22.json` 与 `evidence/windows-archive-node20.json`；兼容采集文件名仍为 `windows-system-tar.json`，但其内容明确两格式均无子进程。验证没有下载浏览器、启动 GUI/MultiZen、安装产品或修改系统 locale。英文 Windows runner 与完整产品集成仍须以后续 CI 为准。

@@ -91,7 +91,68 @@ def verify_argv(raw):
     need(not any(item.decode('utf-8', errors='strict').split('=', 1)[0] in FORBIDDEN_SWITCHES for item in arguments), 'BROWSER_SANDBOX_DISABLED')
 
 
-def verify_receipts(source, copied, source_sha, target, relative, chrome_sha, helper_sha):
+def chromium_entries(receipt):
+    all_entries = {item['path']: item for item in receipt['files']}
+    need(len(all_entries) == len(receipt['files']), 'DUPLICATE_ENGINE_RECEIPT_ENTRY')
+    entries = {}
+    for name, item in all_entries.items():
+        need(isinstance(name, str), 'ENGINE_RECEIPT_PATH_INVALID')
+        path = PurePosixPath(name)
+        need(path.as_posix() == name and not path.is_absolute()
+             and '..' not in path.parts and '\\' not in name and ':' not in name, 'ENGINE_RECEIPT_PATH_INVALID')
+        if path.parts[:2] == ('chromium', 'cloakbrowser'):
+            need(item['type'] in ('file', 'link'), 'ENGINE_RECEIPT_TYPE_INVALID')
+            entries[name] = item
+    need(entries, 'CHROMIUM_RECEIPT_INVENTORY_EMPTY')
+    return entries
+
+
+def inventory_sha(entries):
+    return sha(json.dumps([entries[name] for name in sorted(entries)], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode())
+
+
+def helper_asset_contract(source, copied, relative):
+    original, copy = chromium_entries(source), chromium_entries(copied)
+    need(original == copy, 'SOURCE_COPY_CHROMIUM_RECEIPT_MISMATCH')
+    expected = (PurePosixPath(relative).parent / 'chrome-sandbox').as_posix()
+    # Never interpret an alternate or additional helper name as absence.
+    aliases = [name for name in original if any('sandbox' in part.casefold() for part in PurePosixPath(name).parts[2:])]
+    need(not aliases or aliases == [expected], 'UNEXPECTED_CHROMIUM_HELPER_LAYOUT')
+    if aliases: need(original[expected]['type'] == 'file', 'CHROMIUM_HELPER_MUST_BE_REGULAR')
+    return {'kind': 'shipped' if aliases else 'not-distributed', 'expectedRelative': expected,
+            'inventorySha256': inventory_sha(original), 'inventoryEntries': len(original)}
+
+
+def verify_chromium_tree(root, receipt, note=None):
+    """Verify the complete sealed Chromium subtree, including proven absences."""
+    root = Path(root); directory = root / 'chromium/cloakbrowser'
+    expected = chromium_entries(receipt)
+    need(directory.is_dir() and directory.resolve(strict=True) == directory and not directory.is_symlink(), 'REAL_CHROMIUM_CACHE_REQUIRED')
+    actual = {}
+    for parent, folders, files in os.walk(directory, followlinks=False):
+        for name in [*folders, *files]:
+            path = Path(parent) / name; relative = path.relative_to(root).as_posix()
+            if note: note(path)
+            if any('sandbox' in part.casefold() for part in PurePosixPath(relative).parts[2:]):
+                need(relative in expected, 'UNDECLARED_CHROMIUM_HELPER_PATH')
+            observed = path.lstat()
+            if stat.S_ISLNK(observed.st_mode):
+                target = os.readlink(path)
+                need(not Path(target).is_absolute() and path.resolve(strict=True).is_relative_to(directory), 'CHROMIUM_LINK_ESCAPES_INVENTORY')
+                actual[relative] = {'path': relative, 'type': 'link', 'target': target}
+            elif stat.S_ISREG(observed.st_mode):
+                value = hashlib.sha256()
+                with path.open('rb') as stream:
+                    for block in iter(lambda: stream.read(1024 * 1024), b''): value.update(block)
+                actual[relative] = {'path': relative, 'type': 'file', 'sha256': value.hexdigest()}
+            else: need(stat.S_ISDIR(observed.st_mode), 'CHROMIUM_SPECIAL_FILE_REJECTED')
+    changed = sorted(name for name in set(actual) | set(expected) if actual.get(name) != expected.get(name))
+    if changed and note: note(root / changed[0])
+    need(not changed, 'CHROMIUM_CACHE_INVENTORY_MISMATCH')
+    return {'sha256': inventory_sha(actual), 'entries': len(actual), 'complete': True}
+
+
+def verify_receipts(source, copied, source_sha, target, relative, chrome_sha, helper_sha, helper_contract=None):
     for receipt in (source, copied):
         need(receipt['schemaVersion'] == 1 and receipt['task'] == 'xray-cross-platform' and receipt['platformKey'] == target
              and receipt['verification'] == 'owned-file-inventory-sha256', 'ENGINE_RECEIPT_IDENTITY_MISMATCH')
@@ -104,10 +165,18 @@ def verify_receipts(source, copied, source_sha, target, relative, chrome_sha, he
     need(engine['status'] == 'ready' and re.fullmatch(r'[0-9]+(?:\.[0-9]+){2,5}', engine['version'])
          and engine['binaryRelative'] == relative and engine['binarySha256'] == chrome_sha
          and path.parts[:2] == ('chromium', 'cloakbrowser') and engine['version'] in path.parts and path.name == 'chrome', 'EXACT_ENGINE_VERSION_AND_HASH_REQUIRED')
+    contract = helper_asset_contract(source, copied, relative)
+    if helper_sha is None:
+        need(contract['kind'] == 'not-distributed' and helper_contract == contract, 'EXPLICIT_UPSTREAM_HELPER_ABSENCE_REQUIRED')
+        release = engine.get('publicRelease', {})
+        need(release.get('distribution') == 'public-github-archive' and re.fullmatch('[0-9a-f]{64}', release.get('archiveSha256', '')), 'VERIFIED_PUBLIC_ARCHIVE_REQUIRED_FOR_ABSENCE')
+    else:
+        need(contract['kind'] == 'shipped', 'DECLARED_HELPER_ASSET_REQUIRED')
     for receipt in (source, copied):
         entries = {item['path']: item for item in receipt['files']}
         need(len(entries) == len(receipt['files']), 'DUPLICATE_ENGINE_RECEIPT_ENTRY')
-        for name, expected in [(relative, chrome_sha), ((path.parent / 'chrome-sandbox').as_posix(), helper_sha)]:
+        selected = [(relative, chrome_sha)] + ([(contract['expectedRelative'], helper_sha)] if helper_sha is not None else [])
+        for name, expected in selected:
             need(entries[name]['type'] == 'file' and entries[name]['sha256'] == expected, 'RECEIPT_BROWSER_OR_HELPER_HASH_MISMATCH')
 
 
@@ -246,17 +315,36 @@ class NativeOps:
         source_cache = Path(self.request['sourceCache'])
         need(source_cache.is_relative_to(self.root / 'scripts/xray-cross-platform') and source_cache.resolve(strict=True) == source_cache, 'TASK_SOURCE_CACHE_REQUIRED')
         source_receipt, copied_receipt = source_cache / 'engine-cache.json', self.data / 'engine-cache.json'
+        source = json.loads(read_bounded(source_receipt, 8 * 1024 * 1024))
+        copied = json.loads(read_bounded(copied_receipt, 8 * 1024 * 1024))
+        relative = self.chrome.relative_to(self.data).as_posix()
+        contract = helper_asset_contract(source, copied, relative)
+        need(self.request['helperContract'] == contract, 'HELPER_ASSET_CONTRACT_CHANGED')
         helper = self.chrome.parent / 'chrome-sandbox'
-        need(len(self.request['files']) == 4 and {item['path'] for item in self.request['files']} == {str(self.chrome), str(helper), str(source_receipt), str(copied_receipt)}, 'EXACT_CHECKPOINT_INPUT_SET_REQUIRED')
+        expected_files = {str(self.chrome), str(source_receipt), str(copied_receipt)}
+        if contract['kind'] == 'shipped': expected_files.add(str(helper))
+        need(len(self.request['files']) == len(expected_files) and {item['path'] for item in self.request['files']} == expected_files, 'EXACT_CHECKPOINT_INPUT_SET_REQUIRED')
         for item in self.request['files']:
             path = Path(item['path']); need(path.is_relative_to(self.root) and path.resolve(strict=True) == path, 'BOUND_FILE_OUTSIDE_CHECKOUT')
             need(file_identity(path) == item['identity'], 'BOUND_RECEIPT_OR_BROWSER_CHANGED')
             need(item['identity']['uid'] in (0, self.request['requestingUid']) and not (item['identity']['mode'] & 0o022), 'BOUND_FILE_OWNER_OR_MODE_INVALID')
         need(any(item['path'] == str(self.chrome) for item in self.request['files']), 'COPIED_CHROME_IDENTITY_MISSING')
         identities = {item['path']: item['identity'] for item in self.request['files']}
-        verify_receipts(json.loads(read_bounded(source_receipt, 8 * 1024 * 1024)), json.loads(read_bounded(copied_receipt, 8 * 1024 * 1024)),
-                        identities[str(source_receipt)]['sha256'], self.request['target'], self.chrome.relative_to(self.data).as_posix(),
-                        identities[str(self.chrome)]['sha256'], identities[str(helper)]['sha256'])
+        verify_receipts(source, copied, identities[str(source_receipt)]['sha256'], self.request['target'], relative,
+                        identities[str(self.chrome)]['sha256'], identities[str(helper)]['sha256'] if contract['kind'] == 'shipped' else None,
+                        contract if contract['kind'] == 'not-distributed' else None)
+        for tree, receipt in ((source_cache, source), (self.data, copied)):
+            observed_inventory = verify_chromium_tree(tree, receipt)
+            need(observed_inventory['sha256'] == contract['inventorySha256'] and observed_inventory['entries'] == contract['inventoryEntries'], 'BOUND_CHROMIUM_INVENTORY_CHANGED')
+        preflight_path = Path(self.request['preflight'])
+        need(preflight_path.is_relative_to(self.root / 'scripts/xray-cross-platform/evidence/m5')
+             and preflight_path.resolve(strict=True) == preflight_path, 'BOUND_PREFLIGHT_SCOPE_REQUIRED')
+        need(file_identity(preflight_path)['sha256'] == self.request['preflightSha256'], 'BOUND_PREFLIGHT_CHANGED')
+        preflight = json.loads(read_bounded(preflight_path, 1024 * 1024))
+        need(preflight['status'] == 'PASS_LINUX_SANDBOX_PREFLIGHT' and preflight['engineStrategy'] == 'scoped-apparmor'
+             and preflight['usernsRoute'] == 'apparmor-restricted' and preflight['platformKey'] == self.request['target']
+             and preflight['sourceCommit'] == self.request['sourceCommit'] and preflight['runId'] == self.request['runId']
+             and preflight['runAttempt'] == self.request['runAttempt'], 'SAME_RUN_SCOPED_PREFLIGHT_REQUIRED')
         with self.chrome.open('rb') as stream: header = stream.read(64)
         need(header[:6] == b'\x7fELF\x02\x01' and int.from_bytes(header[18:20], 'little') == (62 if self.request['target'] == 'linux-x64' else 183), 'COPIED_CHROME_ELF_MISMATCH')
         release = dict(line.split('=', 1) for line in read_text('/etc/os-release').splitlines() if '=' in line)

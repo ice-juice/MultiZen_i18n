@@ -12,7 +12,7 @@
 2. `prepare` 运行当轮只读 capabilities 与 sandbox preflight。x64 以新 namespace inode、UID/GID 单用户映射及退出证据证明 `unshare --user --map-root-user` 可用；ARM64 只接受同 run/commit 的 scoped AppArmor 前提。
 3. M0 私有 Electron 33.4.11 / ABI 130 SQLite **只准备一次**，配置该官方 helper 为 root:root 4755，生成 `prepared-runtime.json`。工具链、source、lock、binary/SQLite/helper 摘要和身份在 validate 前重新核验，复用入口不重新执行 npm 或覆盖已配置 helper。
 4. `session` 创建一套任务专用 Xvfb、D-Bus、XDG keyring。HOME 保持原义；随机临时 keyring 密码只经 stdin。先执行真实 safeStorage 非 `basic_text` 往返与 ABI SQLite 查询，再在同会话运行完整共享 validator。GitHub 引擎 token 只经 stdin 到内部 validator，并由共享边界仅交给 fresh engine 下载子进程。
-5. 实际 unpacked 包及每份负向 package 副本各自验证并配置精确官方 Electron helper。每轮 browser engine copy + seal 后，独立配置 Chromium helper；按当前 preflight 选择真实 userns 或 canonical AppArmor lease。浏览器退出后才释放本轮 profile。
+5. 实际 unpacked 包及每份负向 package 副本仍必须验证并配置精确官方 Electron helper 为 root:root 4755。每轮 browser engine copy + seal 后完整核对 Chromium 源/副本清单：声明分发 helper 时要求实际存在、摘要相同并配置精确 helper；官方原版清单及两份实物树明确均未分发时，仅输出 `VERIFIED_CHROMIUM_USERNS_INPUTS`（不配置 SUID，`sandboxRuntimeVerified=false`），绑定同 run 的实际 userns preflight。x64 仍需真实 namespace 实证，ARM64 必须先获得准确 canonical AppArmor lease 后才能 launch，再验证主进程 attach 与内容进程沙箱。不会用外来 Electron helper 替代 CloakBrowser；声明后丢失、额外 helper/别名、清单差异或来源未验证均拒绝。浏览器退出后才释放本轮 profile，完整门禁还会再次核对原版 Chromium 树与清单。
 6. 在真实已保存 PID/start 上观察主进程 argv、实际 executable inode/SHA 和内核状态。内容进程通过有界枚举该进程树的所有线程 `task/*/children` 找到，并复核 PPID/UID/启动身份。两个引擎都要求实际内容进程 Seccomp filter 与 NoNewPrivs；Chromium 还要求内容进程 user/pid namespace 与 broker 分离。Firefox namespace 状态如实记录，不把未观察到的分离声称为已通过。
 
 既有应用 UI `BrowserWindow.webPreferences.sandbox=false` 保留并显式记录；它不是这里接受的 engine content sandbox 证据。测试不得给应用主进程或浏览器注入 `--no-sandbox`、禁用沙箱环境变量或 `basic_text` 退化，任一失败不能获得完整通过。
