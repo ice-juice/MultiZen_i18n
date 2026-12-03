@@ -6,12 +6,17 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import sys
 
 BASE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('release_evidence_aggregator', BASE / 'aggregate.py')
 A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
 spec = importlib.util.spec_from_file_location('release_complete_native_fixtures', BASE / 'test_installer.py')
 N = importlib.util.module_from_spec(spec); spec.loader.exec_module(N)
+if 'release_synthetic_mac_fixture' not in sys.modules:
+    spec = importlib.util.spec_from_file_location('release_synthetic_mac_fixture', BASE / 'mac_test_fixture.py')
+    module = importlib.util.module_from_spec(spec); sys.modules[spec.name] = module; spec.loader.exec_module(module)
+M = sys.modules['release_synthetic_mac_fixture']
 
 
 class ReleaseEvidence(unittest.TestCase):
@@ -25,7 +30,7 @@ class ReleaseEvidence(unittest.TestCase):
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='multizen-release-contract-'); self.root = Path(self.temp.name).resolve()
-        names = {*N.I.REQUIRED_SOURCES, N.I.U.CHECKER, 'apps/desktop/package.json', 'yarn.lock',
+        names = {*N.I.REQUIRED_SOURCES, *M.source_names(), N.I.U.CHECKER, 'apps/desktop/package.json', 'yarn.lock',
                  'apps/desktop/scripts/test-network-app.mjs', '.github/workflows/xray-product.yml', '.github/workflows/xray-linux-product.yml',
                  *('scripts/xray-cross-platform/m6/release/' + name for name in A.IMPLEMENTATION_FILES)}
         repository = BASE.parents[3]
@@ -167,7 +172,24 @@ class ReleaseEvidence(unittest.TestCase):
                 proof['gateReport'] = self.put(key + '/roundtrip-gate.json', gate)
                 self.complete_linux_disabled_fixture(receipt)
             self.complete_release_proofs(receipt, source)
+            if key.startswith('darwin-'): self.complete_mac_keychain_fixture(receipt)
             self.manifest['targets'][key] = self.put(key + '/receipt.json', receipt)
+
+    def complete_mac_keychain_fixture(self, receipt):
+        """Use one independently validated original graph for both Mac scenarios."""
+        key = receipt['platformKey']
+        context = {'sourceCommit': receipt['candidate']['sourceCommit'], 'platformKey': key,
+                   'runId': receipt['run']['id'], 'runAttempt': receipt['run']['attempt']}
+        proof = M.materialize(self.root, key + '/mac-keychain', context=context,
+                              subject=receipt['subject'], source_map=self.native_source_map)
+        receipt['macKeychain'] = proof
+        roundtrip = receipt['requirements']['data-roundtrip']
+        roundtrip['rawReport'] = copy.deepcopy(proof['business']['roundtrip']['rawReport'])
+        roundtrip['gateReport'] = copy.deepcopy(roundtrip['rawReport'])
+        disabled = receipt['requirements']['platform-disabled']
+        disabled['rawReport'] = copy.deepcopy(proof['business']['disabled']['rawReport'])
+        disabled['gateReport'] = copy.deepcopy(proof['business']['disabled']['gateReport'])
+        disabled['preparationReport'] = copy.deepcopy(proof['admissionReports']['d'])
 
     def complete_release_proofs(self, receipt, source):
         """Reuse the complete updater/manual fixtures, including original hash edges."""
@@ -292,6 +314,28 @@ class ReleaseEvidence(unittest.TestCase):
         report = self.report(); self.assertTrue(report['fiveTargetCandidateReady'], report)
         self.assertFalse(report['minimumOsValidationComplete']); self.assertFalse(report['publicationAuthorized'])
         self.assertEqual(report['minimumMacOS']['target'], '13'); self.assertEqual(len(report['platforms']), 5)
+
+    def test_mac_requirements_share_the_complete_original_preprovisioned_proof(self):
+        for key in ('darwin-x64', 'darwin-arm64'):
+            target = self.target(key); proof = target['macKeychain']
+            self.assertEqual(target['requirements']['data-roundtrip']['rawReport'], proof['business']['roundtrip']['rawReport'])
+            self.assertEqual(target['requirements']['platform-disabled']['rawReport'], proof['business']['disabled']['rawReport'])
+            for name in ('data-roundtrip', 'platform-disabled'):
+                with self.subTest(platform=key, requirement=name):
+                    result = A.validate_requirement(self.root, name, target['requirements'][name], target,
+                        A.CONTRACT['targets'][key], {row['role']: row['sha256'] for row in target['artifacts']}, self.read(self.source))
+                    qualification = result['qualification']
+                    self.assertEqual(qualification['status'], 'PASS_PREPROVISIONED_MAC_BUSINESS_CLOSURE')
+                    self.assertEqual(qualification['gateReportSha256'], proof['gateReport']['sha256'])
+                    self.assertEqual(qualification['stageCounts'], {'roundtrip': 4, 'disabled': 3})
+                    self.assertEqual(qualification['auditCounts'], {'roundtrip': 10, 'disabled': 8})
+                    self.assertTrue(qualification['recoveryVerified'])
+                    for field in ('applicationFirstSystemItemCreateCovered', 'existingLoginItemUpgradeCovered', 'developerIdNoPromptCovered'):
+                        self.assertFalse(qualification[field])
+
+    def test_mac_plain_compatibility_pass_cannot_replace_the_shared_keychain_proof(self):
+        target = self.target('darwin-arm64'); target.pop('macKeychain'); self.save_target(target)
+        self.assert_blocked('macKeychain')
 
     def test_missing_packaged_updater_evidence_blocks_every_platform(self):
         for key in A.CONTRACT['targets']:
