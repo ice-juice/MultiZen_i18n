@@ -1,0 +1,31 @@
+# Reviewable snippet only; root integrates after the existing Windows A/B/A artifact upload.
+# Uses the existing job's native tools, M4 B admission and pre-install M6 source freeze.
+# No token, extra checkout, installation, publication or job-budget change.
+- name: Check Windows declared disabled-policy boundaries
+  if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs test
+- name: Build complete D from exact B with the declared policy difference
+  if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs prepare
+- name: Run real Windows B D B policy and credential continuity
+  if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs run
+- name: Verify Windows disabled-policy runtime gate
+  if: ${{ matrix.platform == 'win32-x64' && !cancelled() }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs gate
+- name: Select bounded Windows disabled-policy evidence
+  id: m6_windows_disabled_evidence
+  if: ${{ matrix.platform == 'win32-x64' && !cancelled() }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs collect
+- name: Upload Windows disabled-policy reports only
+  if: ${{ matrix.platform == 'win32-x64' && !cancelled() && steps.m6_windows_disabled_evidence.outcome == 'success' }}
+  uses: actions/upload-artifact@v4
+  with:
+    name: xray-m6-disabled-win32-x64-${{ github.run_attempt }}
+    path: |
+      scripts/xray-cross-platform/m6/compatibility/.runtime/disabled-upload/**/*.json
+      scripts/xray-cross-platform/m6/compatibility/.runtime/disabled-upload/**/*.log
+      scripts/xray-cross-platform/m6/compatibility/.runtime/disabled-upload/**/*.patch
+    include-hidden-files: true
+    if-no-files-found: error
+    retention-days: 14
