@@ -35,12 +35,9 @@ for (const entry of await readdir(linkRoot)) {
   links.push({ name: entry, target: resolve(linkRoot, await readlink(path)) });
 }
 try {
-  await run('scripts/prepare-xray.mjs', []);
-  await run('node_modules/electron-vite/bin/electron-vite.js', ['build']);
-  await run('scripts/strip-workspace-symlinks.cjs', []);
-  await run('node_modules/electron-builder/cli.js', ['--config', buildConfig, '--win', '--x64', '--dir', '--publish', 'never']);
+  await run('scripts/xray/entry.mjs', ['package', '--target', 'win32-x64', '--config', buildConfig, '--output', buildOutput, '--dir', '--publish', 'never']);
   for (const arch of targets) {
-    await run('node_modules/electron-builder/cli.js', ['--config', `packaging/windows/${arch}.json`, '--win', '--x64', '--prepackaged', `${buildOutput}/win-unpacked`, '--publish', 'never']);
+    await run('scripts/xray/entry.mjs', ['repackage', '--target', 'win32-x64', '--config', `packaging/windows/${arch}.json`, '--prepackaged', `${buildOutput}/win-unpacked`, '--publish', 'never']);
   }
   const manifest = { version: JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version, createdAt: new Date().toISOString(), payloadArchitecture: 'x64', unpacked: `${buildOutput}/win-unpacked`, installers: [] };
   for (const arch of targets) {

@@ -20,7 +20,48 @@ macOS必须在原生系统对**实际包目录中已经签完的**core和host调
 
 `verify` 核对runtime契约、文件真实路径/权限、格式、摘要和完整包内白名单。仅 `--allow-legacy-windows` 且win32-x64且v2清单不存在时才读取旧manifest/host-integrity；存在但损坏的v2绝不回退。构建侧verify限定本工作区目录；安装应用由主进程 `XrayAssetVerifier` 读取应用资源目录。
 
-该工具不自行升级Node/编译器、不发布、不改系统代理、不修复安装目录。旧的无参数调用将明确失败，统一开发/打包入口需要由集成任务迁移；本M1工具通过不等于现有所有发布命令均已验收。
+该工具不自行升级Node/编译器、不发布、不改系统代理、不修复安装目录。旧的无参数调用仍明确失败。统一开发/打包入口已接入下面的流程；脚本接入不等于所有平台的产品验收已通过。
+
+## 开发与统一打包入口
+
+从项目根目录可直接准备原生运行资源：
+
+```text
+node apps/desktop/scripts/prepare-xray.mjs runtime --target win32-x64 --stage apps/desktop/release/xray-staging/dev-001/win32-x64 --offline
+```
+
+`runtime` 先执行M1准备，再编译当前目标的真实宿主；macOS对这份stage里的core/host执行ad-hoc签名，最后生成schema2运行清单并核验精确文件集合。返回`VERIFIED_RUNTIME`才可用于运行。可显式传`--source-commit`；不传时记录当前Git HEAD。`--offline`要求缓存已存在且重新核验成功。
+
+桌面`dev`和`preview`脚本已通过`entry.mjs`运行。它们为当前原生平台新建stage，完成上述流程，再只向electron-vite子进程传`MULTIZEN_XRAY_PREPARED_DIRECTORY`。主进程只在开发模式读取并校验此路径；发行应用固定读取自身resources。原有环境值不能替代本次准备目录。
+
+```text
+yarn workspace @multizen/desktop dev
+yarn workspace @multizen/desktop build:win
+yarn workspace @multizen/desktop build:mac:arm64
+yarn workspace @multizen/desktop build:mac:x64
+yarn workspace @multizen/desktop build:linux
+yarn workspace @multizen/desktop build:linux:arm64
+```
+
+命名的架构入口传明确目标；`build`或`build:mac`里的`native`是显式选择当前架构，Mac别名还检查运行OS必须是macOS。跨目标会拒绝，不能仅准备另一个平台的文件后声称完成原生打包。默认`--publish never`；已有`:publish`入口保留显式发布语义，验证任务不调用它们。
+
+普通打包先构建应用，再将out、去除workspace依赖的package.json和依赖树复制到本次任务的独立appDir。electron-builder的常规原生模块重建作用于该副本，原workspace的`.node`文件集合和摘要在前后比较。`--skip-build`仅用于已准备好的隔离appDir，拒绝workspace目录、残留workspace依赖或`@multizen`目录，供现有独立automation打包流程复用。
+
+`beforePack`按builder实际platform/arch核对入口目标，新建Xray stage，替换旧资源规则为当前目标的两个可执行文件、`manifest.runtime.json`、LICENSE、NOTICE.txt。Windows/Linux在复制前生成清单，复制后再次核验。全部产物使用新的任务输出目录，`package-receipt.json`保留在stage外层，不混入发行资源。
+
+macOS使用固定builder25.1.8的custom `mac.sign`：先最终签Xray两文件，委托现有Electron签名实现处理其余内层并忽略已签Xray；当签名遍历到最外层app时，通过有界同步finalize生成runtime清单，然后才签封app。签名库的既有entitlements选择继续使用。`afterSign`只读执行摘要与`codesign --verify --deep --strict`检查，报告写在app外。未调用根签名回调、重复回调、清单失败或签后字节变化均拒绝完成。
+
+## 打包验收边界
+
+```text
+node --test apps/desktop/scripts/xray/tests/packaging.test.mjs
+node apps/desktop/scripts/xray/tests/native-packaging-fixture.mjs --target <平台键> --electron-dist <同目标Electron33.4.11目录> --output <项目内报告路径>
+node apps/desktop/scripts/xray/tests/product-package-smoke.mjs --target <平台键> --executable <实际MultiZen可执行文件> --output <项目内报告路径>
+```
+
+原生fixture使用真实electron-builder和Electron验证包内五文件、启动与宿主身份。Mac另复制一份已验证app，只改变runtime清单的一个空白字节：内层摘要仍匹配，而外层严格签名检查必须失败。原始候选保持不变。它证明打包/签名链路，不代表MultiZen业务验收。
+
+实际产品smoke使用全新userData、关闭自动浏览器下载/更新/遥测，执行真实Xray预检并正常退出；不使用用户配置、公共节点或真实凭据。浏览器路由、VLESS协议、安装/卸载、最低OS与Developer ID/公证各有独立验收，不由该smoke替代。
 
 ## 测试
 

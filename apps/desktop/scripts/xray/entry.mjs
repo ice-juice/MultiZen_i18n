@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { DESKTOP_ROOT, PROJECT_ROOT, safePath, sha256, verifyDirectory } from './assets.mjs';
 import { buildFailure, checkedCommand, nativeTarget, prepareRuntime } from './runtime-preparation.mjs';
 import { executeBounded } from './build-support.mjs';
+import { withNativeWorkspaceGuard } from './workspace-native.mjs';
 
 export function entryOptions(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -64,20 +65,20 @@ async function stageApplication(runRoot) {
   return { app, nativeFiles };
 }
 async function nativeWorkspaceSnapshot(rejectLinks = false) {
-  const source = join(DESKTOP_ROOT, 'node_modules'), actual = [];
-  for (const entry of await readdir(source, { recursive: true, withFileTypes: true })) {
-    const path = join(entry.parentPath ?? entry.path, entry.name);
-    if (relative(source, path).split(sep).some(part => ['@multizen', '.bin', '.cache'].includes(part))) continue;
-    if (entry.isSymbolicLink() && rejectLinks) throw buildFailure('XRAY_DEPENDENCY_LINK_UNSUPPORTED');
-    if (!entry.isFile() || !entry.name.endsWith('.node')) continue;
-    actual.push({ path, sha256: sha256(await readFile(path)) });
+  const source = join(DESKTOP_ROOT, 'node_modules'), actual = [], pending = [source];
+  while (pending.length) {
+    const batch = pending.splice(0, 24);
+    await Promise.all(batch.map(async directory => {
+      for (const entry of await readdir(directory, { withFileTypes: true })) {
+        if (['@multizen', '.bin', '.cache'].includes(entry.name)) continue;
+        const path = join(directory, entry.name);
+        if (entry.isSymbolicLink()) { if (rejectLinks) throw buildFailure('XRAY_DEPENDENCY_LINK_UNSUPPORTED'); continue; }
+        if (entry.isDirectory()) pending.push(path);
+        else if (entry.isFile() && entry.name.endsWith('.node')) actual.push({ path, sha256: sha256(await readFile(path)) });
+      }
+    }));
   }
   return actual;
-}
-async function assertNativeWorkspaceUnchanged(expected) {
-  const actual = await nativeWorkspaceSnapshot();
-  const sorted = values => JSON.stringify(values.sort((a, b) => a.path.localeCompare(b.path)));
-  if (sorted(actual) !== sorted(expected)) throw buildFailure('XRAY_WORKSPACE_NATIVE_CHANGED');
 }
 export async function launchDevelopment({ command, prepared, environment, script = join(DESKTOP_ROOT, 'node_modules/electron-vite/bin/electron-vite.js') }) {
   if (!['dev', 'preview'].includes(command) || prepared.status !== 'VERIFIED_RUNTIME') throw buildFailure('XRAY_PACKAGE_PREPARATION_MISSING');
@@ -111,26 +112,28 @@ export async function runEntry(argv) {
   if (!outputPart || isAbsolute(outputPart) || outputPart === '..' || outputPart.startsWith(`..${sep}`)) throw buildFailure('XRAY_PACKAGE_STAGING_REQUIRED');
   await safePath(DESKTOP_ROOT, output, { allowMissing: true });
   await mkdir(runRoot, { recursive: true, mode: 0o700 });
+  const guarded = await withNativeWorkspaceGuard(PROJECT_ROOT, [runRoot, output], runRoot, async () => {
   if (!options['skip-build']) await runNode(join(DESKTOP_ROOT, 'node_modules/electron-vite/bin/electron-vite.js'), ['build'], env);
   const application = options['skip-build'] ? null : await stageApplication(runRoot);
+  if (application) await runNode(join(DESKTOP_ROOT, 'scripts/xray/rebuild-stage.mjs'), ['--app', application.app, '--target', options.target, '--receipt', join(runRoot, 'native-rebuild.json')], env);
   const hook = join(DESKTOP_ROOT, 'scripts/xray/packaging-hooks.mjs');
   const config = join(runRoot, 'builder.json');
-  await writeFile(config, `${JSON.stringify({ extends: base, directories: { output, ...(application ? { app: application.app } : {}) }, beforePack: hook, afterPack: hook, afterSign: hook,
+  await writeFile(config, `${JSON.stringify({ extends: base, npmRebuild: false, nodeGypRebuild: false, directories: { output, ...(application ? { app: application.app } : {}) }, beforePack: hook, afterPack: hook, afterSign: hook,
     ...(options.target.startsWith('darwin-') ? { mac: { sign: hook, identity: '-', hardenedRuntime: false, notarize: false } } : {}) }, null, 2)}\n`, { flag: 'wx' });
   Object.assign(env, { MULTIZEN_XRAY_BUILD_TARGET: options.target, MULTIZEN_XRAY_BUILD_RUN: runId, MULTIZEN_XRAY_PACKAGE_OUTPUT: output,
     MULTIZEN_XRAY_OFFLINE: options.offline ? '1' : '0' });
-  try { await runNode(builder, ['--config', config, platformFlag, archFlag, ...(options.dir ? ['--dir'] : []), '--publish', options.publish], env); }
-  finally {
-    if (application) await assertNativeWorkspaceUnchanged(application.nativeFiles);
-  }
+  await runNode(builder, ['--config', config, platformFlag, archFlag, ...(options.dir ? ['--dir'] : []), '--publish', options.publish], env);
   const receipt = JSON.parse(await readFile(join(stage, 'package-receipt.json'), 'utf8'));
   if (receipt.status !== 'VERIFIED_PACKAGE_RESOURCES' || receipt.platformKey !== options.target) throw buildFailure('XRAY_PACKAGE_VERIFICATION_MISSING');
   const actual = resolve(PROJECT_ROOT, receipt.resourceDirectory);
   await safePath(PROJECT_ROOT, actual); await verifyDirectory(actual, options.target);
   if (options.target.startsWith('darwin-')) await checkedCommand('/usr/bin/codesign', ['--verify', '--deep', '--strict', resolve(actual, '../../..')],
     { env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }, timeout: 30000 });
+  return application;
+  });
+  const application = guarded.result;
   await writeFile(join(runRoot, 'entry-receipt.json'), `${JSON.stringify({ status: 'PASS_PACKAGE_ENTRY', target: options.target, isolatedApp: application ? relative(PROJECT_ROOT, application.app).split(sep).join('/') : 'caller-supplied-validated-stage',
-    workspaceNativeFilesUnchanged: application?.nativeFiles.map(file => ({ path: relative(PROJECT_ROOT, file.path).split(sep).join('/'), sha256: file.sha256 })) ?? [], publish: options.publish }, null, 2)}\n`, { flag: 'wx' });
+    nativeRebuild: application ? 'native-rebuild.json' : 'caller-prepared', workspaceNativeGuard: 'workspace-native-guard.json', workspaceNativeFilesCompared: guarded.count, publish: options.publish }, null, 2)}\n`, { flag: 'wx' });
   console.log(JSON.stringify({ status: 'PASS_PACKAGE_RESOURCES', target: options.target, output: relative(PROJECT_ROOT, output).split(sep).join('/'),
     receipt: relative(PROJECT_ROOT, join(stage, 'package-receipt.json')).split(sep).join('/'), publish: options.publish,
     scope: 'Native packaged resources and signature verification; product runtime acceptance is separate' }));

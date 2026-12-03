@@ -1,0 +1,512 @@
+"""UNPACKED_PRODUCT only: actual application and browsers, never installer/release approval."""
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import platform
+import plistlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[3]
+DESKTOP = ROOT / 'apps/desktop'
+M0 = ROOT / 'scripts/xray-cross-platform/m0/platform-acceptance'
+M4 = ROOT / 'scripts/xray-cross-platform/m4'
+KEY = os.environ.get('PRODUCT_PLATFORM', '')
+TARGETS = {'darwin-arm64': ('Darwin', 'arm64'), 'win32-x64': ('Windows', 'AMD64')}
+MAC = KEY.startswith('darwin-')
+NODE = shutil.which('node')
+RUN = 'product-ci-' + os.environ.get('GITHUB_RUN_ID', 'local') + '-' + os.environ.get('GITHUB_RUN_ATTEMPT', '1')
+TASK = M4 / '.runtime' / RUN / KEY
+OUTPUT = DESKTOP / 'release/xray-product-ci' / RUN / KEY
+OUT = ROOT / 'scripts/xray-cross-platform/evidence/m4/product-ci' / KEY
+ELECTRON_MODULE = M0 / '.runtime/ci-electron-33.4.11/node_modules/electron'
+SQLITE_MODULE = ELECTRON_MODULE.parent / 'better-sqlite3'
+ENGINES = TASK / 'engines'
+COMMANDS, PHASES = [], []
+APP_SOURCES = ['scripts/test-network-app.mjs', 'scripts/fixtures/xray-app-peers.mjs',
+               'src/main/xray/VlessRuntimeService.ts', 'src/main/xray/XrayProcessAdapter.ts',
+               'src/main/xray/config.ts', 'resources/xray/host-posix/main.c', 'resources/xray/XrayHost.cs', 'src/main/AppNetwork.ts']
+COMPONENT_NAMES = {'real_safe_storage_sqlite_and_schema2_runtime', 'streamed_body_retains_original_lease_while_new_requests_switch',
+                   'real_chromium_download_redirect_range_and_sha256', 'aborted_body_releases_its_lease',
+                   'real_updater_metadata_and_fixed_github_probe_use_xray', 'failed_camoufox_and_file_write_release_all_body_leases',
+                   'stopped_selected_instance_fails_closed'}
+COMMON_CHECK = 'real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback'
+ORDINARY_NAMES = {
+    COMMON_CHECK, 'real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback',
+    'real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding',
+    'two real environments share one enabled Xray port; active use blocks stop; closing one retains the instance',
+    'real CloakBrowser renders a page served only through VLESS A -> authenticated SOCKS5 B',
+    'application proxy change preserves the live browser route and separates running/saved geo results',
+    'real Camoufox renders through the new route; MCP observes the result and returns credential-free proxy records',
+    'closing one browser does not interrupt the other environment proxy bridge',
+    'Chromium refuses after A stops; Camoufox refuses after B stops; reachable origin receives zero bypass traffic',
+    'zero consumers keep shared instances enabled; full application restart restores enabled intent with fresh generations',
+    *[engine + ': HTTP, HTTPS, WS, WSS and loopback targets traverse the chain (isolated certificate trust/exception)' for engine in ('cloakbrowser', 'camoufox')],
+    *[engine + ': ' + mode + ' mode renders HTTP, HTTPS, WS and WSS through the expected route' for engine in ('cloakbrowser', 'camoufox') for mode in ('direct', 'profile', 'app', 'xray')],
+    *[engine + ': concurrent stop/relaunch leaves the new route ready and usable' for engine in ('cloakbrowser', 'camoufox')],
+}
+SHARED_NAMES = {COMMON_CHECK,
+    *['instance ' + str(index) + ': real ' + engine + ' uses its own exit ' + label for index in (1, 2, 3) for engine, label in [('Chromium', 'ONE'), ('Camoufox', 'TWO')]],
+    'three owned Xray ports serve six simultaneous real browser environments; each shared instance reaches two distinct authenticated exits and blocks restart',
+    'closing one real environment preserves all five peers; closing all six leaves three enabled instances with zero consumers',
+}
+SMOKE_NAMES = {'exact packaged schema2 resources verified', 'actual application encrypted storage and local preflight pass', 'normal application close exits successfully'}
+
+
+def need(value, message):
+    if not value:
+        raise AssertionError(message)
+
+
+def digest(path):
+    value = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            value.update(block)
+    return value.hexdigest()
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
+def portable(value):
+    if isinstance(value, str):
+        return value.replace(json.dumps(str(ROOT))[1:-1], '<repo>').replace(str(ROOT), '<repo>').replace(ROOT.as_posix(), '<repo>')
+    if isinstance(value, list):
+        return [portable(item) for item in value]
+    if isinstance(value, dict):
+        return {key: portable(item) for key, item in value.items()}
+    return value
+
+
+def write(name, value):
+    path = OUT / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(portable(value), indent=2) + '\n', encoding='utf-8')
+
+
+def sources():
+    names = {'.github/workflows/xray-product.yml', 'scripts/xray-cross-platform/m4/run-product-ci.py',
+             'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py', 'scripts/xray-cross-platform/m0/asset-lock.json',
+             'package.json', 'yarn.lock', '.yarnrc.yml', 'tsconfig.base.json', 'apps/desktop/package.json',
+             'apps/desktop/electron-builder.yml', 'apps/desktop/electron.vite.config.ts'}
+    for directory in [DESKTOP / 'src', DESKTOP / 'scripts', DESKTOP / 'resources', DESKTOP / 'tests/fixtures', ROOT / 'packages', M4 / 'product']:
+        for path in directory.rglob('*'):
+            if (path.is_file() and not any(part in ('node_modules', '.runtime', 'dist', 'evidence') for part in path.relative_to(directory).parts)
+                and path.suffix in ('.ts', '.tsx', '.mts', '.mjs', '.cjs', '.js', '.jsx', '.json', '.c', '.h', '.css', '.html', '.pem', '.yml', '.yaml', '.txt', '.svg')):
+                names.add(path.relative_to(ROOT).as_posix())
+    return {name: digest(ROOT / name) for name in sorted(names)}
+
+
+def identity():
+    need(KEY in TARGETS and NODE, 'Unsupported native product target')
+    system, machine = TARGETS[KEY]
+    need(platform.system() == system and platform.machine() == machine and os.environ.get('PRODUCT_MACHINE') == machine, 'Native OS/CPU differs')
+    value = json.loads(subprocess.check_output([NODE, '-p', 'JSON.stringify({version:process.version,platform:process.platform,arch:process.arch,abi:process.versions.modules})']))
+    need(value == {'version': 'v22.23.5', 'platform': KEY.split('-')[0], 'arch': KEY.split('-')[1], 'abi': '127'}, 'Build Node identity differs')
+    return value
+
+
+def record():
+    need(KEY in TARGETS, 'Unsupported target')
+    OUT.mkdir(parents=True, exist_ok=False)
+    node = identity()
+    commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    need(commit == os.environ['GITHUB_SHA'] and read(ROOT / 'package.json')['packageManager'] == 'yarn@4.5.0', 'Checkout or toolchain differs')
+    write('environment.json', {'status': 'PASS_NATIVE_IDENTITY', 'platformKey': KEY, 'node': node,
+          'system': platform.system(), 'machine': platform.machine(), 'osRelease': platform.release(),
+          'sourceCommit': commit, 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+          'sourceSha256': sources(), 'scope': 'UNPACKED_PRODUCT, not DMG/NSIS installation or full M4 completion'})
+
+
+def run(name, argv, timeout=300):
+    started, log = time.monotonic(), OUT / (name + '.log')
+    row = {'name': name, 'passed': False}
+    env = dict(os.environ)
+    for key in ('ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'NODE_OPTIONS', 'MULTIZEN_XRAY_PREPARED_DIRECTORY'):
+        env.pop(key, None)
+    need(env.get('NODE_TLS_REJECT_UNAUTHORIZED') != '0', 'TLS rejection cannot be disabled')
+    try:
+        with log.open('wb') as stream:
+            flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
+            child = subprocess.Popen([str(item) for item in argv], cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT,
+                                     creationflags=flags, start_new_session=os.name != 'nt')
+            try:
+                code = child.wait(timeout=timeout)
+                row.update(exitCode=code, passed=code == 0)
+            except subprocess.TimeoutExpired:
+                row.update(timedOut=True, ownedTreeTerminationRequested=True)
+                if os.name == 'nt':
+                    subprocess.run(['taskkill', '/PID', str(child.pid), '/T', '/F'], capture_output=True, timeout=15, check=False)
+                else:
+                    os.killpg(child.pid, signal.SIGKILL)
+                child.wait(timeout=15)
+    except Exception as error:
+        row['errorType'] = type(error).__name__
+    finally:
+        if log.exists():
+            data = log.read_bytes(); row['logTruncated'] = len(data) > 2_000_000
+            log.write_text(portable(data[-2_000_000:].decode('utf-8', errors='replace')), encoding='utf-8')
+        row['durationSeconds'] = round(time.monotonic() - started, 3)
+        COMMANDS.append(row); write('commands.json', COMMANDS); print(json.dumps(row), flush=True)
+    return row['passed']
+
+
+def owned(value, allowed=ROOT):
+    need(isinstance(value, str) and value and '\\' not in value and ':' not in value, 'Expected portable owned path')
+    path = PurePosixPath(value)
+    need(not path.is_absolute() and '..' not in path.parts, 'Path escapes project')
+    actual = (ROOT / value).resolve(strict=True)
+    need(actual.is_relative_to(allowed.resolve()) and actual != allowed.resolve(), 'Path escapes owned scope')
+    return actual
+
+
+def peers_stopped(peers, count):
+    need(len(peers) == count and all(peer['role'] == 'test-peer-direct-core' and peer['stopped'] is True
+         and peer['credentialInArgvOrEnv'] is False and peer['credentialInOutput'] is False for peer in peers), 'Test peer cleanup/credential boundary failed')
+
+
+def cleanup_gate(value, minimum, ports=False):
+    need(value['confirmed'] is True and len(value['roles']) >= minimum, 'Owned cleanup confirmation missing')
+    for role in value['roles']:
+        need(type(role['pid']) is int and role['pid'] > 1 and isinstance(role['start'], str)
+             and re.fullmatch(r'[1-9][0-9]*', role['start']), 'Saved actor identity missing')
+        need(role['observation']['pid'] == role['pid'] and role['observation']['status'] in ('missing', 'different', 'same-stopped'), 'Owned actor still running or unknown')
+        if ports:
+            need(type(role['port']) is int and 0 < role['port'] < 65536 and role['portBindable'] is True, 'Owned port not released')
+
+
+def page_error_gate(report):
+    need(report['pageErrors'] == [], 'Runtime page errors occurred')
+    for error in report['teardownPageErrors']:
+        need(error['phase'] in ('restart', 'final') and isinstance(error['at'], str)
+             and re.fullmatch(r"Error invoking remote method '[^']+': Error: Application is shutting down", error['message']), 'Non-teardown error was suppressed')
+
+
+def browser_gate(report, shared):
+    browsers, cleanup = report['browserProcesses'], report['browserCleanup']
+    need(len(browsers) >= (6 if shared else 2) and {item['engine'] for item in browsers} == {'cloakbrowser', 'camoufox'}, 'Both real browser main identities were not captured')
+    identities = {(item['pid'], item['start']) for item in browsers}
+    need(len(identities) == len(browsers) and all(item['kind'] == 'browser-main' for item in browsers), 'Browser identity records are duplicated or ambiguous')
+    cleanup_gate(cleanup, len(browsers))
+    need(cleanup['descendantsIndividuallyInspected'] is False
+         and {(item['pid'], item['start']) for item in cleanup['roles']} == identities, 'Browser main cleanup scope differs')
+    originals = {(item['pid'], item['start']): item for item in browsers}
+    for role in cleanup['roles']:
+        original = originals[(role['pid'], role['start'])]
+        need(role['profileId'] == original['profileId'] and role['engine'] == original['engine'] and role['port'] == original['controlPort'], 'Browser cleanup identity or endpoint differs')
+        if original['controlPort'] is not None:
+            need(type(original['controlPort']) is int and 0 < original['controlPort'] < 65536 and role['portBindable'] is True, 'Published browser control port remains occupied')
+    readiness = report['domReadiness']
+    need(bool(readiness) and all(item['ready'] is True and item['attempts'] >= 1 and item['last']['extractError'] is False
+         and item['last']['textLength'] > 0 for item in readiness), 'Actual browser body readiness was not established')
+    if shared:
+        need(len({item['profileId'] for item in browsers}) == 6, 'Shared matrix did not launch six real profiles')
+        for profile in {item['profileId'] for item in browsers}:
+            observed = [item['expected'] for item in readiness if item['profileId'] == profile]
+            need(any(value.startswith('EXIT_') for value in observed) and any(value.startswith('WS_') for value in observed), 'Shared profile lacks real HTTP/WS body evidence')
+
+
+def app_report_gate(report, candidate, frozen, engine_receipt, shared=False):
+    expected = SHARED_NAMES if shared else ORDINARY_NAMES
+    need(report['result'] == 'PASS' and report['platformKey'] == KEY and report['packaged'] is True, 'Actual product matrix did not pass')
+    need(len(report['checks']) == (9 if shared else 22) and set(report['checks']) == expected, 'Product matrix cases missing or duplicated')
+    page_error_gate(report)
+    need(report['cleanupErrors'] == [] and not report.get('error'), 'Runtime cleanup error')
+    for field in ('platformKey', 'executableSha256', 'appAsarSha256', 'runtimeManifestSha256', 'coreSha256', 'hostSha256', 'runtimeVersion', 'entryProtocol', 'hostProtocolVersion'):
+        need(report['candidate'][field] == candidate[field], 'Product candidate binding differs: ' + field)
+    expected_sources = {name: frozen['apps/desktop/' + name] for name in APP_SOURCES}
+    expected_sources['productHarnessSupport'] = frozen['scripts/xray-cross-platform/m4/product/support.mjs']
+    need(report['sourceSha256'] == expected_sources, 'Product harness source binding differs')
+    need(report['isolation'] == {'userDataVerified': True, 'sessionDataVerified': True, 'userProfilesReused': False}, 'Product data isolation not verified')
+    engines = report['engines']
+    need(engines['sourceReceiptSha256'] == candidate['engineReceiptSha256'] and engines['verifiedEntries'] == len(engine_receipt['files'])
+         and engines['verification'] == 'owned-file-inventory-sha256' and engines['provenance'] == engine_receipt['provenance'], 'Engine candidate differs')
+    peers_stopped(report['fixtureProcesses'], 3 if shared else 2)
+    browser_gate(report, shared)
+    cleanup_gate(report['applicationCleanup'], 1)
+    cleanup_gate(report['productCleanup'], 3 if shared else 2, ports=True)
+    need(any(role['kind'] == 'product-main' for role in report['applicationCleanup']['roles']), 'Actual main process cleanup not observed')
+    if shared:
+        states = report['sharedInstances']
+        need(len(states) == 3 and len({state['port'] for state in states}) == 3 and len({state['pid'] for state in states}) == 3
+             and all(state['environmentCount'] == 2 for state in states), 'Three-instance six-browser evidence incomplete')
+    else:
+        cleanup_gate(report['restartApplicationCleanup'], 1); cleanup_gate(report['restartCleanup'], 2, ports=True)
+        fault = report['failClosed']
+        need(fault['reachableOriginConfirmed'] is True and fault['baselineHits'] == 1 and len(fault['observations']) == 2
+             and {item['engine'] for item in fault['observations']} == {'cloakbrowser', 'camoufox'}, 'Fail-closed counter/engine control incomplete')
+        for item in fault['observations']:
+            need(item['originHitsAfterClose'] == 0 and (item['navigationError'] is True or item['snapshot']['explicitNetworkError'] is True
+                 or item['snapshot']['firefoxErrorDocument'] is True), 'Fault bypass or missing structured navigation failure')
+
+
+def component_gate(report, candidate, frozen, private):
+    need(report['status'] == 'PASS_ELECTRON_XRAY_COMPONENT' and report['platformKey'] == KEY and report['fixture'] == 'xray-network-electron.ts'
+         and report['exit']['code'] == 0 and report['ownedActorsStopped'] is True and report['cleanupErrors'] == [], 'Private Electron component did not cleanly pass')
+    need(report['electronSha256'] == private['electronSha256'] and report['sqliteNativeSha256'] == private['sqliteSha256'] and report['sqliteVersion'] == '11.10.0', 'Private Electron/SQLite binding differs')
+    expected_sources = {'wrapper': 'apps/desktop/scripts/test-network-store-electron.mjs', 'fixture': 'apps/desktop/scripts/fixtures/xray-network-electron.ts',
+                        'runtime': 'apps/desktop/src/main/xray/VlessRuntimeService.ts', 'appNetwork': 'apps/desktop/src/main/AppNetwork.ts'}
+    need(report['sourceSha256'] == {key: frozen[path] for key, path in expected_sources.items()}, 'Component source binding differs')
+    runtime = report['runtime']
+    need(runtime == {'manifestSha256': candidate['runtimeManifestSha256'], 'coreSha256': candidate['coreSha256'], 'hostSha256': candidate['hostSha256'],
+         'entryProtocol': candidate['entryProtocol'], 'version': candidate['runtimeVersion']}, 'Component used another Xray package')
+    component = report['component']
+    need(component['result'] == 'PASS' and component['platformKey'] == KEY and component['electron'] == '33.4.11'
+         and len(component['checks']) == 7 and {check['name'] for check in component['checks']} == COMPONENT_NAMES
+         and all(check['passed'] is True for check in component['checks']) and component['cleanupErrors'] == [], 'Component cases incomplete')
+    need(component['safeStorage']['available'] is True and component['safeStorage']['roundTrip'] is True
+         and component['safeStorage']['backend'] != 'basic_text', 'Real protected storage unavailable')
+    need(component['sqlite']['nativeAbi'] is True and component['sqlite']['queryPassed'] is True and component['sqlite']['electronAbi'] == '130', 'Actual Electron SQLite ABI/query missing')
+    peers_stopped(component['fixtureProcesses'], 2)
+    clients = component['productionProcesses']
+    need(len(clients) == 2 and all(client['stopped'] is True and client['cleanupConfirmed'] is True for client in clients), 'Component owned clients remain')
+    need(component['updater']['downloadAttempted'] is False and component['updater']['installationAttempted'] is False, 'Component attempted update installation')
+
+
+def hashes(files):
+    return {name: digest(path) for name, path in files.items()}
+
+
+def locate_product():
+    summaries = []
+    for line in (OUT / 'build-product.log').read_text(encoding='utf-8').splitlines():
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict) and value.get('status') == 'PASS_PACKAGE_RESOURCES':
+            summaries.append(value)
+    need(len(summaries) == 1 and summaries[0]['target'] == KEY and summaries[0]['publish'] == 'never', 'No unique verified product package receipt')
+    summary = summaries[0]
+    receipt_path = owned(summary['receipt'], DESKTOP / 'release/xray-staging')
+    receipt = read(receipt_path)
+    resources = owned(receipt['resourceDirectory'], OUTPUT)
+    manifest = read(resources / 'manifest.runtime.json')
+    if MAC:
+        app = resources.parents[2]
+        metadata = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+        name = metadata['CFBundleExecutable']
+        need(isinstance(name, str) and name and '/' not in name and '\\' not in name and name not in ('.', '..'), 'Invalid product executable')
+        executable = app / 'Contents/MacOS' / name
+    else:
+        name = read(DESKTOP / 'package.json')['productName']
+        need(re.fullmatch(r'[A-Za-z0-9 ._-]+', name), 'Invalid product name')
+        executable = resources.parent.parent / (name + '.exe')
+    core_name, host_name = ('xray', 'xray-host') if MAC else ('xray.exe', 'XrayHost.exe')
+    files = {'executableSha256': executable, 'appAsarSha256': resources.parent / 'app.asar',
+             'runtimeManifestSha256': resources / 'manifest.runtime.json', 'coreSha256': resources / core_name,
+             'hostSha256': resources / host_name,
+             'packagedSqliteSha256': resources.parent / 'app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node'}
+    need(all(path.is_file() and not path.is_symlink() for path in files.values()), 'A required product file is missing or redirected')
+    candidate = {**hashes(files), 'platformKey': KEY, 'sourceCommit': os.environ['GITHUB_SHA'],
+                 'runtimeVersion': manifest['version'], 'entryProtocol': manifest['entryProtocol'],
+                 'hostProtocolVersion': manifest['host']['protocolVersion'], 'executable': executable.relative_to(ROOT).as_posix(),
+                 'resourceDirectory': resources.relative_to(ROOT).as_posix(), 'packageReceipt': summary['receipt'],
+                 'scope': 'Exact unpacked application; no installer, upgrade, rollback or minimum-OS acceptance'}
+    write('candidate.json', candidate)
+    stage = receipt_path.parent
+    for path in [receipt_path, stage / 'prepare-receipt.json', stage / 'source-manifest.json', stage / 'host-build/host-build-receipt.json',
+                 stage.parent / 'entry-receipt.json', stage.parent / 'native-rebuild.json', stage.parent / 'workspace-native-guard.json',
+                 stage.parent / 'workspace-native-before.json', stage.parent / 'workspace-native-after.json', resources / 'manifest.runtime.json']:
+        if path.is_file():
+            write('package/' + path.name, read(path))
+    return candidate, files, stage, resources
+
+
+def package_gate(candidate, files, stage, resources, frozen):
+    need(hashes(files) == {name: candidate[name] for name in files}, 'Product files changed after packaging')
+    manifest, package, prepare = read(resources / 'manifest.runtime.json'), read(stage / 'package-receipt.json'), read(stage / 'prepare-receipt.json')
+    lock = read(ROOT / 'scripts/xray-cross-platform/m0/asset-lock.json')['assets'][KEY]
+    need(manifest['schemaVersion'] == 2 and manifest['platformKey'] == KEY and package['runtime'] == manifest, 'Final product manifest differs')
+    need(manifest['sourceCommit'] == package['sourceCommit'] == prepare['sourceCommit'] == candidate['sourceCommit'] == os.environ['GITHUB_SHA'], 'Package source commit differs')
+    need(package['status'] == 'VERIFIED_PACKAGE_RESOURCES' and prepare['status'] == 'PREPARED' and prepare['target'] == KEY, 'Product packaging did not complete')
+    core_name, host_name = ('xray', 'xray-host') if MAC else ('xray.exe', 'XrayHost.exe')
+    need({path.name for path in resources.iterdir()} == {core_name, host_name, 'manifest.runtime.json', 'LICENSE', 'NOTICE.txt'}, 'Xray package file whitelist differs')
+    need(manifest['core']['sha256'] == candidate['coreSha256'] and manifest['host']['sha256'] == candidate['hostSha256'], 'Final Xray digest differs')
+    need(manifest['core']['upstreamSha256'] == lock['upstreamExecutableSha256'] == digest(stage / 'upstream' / core_name), 'Official core input differs')
+    need(manifest['host']['protocolVersion'] == (2 if MAC else 1) and manifest['entryProtocol'] == ('http' if MAC else 'socks5'), 'Product entry protocol differs')
+    need(manifest['signing']['mode'] == ('ad-hoc' if MAC else 'none'), 'Product signing mode differs')
+    need(manifest['sourceManifestSha256'] == prepare['sourceManifestSha256'] == frozen['apps/desktop/resources/xray/manifest.json'], 'Pinned manifest source differs')
+    need(all(prepare['asset'][field] == lock[field] for field in ('url', 'archiveSha256', 'upstreamExecutableSha256')), 'Pinned asset receipt differs')
+    if MAC:
+        build = read(stage / 'host-build/host-build-receipt.json')
+        need(build['status'] == 'PASS' and build['target'] == KEY and build['sourceFiles']['main.c'] == frozen['apps/desktop/resources/xray/host-posix/main.c']
+             and build['hostSha256'] == digest(stage / 'host-build/xray-host'), 'Mac native host source/build differs')
+        compiler = {'version': build['compiler'], 'sdk': build['sdk'], 'minimumMacOS': build['minimumMacOS']}
+    else:
+        need(prepare['host']['sourceSha256'] == frozen['apps/desktop/resources/xray/XrayHost.cs']
+             and prepare['host']['sha256'] == candidate['hostSha256'] == digest(stage / 'host-build/XrayHost.exe')
+             and candidate['coreSha256'] == lock['upstreamExecutableSha256'], 'Windows native bytes/source differs')
+        csc = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+        description = subprocess.check_output([str(csc), '/help'], stderr=subprocess.STDOUT, timeout=10).decode('utf-8', errors='replace').splitlines()
+        compiler = {'path': 'Microsoft.NET/Framework64/v4.0.30319/csc.exe', 'sha256': digest(csc), 'versionHeader': description[:2]}
+    entry, rebuild, guard = read(stage.parent / 'entry-receipt.json'), read(stage.parent / 'native-rebuild.json'), read(stage.parent / 'workspace-native-guard.json')
+    need(entry['status'] == 'PASS_PACKAGE_ENTRY' and entry['target'] == KEY and entry['publish'] == 'never'
+         and entry['nativeRebuild'] == 'native-rebuild.json' and entry['workspaceNativeGuard'] == 'workspace-native-guard.json', 'Controlled product entry/rebuild missing')
+    app = owned(entry['isolatedApp'], stage.parent)
+    need(app == stage.parent / 'app' and rebuild['buildPath'] == rebuild['projectRootPath'] == entry['isolatedApp'], 'Native rebuild escaped isolated app')
+    need(rebuild['status'] == 'PASS_ISOLATED_ELECTRON_REBUILD' and rebuild['target'] == KEY and rebuild['electronVersion'] == '33.4.11', 'Stage native rebuild failed')
+    need(rebuild['rebuilderVersion'] == read(DESKTOP / 'node_modules/@electron/rebuild/package.json')['version'], 'Native rebuild tool version differs')
+    need(any(module['name'] == 'better-sqlite3' and module['version'] == '11.10.0' for module in rebuild['modules']), 'Expected SQLite version was not rebuilt')
+    need(set(rebuild['onlyModules']) == {module['onlyName'] for module in rebuild['modules']}, 'Rebuild module scope differs')
+    need(any(item['file'].endswith('better-sqlite3/build/Release/better_sqlite3.node') for item in rebuild['nativeFiles']), 'SQLite native rebuild output missing')
+    for item in rebuild['nativeFiles']:
+        need(digest(owned((PurePosixPath(entry['isolatedApp']) / item['file']).as_posix(), app)) == item['sha256'], 'Isolated native rebuild output changed')
+    need(guard['status'] == 'PASS_NATIVE_WORKSPACE_GUARD' and guard['changed'] == [] and guard['beforeCount'] == guard['afterCount'] == entry['workspaceNativeFilesCompared'], 'Production native module guard failed')
+    need(read(stage.parent / 'workspace-native-before.json') == read(stage.parent / 'workspace-native-after.json'), 'Workspace native snapshots differ')
+    write('package/native-inputs.json', {'upstreamCoreSha256': digest(stage / 'upstream' / core_name), 'unsignedHostSha256': digest(stage / 'host-build' / host_name),
+          'finalCoreSha256': candidate['coreSha256'], 'finalHostSha256': candidate['hostSha256'], 'packagedSqliteSha256': candidate['packagedSqliteSha256'],
+          'rebuilderVersion': rebuild['rebuilderVersion'], 'electron': '33.4.11', 'scope': 'Native stage output and final signed package bytes are distinct'})
+    write('toolchain.json', {'buildNode': '22.23.5', 'yarn': '4.5.0', 'electronBuilder': '25.1.8', 'electron': '33.4.11',
+          'requiredElectronAbi': '130', 'sqlite': '11.10.0', 'rebuilder': rebuild['rebuilderVersion'], 'hostCompiler': compiler,
+          'actualAbiEvidence': ['product-smoke.json checks runtime.abi', 'electron-component.json component.sqlite.electronAbi']})
+
+
+def engine_gate(report, receipt, frozen, private):
+    need(report['status'] == 'PASS_OWNED_ENGINE_CACHE_PREPARATION' and report['platformKey'] == KEY and report['electronSha256'] == private['electronSha256'], 'Fresh engine preparation failed')
+    need(receipt['schemaVersion'] == 1 and receipt['task'] == 'xray-cross-platform' and receipt['platformKey'] == KEY
+         and receipt['verification'] == 'owned-file-inventory-sha256', 'Engine receipt identity differs')
+    provenance = receipt['provenance']
+    need(provenance['verified'] is True and provenance['source'] == 'fresh-production-bootstrap-system-route'
+         and provenance['userSettingsRead'] is False and provenance['userProfilesRead'] is False, 'Engine cache reused user state or another route')
+    expected_sources = {'fixture': 'scripts/xray-cross-platform/m4/product/prepare-engines-electron.ts',
+                        'chromiumBootstrap': 'apps/desktop/src/main/ChromiumBootstrap.ts', 'camoufoxBootstrap': 'apps/desktop/src/main/CamoufoxBootstrap.ts'}
+    need(report['sourceSha256'] == provenance['sourceSha256'] == {name: frozen[path] for name, path in expected_sources.items()}, 'Engine bootstrap source differs')
+    need(report['cacheReceiptSha256'] == digest(ENGINES / 'engine-cache.json') and report['entries'] == len(receipt['files']) > 0, 'Engine inventory receipt differs')
+    need(report['engines'] == provenance['engines'] and set(report['engines']) == {'cloakbrowser', 'camoufox'}, 'Both engines were not prepared')
+    for engine in report['engines'].values():
+        binary = owned((ENGINES.relative_to(ROOT) / engine['binaryRelative']).as_posix(), ENGINES)
+        need(engine['status'] == 'ready' and bool(engine['version']) and digest(binary) == engine['binarySha256'], 'Engine executable/version differs')
+    actual = {}
+    for part in ('chromium/cloakbrowser', 'camoufox'):
+        base = ENGINES / part
+        need(base.is_dir() and not base.is_symlink(), 'Engine root missing or redirected')
+        for directory, directories, files in os.walk(base, followlinks=False):
+            for name in [*directories, *files]:
+                path = Path(directory) / name; rel = path.relative_to(ENGINES).as_posix()
+                if path.is_symlink():
+                    target = os.readlink(path)
+                    need(not Path(target).is_absolute() and path.resolve().is_relative_to(base.resolve()), 'Engine link escapes ownership')
+                    actual[rel] = {'path': rel, 'type': 'link', 'target': target}
+                elif path.is_file():
+                    actual[rel] = {'path': rel, 'type': 'file', 'sha256': digest(path)}
+    expected = {item['path']: item for item in receipt['files']}
+    need(len(expected) == len(receipt['files']) and actual == expected, 'Fresh engine inventory changed')
+
+
+def smoke_gate(report, candidate, manifest):
+    need(report['status'] == 'PASS_PACKAGED_MULTIZEN_SMOKE' and report['platformKey'] == KEY and report['executableSha256'] == candidate['executableSha256']
+         and report['runtimeManifest'] == manifest, 'Packaged smoke candidate differs')
+    need(len(report['checks']) == 3 and {item['name'] for item in report['checks']} == SMOKE_NAMES and all(item['passed'] is True for item in report['checks']), 'Packaged smoke cases missing')
+    item = next(item for item in report['checks'] if item['name'] == 'actual application encrypted storage and local preflight pass')
+    need(item['runtime']['packaged'] is True and item['runtime']['electron'] == '33.4.11' and item['runtime']['abi'] == '130'
+         and item['runtime']['platformKey'] == KEY and item['runtime']['userData'] == '<isolated task userData>', 'Actual packaged Electron ABI/isolation differs')
+    need(item['preflight']['platform'] == KEY and all(item['preflight'][field] is True for field in ('integrity', 'loopback', 'storage')), 'Actual application preflight failed')
+
+
+def validate():
+    before = read(OUT / 'environment.json'); need(identity() == before['node'], 'Native identity changed')
+    TASK.mkdir(parents=True, exist_ok=False); OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    ready = run('prepare-private-electron', [sys.executable, M0 / 'prepare-ci-runtime.py', '--with-sqlite', '--node', NODE, '--output', OUT / 'electron-runtime.json'], 900)
+    need(ready, 'Private Electron/SQLite preparation failed')
+    electron_report = read(OUT / 'electron-runtime.json')
+    need(electron_report['result'] == 'PASS' and electron_report['electronVersion'] == '33.4.11'
+         and electron_report['nativeSqlite'] == 'PREPARED_NOT_RUNTIME_VERIFIED', 'Private runtime preparation differs')
+    need(electron_report['buildNode'] == {name: before['node'][name] for name in ('version', 'platform', 'arch')}
+         and [step['stage'] for step in electron_report['stages']] == ['node-identity', 'npm-dependencies', 'electron-download', 'sqlite-electron-rebuild']
+         and all(step['result'] == 'PASS' and step['exitCode'] == 0 for step in electron_report['stages']), 'Private native preparation stages differ')
+    electron = (M0 / electron_report['relativeExecutable']).resolve()
+    need(electron.is_relative_to((ELECTRON_MODULE / 'dist').resolve()) and digest(electron) == electron_report['electronSha256'], 'Private Electron path/digest differs')
+    need((M0 / electron_report['relativeSqliteModule']).resolve() == SQLITE_MODULE.resolve()
+         and read(SQLITE_MODULE / 'package.json')['version'] == '11.10.0', 'Private SQLite module differs')
+    need(digest(ELECTRON_MODULE.parent.parent / 'package-lock.json') == electron_report['lockSha256'], 'Private native dependency lock differs')
+    if electron_report.get('logDirectory'):
+        logs = owned((M0.relative_to(ROOT) / electron_report['logDirectory']).as_posix(), M0 / '.runtime')
+        for path in logs.glob('*.log'):
+            (OUT / ('private-' + path.name)).write_text(portable(path.read_bytes()[-500_000:].decode('utf-8', errors='replace')), encoding='utf-8')
+    private = {'electronSha256': digest(electron), 'sqliteSha256': digest(SQLITE_MODULE / 'build/Release/better_sqlite3.node')}
+    write('private-runtime-inputs.json', private)
+    config = TASK / 'builder.json'
+    config.write_text(json.dumps({'extends': str(DESKTOP / 'electron-builder.yml'), 'electronDist': str(ELECTRON_MODULE / 'dist'), 'electronVersion': '33.4.11', 'publish': None}), encoding='utf-8')
+    built = run('build-product', [NODE, DESKTOP / 'scripts/xray/entry.mjs', 'package', '--target', KEY, '--dir', '--publish', 'never',
+                                 '--output', OUTPUT, '--config', config], 1200)
+    need(built, 'Controlled product build failed')
+    candidate, files, stage, resources = locate_product()
+    initial = hashes(files)
+
+    def phase(name, argv, timeout):
+        pre = hashes(files); need(pre == initial, 'Candidate changed before ' + name)
+        passed = run(name, argv, timeout)
+        post = hashes(files)
+        PHASES.append({'phase': name, 'before': pre, 'after': post, 'unchanged': post == pre == initial})
+        write('phase-bindings.json', PHASES)
+        need(post == initial, 'Candidate changed during ' + name)
+        return passed
+
+    if MAC:
+        phase('verify-product-signature', ['/usr/bin/codesign', '--verify', '--deep', '--strict', resources.parents[2]], 60)
+    phase('product-smoke', [NODE, DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs', '--target', KEY,
+                           '--executable', files['executableSha256'], '--output', OUT / 'product-smoke.json'], 180)
+    phase('electron-xray-component', [NODE, DESKTOP / 'scripts/test-network-store-electron.mjs', '--xray-network', '--electron', electron,
+          '--sqlite-module', SQLITE_MODULE, '--runtime-directory', resources, '--output', OUT / 'electron-component.json'], 240)
+    engines_ready = run('prepare-fresh-engines', [NODE, M4 / 'product/prepare-engines.mjs', '--electron', electron,
+          '--cache-directory', ENGINES, '--output', OUT / 'engines.json'], 960)
+    if engines_ready:
+        receipt = read(ENGINES / 'engine-cache.json'); write('engine-cache.json', receipt)
+        candidate['engineReceiptSha256'] = digest(ENGINES / 'engine-cache.json'); write('candidate.json', candidate)
+        for name, shared in [('product', False), ('shared', True)]:
+            phase(name, [NODE, DESKTOP / 'scripts/test-network-app.mjs', '--executable', files['executableSha256'],
+                  '--output', OUT / name / (name + '.json'), '--xray', '--engines-directory', ENGINES,
+                  *(['--shared-matrix'] if shared else [])], 900)
+    if MAC:
+        phase('verify-product-signature-after', ['/usr/bin/codesign', '--verify', '--deep', '--strict', resources.parents[2]], 60)
+
+    checks = []
+    def gate(name, callback):
+        try: callback(); checks.append({'name': name, 'passed': True})
+        except Exception as error: checks.append({'name': name, 'passed': False, 'errorType': type(error).__name__, 'error': str(error)[:500]})
+    gate('same frozen source and commit', lambda: need(before['sourceSha256'] == sources()
+         and subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip() == before['sourceCommit'] == os.environ['GITHUB_SHA'], 'Candidate source changed'))
+    gate('exact tools and private ABI inputs unchanged', lambda: need((OUT / 'yarn-version.log').read_text(encoding='utf-8').strip() == '4.5.0'
+         and read(DESKTOP / 'node_modules/electron-builder/package.json')['version'] == '25.1.8'
+         and private == {'electronSha256': digest(electron), 'sqliteSha256': digest(SQLITE_MODULE / 'build/Release/better_sqlite3.node')}, 'Toolchain/private runtime changed'))
+    required = {'prepare-private-electron', 'build-product', 'product-smoke', 'electron-xray-component', 'prepare-fresh-engines', 'product', 'shared'}
+    if MAC: required.update({'verify-product-signature', 'verify-product-signature-after'})
+    gate('all bounded phases executed successfully', lambda: need(len(COMMANDS) == len(required) and {row['name'] for row in COMMANDS} == required
+         and all(row['passed'] for row in COMMANDS), 'A required phase failed or was not executed'))
+    bound_phases = required - {'prepare-private-electron', 'build-product', 'prepare-fresh-engines'}
+    gate('same app and resources across every product phase', lambda: need(len(PHASES) == len(bound_phases) and {row['phase'] for row in PHASES} == bound_phases
+         and all(row['unchanged'] is True and row['before'] == row['after'] == initial for row in PHASES), 'Product phase bindings differ'))
+    gate('real isolated build, native module guard and package receipts', lambda: package_gate(candidate, files, stage, resources, before['sourceSha256']))
+    gate('actual product startup, storage, ABI and normal exit', lambda: smoke_gate(read(OUT / 'product-smoke.json'), candidate, read(resources / 'manifest.runtime.json')))
+    gate('private real Electron component and exact package Xray', lambda: component_gate(read(OUT / 'electron-component.json'), candidate, before['sourceSha256'], private))
+    gate('fresh system-route browser engines and immutable inventory', lambda: engine_gate(read(OUT / 'engines.json'), read(ENGINES / 'engine-cache.json'), before['sourceSha256'], private))
+    gate('actual two-engine product routes and fail closed', lambda: app_report_gate(read(OUT / 'product/product.json'), candidate, before['sourceSha256'], read(ENGINES / 'engine-cache.json')))
+    gate('actual three-instance six-browser shared matrix', lambda: app_report_gate(read(OUT / 'shared/shared.json'), candidate, before['sourceSha256'], read(ENGINES / 'engine-cache.json'), shared=True))
+    for path in OUT.rglob('*.json'): write(path.relative_to(OUT), read(path))
+    result = {'status': 'PASS_UNPACKED_PRODUCT' if all(row['passed'] for row in checks) else 'FAIL', 'platformKey': KEY,
+              'sourceCommit': os.environ['GITHUB_SHA'], 'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'], 'checks': checks,
+              'scope': 'UNPACKED_PRODUCT only; M2/M3 and packaging mechanisms retain their independent evidence',
+              'limitations': ['DMG/NSIS installation, upgrade/rollback and minimum OS remain unverified', 'Controlled peers and task-owned engines; no user settings or profiles reused',
+                              'Test certificate trust is confined to disposable fixtures; system TLS and sandbox remain enabled',
+                              'Browser main identities and published control ports are inspected; renderer/GPU descendants rely on production driver lifecycle']}
+    write('gate.json', result); print(json.dumps(result), flush=True)
+    return 0 if result['status'] == 'PASS_UNPACKED_PRODUCT' else 1
+
+
+if __name__ == '__main__':
+    try:
+        if sys.argv[1:] == ['record']: record()
+        elif sys.argv[1:] == ['validate']: raise SystemExit(validate())
+        else: raise ValueError('record or validate required')
+    except Exception as error:
+        failure = {'status': 'FAIL', 'platformKey': KEY, 'errorType': type(error).__name__, 'scope': 'Unpacked product runner did not complete; inspect bounded phase reports'}
+        if OUT.is_dir(): write('runner-failure.json', failure)
+        print(json.dumps(failure), flush=True); raise SystemExit(1)

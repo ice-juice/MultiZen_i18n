@@ -1,0 +1,91 @@
+name: Xray unpacked product validation
+
+on:
+  push:
+    branches: [ci/xray-m0-validation]
+    paths:
+      - '.github/workflows/xray-product.yml'
+      - 'scripts/xray-cross-platform/m4/**'
+      - 'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py'
+      - 'scripts/xray-cross-platform/m0/asset-lock.json'
+      - 'apps/desktop/src/**'
+      - 'apps/desktop/scripts/**'
+      - 'apps/desktop/resources/**'
+      - 'apps/desktop/tests/fixtures/**'
+      - 'apps/desktop/package.json'
+      - 'apps/desktop/electron-builder.yml'
+      - 'apps/desktop/electron.vite.config.ts'
+      - 'packages/**'
+      - 'package.json'
+      - '.yarnrc.yml'
+      - 'yarn.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-product-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  product:
+    name: UNPACKED_PRODUCT ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+            machine: arm64
+          - os: windows-latest
+            platform: win32-x64
+            machine: AMD64
+    defaults:
+      run:
+        shell: bash
+    env:
+      PRODUCT_PLATFORM: ${{ matrix.platform }}
+      PRODUCT_MACHINE: ${{ matrix.machine }}
+      PRODUCT_PYTHON: ${{ matrix.platform == 'win32-x64' && 'python' || 'python3' }}
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Record source and native toolchain before dependency install
+        run: |
+          "$PRODUCT_PYTHON" scripts/xray-cross-platform/m4/run-product-ci.py record
+          corepack yarn --version | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/yarn-version.log"
+          test "$(cat "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/yarn-version.log")" = '4.5.0'
+      - name: Install locked build tools without changing native ABIs
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Regress native rebuild isolation against the actual rebuild library
+        run: |
+          mkdir -p apps/desktop/release
+          node --test apps/desktop/scripts/xray/tests/native-isolation.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/native-isolation-tests.log"
+      - name: Build and validate the same unpacked product
+        run: '"$PRODUCT_PYTHON" scripts/xray-cross-platform/m4/run-product-ci.py validate'
+      - name: Upload reports and selected screenshots only
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m4-product-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/**/*.json
+            scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/**/*.log
+            scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/product/*.png
+            scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/shared/*.png
+          if-no-files-found: error
+          retention-days: 14
