@@ -1,0 +1,1487 @@
+{
+  "schemaVersion": 1,
+  "runId": "2171170d-24eb-41ce-8faf-4ce3270c32c6",
+  "platformKey": "darwin-arm64",
+  "scope": "Actual unpacked product IPC/UI and owned real browser engines; installation not exercised",
+  "packaged": true,
+  "startedAt": "2026-12-03T22:43:03.663Z",
+  "result": "PASS",
+  "checks": [
+    "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+    "real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback",
+    "real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding",
+    "two real environments share one enabled Xray port; active use blocks stop; closing one retains the instance",
+    "real CloakBrowser renders a page served only through VLESS A -> authenticated SOCKS5 B",
+    "application proxy change preserves the live browser route and separates running/saved geo results",
+    "cloakbrowser: HTTP, HTTPS, WS, WSS and loopback targets traverse the chain (isolated certificate trust/exception)",
+    "camoufox: HTTP, HTTPS, WS, WSS and loopback targets traverse the chain (isolated certificate trust/exception)",
+    "real Camoufox renders through the new route; MCP observes the result and returns credential-free proxy records",
+    "closing one browser does not interrupt the other environment proxy bridge",
+    "cloakbrowser: direct mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: profile mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: app mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: concurrent stop/relaunch leaves the new route ready and usable",
+    "cloakbrowser: xray mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: direct mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: profile mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: app mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: concurrent stop/relaunch leaves the new route ready and usable",
+    "camoufox: xray mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "Chromium refuses after A stops; Camoufox refuses after B stops; reachable origin receives zero bypass traffic",
+    "zero consumers keep shared instances enabled; full application restart restores enabled intent with fresh generations"
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 10153,
+      "stopped": true,
+      "stdoutBytes": 371,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 45,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 2
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 10154,
+      "stopped": true,
+      "stdoutBytes": 371,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 26,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 4
+    }
+  ],
+  "browserProcesses": [
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+      "pid": 10401,
+      "start": "1796337797878323",
+      "controlPort": 9222
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "3fae48e1-3bf0-4ca1-b246-2f183068b949",
+      "pid": 10461,
+      "start": "1796337800455708",
+      "controlPort": 9223
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+      "pid": 10787,
+      "start": "1796337804245102",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 10155,
+      "parentStart": "1796337790282426",
+      "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "pid": 10893,
+      "start": "1796337811743191",
+      "controlPort": 9224
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "pid": 10968,
+      "start": "1796337813486144",
+      "controlPort": 9225
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "pid": 11219,
+      "start": "1796337815474759",
+      "controlPort": 9226
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "pid": 11298,
+      "start": "1796337817358469",
+      "controlPort": 9227
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "pid": 11372,
+      "start": "1796337818761786",
+      "controlPort": 9228
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "pid": 11415,
+      "start": "1796337820149728",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 10155,
+      "parentStart": "1796337790282426",
+      "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "pid": 11462,
+      "start": "1796337824840940",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 10155,
+      "parentStart": "1796337790282426",
+      "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "pid": 11689,
+      "start": "1796337828152374",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 10155,
+      "parentStart": "1796337790282426",
+      "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "pid": 11727,
+      "start": "1796337830989508",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 10155,
+      "parentStart": "1796337790282426",
+      "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "pid": 11760,
+      "start": "1796337834107746",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 10155,
+      "parentStart": "1796337790282426",
+      "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+      "pid": 11891,
+      "start": "1796337837062014",
+      "controlPort": 9229
+    },
+    {
+      "kind": "browser-main",
+      "engine": "camoufox",
+      "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+      "pid": 12022,
+      "start": "1796337838217636",
+      "identitySource": "os-direct-child",
+      "ipcPid": 0,
+      "parentPid": 10155,
+      "parentStart": "1796337790282426",
+      "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+      "controlPort": null
+    }
+  ],
+  "domReadiness": [
+    {
+      "phase": "initial-firefox",
+      "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+      "expected": "EXIT_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 86,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/ready",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 179,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/after-change",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+      "expected": "EXIT_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 63,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49492/loopback",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+      "expected": "EXIT_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 105,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/tls",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 61,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/tls",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+      "expected": "WS_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 53,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/ready",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+      "expected": "EXIT_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 71,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49492/loopback",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+      "expected": "EXIT_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 72,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/tls",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+      "expected": "WS_TWO",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 38,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/tls",
+        "title": "TWO",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 83,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49492/direct",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 119,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 86,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 102,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 71,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 84,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 77,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/restarted",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 79,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 96,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 82,
+      "ready": true,
+      "last": {
+        "url": "http://127.0.0.1:49492/direct",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 63,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 78,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 66,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 75,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 89,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 82,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/restarted",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 80,
+      "ready": true,
+      "last": {
+        "url": "http://website.invalid/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    },
+    {
+      "phase": "normal-browser-matrix",
+      "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+      "expected": "WS_ONE",
+      "attempts": 1,
+      "coverageFailures": 0,
+      "elapsedMs": 99,
+      "ready": true,
+      "last": {
+        "url": "https://localhost:49493/mode",
+        "title": "ONE",
+        "failedFrames": 0,
+        "extractError": false,
+        "textLength": 14
+      }
+    }
+  ],
+  "screenshotDiagnostics": [],
+  "cleanupErrors": [],
+  "teardownPageErrors": [
+    {
+      "phase": "restart",
+      "at": "2026-12-03T22:44:08.205Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "restart",
+      "at": "2026-12-03T22:44:08.206Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "restart",
+      "at": "2026-12-03T22:44:08.320Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "restart",
+      "at": "2026-12-03T22:44:08.320Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:10.860Z",
+      "message": "Error invoking remote method 'update:status': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:10.860Z",
+      "message": "Error invoking remote method 'chromium:status': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:10.860Z",
+      "message": "Error invoking remote method 'chromium:status': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:10.860Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:10.861Z",
+      "message": "Error invoking remote method 'system:info': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:10.861Z",
+      "message": "Error invoking remote method 'activity:recent': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:18.475Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T22:44:18.476Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "boundaries": [
+    "Isolated user data, copied verified engine caches and local test proxies",
+    "Controlled geo responses; not public internet exit-IP or provider validation",
+    "Test CA only in Node test process and copied Firefox engine policy; Chromium certificate exception scoped to disposable CDP contexts",
+    "Actual engine launches and browser HTTP/HTTPS/WS/WSS requests; installation/uninstallation not performed",
+    "Proxy-side hostname forwarding and UDP suppression settings verified; no system-wide packet-capture or external VPN/TUN leak certification",
+    "Only receipt-verified task-owned engine files are copied; no profile/userData reuse and no shared writable junction"
+  ],
+  "candidate": {
+    "platformKey": "darwin-arm64",
+    "executableSha256": "4fef01a66feeea0763fb6b2f2c9a9627ee711b742a227a13dee888615cf9f658",
+    "appAsarSha256": "c63522d000544e0928df94a7e3af96e7e60d2708c907bb20a26120c3cc537496",
+    "runtimeManifestSha256": "a8265a621e22e0284254e89e6e71d77f8d1b5142d5049995dd36c3a33f4f518f",
+    "coreSha256": "6d97e7cc634e6ce44b6edf9da1d661b60d640b5958bbcb20cff391ecb950bbc3",
+    "hostSha256": "07554155dd1e9cb39fe256a25abcc907bb4c623d2f265ceaa3979d2a7c59befc",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "http",
+    "hostProtocolVersion": 2,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "scripts/test-network-app.mjs": "2b6a2a15ce64cb7c5efcc78cde89cb575e8e436ec97665570d0890f1aab1833a",
+    "scripts/fixtures/xray-app-peers.mjs": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "src/main/xray/VlessRuntimeService.ts": "17db58bb637ced550bcfee59139dfb16e35cde264b7398137f9e6a7e9fc8ca56",
+    "src/main/xray/XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "src/main/xray/config.ts": "18693f662123029b3d0e80a378da36dbebf293d43abd02689cb401d7ec214c2f",
+    "resources/xray/host-posix/main.c": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df",
+    "resources/xray/XrayHost.cs": "8590aa21e726d2a68aa4a6ee942ffc767877c886e053a23fc7d4b27e7451a507",
+    "src/main/AppNetwork.ts": "8f1bee89e752bb9636abd5ca4ecd790844d5f3ca25b2a7e4b7c1f6047ea5f7eb",
+    "productHarnessSupport": "f0e35e5221f2e24bd5fd6cddd2cb0935294d29ef9ccfb59272ee9552511af2e6",
+    "browserIdentity": "828af4d7235eead74ec8a061df33e8675a6b20cf8537171b04044d1b54fedd52",
+    "processObserver": "94ba17f4fe5d205019039ecb416ad7221ae96ee7c106e318514a9e67a2054b7e",
+    "failClosedOracle": "3f26e3b96277217b2c21d8b7c5bdd9f50f8b17eb4617f0be4fe17b08d0608050",
+    "snapshotRegistry": "70e2487378913871d70072d68f34b0afdc5ed3027d439fb8cbbda2c4dc1fa07a",
+    "snapshotTypes": "0670460960b25cc35236f59e1825f6a0140c5980e58765c47a0c73aeeae652c1"
+  },
+  "engines": {
+    "sourceReceiptSha256": "eafa83b602d41906bebac9b285b2d577d0f6e29d4ccef10494e94ac310074340",
+    "verifiedEntries": 835,
+    "verification": "owned-file-inventory-sha256",
+    "provenance": {
+      "verified": true,
+      "source": "fresh-production-bootstrap-system-route",
+      "userSettingsRead": false,
+      "userProfilesRead": false,
+      "engines": {
+        "cloakbrowser": {
+          "status": "ready",
+          "version": "145.0.7632.109.2",
+          "binaryRelative": "chromium/cloakbrowser/145.0.7632.109.2/Chromium.app/Contents/MacOS/Chromium",
+          "publicRelease": {
+            "tag": "chromium-v145.0.7632.109.2",
+            "publishedAt": "2026-03-04T00:09:02Z",
+            "observedAt": "2026-12-03T22:42:49.684Z",
+            "ageDays": 274,
+            "distribution": "public-github-archive",
+            "firstObservedTag": "chromium-v158.0.8127.36.1-pro",
+            "metadataPage": 2,
+            "inspectedReleases": 31,
+            "maxPages": 2,
+            "pageSize": 30,
+            "checksumUrl": "https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v145.0.7632.109.2/SHA256SUMS",
+            "archiveName": "cloakbrowser-darwin-arm64.tar.gz",
+            "archiveSha256": "505582aa1bd3971c577f70e0cbbe016431702bdb693529abfd943b5bd9120c1c",
+            "scope": "Newest matching archive within the bounded public release list; may be historical, not the current licensed Pro channel"
+          },
+          "binarySha256": "79ddf7e7a7be8087319390ed79266387f6499b8a2e45ccfbaa724d7e7fff6b79"
+        },
+        "camoufox": {
+          "status": "ready",
+          "version": "152.0.4-beta.30",
+          "binaryRelative": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+          "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33"
+        }
+      },
+      "sourceSha256": {
+        "fixture": "e0b42acec73733170b78fe9e254243fa0e47e79731499d3b54f73c2899fa874f",
+        "chromiumBootstrap": "794526221b0af2eb6e43712d9adfb62d59f14871567bcd58e83740a40a9d2db1",
+        "cloakBrowserReleaseResolver": "cc94aae0b36cfff9f3878c92141291815d94336fb16596afea7395d8346ae2c3",
+        "windowsArchiveExtractor": "6d08ffaf8a7159d080245b5359fb69a9a46bae4cb22b019076fd14304c1492dd",
+        "camoufoxBootstrap": "7a874e8f766b5d74975b75705ba8a5f522cdfc84a5c26a322f2c4b55d20eae64"
+      }
+    }
+  },
+  "browserIdentity": {
+    "engine": "camoufox",
+    "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+    "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+    "nativeObserver": {
+      "compiler": "cc",
+      "compilerVersion": "Apple clang version 17.0.0 (clang-1700.0.13.5)\nTarget: arm64-apple-darwin24.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+      "flags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "sha256": "440d59d2a147a450735c68d423a5a45f83e567ad324fbc421bafb6a447f6674f"
+    },
+    "scope": "Exact executable and direct children of saved application main"
+  },
+  "applicationActors": [
+    {
+      "kind": "product-main",
+      "pid": 10155,
+      "start": "1796337790282426"
+    }
+  ],
+  "applicationExecutable": "apps/desktop/release/xray-installation/a64cf05f-d262-453c-839a-49147b353097/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false
+  },
+  "appVersion": "0.4.7",
+  "failClosed": {
+    "reachableOriginConfirmed": true,
+    "baselineHits": 1,
+    "observations": [
+      {
+        "engine": "cloakbrowser",
+        "targetUrl": "http://127.0.0.1:49492/must-not-bypass",
+        "confirmed": true,
+        "attempts": [
+          {
+            "elapsedMs": 0,
+            "documentProbeSource": "read-only snapshot.document; no legacy evaluation or reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "",
+              "title": "",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": null,
+              "failedFrameIds": null,
+              "extractError": true,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxTitleMatch": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 652,
+            "documentProbeSource": "read-only snapshot.document; no legacy evaluation or reconciliation",
+            "confirmed": true,
+            "reason": "POSITIVE_REFUSAL_EVIDENCE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "chrome-error://chromewebdata/",
+              "title": "127.0.0.1",
+              "textLength": 191,
+              "textPreview": "This site can\u2019t be reached\n\nThe webpage at http://127.0.0.1:49492/must-not-bypass might be temporarily down or it may have moved permanently to a new web address.\n\nERR_SOCKS_CONNECTION_FAILED",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": true,
+              "firefoxErrorDocument": false,
+              "firefoxTitleMatch": false,
+              "firefoxInternalError": null
+            },
+            "document": {
+              "status": "available",
+              "uri": "chrome-error://chromewebdata/",
+              "location": "chrome-error://chromewebdata/",
+              "readyState": "complete",
+              "reason": null
+            },
+            "originHitsAtObservation": 0
+          }
+        ],
+        "profileClosed": true,
+        "originHitsAfterClose": 0,
+        "navigation": {
+          "isError": false,
+          "value": {
+            "protocol_version": 1,
+            "accepted": true,
+            "operation_id": "88b10a6b-0414-4c2f-ace9-fefff6682d4f",
+            "job_id": "88b10a6b-0414-4c2f-ace9-fefff6682d4f",
+            "request_id": "3ad7767a-e0bb-4c73-b1ae-937804300d89",
+            "state": "outcome_unknown",
+            "report_ref": {
+              "tool": "automation_get_report",
+              "arguments": {
+                "operation_id": "88b10a6b-0414-4c2f-ace9-fefff6682d4f"
+              }
+            },
+            "reason": "ACTION_OUTCOME_UNKNOWN",
+            "page_scope": {
+              "profile_id": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+              "service_generation": "abc95ed3-b8a5-4834-823e-c62c7ad28044",
+              "launch_generation": "f7b4c521-f7ea-4315-abdd-7efd3c67ff3f",
+              "tab_id": "4C4A8354DB152BF1FCD25DD3579FED14"
+            },
+            "sequence": 1,
+            "completed_actions": [],
+            "unresolved_actions": [
+              {
+                "id": "b2f394f6-014c-40f0-ba73-d04ccbc2c7f2",
+                "operation_id": "88b10a6b-0414-4c2f-ace9-fefff6682d4f",
+                "sequence": 1,
+                "op": "navigate",
+                "state": "outcome_unknown",
+                "dispatched_at": 1796337841467,
+                "settled_at": 1796337843587,
+                "code": "LEGACY_ACTION_FAILED",
+                "context": {
+                  "execution_mode": "standard"
+                }
+              }
+            ],
+            "jev_calls": 0,
+            "effective_mode": "standard",
+            "execution_mode": "standard"
+          }
+        },
+        "reason": "POSITIVE_REFUSAL_EVIDENCE",
+        "navigationError": false,
+        "errorCode": null,
+        "navigationState": "outcome_unknown",
+        "snapshot": {
+          "url": "chrome-error://chromewebdata/",
+          "title": "127.0.0.1",
+          "textLength": 191,
+          "textPreview": "This site can\u2019t be reached\n\nThe webpage at http://127.0.0.1:49492/must-not-bypass might be temporarily down or it may have moved permanently to a new web address.\n\nERR_SOCKS_CONNECTION_FAILED",
+          "failedFrames": 0,
+          "failedFrameIds": [],
+          "extractError": false,
+          "explicitNetworkError": true,
+          "firefoxErrorDocument": false,
+          "firefoxTitleMatch": false,
+          "firefoxInternalError": null
+        },
+        "observationElapsedMs": 698
+      },
+      {
+        "engine": "camoufox",
+        "targetUrl": "http://127.0.0.1:49492/must-not-bypass",
+        "confirmed": true,
+        "attempts": [
+          {
+            "elapsedMs": 0,
+            "documentProbeSource": "read-only snapshot.document; no legacy evaluation or reconciliation",
+            "confirmed": false,
+            "reason": "UNRECOGNIZED_FAILURE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "",
+              "title": "",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": null,
+              "failedFrameIds": null,
+              "extractError": true,
+              "explicitNetworkError": false,
+              "firefoxErrorDocument": false,
+              "firefoxTitleMatch": false,
+              "firefoxInternalError": null
+            },
+            "document": null,
+            "originHitsAtObservation": 0
+          },
+          {
+            "elapsedMs": 440,
+            "documentProbeSource": "read-only snapshot.document; no legacy evaluation or reconciliation",
+            "confirmed": true,
+            "reason": "POSITIVE_REFUSAL_EVIDENCE",
+            "navigationError": false,
+            "errorCode": null,
+            "navigationState": "outcome_unknown",
+            "navigationReason": "ACTION_OUTCOME_UNKNOWN",
+            "knownTransportError": false,
+            "snapshot": {
+              "url": "http://127.0.0.1:49492/must-not-bypass",
+              "title": "Problem loading page",
+              "textLength": 0,
+              "textPreview": "",
+              "failedFrames": 0,
+              "failedFrameIds": [],
+              "extractError": false,
+              "explicitNetworkError": true,
+              "firefoxErrorDocument": true,
+              "firefoxTitleMatch": true,
+              "firefoxInternalError": {
+                "documentURI": "about:neterror?e=connectionFailure&u=http%3A//127.0.0.1%3A49492/must-not-bypass&c=UTF-8&d=Camoufox%20can%E2%80%99t%20establish%20a%20connection%20to%20the%20server%20at%20127.0.0.1%3A49492.&a=",
+                "errorClass": "connectionFailure",
+                "targetMatched": true
+              }
+            },
+            "document": {
+              "status": "available",
+              "uri": "about:neterror?e=connectionFailure&u=http%3A//127.0.0.1%3A49492/must-not-bypass&c=UTF-8&d=Camoufox%20can%E2%80%99t%20establish%20a%20connection%20to%20the%20server%20at%20127.0.0.1%3A49492.&a=",
+              "location": "http://127.0.0.1:49492/must-not-bypass",
+              "readyState": "interactive",
+              "reason": null
+            },
+            "originHitsAtObservation": 0
+          }
+        ],
+        "profileClosed": true,
+        "originHitsAfterClose": 0,
+        "navigation": {
+          "isError": false,
+          "value": {
+            "protocol_version": 1,
+            "accepted": true,
+            "operation_id": "c80e6600-1a3b-4512-9bfe-2b799ee9697c",
+            "job_id": "c80e6600-1a3b-4512-9bfe-2b799ee9697c",
+            "request_id": "b94bc841-909d-45ac-8ee4-d09ee9fee5e6",
+            "state": "outcome_unknown",
+            "report_ref": {
+              "tool": "automation_get_report",
+              "arguments": {
+                "operation_id": "c80e6600-1a3b-4512-9bfe-2b799ee9697c"
+              }
+            },
+            "reason": "ACTION_OUTCOME_UNKNOWN",
+            "page_scope": {
+              "profile_id": "16dd88ed-9279-431d-b874-ffb4afc12722",
+              "service_generation": "abc95ed3-b8a5-4834-823e-c62c7ad28044",
+              "launch_generation": "1cca5879-d8c6-46ec-902b-03906c195ca6",
+              "tab_id": "1"
+            },
+            "sequence": 1,
+            "completed_actions": [],
+            "unresolved_actions": [
+              {
+                "id": "8d5e57c3-348e-4453-871b-e800ac8ab58c",
+                "operation_id": "c80e6600-1a3b-4512-9bfe-2b799ee9697c",
+                "sequence": 1,
+                "op": "navigate",
+                "state": "outcome_unknown",
+                "dispatched_at": 1796337844932,
+                "settled_at": 1796337847023,
+                "code": "LEGACY_ACTION_FAILED",
+                "context": {
+                  "execution_mode": "standard"
+                }
+              }
+            ],
+            "jev_calls": 0,
+            "effective_mode": "standard",
+            "execution_mode": "standard"
+          }
+        },
+        "reason": "POSITIVE_REFUSAL_EVIDENCE",
+        "navigationError": false,
+        "errorCode": null,
+        "navigationState": "outcome_unknown",
+        "snapshot": {
+          "url": "http://127.0.0.1:49492/must-not-bypass",
+          "title": "Problem loading page",
+          "textLength": 0,
+          "textPreview": "",
+          "failedFrames": 0,
+          "failedFrameIds": [],
+          "extractError": false,
+          "explicitNetworkError": true,
+          "firefoxErrorDocument": true,
+          "firefoxTitleMatch": true,
+          "firefoxInternalError": {
+            "documentURI": "about:neterror?e=connectionFailure&u=http%3A//127.0.0.1%3A49492/must-not-bypass&c=UTF-8&d=Camoufox%20can%E2%80%99t%20establish%20a%20connection%20to%20the%20server%20at%20127.0.0.1%3A49492.&a=",
+            "errorClass": "connectionFailure",
+            "targetMatched": true
+          }
+        },
+        "observationElapsedMs": 523
+      }
+    ]
+  },
+  "restartApplicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 6,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 10155,
+        "start": "1796337790282426",
+        "observation": {
+          "pid": 10155,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "restartCleanup": {
+    "confirmed": true,
+    "elapsedMs": 6,
+    "roles": [
+      {
+        "pid": 10333,
+        "start": "1796337796520752",
+        "port": 49530,
+        "generation": "7e7c0607-e9ca-405a-864c-6a4bc8453786",
+        "observation": {
+          "pid": 10333,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 10355,
+        "start": "1796337797329379",
+        "port": 49533,
+        "generation": "1025149d-96eb-43aa-9168-0d4cdaddb445",
+        "observation": {
+          "pid": 10355,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ]
+  },
+  "restartedApplicationActors": [
+    {
+      "kind": "product-main",
+      "pid": 12265,
+      "start": "1796337848799619"
+    }
+  ],
+  "applicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 4,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 12265,
+        "start": "1796337848799619",
+        "observation": {
+          "pid": 12265,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "productCleanup": {
+    "confirmed": true,
+    "elapsedMs": 6,
+    "roles": [
+      {
+        "pid": 12319,
+        "start": "1796337849686153",
+        "port": 50095,
+        "generation": "846f86f4-d621-4098-adc1-0788e5e6ae33",
+        "observation": {
+          "pid": 12319,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 12339,
+        "start": "1796337850043854",
+        "port": 50098,
+        "generation": "38a7eb1d-cd16-4d76-94e3-8a9a1a0163ec",
+        "observation": {
+          "pid": 12339,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ]
+  },
+  "browserCleanup": {
+    "confirmed": true,
+    "elapsedMs": 32,
+    "roles": [
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+        "pid": 10401,
+        "start": "1796337797878323",
+        "controlPort": 9222,
+        "port": 9222,
+        "observation": {
+          "pid": 10401,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "3fae48e1-3bf0-4ca1-b246-2f183068b949",
+        "pid": 10461,
+        "start": "1796337800455708",
+        "controlPort": 9223,
+        "port": 9223,
+        "observation": {
+          "pid": 10461,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+        "pid": 10787,
+        "start": "1796337804245102",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 10155,
+        "parentStart": "1796337790282426",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 10787,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+        "pid": 10893,
+        "start": "1796337811743191",
+        "controlPort": 9224,
+        "port": 9224,
+        "observation": {
+          "pid": 10893,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+        "pid": 10968,
+        "start": "1796337813486144",
+        "controlPort": 9225,
+        "port": 9225,
+        "observation": {
+          "pid": 10968,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+        "pid": 11219,
+        "start": "1796337815474759",
+        "controlPort": 9226,
+        "port": 9226,
+        "observation": {
+          "pid": 11219,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+        "pid": 11298,
+        "start": "1796337817358469",
+        "controlPort": 9227,
+        "port": 9227,
+        "observation": {
+          "pid": 11298,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "24f34266-7685-469d-866f-bf2c623b8823",
+        "pid": 11372,
+        "start": "1796337818761786",
+        "controlPort": 9228,
+        "port": 9228,
+        "observation": {
+          "pid": 11372,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+        "pid": 11415,
+        "start": "1796337820149728",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 10155,
+        "parentStart": "1796337790282426",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 11415,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+        "pid": 11462,
+        "start": "1796337824840940",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 10155,
+        "parentStart": "1796337790282426",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 11462,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+        "pid": 11689,
+        "start": "1796337828152374",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 10155,
+        "parentStart": "1796337790282426",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 11689,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+        "pid": 11727,
+        "start": "1796337830989508",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 10155,
+        "parentStart": "1796337790282426",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 11727,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "66d6cb86-e545-4470-83b7-464f8bff5423",
+        "pid": 11760,
+        "start": "1796337834107746",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 10155,
+        "parentStart": "1796337790282426",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 11760,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "6ad3d856-508f-4d15-9da1-77eca47f3fd4",
+        "pid": 11891,
+        "start": "1796337837062014",
+        "controlPort": 9229,
+        "port": 9229,
+        "observation": {
+          "pid": 11891,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "16dd88ed-9279-431d-b874-ffb4afc12722",
+        "pid": 12022,
+        "start": "1796337838217636",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 10155,
+        "parentStart": "1796337790282426",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 12022,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      }
+    ],
+    "scope": "Browser main identities and published control ports; descendants rely on production driver lifecycle",
+    "descendantsIndividuallyInspected": false
+  },
+  "pageErrors": [],
+  "finishedAt": "2026-12-03T22:44:19.077Z"
+}
