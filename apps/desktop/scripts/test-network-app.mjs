@@ -26,6 +26,7 @@ import { inspectProduct, copyVerifiedEngines, sealOwnedEngineCache, firefoxPolic
   captureLinuxElectronLaunch, assertLinuxElectronLaunch } from "../../../scripts/xray-cross-platform/m4/product/support.mjs";
 import { createBrowserIdentityObserver } from "../../../scripts/xray-cross-platform/m4/product/browser-identity.mjs";
 import { classifyFailClosed } from "../../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs";
+import { captureProductScreenshot } from "../../../scripts/xray-cross-platform/m4/product/screenshot-diagnostics.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const { values } = parseArgs({ strict: true, options: { executable: { type: "string" }, output: { type: "string" },
@@ -87,6 +88,7 @@ const report = {
   fixtureProcesses: peerRecords,
   browserProcesses,
   domReadiness: [],
+  screenshotDiagnostics: [],
   cleanupErrors: [],
   teardownPageErrors: [],
   boundaries: [
@@ -128,6 +130,11 @@ async function proxy(type, options) {
 }
 async function api(fn, arg) {
   return page.evaluate(fn, arg);
+}
+async function screenshot(name) {
+  return captureProductScreenshot({ application: app, page, path: join(evidence, name), stage,
+    diagnostics: report.screenshotDiagnostics,
+    redact: value => credentialValues.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), String(value)) });
 }
 async function verifyApplicationIsolation() {
   const paths = await app.evaluate(({ app }) => ({ userData: app.getPath("userData"), sessionData: app.getPath("sessionData"), executable: process.execPath }));
@@ -556,7 +563,7 @@ try {
         assert.match(blocked, /XRAY_IN_USE/);
       }
       await page.getByRole("tab", { name: "Xray 实例", exact: true }).click();
-      await page.screenshot({ path: join(evidence, "six-environments.png") });
+      await screenshot("six-environments.png");
       check(
         "three owned Xray ports serve six simultaneous real browser environments; each shared instance reaches two distinct authenticated exits and blocks restart",
       );
@@ -755,7 +762,7 @@ try {
     assert.match(JSON.stringify(finalExtract), /EXIT_TWO/);
     check("closing one browser does not interrupt the other environment proxy bridge");
     await page.getByRole("tab", { name: "代理列表", exact: true }).click();
-    await page.screenshot({ path: join(evidence, "proxy-management.png") });
+    await screenshot("proxy-management.png");
     await api((id) => window.multizen.profiles.close(id), p2.id);
     stage = "mode-matrix";
     const single = await api((input) => window.multizen.network.create(input), {
@@ -906,7 +913,7 @@ try {
     await client.close();
     if (xrayRun) {
       await page.getByRole("tab", { name: "Xray 实例", exact: true }).click();
-      await page.screenshot({ path: join(evidence, "xray-instances.png") });
+      await screenshot("xray-instances.png");
       const before = await api(() => window.multizen.xray.list());
       assert.equal(before.filter((i) => i.status === "ready").length, 2);
       assert.ok(before.every((i) => i.consumers.length === 0));

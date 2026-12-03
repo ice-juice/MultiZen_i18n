@@ -94,8 +94,10 @@ def main(output, environment):
     installation = read(reports / producer.layout(target)['installation'])
     artifacts = choose_artifacts(ROOT, target, expected, candidate, installation)
     context_root = ROOT / f'scripts/xray-cross-platform/evidence/m6/actions-context/{target}'
-    roundtrip = HERE / ('compatibility/evidence/windows-roundtrip' if target == 'win32-x64' else f'compatibility/posix/evidence/roundtrip/{target}')
-    disabled = HERE / 'compatibility/disabled/evidence/windows' if target == 'win32-x64' else None
+    roundtrip = (reports / 'm6-roundtrip' if target.startswith('linux-') else
+                 HERE / ('compatibility/evidence/windows-roundtrip' if target == 'win32-x64' else f'compatibility/posix/evidence/roundtrip/{target}'))
+    disabled = (HERE / 'compatibility/disabled/evidence/windows' if target == 'win32-x64'
+                else HERE / f'compatibility/disabled-macos/evidence/{target}' if target.startswith('darwin-') else None)
     command = [sys.executable, '-B', str(HERE / 'release/produce.py'), '--source-repository', str(ROOT),
                '--reports', str(reports), '--target', target, '--output', str(output)]
     for role, path in artifacts.items():

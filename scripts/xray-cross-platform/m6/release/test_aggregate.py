@@ -71,7 +71,7 @@ class ReleaseEvidence(unittest.TestCase):
                     raw.update(mountedTwoBrowserAcceptance=True, artifactSha256=hashes['appimage'], ordinaryMatrixPassed=True, sharedMatrixPassed=True)
                 proof = {'status': 'PASS', 'sourceCommit': source_sha, 'run': run, 'subject': subject, 'artifactSha256': hashes, 'cleanupConfirmed': True}
                 if requirement == 'data-roundtrip':
-                    b_package = {('manifestSha256' if name == 'runtimeManifestSha256' else name): value for name, value in subject.items()}
+                    b_package = {('manifestSha256' if name == 'runtimeManifestSha256' and key == 'win32-x64' else name): value for name, value in subject.items()}
                     b_package['mainSha256'] = 'c' * 64
                     b_package['version'] = self.common['version']
                     raw.update(dataReusedWithoutReset=True, databaseEditedByHarness=False, dataResetBetweenStages=False,
@@ -79,23 +79,26 @@ class ReleaseEvidence(unittest.TestCase):
                                 'candidate': {'package': b_package, 'provenance': {'sourceCommit': source_sha}}})
                     proof['scenario'] = contract['roundTripScenario']
                 if requirement == 'platform-disabled':
-                    prepared = {'status': 'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION', 'source': {'status': 'PASS_DECLARED_DISABLED_SOURCE',
+                    prepared = {'status': 'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION', 'source': {'status': contract.get('disabledSourceStatus', 'PASS_DECLARED_DISABLED_SOURCE'),
                         'baseCommit': source_sha, 'soleParent': source_sha, 'disabledCommit': 'e' * 64,
                         'policy': {'path': 'apps/desktop/src/main/xray/XrayReleasePolicy.ts', 'disabledPlatforms': [key], 'beforeSha256': 'b' * 64, 'afterSha256': 'c' * 64}}}
                     proof['preparationReport'] = self.put(key + '/disabled-preparation.json', prepared)
-                    b_package = {('manifestSha256' if name == 'runtimeManifestSha256' else name): value for name, value in subject.items()}
+                    b_package = {('manifestSha256' if name == 'runtimeManifestSha256' and key == 'win32-x64' else name): value for name, value in subject.items()}
                     raw.update(environmentOverrideUsed=False, databaseEditedByHarness=False, secretEditingCalled=False,
+                        cryptoBackendChanged=False, keychainOrAclModified=False,
                         dataReusedWithoutReset=True, dataResetBetweenStages=False, sourceGuardsVerified=True, disabledCommit='e' * 64,
                         preparationSha256=proof['preparationReport']['sha256'], inputs={'B': {'package': b_package}},
                         stages=[{'packageRole': role, 'package': b_package if role == 'B' else {'disabled': True}} for role in ('B','D','B')])
                     proof['scenario'] = 'B-D-B'
                 proof['rawReport'] = self.put(key + '/' + requirement + '.json', raw)
                 if requirement in ('data-roundtrip', 'platform-disabled'):
-                    if key == 'win32-x64':
+                    if key == 'win32-x64' or requirement == 'platform-disabled':
                         gate = {'status': expected, 'sourceCommit': source_sha, 'platformKey': key, 'runId': run['id'], 'runAttempt': '1',
                             'checks': [{'passed': True}], 'fixtureReclamation': {'confirmed': True},
                             'sourceSha256': environment['sourceSha256'],
                             'roundtripSha256' if requirement == 'data-roundtrip' else 'runtimeSha256': proof['rawReport']['sha256']}
+                        if requirement == 'platform-disabled' and key.startswith('darwin-'):
+                            gate.update(kind='M6_SAME_JOB_MAC_DISABLED_POLICY_ROUNDTRIP_GATE', disabledCommit=raw['disabledCommit'])
                         proof['gateReport'] = self.put(key + '/' + requirement + '-gate.json', gate)
                     else: proof['gateReport'] = dict(proof['rawReport'])
                 if requirement == 'runtime':
@@ -124,6 +127,36 @@ class ReleaseEvidence(unittest.TestCase):
                 self.rewrite(proof['rawReport'], raw)
                 installed.update(appImageDualBrowserAcceptance=True, matrixReport={'sha256': proof['rawReport']['sha256']}, taskRunId='owned-fixture')
                 self.rewrite(receipt['requirements']['installation']['rawReport'], installed)
+                proof = receipt['requirements']['data-roundtrip']; raw = self.read(proof['rawReport'])
+                raw.update(sessionId='desktop-fixture', taskRunId='roundtrip-fixture',
+                    privateSessionClosure='DEFERRED_TO_M5_OUTER_GATE', fixtureCleanup={'confirmed': True},
+                    stages=[{'packageRole': role, 'result': 'PASS_LINUX_APPLICATION_STAGE'}
+                            for role in ('baseline', 'candidate', 'baseline', 'candidate')],
+                    acceptance={'stageCount': 4, 'authenticatedRequestCount': 10, 'unsupportedRouteRefusals': 3})
+                self.rewrite(proof['rawReport'], raw)
+                controller = {name: raw[name] for name in ('platformKey', 'sourceCommit', 'runId', 'runAttempt', 'sessionId', 'taskRunId', 'sourceSha256')}
+                controller.update(status='PASS_M6_LINUX_CONTROLLER', harnessExitCode=0, harnessStopped=True,
+                    fixtureCleanupConfirmed=True, policyCleanupConfirmed=True, inputsAndSourcesUnchanged=True,
+                    cleanupErrors=[], privateSessionClosure='DEFERRED_TO_M5_OUTER_GATE')
+                proof['controllerReport'] = self.put(key + '/controller.json', controller)
+                proof['sessionContextReport'] = self.put(key + '/session-context.json',
+                    {'sessionId': raw['sessionId'], 'status': 'READY_PRIVATE_DESKTOP_SESSION'})
+                session = {'status': 'PASS_PRIVATE_DESKTOP_WRAPPER', 'sessionId': raw['sessionId'],
+                    'sessionContextSha256': proof['sessionContextReport']['sha256'], 'outerLauncherExitCode': 0,
+                    'privateDbusSession': True, 'privateXdgKeyring': True, 'secretServiceOwnerConfirmed': True,
+                    'forcedPasswordStore': False, 'sandboxBypassed': False, 'globalPolicyChanged': False,
+                    'userKeyringOpened': False, 'policyBefore': {'fixture': 1}, 'policyAfter': {'fixture': 1},
+                    'cleanup': {'keyringStopped': True, 'forced': False}}
+                proof['privateSessionReport'] = self.put(key + '/private-session.json', session)
+                product_proof = receipt['requirements']['product']; product = self.read(product_proof['rawReport'])
+                product.update(privateSessionSha256=proof['privateSessionReport']['sha256'], sameSourceAfterSession=True)
+                self.rewrite(product_proof['rawReport'], product)
+                gate = {name: raw[name] for name in ('platformKey', 'sourceCommit', 'runId', 'runAttempt', 'sessionId', 'sourceSha256')}
+                gate.update(kind='M6_LINUX_SAME_SESSION_ROUNDTRIP_GATE', status=contract['roundTripResult'],
+                    roundtripSha256=proof['rawReport']['sha256'], controllerSha256=proof['controllerReport']['sha256'],
+                    checks=[{'passed': True}], fixtureReclamation={'confirmed': True}, policyCleanupConfirmed=True,
+                    inputsAndSourcesUnchanged=True, cleanupErrors=[])
+                proof['gateReport'] = self.put(key + '/roundtrip-gate.json', gate)
             self.manifest['targets'][key] = self.put(key + '/receipt.json', receipt)
 
     def tearDown(self): self.temp.cleanup()
@@ -137,6 +170,32 @@ class ReleaseEvidence(unittest.TestCase):
         report = self.report(); self.assertTrue(report['fiveTargetCandidateReady'], report)
         self.assertFalse(report['minimumOsValidationComplete']); self.assertFalse(report['publicationAuthorized'])
         self.assertEqual(report['minimumMacOS']['target'], '13'); self.assertEqual(len(report['platforms']), 5)
+
+    def test_linux_roundtrip_needs_original_controller_hash(self):
+        target = self.target('linux-arm64'); proof = target['requirements']['data-roundtrip']
+        controller = self.read(proof['controllerReport']); controller['harnessStopped'] = False
+        self.rewrite(proof['controllerReport'], controller); self.save_target(target)
+        self.assert_blocked('LINUX_ROUNDTRIP_CONTROLLER_BINDING_REQUIRED')
+
+    def test_linux_roundtrip_inner_pass_cannot_replace_normal_outer_session_close(self):
+        target = self.target('linux-arm64'); proof = target['requirements']['data-roundtrip']
+        session = self.read(proof['privateSessionReport']); session['cleanup']['forced'] = True
+        self.rewrite(proof['privateSessionReport'], session)
+        product_proof = target['requirements']['product']; product = self.read(product_proof['rawReport'])
+        product['privateSessionSha256'] = proof['privateSessionReport']['sha256']
+        self.rewrite(product_proof['rawReport'], product); self.save_target(target)
+        self.assert_blocked('LINUX_ROUNDTRIP_NORMAL_OUTER_CLOSURE_REQUIRED')
+
+    def test_linux_roundtrip_rejects_another_session_or_missing_stages(self):
+        target = self.target('linux-x64'); proof = target['requirements']['data-roundtrip']
+        raw = self.read(proof['rawReport']); raw['sessionId'] = 'another-session'
+        self.rewrite(proof['rawReport'], raw); gate = self.read(proof['gateReport'])
+        gate['roundtripSha256'] = proof['rawReport']['sha256']; self.rewrite(proof['gateReport'], gate); self.save_target(target)
+        self.assert_blocked('LINUX_ROUNDTRIP_SAME_SESSION_REQUIRED')
+        raw['sessionId'] = gate['sessionId']; raw['stages'].pop()
+        self.rewrite(proof['rawReport'], raw); gate['roundtripSha256'] = proof['rawReport']['sha256']
+        self.rewrite(proof['gateReport'], gate); self.save_target(target)
+        self.assert_blocked('LINUX_FOUR_STAGE_ACCEPTANCE_REQUIRED')
 
     def test_missing_linux_arm_target_blocks_complete_candidate(self):
         self.manifest['targets'].pop('linux-arm64'); self.assertEqual(len(self.assert_blocked('ALL_FIVE_TARGETS_REQUIRED')['platforms']), 5)
@@ -211,6 +270,24 @@ class ReleaseEvidence(unittest.TestCase):
     def test_not_run_requirement_remains_a_specific_blocker(self):
         target = self.target(); target['requirements']['platform-disabled'] = {'status': 'NOT_RUN'}; self.save_target(target)
         self.assert_blocked('REQUIREMENT_NOT_PASSED:platform-disabled')
+
+    def test_posix_roundtrip_uses_the_actual_runtime_manifest_field(self):
+        target = self.target('darwin-x64'); proof = target['requirements']['data-roundtrip']; raw = self.read(proof['rawReport'])
+        package = raw['inputs']['candidate']['package']
+        package['manifestSha256'] = package.pop('runtimeManifestSha256')
+        self.rewrite(proof['rawReport'], raw); self.save_target(target)
+        self.assert_blocked('COMPATIBILITY_CANDIDATE_DIFFERS')
+
+    def test_mac_disabled_requires_its_independent_gate_and_unchanged_crypto_backend(self):
+        target = self.target('darwin-arm64'); proof = target['requirements']['platform-disabled']; gate = self.read(proof['gateReport'])
+        gate['kind'] = 'M6_DECLARED_MAC_DISABLED_PACKAGE_PREPARATION'
+        self.rewrite(proof['gateReport'], gate); self.save_target(target)
+        self.assert_blocked('MAC_DISABLED_POLICY_GATE_REQUIRED')
+        gate['kind'] = 'M6_SAME_JOB_MAC_DISABLED_POLICY_ROUNDTRIP_GATE'
+        raw = self.read(proof['rawReport']); raw['keychainOrAclModified'] = True
+        self.rewrite(proof['rawReport'], raw); gate['runtimeSha256'] = proof['rawReport']['sha256']
+        self.rewrite(proof['gateReport'], gate); self.save_target(target)
+        self.assert_blocked('MAC_DISABLED_POLICY_GATE_REQUIRED')
 
     def test_artifact_escape_and_unconfigured_trust_claims_are_rejected(self):
         target = self.target(); target['artifacts'][0]['path'] = '../outside.exe'; self.save_target(target); self.assert_blocked('BUNDLE_PATH_ESCAPE')

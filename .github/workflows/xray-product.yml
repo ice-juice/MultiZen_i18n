@@ -51,7 +51,8 @@ jobs:
     # Windows: existing 45 + D preparation 25 + B/D/B 15 minutes.
     # Mac: existing 90 + four-stage roundtrip 25 minutes.
     # Each target adds 20 minutes for bounded receipt/API/retention work.
-    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 105 || 135 }}
+    # Mac adds 25+15 minutes for independent D preparation/runtime and 10 minutes for its admission/gates.
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 105 || 185 }}
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +106,7 @@ jobs:
           node --test apps/desktop/scripts/xray/tests/windows-archive.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/windows-archive-tests.log"
           node --test scripts/xray-cross-platform/m4/product/package-negatives.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/package-negative-unit-tests.log"
           node --test scripts/xray-cross-platform/m4/product/fail-closed-oracle.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/fail-closed-oracle-tests.log"
+          node --test scripts/xray-cross-platform/m4/product/screenshot-diagnostics.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/screenshot-diagnostics-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/test-runner-environment.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/runner-environment-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/target-routing-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/test_installation.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/installation-unit-tests.log"
@@ -264,6 +266,41 @@ jobs:
           path: |
             scripts/xray-cross-platform/m6/compatibility/posix/evidence/roundtrip/${{ matrix.platform }}/roundtrip.json
             scripts/xray-cross-platform/m6/compatibility/posix/evidence/roundtrip/${{ matrix.platform }}/environment.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Bind same-job Mac B and exact new disabled-policy verifier sources
+        id: m6_mac_disabled_record
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m4_product.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs record
+      - name: Check native Mac disabled-policy boundaries
+        id: m6_mac_disabled_test
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs test
+      - name: Build complete native Mac D with normal ad-hoc signing
+        id: m6_mac_disabled_prepare
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_test.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs prepare
+      - name: Run Mac B D B without replacing crypto or account settings
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_prepare.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs run
+      - name: Verify independent Mac disabled-policy runtime gate
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs gate
+      - name: Select bounded Mac disabled-policy evidence
+        id: m6_mac_disabled_collect
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs collect
+      - name: Upload Mac disabled-policy reports only
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-mac-disabled-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.json
+            scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.log
+            scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.patch
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
 

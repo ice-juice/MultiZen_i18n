@@ -134,7 +134,10 @@ def main(argv=None):
     if code != 0:
         runner.write('appimage-stage.json', {'status': 'NOT_RUN_UNPACKED_GATE_FAILED', 'appImageDualBrowserAcceptance': False})
         return code
-    return appimage_stage().run_after_unpacked(runner)
+    code = appimage_stage().run_after_unpacked(runner)
+    if code != 0: return code
+    roundtrip = load('xray_m6_linux_same_session', ROOT / 'scripts/xray-cross-platform/m6/compatibility/linux/roundtrip-ci.py')
+    return roundtrip.run_in_session(runner)
 
 
 if __name__ == '__main__': raise SystemExit(main())
