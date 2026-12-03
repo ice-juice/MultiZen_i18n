@@ -5,6 +5,7 @@ must be emitted in the existing job after its detailed native gates pass.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -14,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 CONTRACT = json.loads((HERE / 'contract.json').read_text(encoding='utf-8'))
 SHA256 = re.compile('[0-9a-f]{64}')
 MAX_JSON = 2 * 1024 * 1024
+_spec = importlib.util.spec_from_file_location('release_canonical_sources', HERE / 'canonical.py')
+CANONICAL = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(CANONICAL)
 
 
 def need(condition, code):
@@ -66,7 +69,27 @@ def fingerprint(value):
 
 def requirement_status(spec, name):
     if name in ('product', 'installation', 'runtime'): return 'status', spec[name + 'Status']
-    return 'result', 'PASS_APPLICATION_PACKAGE_ROUNDTRIP' if name == 'data-roundtrip' else 'PASS_PLATFORM_DISABLED_ROUNDTRIP'
+    return 'result', spec.get('roundTripResult', 'PASS_APPLICATION_PACKAGE_ROUNDTRIP') if name == 'data-roundtrip' else 'PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP'
+
+
+def native_job_name(target):
+    return ('M5 UNPACKED + APPIMAGE ' if target.startswith('linux-') else 'PRODUCT ') + target
+
+
+def workflow_invocation(run_record, target, source_commit):
+    callee = CONTRACT['targets'][target]['workflow']; caller = run_record['path'].split('@', 1)[0]
+    need(re.fullmatch(r'\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml', caller), 'REPOSITORY_WORKFLOW_PATH_REQUIRED')
+    if caller == callee: return {'kind': 'direct', 'caller': caller, 'callee': callee, 'sourceCommit': source_commit}
+    references = [row for row in run_record.get('referenced_workflows', [])
+                  if row.get('path', '').split('@', 1)[0] == CONTRACT['repository'] + '/' + callee]
+    need(len(references) == 1 and references[0].get('sha') == source_commit, 'EXACT_REUSABLE_WORKFLOW_SOURCE_REQUIRED')
+    return {'kind': 'reusable', 'caller': caller, 'callee': callee, 'sourceCommit': source_commit}
+
+
+def matching_job_name(name, target, invocation):
+    if not isinstance(name, str): return False
+    expected = native_job_name(target)
+    return name == expected if invocation['kind'] == 'direct' else name.endswith(' / ' + expected) and len(name) > len(expected) + 3
 
 
 def validate_runtime_reports(root, proof, receipt):
@@ -107,7 +130,7 @@ def validate_runtime_reports(root, proof, receipt):
                          and (not row.get('port') or row.get('portBindable') is True) for row in cleanup['roles']), 'OBSERVED_RUNTIME_CLEANUP_REQUIRED')
 
 
-def validate_requirement(root, name, proof, receipt, spec, artifact_hashes):
+def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, source=None):
     need(proof.get('status') == 'PASS', 'REQUIREMENT_NOT_PASSED:' + name)
     need(proof['sourceCommit'] == receipt['candidate']['sourceCommit'] and proof['run'] == receipt['run']
          and proof['subject'] == receipt['subject'] and proof['artifactSha256'] == artifact_hashes,
@@ -115,12 +138,14 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes):
     need(proof['cleanupConfirmed'] is True, 'REQUIREMENT_CLEANUP_UNCONFIRMED:' + name)
     raw = referenced(root, proof['rawReport'])
     field, expected = requirement_status(spec, name)
-    need(raw.get(field) == expected, 'RAW_PRODUCT_GATE_NOT_PASSED:' + name)
+    accepted = spec.get('installationStatuses', [expected]) if name == 'installation' else [expected]
+    need(raw.get(field) in accepted, 'RAW_PRODUCT_GATE_NOT_PASSED:' + name)
     if 'cleanupErrors' in raw: need(raw['cleanupErrors'] == [], 'RAW_CLEANUP_ERRORS:' + name)
     if name in ('product', 'runtime'):
         need(raw.get('sourceCommit') == receipt['candidate']['sourceCommit'] and raw.get('platformKey') == receipt['platformKey']
              and raw.get('runId') == receipt['run']['id'] and raw.get('runAttempt') == receipt['run']['attempt'], 'RAW_NATIVE_RUN_MISMATCH')
-        need(raw.get('checks') and all(row.get('passed') is True for row in raw['checks']), 'RAW_NATIVE_CHECKS_INCOMPLETE')
+        if not (name == 'runtime' and receipt['platformKey'].startswith('linux-')):
+            need(raw.get('checks') and all(row.get('passed') is True for row in raw['checks']), 'RAW_NATIVE_CHECKS_INCOMPLETE')
     if name == 'installation':
         need(raw.get('sourceCommit') == receipt['candidate']['sourceCommit'] and raw.get('platformKey') == receipt['platformKey'], 'INSTALLATION_SOURCE_MISMATCH')
         if receipt['platformKey'].startswith('darwin-'): need(raw['artifactSha256'] == artifact_hashes, 'INSTALLED_ARCHIVES_DIFFER')
@@ -128,28 +153,65 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes):
         else: need(raw['installed']['installerSha256'] == artifact_hashes['nsis'], 'INSTALLED_NSIS_DIFFERS')
     if name == 'runtime' and receipt['platformKey'].startswith('linux-'):
         need(raw.get('mountedTwoBrowserAcceptance') is True and raw.get('artifactSha256') == artifact_hashes['appimage']
-             and raw.get('ordinaryMatrixPassed') is True and raw.get('sharedMatrixPassed') is True, 'FULL_MOUNTED_MATRICES_REQUIRED')
+             and raw.get('ordinaryMatrixPassed') is True and raw.get('sharedMatrixPassed') is True
+             and raw.get('cleanupConfirmed') is True and raw.get('policyCleanupConfirmed') is True
+             and set(raw['suites']) == {'product', 'shared'}, 'FULL_MOUNTED_MATRICES_REQUIRED')
+        installation = referenced(root, receipt['requirements']['installation']['rawReport'])
+        need(installation['appImageDualBrowserAcceptance'] is True and installation['matrixReport']['sha256'] == proof['rawReport']['sha256']
+             and installation['mountIdentity'] == raw['mountIdentity'] and installation['taskRunId'] == raw['taskRunId'], 'MOUNTED_RUNTIME_LEASE_BINDING_REQUIRED')
+        for kind, suite, count, launches in [('ordinary', 'product', 22, 2), ('shared', 'shared', 9, 1)]:
+            row = raw['suites'][suite]
+            need(row['status'] == 'PASS' and row['checks'] == count and row['applicationLaunches'] == launches
+                 and row['sha256'] == proof['matrices'][kind]['sha256'] and row['cleanup']['confirmed'] is True
+                 and row['cleanup']['forced'] is False, 'MOUNTED_MATRIX_HASH_OR_CLEANUP_CHANGED')
     if name == 'runtime': validate_runtime_reports(root, proof, receipt)
     if name == 'data-roundtrip':
         need(proof['scenario'] == spec['roundTripScenario'] and raw.get('dataReusedWithoutReset') is True
              and raw.get('databaseEditedByHarness') is False, 'REAL_PACKAGE_ROUNDTRIP_REQUIRED')
         a, b = raw['inputs']['baseline'], raw['inputs']['candidate']
+        a_commit = a.get('provenance', {}).get('sourceCommit', a.get('sourceCommit'))
+        b_commit = b.get('provenance', {}).get('sourceCommit', b.get('sourceCommit'))
         need(a['package']['appAsarSha256'] != b['package']['appAsarSha256'] and a['package']['mainSha256'] != b['package']['mainSha256']
-             and a['provenance']['sourceCommit'] != b['provenance']['sourceCommit'] == receipt['candidate']['sourceCommit']
+             and a_commit != b_commit == receipt['candidate']['sourceCommit']
              and b['package']['version'] == receipt['candidate']['version'], 'GENUINE_DISTINCT_BASELINE_REQUIRED')
         for key, value in receipt['subject'].items():
             need(b['package'].get('manifestSha256' if key == 'runtimeManifestSha256' else key) == value, 'COMPATIBILITY_CANDIDATE_DIFFERS')
     if name == 'platform-disabled':
-        need(proof['scenario'] == 'B-D-B' and raw.get('buildTimePolicyVariant') is True
-             and raw.get('environmentOverrideUsed') is False and raw.get('databaseEditedByHarness') is False,
-             'REAL_DISABLED_POLICY_VARIANT_REQUIRED')
-    return {'status': 'PASS', 'rawReportSha256': proof['rawReport']['sha256'], 'rawResult': expected}
+        preparation = referenced(root, proof['preparationReport']); disabled_source = preparation['source']
+        need(proof['scenario'] == 'B-D-B' and raw.get('databaseEditedByHarness') is False and raw.get('secretEditingCalled') is False
+             and raw.get('environmentOverrideUsed', False) is False
+             and raw.get('dataReusedWithoutReset') is True and raw.get('sourceGuardsVerified') is True
+             and disabled_source['status'] == 'PASS_DECLARED_DISABLED_SOURCE' and disabled_source['baseCommit'] == disabled_source['soleParent'] == receipt['candidate']['sourceCommit']
+             and disabled_source['disabledCommit'] == raw['disabledCommit'] != disabled_source['baseCommit']
+             and disabled_source['policy']['path'] == 'apps/desktop/src/main/xray/XrayReleasePolicy.ts'
+             and disabled_source['policy']['disabledPlatforms'] == [receipt['platformKey']]
+             and disabled_source['policy']['beforeSha256'] != disabled_source['policy']['afterSha256'], 'REAL_DISABLED_POLICY_VARIANT_REQUIRED')
+        need(preparation['status'] == 'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION' and raw['preparationSha256'] == proof['preparationReport']['sha256']
+             and [row['packageRole'] for row in raw['stages']] == ['B', 'D', 'B']
+             and raw['stages'][0]['package'] == raw['stages'][2]['package'], 'COMPLETE_DISABLED_CYCLE_REQUIRED')
+        for key, value in receipt['subject'].items():
+            need(raw['inputs']['B']['package'].get('manifestSha256' if key == 'runtimeManifestSha256' else key) == value, 'DISABLED_CYCLE_CANDIDATE_DIFFERS')
+    if name in ('data-roundtrip', 'platform-disabled'):
+        gate = referenced(root, proof['gateReport'])
+        need(gate.get('status', gate.get('result')) == expected and gate.get('sourceCommit') == receipt['candidate']['sourceCommit']
+             and gate.get('platformKey') == receipt['platformKey'] and gate.get('runId') == receipt['run']['id']
+             and gate.get('runAttempt') == receipt['run']['attempt'], 'SAME_JOB_COMPATIBILITY_GATE_REQUIRED')
+        if source is not None:
+            CANONICAL.validate_checkout({'sourceCommit': gate['sourceCommit'], 'platformKey': receipt['platformKey'], 'sourceSha256': gate['sourceSha256']}, source)
+        if 'checks' in gate: need(gate['checks'] and all(row['passed'] is True for row in gate['checks']), 'COMPATIBILITY_NATIVE_GATE_FAILED')
+        if receipt['platformKey'] == 'win32-x64':
+            key = 'roundtripSha256' if name == 'data-roundtrip' else 'runtimeSha256'
+            need(gate[key] == proof['rawReport']['sha256'] and gate['fixtureReclamation']['confirmed'] is True, 'COMPATIBILITY_RAW_HASH_OR_CLEANUP_CHANGED')
+        else:
+            need(gate == raw and raw.get('dataResetBetweenStages') is False, 'POSIX_SAME_RUN_RAW_REPORT_REQUIRED')
+    return {'status': 'PASS', 'rawReportSha256': proof['rawReport']['sha256'], 'rawResult': raw[field]}
 
 
-def validate_target(root, target, receipt, common, published_names):
+def validate_target(root, target, receipt, common, published_names, source=None):
     spec = CONTRACT['targets'][target]
     need(receipt.get('kind') == 'XRAY_NATIVE_RELEASE_RECEIPT' and receipt['platformKey'] == target, 'NATIVE_TARGET_RECEIPT_REQUIRED')
     need(receipt['candidate'] == common, 'SOURCE_TOOLCHAIN_OR_VERSION_MISMATCH')
+    need(receipt.get('status') == 'PASS_NATIVE_RELEASE_RECEIPT', 'PRODUCER_RECEIPT_INCOMPLETE:' + json.dumps(receipt.get('blockers', []), ensure_ascii=False))
     subject = fingerprint(receipt['subject'])
     run = receipt['run']
     need(run['workflow'] == spec['workflow'] and re.fullmatch('[1-9][0-9]*', run['id'])
@@ -158,6 +220,12 @@ def validate_target(root, target, receipt, common, published_names):
     need(str(run_record['id']) == run['id'] and str(run_record['run_attempt']) == run['attempt']
          and run_record['head_sha'] == common['sourceCommit'] and run_record['repository']['full_name'] == CONTRACT['repository'],
          'ACTUAL_GITHUB_RUN_MISMATCH')
+    invocation = workflow_invocation(run_record, target, common['sourceCommit'])
+    if source is not None: need(invocation['caller'] in source['files'] and invocation['callee'] in source['files'], 'UNCOMMITTED_CALLER_OR_CALLEE_WORKFLOW')
+    job = referenced(root, receipt['jobEvidence'])
+    need(job['id'] == run['jobId'] and str(job['run_id']) == run['id'] and str(job['run_attempt']) == run['attempt']
+         and job['head_sha'] == common['sourceCommit'] and job['name'] == run['job'] and matching_job_name(job['name'], target, invocation)
+         and job['runner_name'], 'ACTUAL_NATIVE_JOB_MISMATCH')
     native = receipt['native']
     need(native['system'] == spec['system'] and native['machine'] == spec['machine'] and native['emulated'] is False
          and isinstance(native['osVersion'], str) and native['osVersion'], 'REAL_NATIVE_MACHINE_REQUIRED')
@@ -168,6 +236,14 @@ def validate_target(root, target, receipt, common, published_names):
                                 'arch': target.split('-')[1], 'abi': '127'}, 'ACTUAL_NODE_TOOLCHAIN_MISMATCH')
     need(environment['system'] == native['system'] and environment['machine'] == native['machine']
          and environment['osRelease'] == native['osVersion'], 'NATIVE_OS_OBSERVATION_MISMATCH')
+    if source is not None:
+        CANONICAL.validate_checkout(environment, source)
+        implementation = receipt['producer']['sourceSha256']
+        need(set(implementation) == {'produce.py', 'canonical.py', 'aggregate.py', 'contract.json'}, 'EXACT_PRODUCER_SOURCE_REQUIRED')
+        CANONICAL.validate_checkout({**environment, 'sourceSha256': {'scripts/xray-cross-platform/m6/release/' + name: value for name, value in implementation.items()}}, source)
+    tools = referenced(root, receipt['toolchainEvidence'])
+    for raw, pinned in [('buildNode', 'node'), ('yarn', 'yarn'), ('electronBuilder', 'electronBuilder'), ('electron', 'electron'), ('requiredElectronAbi', 'electronAbi'), ('sqlite', 'appSqlite')]:
+        need(tools[raw] == common['toolchain'][pinned], 'ACTUAL_TOOLCHAIN_CHANGED:' + raw)
     candidate = referenced(root, receipt['candidateEvidence'])
     need(candidate['sourceCommit'] == common['sourceCommit'] and candidate['platformKey'] == target
          and {key: candidate[key] for key in subject} == subject, 'ACTUAL_CANDIDATE_RECEIPT_MISMATCH')
@@ -186,7 +262,7 @@ def validate_target(root, target, receipt, common, published_names):
     need(set(receipt['requirements']) == set(CONTRACT['requirements']), 'COMPLETE_ACCEPTANCE_REQUIREMENTS_REQUIRED')
     checks, failures = {}, []
     for name in CONTRACT['requirements']:
-        try: checks[name] = validate_requirement(root, name, receipt['requirements'][name], receipt, spec, artifact_hashes)
+        try: checks[name] = validate_requirement(root, name, receipt['requirements'][name], receipt, spec, artifact_hashes, source)
         except (ValueError, KeyError, TypeError, OSError, AttributeError, StopIteration) as error:
             checks[name] = {'status': 'BLOCKED', 'reason': str(error)}; failures.append(name)
     return {'platformKey': target, 'status': 'PASS' if not failures else 'BLOCKED', 'run': run, 'native': native,
@@ -211,7 +287,7 @@ def aggregate(root, manifest):
         need(set(receipts) == set(CONTRACT['targets']), 'ALL_FIVE_TARGETS_REQUIRED')
         published_names = set()
         for target in CONTRACT['targets']:
-            try: rows.append(validate_target(root, target, referenced(root, receipts[target]), common, published_names))
+            try: rows.append(validate_target(root, target, referenced(root, receipts[target]), common, published_names, source))
             except (ValueError, KeyError, TypeError, OSError, AttributeError) as error: rows.append({'platformKey': target, 'status': 'BLOCKED', 'reason': str(error)})
     except (ValueError, KeyError, TypeError, OSError, AttributeError) as error: fatal = str(error)
     observed = {row['platformKey'] for row in rows}

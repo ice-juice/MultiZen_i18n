@@ -2,26 +2,129 @@
   "schemaVersion": 1,
   "kind": "XRAY_RELEASE_EVIDENCE_CONTRACT",
   "repository": "ice-juice/MultiZen_i18n",
-  "status": "PROPOSED_PRODUCER_CONTRACT_LOCAL_AGGREGATOR_IMPLEMENTED",
-  "toolchain": {"node": "22.23.5", "yarn": "4.5.0", "electron": "33.4.11", "electronAbi": "130", "electronBuilder": "25.1.8", "appSqlite": "11.10.0"},
-  "fingerprintFields": ["executableSha256", "appAsarSha256", "runtimeManifestSha256", "coreSha256", "hostSha256", "packagedSqliteSha256"],
-  "targets": {
-    "win32-x64": {"workflow": ".github/workflows/xray-product.yml", "system": "Windows", "machine": "AMD64", "artifactRoles": ["nsis"], "productStatus": "PASS_PRODUCT_AND_NSIS_INSTALLATION", "installationStatus": "PASS_WINDOWS_NSIS_INSTALLATION", "runtimeStatus": "PASS_PRODUCT_AND_NSIS_INSTALLATION", "roundTripScenario": "A-B-A"},
-    "darwin-arm64": {"workflow": ".github/workflows/xray-product.yml", "system": "Darwin", "machine": "arm64", "artifactRoles": ["dmg", "zip"], "productStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION", "installationStatus": "PASS_MAC_DIRECTORY_INSTALLATION", "runtimeStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION", "roundTripScenario": "A-B-A-B"},
-    "darwin-x64": {"workflow": ".github/workflows/xray-product.yml", "system": "Darwin", "machine": "x86_64", "artifactRoles": ["dmg", "zip"], "productStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION", "installationStatus": "PASS_MAC_DIRECTORY_INSTALLATION", "runtimeStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION", "roundTripScenario": "A-B-A-B"},
-    "linux-x64": {"workflow": ".github/workflows/xray-linux-product.yml", "system": "Linux", "machine": "x86_64", "artifactRoles": ["appimage"], "productStatus": "PASS_M5_LINUX_UNPACKED_PRODUCT", "installationStatus": "PASS_APPIMAGE_MOUNTED_SMOKE", "runtimeStatus": "PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES", "roundTripScenario": "A-B-A-B"},
-    "linux-arm64": {"workflow": ".github/workflows/xray-linux-product.yml", "system": "Linux", "machine": "aarch64", "artifactRoles": ["appimage"], "productStatus": "PASS_M5_LINUX_UNPACKED_PRODUCT", "installationStatus": "PASS_APPIMAGE_MOUNTED_SMOKE", "runtimeStatus": "PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES", "roundTripScenario": "A-B-A-B"}
+  "status": "PRODUCER_IMPLEMENTED_NATIVE_REPORT_ADAPTERS_RELEASE_BUNDLE_PENDING",
+  "toolchain": {
+    "node": "22.23.5",
+    "yarn": "4.5.0",
+    "electron": "33.4.11",
+    "electronAbi": "130",
+    "electronBuilder": "25.1.8",
+    "appSqlite": "11.10.0"
   },
-  "requirements": ["product", "installation", "runtime", "data-roundtrip", "platform-disabled"],
-  "runtimeMatrixChecks": {"ordinary": 22, "shared": 9},
-  "futureRawResults": {"mountedRuntime": "PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES", "disabledVariant": "PASS_PLATFORM_DISABLED_ROUNDTRIP"},
-  "minimumMacOS": {"target": "13", "status": "DEFERRED_BY_USER_NOT_VALIDATED", "decisionDate": "2026-12-03", "source": "docs/xray-cross-platform-development-plan.md", "blocksOtherDevelopment": false, "minimumRaised": false},
+  "fingerprintFields": [
+    "executableSha256",
+    "appAsarSha256",
+    "runtimeManifestSha256",
+    "coreSha256",
+    "hostSha256",
+    "packagedSqliteSha256"
+  ],
+  "targets": {
+    "win32-x64": {
+      "workflow": ".github/workflows/xray-product.yml",
+      "system": "Windows",
+      "machine": "AMD64",
+      "artifactRoles": [
+        "nsis"
+      ],
+      "productStatus": "PASS_PRODUCT_AND_NSIS_INSTALLATION",
+      "installationStatus": "PASS_WINDOWS_NSIS_INSTALLATION",
+      "runtimeStatus": "PASS_PRODUCT_AND_NSIS_INSTALLATION",
+      "roundTripScenario": "A-B-A",
+      "roundTripResult": "PASS_APPLICATION_PACKAGE_ROUNDTRIP"
+    },
+    "darwin-arm64": {
+      "workflow": ".github/workflows/xray-product.yml",
+      "system": "Darwin",
+      "machine": "arm64",
+      "artifactRoles": [
+        "dmg",
+        "zip"
+      ],
+      "productStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "installationStatus": "PASS_MAC_DIRECTORY_INSTALLATION",
+      "runtimeStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "roundTripScenario": "A-B-A-B",
+      "roundTripResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP"
+    },
+    "darwin-x64": {
+      "workflow": ".github/workflows/xray-product.yml",
+      "system": "Darwin",
+      "machine": "x86_64",
+      "artifactRoles": [
+        "dmg",
+        "zip"
+      ],
+      "productStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "installationStatus": "PASS_MAC_DIRECTORY_INSTALLATION",
+      "runtimeStatus": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "roundTripScenario": "A-B-A-B",
+      "roundTripResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP"
+    },
+    "linux-x64": {
+      "workflow": ".github/workflows/xray-linux-product.yml",
+      "system": "Linux",
+      "machine": "x86_64",
+      "artifactRoles": [
+        "appimage"
+      ],
+      "productStatus": "PASS_M5_LINUX_UNPACKED_PRODUCT",
+      "installationStatus": "PASS_APPIMAGE_MOUNTED_SMOKE",
+      "runtimeStatus": "PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES",
+      "roundTripScenario": "A-B-A-B",
+      "roundTripResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP",
+      "installationStatuses": [
+        "PASS_APPIMAGE_MOUNTED_SMOKE",
+        "PASS_APPIMAGE_MOUNTED_DUAL_BROWSER"
+      ]
+    },
+    "linux-arm64": {
+      "workflow": ".github/workflows/xray-linux-product.yml",
+      "system": "Linux",
+      "machine": "aarch64",
+      "artifactRoles": [
+        "appimage"
+      ],
+      "productStatus": "PASS_M5_LINUX_UNPACKED_PRODUCT",
+      "installationStatus": "PASS_APPIMAGE_MOUNTED_SMOKE",
+      "runtimeStatus": "PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES",
+      "roundTripScenario": "A-B-A-B",
+      "roundTripResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP",
+      "installationStatuses": [
+        "PASS_APPIMAGE_MOUNTED_SMOKE",
+        "PASS_APPIMAGE_MOUNTED_DUAL_BROWSER"
+      ]
+    }
+  },
+  "requirements": [
+    "product",
+    "installation",
+    "runtime",
+    "data-roundtrip",
+    "platform-disabled"
+  ],
+  "runtimeMatrixChecks": {
+    "ordinary": 22,
+    "shared": 9
+  },
+  "minimumMacOS": {
+    "target": "13",
+    "status": "DEFERRED_BY_USER_NOT_VALIDATED",
+    "decisionDate": "2026-12-03",
+    "source": "docs/xray-cross-platform-development-plan.md",
+    "blocksOtherDevelopment": false,
+    "minimumRaised": false
+  },
   "boundaries": [
     "Five target receipts and retained real package bytes are mandatory; workflow success is not product evidence",
-    "Producer adapters and a reusable release workflow are proposed, not implemented by this directory",
+    "Producer and strict raw adapters are implemented locally; workflow integration, authenticated API intake, package retention and publisher remain separate",
     "Linux mounted smoke is installation-entry evidence only; it cannot satisfy mounted two-browser runtime",
-    "Genuine baseline preparation is not A/B/A or disabled-policy compatibility",
+    "Genuine baseline or disabled preparation alone is not a completed application compatibility cycle",
     "Unsigned/ad-hoc distribution may be recorded honestly; no new signing certificate or GitHub Environment is assumed",
     "No release, tag, push, merge or publication authorization is performed or granted by the aggregator"
-  ]
+  ],
+  "rawResults": {
+    "mountedRuntime": "PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES",
+    "disabledVariant": "PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP"
+  }
 }

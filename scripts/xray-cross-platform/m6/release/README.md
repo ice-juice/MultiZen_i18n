@@ -1,8 +1,8 @@
 # M6 发行收口：先验收候选，最后发布同一批字节
 
-本目录交付可实施的最小重构方案、五目标证据合同和本地只读汇总器。**没有修改 release.yml，没有创建 Release/tag、合并 main 或推送。** 现有原生工作流仍是唯一产品测试器；标准化候选 receipt 的生产端、制品保留和最终发布 job 尚未接入。测试使用合成证据和小字节文件，不代表真实候选已经通过。
+本目录提供原生报告 adapter、只复制受测发行字节的 producer、五目标收集器和只读聚合器。现有原生工作流继续承担产品测试；本目录不构建、不运行产品、不安装、不联网，也不创建 Release/tag 或修改 Git。producer 已以实际下载的 Windows、Intel Mac 和两架构 Linux 报告验证适配；完整发行字节与 authenticated run/job API 尚未保留，所得 receipt 明确未完成。工作流接入和最终 publisher 由主负责人另行处理。
 
-当前完整发行仍被 M5 mounted 双浏览器与 M6 兼容性等未完成项阻断。macOS 13 按用户 2026-12-03 的明确安排保留目标、延后真实机器验证；它不阻止其它开发和原生 CI，也不能被标记为已通过或自动改成 macOS 15。具体决策见 [开发方案](../../../../docs/xray-cross-platform-development-plan.md)。
+当前完整发行仍被五目标同候选的发行字节/API 留存与 M6 兼容性等未完成项阻断。macOS 13 按用户 2026-12-03 的明确安排保留目标、延后真实机器验证；它不阻止其它开发和原生 CI，也不能被标记为已通过或自动改成 macOS 15。具体决策见 [开发方案](../../../../docs/xray-cross-platform-development-plan.md)。
 
 ## 现有 release.yml 的问题
 
@@ -32,7 +32,7 @@
 | linux-x64 | xray-linux-product | AppImage | 实际 FUSE/AppRun smoke | **挂载包**普通和共享双浏览器矩阵 | 同 job A-B-A-B；真实 B-D-B |
 | linux-arm64 | xray-linux-product | AppImage | 实际 FUSE/AppRun/scoped policy smoke | **挂载包**普通和共享双浏览器矩阵 | 同 job A-B-A-B；真实 B-D-B |
 
-`contract.json` 固定上述目标、工具链、六个 payload 摘要和必须证据种类。`PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES` 与 `PASS_PLATFORM_DISABLED_ROUNDTRIP` 是**未来生产端必须实现的结果合同**，当前没有这些真实通过报告。现有 `PASS_APPIMAGE_MOUNTED_SMOKE` 只可满足安装入口这一行，不能满足 mounted runtime。基线构建的 `PASS_BASELINE_SOURCE_PACKAGE_PREPARATION` 不能满足 data-roundtrip。
+`contract.json` 固定上述目标、工具链、六个 payload 摘要和必须证据种类。adapter 直接接受已有原文：Linux 完整 runtime 为 `PASS_MOUNTED_APPIMAGE_PRODUCT_MATRICES`，其外层安装结果为 `PASS_APPIMAGE_MOUNTED_DUAL_BROWSER`；smoke 仍只满足安装入口。Windows 数据往返为 `PASS_APPLICATION_PACKAGE_ROUNDTRIP`，POSIX 为 `PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP`，真实 D 往返为 `PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP`。不创建同义标准化 raw 报告；基线或 D 准备通过仍不能满足往返验收。
 
 所有目标的 B 共享完整 `sourceCommit`、Git object format、候选版本、canonical Git-blob source manifest SHA 和 lockfile SHA。Windows checkout 可能有 CRLF；实际工作树 `sourceSha256` 由各 native job 冻结，不能粗暴要求它与另一个平台的原始文本字节相同。canonical manifest 必须由确切 Git 对象生成，并由现有源代码绑定检查证明实际 checkout 的表示形式。A/D 的不同真实源码另列 provenance，不能用它们覆盖 B 的 source identity。
 
@@ -68,14 +68,55 @@ python3 -B scripts/xray-cross-platform/m6/release/aggregate.py \
 
 汇总器只读证据和实际包字节，除了显式指定的新 output 不写文件；不联网、解包、启动产品、执行安装器或修改 Git/Release。JSON 每份最多 2 MiB，发行文件流式计算 SHA。报告始终列五目标与具体 blocker；exit 0 仅表示 `fiveTargetCandidateReady=true` 的当前范围证据齐全，exit 2 表示缺失或不一致。它永不把 `minimumOsValidationComplete` 或 `publicationAuthorized` 改成 true。
 
-这是一层汇总合同，不是自签证明系统：认证下载必须发生在已有受信任 Actions/收集流程，生产端须由已审查 native job 执行。把伪造 JSON 与伪造包一起交给本地工具，无法获得真实执行或发布授权。本轮未提供将现有不完整报告自动包装成 PASS receipt 的生成器，也未把汇总器接入发布 job。
+这是一层证据聚合，不是自签证明系统：认证下载必须发生在受信任 Actions/收集流程。伪造 JSON 与伪造包不能建立真实执行或发布授权。producer 和聚合器都拒绝把缺失证据包装成通过；包含不完整 receipt 的集合不能成为 ready candidate。
+
+## Producer 固定接口
+
+在该平台原生测试结束后调用，`--output` 是不存在的新目录：
+
+```sh
+python3 -B scripts/xray-cross-platform/m6/release/produce.py \
+  --source-repository <当前Git仓库> \
+  --reports <该平台M4或M5原始报告目录> \
+  --target <platformKey> \
+  --run-record <原始run API JSON> \
+  --job-record <当前job API对象JSON> \
+  --artifact <nsis或dmg或zip或appimage>=<实际受测文件> \
+  --roundtrip <原始往返报告目录> \
+  --disabled <原始D往返报告目录> \
+  --output <新的平台bundle目录>
+```
+
+`--artifact` 按该平台角色重复传入；Mac 必须提供 DMG 与 ZIP。源文件先与原 installation 的真实 SHA 对比，再流式复制、复核源文件 identity 和目标 SHA。只变更目标文件名为 `MultiZen-<version>-<platform>[-setup].<ext>`，没有重打包入口；缺文件和同名不同字节都留下明确 blocker。尚无往返/disabled/API 时可省略对应参数，producer 仍保留已核验的发行文件和报告，返回 exit 2；调用方应保存该退出码并继续上传诊断，不能把 exit 2 当作产品通过。
+
+平台 bundle 根文件是 `receipt.json`，kind=`XRAY_NATIVE_RELEASE_RECEIPT`。其状态仅有 `PASS_NATIVE_RELEASE_RECEIPT` 或 `INCOMPLETE_NATIVE_RELEASE_RECEIPT`；后者逐项记录 blockers。实际发行文件位于 `assets/`，原 JSON 字节位于 `raw/product/`、`raw/data-roundtrip/`、`raw/platform-disabled/`，API 原文位于 `provenance/`。`source-manifest.json` 由确切完整 Git commit 的全部 blobs 生成，包含 Git object IDs/modes 与 SHA256，canonical `yarn.lock` 不依赖当前工作树。`source-binding.json` 核实 native 冻结源码，Windows 仅允许可证明的 canonical/CRLF 表示；不同内容、Linux 上伪 CRLF、未提交文件均拒绝。producer 自身四份实现也必须属于候选源码；用新 adapter 回看旧提交可以保留诊断，不能为旧提交生成可发布 PASS。
+
+Windows roundtrip 读取同目录 `roundtrip.json` 和 `gate.json`，核真实同 job gate、raw hash 与 fixture 回收；Mac 直接读取带真实 run/source 字段的 `roundtrip.json`。D 读取 `runtime.json`、`gate.json`、`preparation.json`，绑定单策略文件变体、B/D/B 原始阶段及同候选 B；不要求测试器捏造旧 proposal 的布尔字段。不存在的场景保持未完成。
+
+authenticated API 收集必须是独立只读步骤，令牌仅传给该收集进程，不传产品、浏览器或 producer。收集确切 run/attempt 的 run 对象，按本 job 的 runner/name 唯一选择 job，并保存该 job 的原始 API 对象；不得凭首个 jobs 条目猜测。`in_progress` 合法，conclusion 从不参与产品 PASS。直接入口核精确 workflow/job 名；`workflow_call` 则必须在原 run 的 `referenced_workflows` 中找到唯一、同候选 SHA 的 callee，job 名必须对应其真实后缀，caller 与 callee 文件都必须属于候选 Git 树。缺少 API 字段时失败并保留原文，不降级猜测。
+
+## 收集五个 native bundle
+
+```sh
+python3 -B scripts/xray-cross-platform/m6/release/assemble.py \
+  --target win32-x64=<Windows bundle> \
+  --target darwin-arm64=<ARM Mac bundle> \
+  --target darwin-x64=<Intel Mac bundle> \
+  --target linux-x64=<x64 Linux bundle> \
+  --target linux-arm64=<ARM Linux bundle> \
+  --output <新的五目标集合目录>
+```
+
+收集器只按原 receipt 引用复制已校验文件，将 wrapper 的相对引用加上 `targets/<platform>/` 前缀；原 raw JSON、canonical lock 与七个发行文件均保留原字节，同时保留每份原 native receipt。集合根生成 `candidate.json` 和 `aggregate.json`。不同源码/版本/工具链、缺目标、改包、未完成 receipt 均失败；不把不同 run 的相似 payload 拼成同一候选。exit 0 仅代表当前范围的完整五目标证据，最低 macOS 13 验证和发布授权始终独立。
 
 ## 当前阻断与验证边界
 
-- 五目标同一候选的标准 receipt 和实际发行文件保留尚未接入；已有工作流主要上传 JSON/日志，不能用于发布时重新构建替代。
-- M5 真实 AppImage mount/smoke 阶段已接入实现，mounted 双浏览器完整矩阵仍是未完成门槛；smoke 绿色不能关掉它。
-- M6 当前只有真实 Windows A 准备与往返入口，完整 A/B/A、POSIX A/B/A/B 和真实 disabled D 变体尚未形成五目标通过证据。
+- producer/收集器已实现；五目标同候选的 workflow 接入、authenticated API 原文与真实发行文件保留尚未形成完整证据。已有仅报告 artifacts 不能用于重建替代。
+- 原生 `47149816497` ARM attempt 1 与同提交 x64 attempt 2 的 mounted 双矩阵已实际通过，并用于 adapter 验证。首轮 x64 ordinary readiness 失败记录保留，具体原因未证明；重跑通过不改写首轮结果。
+- 原生 `47142913114` Windows A/B/A 已通过并被识别；POSIX A/B/A/B 和真实 D 往返仍按各自原始报告评估，未形成五目标通过集合。
 - A、B 若版本字符串相同，数据往返不证明安装器版本比较、升级/降级 UI 或自动更新；这些发行说明必须单列，不能借本汇总结果宣称已验。
 - macOS 13 是用户延期的独立待验项。当前系统上的五目标候选可继续推进，完整最低系统兼容性仍为 false。
 
 本地 `test_aggregate.py` 使用合成 JSON 和小字节文件，验证缺目标、改包、错 run/source/工具链、仅 workflow 绿色、错误安装路径、缺真实浏览器矩阵、未知清理、把 smoke/基线准备当完整通过、伪基线、环境变量 disabled、路径逃逸和未经验证的签名声明都会拒绝。它不形成任何产品验收证据。
+
+`test_produce.py` 另外验证 SHA1/SHA256 Git 原始对象、CRLF 证明、保留字节、错 job/callee、重复输出与五目标收集；给出 `--source-repository <验证对象仓库> --evidence-root <已下载evidence根目录>` 时，还会实际读取上述四套原生 artifacts，确认原报告不改写、缺发行字节/API/后续兼容性仍为 INCOMPLETE。其中七发行文件收集成功路径使用合成小文件，只证明复制与绑定逻辑，不能声称七个真实发行包已经留存。

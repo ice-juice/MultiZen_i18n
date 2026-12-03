@@ -24,7 +24,9 @@ class ReleaseEvidence(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='multizen-release-contract-'); self.root = Path(self.temp.name).resolve()
         source_sha = 'a' * 64
-        self.source = self.put('source-manifest.json', {'sourceCommit': source_sha, 'files': {'fixture-source': 'b' * 64}})
+        self.source = self.put('source-manifest.json', {'sourceCommit': source_sha, 'files': {'apps/desktop/scripts/test-network-app.mjs': 'b' * 64,
+            '.github/workflows/xray-product.yml': 'b' * 64, '.github/workflows/xray-linux-product.yml': 'b' * 64,
+            **{'scripts/xray-cross-platform/m6/release/' + name: 'b' * 64 for name in ('produce.py','canonical.py','aggregate.py','contract.json')}}})
         self.lock = self.put('yarn.lock', b'owned synthetic lock bytes')
         self.common = {'sourceCommit': source_sha, 'gitObjectFormat': 'sha256', 'version': '0.4.7-fixture.1',
                        'toolchain': A.CONTRACT['toolchain'], 'canonicalSourceManifestSha256': self.source['sha256'], 'lockfileSha256': self.lock['sha256']}
@@ -32,15 +34,20 @@ class ReleaseEvidence(unittest.TestCase):
                          'sourceManifest': self.source, 'lockfile': self.lock, 'targets': {}}
         for index, (key, contract) in enumerate(A.CONTRACT['targets'].items()):
             subject = {name: hashlib.sha256((key + name).encode()).hexdigest() for name in A.CONTRACT['fingerprintFields']}
-            run = {'workflow': contract['workflow'], 'id': str(1000 + index), 'attempt': '1', 'job': key}
+            run = {'workflow': contract['workflow'], 'id': str(1000 + index), 'attempt': '1', 'job': A.native_job_name(key), 'jobId': 2000 + index}
             native = {'system': contract['system'], 'machine': contract['machine'], 'osVersion': 'fixture OS version', 'emulated': False}
             environment = {**native, 'osRelease': native['osVersion'], 'sourceCommit': source_sha, 'platformKey': key, 'runId': run['id'], 'runAttempt': '1',
                 'node': {'version': 'v22.23.5', 'platform': key.split('-')[0], 'arch': key.split('-')[1], 'abi': '127'},
                 'sourceSha256': {'apps/desktop/scripts/test-network-app.mjs': 'b' * 64}}
-            receipt = {'kind': 'XRAY_NATIVE_RELEASE_RECEIPT', 'platformKey': key, 'candidate': self.common, 'subject': subject, 'run': run, 'native': native,
+            receipt = {'kind': 'XRAY_NATIVE_RELEASE_RECEIPT', 'status': 'PASS_NATIVE_RELEASE_RECEIPT', 'platformKey': key, 'candidate': self.common, 'subject': subject, 'run': run, 'native': native,
+                'producer': {'sourceSha256': {name: 'b' * 64 for name in ('produce.py','canonical.py','aggregate.py','contract.json')}},
                 'environmentEvidence': self.put(key + '/environment.json', environment),
                 'runEvidence': self.put(key + '/api-run.json', {'id': int(run['id']), 'run_attempt': 1, 'head_sha': source_sha,
-                    'conclusion': 'success', 'repository': {'full_name': A.CONTRACT['repository']}}),
+                    'conclusion': 'success', 'path': contract['workflow'], 'repository': {'full_name': A.CONTRACT['repository']}}),
+                'jobEvidence': self.put(key + '/api-job.json', {'id': run['jobId'], 'run_id': int(run['id']), 'run_attempt': 1,
+                    'head_sha': source_sha, 'name': run['job'], 'runner_name': 'synthetic-runner'}),
+                'toolchainEvidence': self.put(key + '/toolchain.json', {'buildNode': '22.23.5', 'yarn': '4.5.0', 'electronBuilder': '25.1.8',
+                    'electron': '33.4.11', 'requiredElectronAbi': '130', 'sqlite': '11.10.0'}),
                 'candidateEvidence': self.put(key + '/candidate.json', {'sourceCommit': source_sha, 'platformKey': key, **subject, 'executable': 'candidate/product'}),
                 'distributionTrust': {'mode': 'adhoc' if key.startswith('darwin') else 'unsigned', 'developerIdNotarized': False, 'authenticodeTrusted': False},
                 'artifacts': [], 'requirements': {}}
@@ -58,7 +65,7 @@ class ReleaseEvidence(unittest.TestCase):
             for requirement in A.CONTRACT['requirements']:
                 field, expected = A.requirement_status(contract, requirement)
                 raw = {field: expected, 'sourceCommit': source_sha, 'platformKey': key, 'runId': run['id'], 'runAttempt': '1',
-                       'checks': [{'passed': True}], 'cleanupErrors': []}
+                       'checks': [{'passed': True}], 'cleanupErrors': [], 'sourceSha256': environment['sourceSha256']}
                 if requirement == 'installation': raw = installed
                 if requirement == 'runtime' and key.startswith('linux'):
                     raw.update(mountedTwoBrowserAcceptance=True, artifactSha256=hashes['appimage'], ordinaryMatrixPassed=True, sharedMatrixPassed=True)
@@ -67,13 +74,30 @@ class ReleaseEvidence(unittest.TestCase):
                     b_package = {('manifestSha256' if name == 'runtimeManifestSha256' else name): value for name, value in subject.items()}
                     b_package['mainSha256'] = 'c' * 64
                     b_package['version'] = self.common['version']
-                    raw.update(dataReusedWithoutReset=True, databaseEditedByHarness=False,
+                    raw.update(dataReusedWithoutReset=True, databaseEditedByHarness=False, dataResetBetweenStages=False,
                         inputs={'baseline': {'package': {'appAsarSha256': 'd' * 64, 'mainSha256': 'e' * 64}, 'provenance': {'sourceCommit': '1' * 40}},
                                 'candidate': {'package': b_package, 'provenance': {'sourceCommit': source_sha}}})
                     proof['scenario'] = contract['roundTripScenario']
                 if requirement == 'platform-disabled':
-                    raw.update(buildTimePolicyVariant=True, environmentOverrideUsed=False, databaseEditedByHarness=False); proof['scenario'] = 'B-D-B'
+                    prepared = {'status': 'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION', 'source': {'status': 'PASS_DECLARED_DISABLED_SOURCE',
+                        'baseCommit': source_sha, 'soleParent': source_sha, 'disabledCommit': 'e' * 64,
+                        'policy': {'path': 'apps/desktop/src/main/xray/XrayReleasePolicy.ts', 'disabledPlatforms': [key], 'beforeSha256': 'b' * 64, 'afterSha256': 'c' * 64}}}
+                    proof['preparationReport'] = self.put(key + '/disabled-preparation.json', prepared)
+                    b_package = {('manifestSha256' if name == 'runtimeManifestSha256' else name): value for name, value in subject.items()}
+                    raw.update(environmentOverrideUsed=False, databaseEditedByHarness=False, secretEditingCalled=False,
+                        dataReusedWithoutReset=True, dataResetBetweenStages=False, sourceGuardsVerified=True, disabledCommit='e' * 64,
+                        preparationSha256=proof['preparationReport']['sha256'], inputs={'B': {'package': b_package}},
+                        stages=[{'packageRole': role, 'package': b_package if role == 'B' else {'disabled': True}} for role in ('B','D','B')])
+                    proof['scenario'] = 'B-D-B'
                 proof['rawReport'] = self.put(key + '/' + requirement + '.json', raw)
+                if requirement in ('data-roundtrip', 'platform-disabled'):
+                    if key == 'win32-x64':
+                        gate = {'status': expected, 'sourceCommit': source_sha, 'platformKey': key, 'runId': run['id'], 'runAttempt': '1',
+                            'checks': [{'passed': True}], 'fixtureReclamation': {'confirmed': True},
+                            'sourceSha256': environment['sourceSha256'],
+                            'roundtripSha256' if requirement == 'data-roundtrip' else 'runtimeSha256': proof['rawReport']['sha256']}
+                        proof['gateReport'] = self.put(key + '/' + requirement + '-gate.json', gate)
+                    else: proof['gateReport'] = dict(proof['rawReport'])
                 if requirement == 'runtime':
                     proof['startupReport'] = self.put(key + '/startup.json', {'status': 'PASS_PACKAGED_MULTIZEN_SMOKE', 'executableSha256': subject['executableSha256'],
                         'checks': [{'passed': True}, {'passed': True, 'runtime': {'packaged': True, 'electron': '33.4.11', 'abi': '130', 'platformKey': key}}, {'passed': True}]})
@@ -90,6 +114,16 @@ class ReleaseEvidence(unittest.TestCase):
                             **{name: cleanup for name in ('applicationCleanup', 'productCleanup', 'browserCleanup')}}
                         proof['matrices'][kind] = self.put(key + '/' + kind + '.json', matrix)
                 receipt['requirements'][requirement] = proof
+            if key.startswith('linux'):
+                proof = receipt['requirements']['runtime']; raw = self.read(proof['rawReport'])
+                raw.update(cleanupConfirmed=True, policyCleanupConfirmed=True, taskRunId='owned-fixture',
+                    mountIdentity=installed['mountIdentity'], suites={})
+                for kind, suite, count, launches in [('ordinary','product',22,2),('shared','shared',9,1)]:
+                    raw['suites'][suite] = {'status': 'PASS', 'checks': count, 'applicationLaunches': launches,
+                        'sha256': proof['matrices'][kind]['sha256'], 'cleanup': {'confirmed': True, 'forced': False}}
+                self.rewrite(proof['rawReport'], raw)
+                installed.update(appImageDualBrowserAcceptance=True, matrixReport={'sha256': proof['rawReport']['sha256']}, taskRunId='owned-fixture')
+                self.rewrite(receipt['requirements']['installation']['rawReport'], installed)
             self.manifest['targets'][key] = self.put(key + '/receipt.json', receipt)
 
     def tearDown(self): self.temp.cleanup()
