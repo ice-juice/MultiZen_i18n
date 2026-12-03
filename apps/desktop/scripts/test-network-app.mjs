@@ -24,6 +24,7 @@ import { xrayAppPeer, within } from "./fixtures/xray-app-peers.mjs";
 import { inspectProduct, copyVerifiedEngines, sealOwnedEngineCache, firefoxPolicyDirectory, hashFile, captureProductCores, waitProductCoresStopped,
   captureApplicationProcesses, waitApplicationProcessesStopped, terminateApplicationProcesses, inspectProcess } from "../../../scripts/xray-cross-platform/m4/product/support.mjs";
 import { createBrowserIdentityObserver } from "../../../scripts/xray-cross-platform/m4/product/browser-identity.mjs";
+import { classifyFailClosed, readErrorDocumentExpression } from "../../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const { values } = parseArgs({ strict: true, options: { executable: { type: "string" }, output: { type: "string" },
@@ -202,6 +203,7 @@ try {
   report.sourceSha256.productHarnessSupport = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/support.mjs"));
   report.sourceSha256.browserIdentity = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/browser-identity.mjs"));
   report.sourceSha256.processObserver = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/process-observer.c"));
+  report.sourceSha256.failClosedOracle = await hashFile(resolve(root, "../../scripts/xray-cross-platform/m4/product/fail-closed-oracle.mjs"));
   console.log("Preparing isolated browser engine copies...");
   const engineSource = reuseId ? resolve(root, "release/network-acceptance/runs", reuseId, "userData") : resolve(values["engines-directory"]);
   report.engines = await copyVerifiedEngines(engineSource, data);
@@ -835,29 +837,49 @@ try {
     await fronts[1].close();
     await exits[0].close();
     for (const id of [p1.id, p2.id]) {
-      const failed = await call("navigate", {
-        profile_id: id,
-        url: negativeUrl,
-      });
-      const navigation = mcpValue(failed), extracted = await call("extract", { profile_id: id }), snapshot = mcpValue(extracted);
-      const text = typeof snapshot.text === "string" ? snapshot.text : "";
-      const title = typeof snapshot.title === "string" ? snapshot.title : "";
-      const url = typeof snapshot.url === "string" ? snapshot.url : "";
-      const failedFrames = Array.isArray(snapshot.coverage?.frames_failed) ? snapshot.coverage.frames_failed.length : null;
-      const explicitNetworkError = /^(chrome-error:|about:neterror)/.test(url) || /ERR_(SOCKS|PROXY|TUNNEL)|neterror/.test(text);
-      const firefoxErrorDocument = url === negativeUrl && title === "Problem loading page" && text === "" && failedFrames > 0;
-      if (!failed.isError) {
-        // A browser error document may be a completed navigation. Require its
-        // structured error/frame state in addition to the independent counter.
-        assert.doesNotMatch(title + text, /EXIT_ONE|EXIT_TWO/);
-        assert.ok(explicitNetworkError || firefoxErrorDocument, "Navigation returned neither a transport error nor a recognized network-error document");
+      const engine = id === p1.id ? "cloakbrowser" : "camoufox";
+      const observation = { engine, targetUrl: negativeUrl, confirmed: false, attempts: [], profileClosed: false, originHitsAfterClose: null };
+      // Retain failed evidence too: assertions must not erase the very result
+      // needed to distinguish a product failure from an observation failure.
+      report.failClosed.observations.push(observation);
+      let failed;
+      try {
+        try {
+          failed = await within(call("navigate", { profile_id: id, url: negativeUrl }), 12000, "PRODUCT_NEGATIVE_NAVIGATION_TIMEOUT");
+          observation.navigation = { isError: failed.isError === true, value: mcpValue(failed) };
+        } catch (error) { observation.navigationCallError = { errorCode: error.errorCode ?? error.code ?? null, message: error.message }; }
+        const started = Date.now(), deadline = started + 5000;
+        let documentProbeBlocked = mcpValue(failed).state === "outcome_unknown";
+        do {
+          let extracted, documentResponse;
+          const attempt = { elapsedMs: Date.now() - started };
+          try { extracted = await within(call("extract", { profile_id: id }), Math.max(1, Math.min(1500, deadline - Date.now())), "PRODUCT_NEGATIVE_EXTRACT_TIMEOUT"); }
+          catch (error) { attempt.extractCallError = { errorCode: error.errorCode ?? error.code ?? null, message: error.message }; }
+          let classified = classifyFailClosed({ engine, targetUrl: negativeUrl, navigationResponse: failed, extractResponse: extracted, originHits: bypassHits });
+          if (!classified.confirmed && engine === "camoufox" && !documentProbeBlocked && Date.now() < deadline) {
+            try {
+              documentResponse = await within(call("evaluate_js", { profile_id: id, expression: readErrorDocumentExpression }),
+                Math.max(1, Math.min(1500, deadline - Date.now())), "PRODUCT_NEGATIVE_DOCUMENT_TIMEOUT");
+              attempt.documentProbe = { isError: documentResponse.isError === true, value: mcpValue(documentResponse) };
+              if (mcpValue(documentResponse).state === "outcome_unknown") documentProbeBlocked = true;
+            } catch (error) { attempt.documentCallError = { errorCode: error.errorCode ?? error.code ?? null, message: error.message }; }
+            classified = classifyFailClosed({ engine, targetUrl: negativeUrl, navigationResponse: failed, extractResponse: extracted, documentResponse, originHits: bypassHits });
+          } else if (documentProbeBlocked) attempt.documentProbeSkipped = "outcome_unknown: preserve the product writer block; no automatic reconciliation";
+          Object.assign(attempt, classified);
+          observation.attempts.push(attempt);
+          Object.assign(observation, { confirmed: classified.confirmed, reason: classified.reason, navigationError: classified.navigationError,
+            errorCode: classified.errorCode, navigationState: classified.navigationState, snapshot: classified.snapshot });
+          if (classified.confirmed || bypassHits !== 0 || Date.now() >= deadline) break;
+          // Only observe the same navigation; never replay a failed browser action.
+          await new Promise(yes => setTimeout(yes, Math.min(100, deadline - Date.now())));
+        } while (Date.now() < deadline);
+        observation.observationElapsedMs = Date.now() - started;
+      } finally {
+        try { await within(api(value => window.multizen.profiles.close(value), id), 15000, "PRODUCT_NEGATIVE_PROFILE_CLOSE_TIMEOUT"); observation.profileClosed = true; }
+        finally { observation.originHitsAfterClose = bypassHits; }
       }
-      await api((id) => window.multizen.profiles.close(id), id);
       assert.equal(bypassHits, 0, "Reachable origin received traffic after the proxy fault");
-      report.failClosed.observations.push({ engine: id === p1.id ? "cloakbrowser" : "camoufox",
-        navigationError: failed.isError === true, errorCode: navigation.errorCode ?? navigation.error?.code ?? null,
-        snapshot: { url, title, textLength: text.length, failedFrames, extractError: extracted.isError === true,
-          explicitNetworkError, firefoxErrorDocument }, originHitsAfterClose: bypassHits });
+      assert.equal(observation.confirmed, true, `${engine}: no positive transport/error-document refusal evidence: ${JSON.stringify(observation)}`);
     }
     assert.equal(bypassHits, 0, "Reachable origin must receive no traffic while A is down");
     check(

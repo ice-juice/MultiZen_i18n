@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/xray-product.yml'
       - 'scripts/xray-cross-platform/m4/**'
+      - 'scripts/xray-cross-platform/m5/linux/test_shared_runner.py'
       - 'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py'
       - 'scripts/xray-cross-platform/m0/asset-lock.json'
       - 'apps/desktop/src/**'
@@ -40,6 +41,9 @@ jobs:
           - os: macos-latest
             platform: darwin-arm64
             machine: arm64
+          - os: macos-15-intel
+            platform: darwin-x64
+            machine: x86_64
           - os: windows-latest
             platform: win32-x64
             machine: AMD64
@@ -78,7 +82,9 @@ jobs:
           node --test apps/desktop/scripts/xray/tests/cloakbrowser-releases.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/browser-releases-tests.log"
           node --test apps/desktop/scripts/xray/tests/windows-archive.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/windows-archive-tests.log"
           node --test scripts/xray-cross-platform/m4/product/package-negatives.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/package-negative-unit-tests.log"
+          node --test scripts/xray-cross-platform/m4/product/fail-closed-oracle.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/fail-closed-oracle-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/test-runner-environment.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/runner-environment-tests.log"
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/target-routing-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/test_installation.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/installation-unit-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/windows/test_windows.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/nsis-unit-tests.log"
       - name: Build and validate the same product and Mac installation archives

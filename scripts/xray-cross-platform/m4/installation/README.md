@@ -1,6 +1,6 @@
 # macOS DMG / ZIP 目录安装验证
 
-本目录是独立的 M4 验证模块，当前只接受原生 `darwin-arm64`。它消费产品 runner 已冻结的 `candidate.json` 和同次打包的 OUTPUT，不修改生产代码、打包入口或原始 `.app`。本地只运行逻辑测试；实际挂载、复制及产品启动要求一次性 GitHub-hosted macOS runner。
+本目录复用 M4 的目录安装机制，并为 M5 Intel Mac 增加显式原生 `darwin-x64` 入口；仅接受 `darwin-arm64` 和 `darwin-x64`。它消费产品 runner 已冻结的 `candidate.json` 和同次打包的 OUTPUT，不修改生产代码、打包入口或原始 `.app`。本地只运行逻辑测试；实际挂载、复制及产品启动要求一次性 GitHub-hosted macOS runner。
 
 ## 调用接口
 
@@ -15,11 +15,13 @@ python3 -B scripts/xray-cross-platform/m4/installation/run-macos.py \
 
 输入候选须包含 runner 的 `sourceCommit`、`platformKey`、`executable`、`resourceDirectory`、`runtimeVersion`、`entryProtocol`、`hostProtocolVersion`，以及 executable、app.asar、runtime manifest、Xray core、Xray host 和 packaged SQLite 的六个 SHA-256 字段。路径相对仓库。其他候选字段透传到安装副本候选，以供后续浏览器矩阵绑定。
 
-`sourceCommit` 必须同时等于 `GITHUB_SHA` 和当前 checkout HEAD，平台须与当前原生宿主一致。OUTPUT 必须直接包含原始 `.app` 所属 unpacked 子目录，以及且仅有同架构的 `MultiZen-mac-arm64.dmg` 和 `MultiZen-mac-arm64.zip` 两个安装档案。允许当前 builder 的固定配置、更新元数据和对应 blockmap；不接受额外架构档案。验证器记录两个档案的 SHA-256，结束时再核对源候选、原始 `.app` 和档案。
+Intel Mac 调用相同入口，输入必须是 `platformKey=darwin-x64` 的独立原生候选，输出应使用 `.../darwin-x64/installation/evidence.json`。Python 的机器架构须为 `x86_64`，GitHub `RUNNER_ARCH` 须为 `X64`，Node 与实际打包 Electron 须为 `x64`；ARM64 对应 `arm64`/`ARM64`/`arm64`。拒绝架构混用、未知/universal 目标以及在 ARM64 runner 上把 Rosetta x64 进程当作 Intel 原生证据。
+
+`sourceCommit` 必须同时等于 `GITHUB_SHA` 和当前 checkout HEAD，平台须与当前原生宿主一致。OUTPUT 必须直接包含原始 `.app` 所属 unpacked 子目录，以及且仅有与目标匹配的 `MultiZen-mac-<arm64或x64>.dmg` 和 `.zip` 两个安装档案。允许当前 builder 的固定配置、更新元数据和对应 blockmap；不接受额外架构档案。验证器记录两个档案的 SHA-256，结束时再核对源候选、原始 `.app` 和档案。
 
 ## 验证步骤与产物
 
-1. 核对原始 executable / app.asar / Xray / SQLite 的精确哈希、Xray schema 2 契约及原始应用签名结构。
+1. 核对原始 executable / app.asar / Xray / SQLite 的精确哈希、Xray schema 2 的 platformKey/源码提交/协议契约及原始应用签名结构。两种架构执行相同完整校验，不重签名、不改 manifest、不放宽只读与原生约束；报告记录 Python 机器架构和 runner 架构。
 2. DMG 先运行 `hdiutil verify`；在 UUID 任务目录中只读挂载，核对 attach plist 和当前 `hdiutil info` 中的 image/device/mount 身份。仅允许镜像根部 `Applications -> /Applications` 链接；复制对象始终是实际 `MultiZen.app`，不会复制该链接。
 3. ZIP 在 `ditto -x -k` 前审计所有名称、本地/中央目录名称与标志、数据边界/descriptor、文件类型和符号链接。拒绝绝对路径、路径穿越、重复/大小写/Unicode 别名、未列入中央目录的本地条目、设备/FIFO、ZIP 加密和危险扩展元数据。允许相对的 framework 链接，支持省略显式目录条目的 ZIP；拒绝循环、悬空、越界链接及文件/链接作为解包条目的祖先。AppleDouble 元数据仅限此应用。
 4. `ditto` 生成 `apps/desktop/release/xray-installation/<UUID>/DMG 安装 副本/MultiZen.app` 和 `ZIP 安装 副本/MultiZen.app`。路径包含空格和中文。比较目录、普通文件大小/内容 SHA-256、符号链接目标与执行位的完整清单。
@@ -50,4 +52,4 @@ node --check scripts/xray-cross-platform/m4/installation/smoke-system-path.mjs
 
 ## 验收边界
 
-这是 **DMG/ZIP 到任务目录的安装副本及冷启动验证**。不会写入 `/Applications`，不会移除 quarantine，不声明 Gatekeeper、Developer ID、公证、最低 macOS 版本、升级或回滚已通过。`codesign --verify` 证明签名结构完整，不证明发行者信任。当前不接受 `darwin-x64`，也不涵盖 Windows NSIS 或 Linux AppImage。
+这是 **DMG/ZIP 到任务目录的安装副本及冷启动验证**。不会写入 `/Applications`，不会移除 quarantine，不声明 Gatekeeper、Developer ID、公证、最低 macOS 版本、升级或回滚已通过。`codesign --verify` 证明签名结构完整，不证明发行者信任。本次 x64 入口扩展不降低最低 OS、不修改发布支持范围；必须在原生 Intel runner 上完成独立候选的实际 DMG/ZIP 安装和 smoke 后才有 x64 安装证据，既有 ARM64 报告不能替代它。此 macOS 模块也不涵盖 Windows NSIS 或 Linux AppImage。

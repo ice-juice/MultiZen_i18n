@@ -9,6 +9,7 @@ import { join, resolve, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { tinyZip, tinyTarGz } from './tiny-archive-fixtures.mjs';
 
 const source = fileURLToPath(new URL('../../../src/main/WindowsArchiveExtractor.ts', import.meta.url));
 const compiled = await build({ entryPoints: [source], bundle: true, platform: 'node', format: 'esm', write: false, logLevel: 'silent' });
@@ -29,26 +30,26 @@ test('actual Windows tar receives ASCII argv and unchanged stdin bytes for Unico
   const stage = await mkdtemp(join(tmpdir(), 'multizen-system-tar-'));
   const originalPath = process.env.PATH;
   const marker = join(stage, 'unexpected-path-tar.txt');
-  const input = join(stage, '原始 输入'), poison = join(stage, 'PATH shadow');
+  const poison = join(stage, 'PATH shadow');
   const entries = [['原始内容.txt', 'UTF-8 中文 archive bytes\n'], ['子目录/space file.txt', 'exact nested bytes\n']];
   const checks = [];
   try {
-    await mkdir(join(input, '子目录'), { recursive: true }); await mkdir(poison);
-    for (const [name, text] of entries) await writeFile(join(input, name), text, 'utf8');
+    await mkdir(poison);
     await writeFile(join(poison, 'tar.cmd'), '@echo off\r\necho PATH tar selected > "' + marker + '"\r\nexit /b 97\r\n');
     const version = (await execFileP(systemTar, ['--version'], { windowsHide: true })).stdout.trim();
-    for (const [format, createArgs] of [['zip', ['--format=zip', '-cf']], ['tar.gz', ['-czf']]]) {
+    for (const [format, createFixture] of [['zip', tinyZip], ['tar.gz', tinyTarGz]]) {
       const archive = join(stage, '档案 ' + format + '.' + format + '.partial');
       const destination = join(stage, '解压 ' + format); await mkdir(destination);
-      // Do not rely on tar's ANSI argv to create the fixture either. Input
-      // directory is supplied through CreateProcessW's wide cwd, and output
-      // archive has an ASCII relative filename. Node then renames it wide.
+      // Native Windows tar may itself crash when creating ZIP archives. Build
+      // standards-based bytes with Node only, then exercise the real native
+      // extractor on unchanged archives renamed through Node's wide API.
       const createdName = 'fixture-' + format + '.partial';
-      const fixtureArgs = [...createArgs, '../' + createdName, '.'];
-      assert.ok(fixtureArgs.every(argument => /^[\x20-\x7e]+$/.test(argument) && !argument.includes(':')));
-      await execFileP(systemTar, fixtureArgs, { cwd: input, windowsHide: true });
+      const fixtureBytes = createFixture(entries);
+      assert.deepEqual(createFixture(entries), fixtureBytes);
+      await writeFile(join(stage, createdName), fixtureBytes);
       await rename(join(stage, createdName), archive);
       const originalBytes = await readFile(archive);
+      assert.deepEqual(originalBytes, fixtureBytes);
       const originalSha256 = createHash('sha256').update(originalBytes).digest('hex');
       process.env.PATH = poison;
       const extracted = await extractWindowsBrowserArchive(archive, destination);
@@ -66,6 +67,8 @@ test('actual Windows tar receives ASCII argv and unchanged stdin bytes for Unico
     const report = { status: 'PASS_NATIVE_WINDOWS_SYSTEM_TAR', systemTar, version,
       systemTarSha256: createHash('sha256').update(await readFile(systemTar)).digest('hex'),
       helperSha256: createHash('sha256').update(await readFile(source)).digest('hex'),
+      fixtureGeneratorSha256: createHash('sha256').update(await readFile(new URL('./tiny-archive-fixtures.mjs', import.meta.url))).digest('hex'),
+      fixtureCreation: 'deterministic Node ZIP-deflate and PAX-TGZ bytes', systemTarCreateInvocations: 0,
       poisonedPathIgnored: true, externalTarSelected: false, unicodePathsViaWideApis: true, asciiOnlyArguments: true, checks,
       scope: 'Tiny owned ZIP/tar.gz fixtures only; no browser payload, application launch or installation' };
     const evidence = fileURLToPath(new URL('../../../../../scripts/xray-cross-platform/m4/product/evidence/windows-system-tar.json', import.meta.url));

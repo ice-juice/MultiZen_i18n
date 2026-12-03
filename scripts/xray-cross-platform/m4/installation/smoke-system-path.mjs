@@ -12,9 +12,11 @@ const { values } = parseArgs({ strict: true, options: { target: { type: 'string'
 assert.ok(values.target && values.executable && values.output && values['environment-output'] && values['process-output']);
 assert.match(values['launch-token'] ?? '', /^[0-9a-f-]{36}$/);
 assert.equal(process.platform, 'darwin');
-assert.equal(values.target, 'darwin-arm64'); assert.equal(process.arch, 'arm64');
+assert.ok(['darwin-arm64', 'darwin-x64'].includes(values.target));
+assert.equal(values.target, 'darwin-' + process.arch);
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.RUNNER_OS, 'macOS'); assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+assert.equal(process.env.RUNNER_ARCH, process.arch.toUpperCase());
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const require = createRequire(join(root, 'apps/desktop/package.json'));
 const childProcess = require('node:child_process');

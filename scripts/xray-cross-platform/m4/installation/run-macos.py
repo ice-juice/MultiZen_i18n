@@ -26,7 +26,7 @@ import zipfile
 BASE = Path(__file__).resolve().parent
 ROOT = BASE.parents[3]
 DESKTOP = ROOT / 'apps/desktop'
-SUPPORTED = {'darwin-arm64': 'arm64'}
+SUPPORTED = {'darwin-arm64': 'arm64', 'darwin-x64': 'x86_64'}
 SMOKE_NAMES = {'exact packaged schema2 resources verified', 'actual application encrypted storage and local preflight pass', 'normal application close exits successfully'}
 SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
 
@@ -334,6 +334,8 @@ def check_context(candidate):
     need(sys.platform == 'darwin' and key in SUPPORTED and platform.machine() == SUPPORTED[key], 'NATIVE_SUPPORTED_MAC_REQUIRED')
     need(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_OS') == 'macOS'
          and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted', 'DISPOSABLE_GITHUB_MAC_RUNNER_REQUIRED')
+    # A translated x64 process on an ARM64 hosted image is not Intel evidence.
+    need(os.environ.get('RUNNER_ARCH') == key.split('-')[1].upper(), 'NATIVE_RUNNER_ARCH_MISMATCH')
     need(os.environ.get('GITHUB_RUN_ID', '').isdigit() and os.environ.get('GITHUB_RUN_ATTEMPT', '').isdigit(), 'CI_RUN_IDENTITY_REQUIRED')
     need(Path(os.environ.get('GITHUB_WORKSPACE', '/nonexistent')).resolve() == ROOT, 'CHECKOUT_ROOT_MISMATCH')
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -341,6 +343,7 @@ def check_context(candidate):
 
 
 def expected_artifacts(directory, source_app, key):
+    need(key in SUPPORTED, 'NATIVE_SUPPORTED_MAC_REQUIRED')
     need(Path(directory).resolve() == source_app.parent.parent.resolve(), 'ARTIFACTS_NOT_CURRENT_OUTPUT')
     stem = 'MultiZen-mac-' + key.split('-')[1]
     expected = {stem + '.dmg', stem + '.zip'}
@@ -393,6 +396,7 @@ class Verifier:
         self.source_modes = {row['path']: stat.S_IMODE((self.source_app / row['path']).lstat().st_mode) for row in self.original}
         self.commands = []
         self.report = {'schemaVersion': 1, 'status': 'RUNNING', 'platformKey': self.candidate['platformKey'],
+            'nativeContext': {'machine': platform.machine(), 'runnerArchitecture': os.environ['RUNNER_ARCH']},
             'sourceCommit': self.candidate['sourceCommit'], 'candidateSha256': digest(candidate_path),
             'sourceInventorySha256': inventory_hash(self.original), 'sourceInventoryEntries': len(self.original),
             'sourcePermissionInventorySha256': inventory_hash(self.source_modes),

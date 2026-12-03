@@ -69,7 +69,7 @@ class InstallationGuards(unittest.TestCase):
 
     def test_mac_context_requires_hosted_runner_and_exact_commit(self):
         candidate = {'platformKey': 'darwin-arm64', 'sourceCommit': 'a' * 40}
-        env = {'GITHUB_ACTIONS': 'true', 'RUNNER_OS': 'macOS', 'RUNNER_ENVIRONMENT': 'self-hosted',
+        env = {'GITHUB_ACTIONS': 'true', 'RUNNER_OS': 'macOS', 'RUNNER_ARCH': 'ARM64', 'RUNNER_ENVIRONMENT': 'self-hosted',
                'GITHUB_RUN_ID': '12', 'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_WORKSPACE': str(installation.ROOT), 'GITHUB_SHA': 'a' * 40}
         with patch.object(installation.sys, 'platform', 'darwin'), patch.object(installation.platform, 'machine', return_value='arm64'), patch.dict(os.environ, env, clear=True), patch.object(installation.subprocess, 'check_output', return_value='b' * 40) as process:
             with self.assertRaisesRegex(RuntimeError, 'DISPOSABLE_GITHUB_MAC_RUNNER_REQUIRED'):
@@ -80,6 +80,26 @@ class InstallationGuards(unittest.TestCase):
                 installation.check_context(candidate)
             process.return_value = 'a' * 40
             installation.check_context(candidate)
+
+    def test_each_supported_mac_requires_its_exact_native_machine_and_runner(self):
+        for key, machine, runner_arch in [('darwin-arm64', 'arm64', 'ARM64'), ('darwin-x64', 'x86_64', 'X64')]:
+            candidate = {'platformKey': key, 'sourceCommit': 'a' * 40}
+            env = {'GITHUB_ACTIONS': 'true', 'RUNNER_OS': 'macOS', 'RUNNER_ENVIRONMENT': 'github-hosted', 'RUNNER_ARCH': runner_arch,
+                   'GITHUB_RUN_ID': '12', 'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_WORKSPACE': str(installation.ROOT), 'GITHUB_SHA': 'a' * 40}
+            with self.subTest(key=key), patch.object(installation.sys, 'platform', 'darwin'), patch.object(installation.platform, 'machine', return_value=machine), patch.dict(os.environ, env, clear=True), patch.object(installation.subprocess, 'check_output', return_value='a' * 40) as command:
+                installation.check_context(candidate)
+                command.assert_called_once_with(['git', 'rev-parse', 'HEAD'], cwd=installation.ROOT, text=True)
+
+    def test_cross_architecture_and_translated_runner_refuse_before_commands(self):
+        cases = [('darwin-x64', 'arm64', 'ARM64'), ('darwin-arm64', 'x86_64', 'X64'),
+                 ('darwin-x64', 'x86_64', 'ARM64'), ('darwin-arm64', 'arm64', 'X64'),
+                 ('darwin-x64', 'x86_64', ''), ('darwin-universal', 'arm64', 'ARM64')]
+        for key, machine, runner_arch in cases:
+            env = {'GITHUB_ACTIONS': 'true', 'RUNNER_OS': 'macOS', 'RUNNER_ENVIRONMENT': 'github-hosted', 'RUNNER_ARCH': runner_arch}
+            with self.subTest(key=key, runner=runner_arch), patch.object(installation.sys, 'platform', 'darwin'), patch.object(installation.platform, 'machine', return_value=machine), patch.dict(os.environ, env, clear=True), patch.object(installation.subprocess, 'check_output') as command:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_SUPPORTED_MAC_REQUIRED|NATIVE_RUNNER_ARCH_MISMATCH'):
+                    installation.check_context({'platformKey': key})
+                command.assert_not_called()
 
     def test_owned_path_rejects_escape(self):
         scope = self.root / 'output'; scope.mkdir()
@@ -271,6 +291,18 @@ class InstallationGuards(unittest.TestCase):
         changed = installation.select_attachment({'images': [attachment(image, mount, '/dev/disk10')]}, image, mount, set())
         with self.assertRaisesRegex(RuntimeError, 'OWNED_ATTACHMENT_IDENTITY_CHANGED'):
             installation.same_attachment(selected, changed)
+
+    def test_intel_artifacts_require_exact_x64_pair_and_reject_arm_or_universal(self):
+        output = self.root / 'intel-output'; source = output / 'mac/MultiZen.app'; source.mkdir(parents=True)
+        for name in ('MultiZen-mac-x64.dmg', 'MultiZen-mac-x64.zip', 'latest-mac.yml'):
+            (output / name).write_bytes(b'fixture')
+        artifacts = installation.expected_artifacts(output, source, 'darwin-x64')
+        self.assertEqual(artifacts, {'dmg': output / 'MultiZen-mac-x64.dmg', 'zip': output / 'MultiZen-mac-x64.zip'})
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_SUPPORTED_MAC_REQUIRED'):
+            installation.expected_artifacts(output, source, 'darwin-universal')
+        (output / 'MultiZen-mac-arm64.dmg').write_bytes(b'wrong target')
+        with self.assertRaisesRegex(RuntimeError, 'EXACT_DMG_ZIP_SET_REQUIRED'):
+            installation.expected_artifacts(output, source, 'darwin-x64')
 
     def verifier_for_cleanup(self):
         verifier = installation.Verifier.__new__(installation.Verifier)
