@@ -1,0 +1,37 @@
+# Reviewable snippet only. Root inserts after the existing Mac evidence stages.
+# Independent of A/B/A/B outcome; each new phase requires its own predecessor.
+# Original Mac preparation environment and complete same-job M4 B must exist.
+- name: Bind same-job Mac B and exact new disabled-policy verifier sources
+  id: m6_mac_disabled_record
+  if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m4_product.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs record
+- name: Check native Mac disabled-policy boundaries
+  id: m6_mac_disabled_test
+  if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs test
+- name: Build complete native Mac D with normal ad-hoc signing
+  id: m6_mac_disabled_prepare
+  if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_test.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs prepare
+- name: Run Mac B D B without replacing crypto or account settings
+  if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_prepare.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs run
+- name: Verify independent Mac disabled-policy runtime gate
+  if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs gate
+- name: Select bounded Mac disabled-policy evidence
+  id: m6_mac_disabled_collect
+  if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
+  run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs collect
+- name: Upload Mac disabled-policy reports only
+  if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_collect.outcome == 'success' }}
+  uses: actions/upload-artifact@v4
+  with:
+    name: xray-m6-mac-disabled-${{ matrix.platform }}-${{ github.run_attempt }}
+    path: |
+      scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.json
+      scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.log
+      scripts/xray-cross-platform/m6/compatibility/disabled-macos/.runtime/upload/${{ matrix.platform }}/**/*.patch
+    include-hidden-files: true
+    if-no-files-found: error
+    retention-days: 14
