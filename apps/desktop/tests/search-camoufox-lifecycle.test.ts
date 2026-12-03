@@ -1,0 +1,106 @@
+import { EventEmitter } from "node:events";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  launch: vi.fn(), options: vi.fn(), prepare: vi.fn(), adopted: vi.fn(), startBridge: vi.fn(), stopBridge: vi.fn(),
+}));
+vi.mock("playwright-core", () => ({ firefox: { launchPersistentContext: mocks.launch } }));
+vi.mock("camoufox-js", () => ({ launchOptions: mocks.options }));
+vi.mock("../src/main/search/camoufoxSearch", () => ({ prepareCamoufoxSearch: mocks.prepare, resolveAdoptedCamoufoxSearchCandidate: mocks.adopted }));
+vi.mock("../src/main/socks5Bridge", () => ({ startBridgeForProfile: mocks.startBridge, stopBridgeForProfile: mocks.stopBridge }));
+vi.mock("@multizen/browser-automation/execution", () => ({ AutomationExecutionError: class extends Error {} }));
+import { FirefoxBrowserDriver } from "../src/main/FirefoxBrowserDriver";
+
+class ControlledContext extends EventEmitter {
+  closed = false;
+  page = { goto: vi.fn(async () => {}), isClosed: () => this.closed };
+  pages = vi.fn(() => this.closed ? [] : [this.page]);
+  newPage = vi.fn(async () => { if (this.closed) throw new Error("CONTEXT_CLOSED"); return this.page; });
+  close = vi.fn(async () => { if (!this.closed) this.externalClose(); });
+  externalClose(): void { this.closed = true; this.emit("close"); }
+}
+
+function fixture(context: ControlledContext) {
+  const changes: unknown[] = [];
+  const profile = { id: "lifecycle-profile", dataDir: "owned-test-data", startUrl: "about:blank", searchProvider: "google", searchProviderManaged: true,
+    proxy: { type: "socks5", host: "proxy.invalid", port: 1080 } };
+  const driver = new FirefoxBrowserDriver({
+    profileManager: { get: () => profile, markOpened: vi.fn() } as any,
+    browserDataDir: () => "owned-test-data/firefox",
+    onSearchStateChanged: (_id, result) => changes.push(result),
+  });
+  mocks.launch.mockResolvedValue(context);
+  return { driver, profile, changes };
+}
+
+beforeEach(() => {
+  for (const mock of Object.values(mocks)) mock.mockReset();
+  mocks.options.mockResolvedValue({ executablePath: "owned-engine/camoufox.exe", env: {}, args: [] });
+  mocks.startBridge.mockResolvedValue("socks5://127.0.0.1:49123");
+  mocks.stopBridge.mockResolvedValue(undefined);
+});
+
+describe("Firefox search initialization cleanup (controlled lifecycle, no real network)", () => {
+  it("aborts a pending search confirmation on external close and awaits bridge release", async () => {
+    const context = new ControlledContext();
+    const { driver, profile, changes } = fixture(context);
+    let sawSignal: AbortSignal | undefined;
+    let entered!: () => void;
+    const finishEntered = new Promise<void>(resolve => { entered = resolve; });
+    mocks.prepare.mockResolvedValue({ result: { state: "pending" }, finish: ({ signal }: { signal: AbortSignal }) => {
+      sawSignal = signal; entered();
+      return new Promise(resolve => signal.addEventListener("abort", () => resolve({ state: "failed", reasonCode: "SEARCH_BROWSER_CLOSED" }), { once: true }));
+    } });
+    let releaseBridge!: () => void;
+    mocks.stopBridge.mockImplementation(() => new Promise<void>(resolve => { releaseBridge = resolve; }));
+    let settled = false;
+    const launch = driver.launch(profile.id);
+    void launch.then(() => { settled = true; }, () => { settled = true; });
+    await finishEntered;
+    expect(sawSignal?.aborted).toBe(false);
+    context.externalClose();
+    await vi.waitFor(() => expect(mocks.stopBridge).toHaveBeenCalledExactlyOnceWith(profile.id));
+    expect(sawSignal?.aborted).toBe(true);
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(driver.isRunning(profile.id)).toBe(false);
+    expect(settled).toBe(false);
+    releaseBridge();
+    await expect(launch).rejects.toThrow("SEARCH_BROWSER_CLOSED");
+    expect(context.listenerCount("close")).toBe(0);
+    expect(context.newPage).not.toHaveBeenCalled();
+    expect(changes.at(-1)).toMatchObject({ state: "failed", reasonCode: "SEARCH_BROWSER_INITIALIZATION_FAILED" });
+  });
+
+  it("closes the spawned context and bridge when native confirmation throws", async () => {
+    const context = new ControlledContext(); const { driver, profile } = fixture(context);
+    mocks.prepare.mockResolvedValue({ result: { state: "pending" }, finish: async () => { throw new Error("STATUS_READ_FAILED"); } });
+    await expect(driver.launch(profile.id)).rejects.toThrow("STATUS_READ_FAILED");
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(mocks.stopBridge).toHaveBeenCalledExactlyOnceWith(profile.id);
+    expect(driver.isRunning(profile.id)).toBe(false);
+    expect(context.listenerCount("close")).toBe(0);
+  });
+
+  it("cleans up when the initial page cannot be created after confirmation", async () => {
+    const context = new ControlledContext(); const { driver, profile } = fixture(context);
+    context.pages.mockReturnValue([]);
+    context.newPage.mockRejectedValue(new Error("PAGE_CREATION_FAILED"));
+    mocks.prepare.mockResolvedValue({ result: { state: "pending" }, finish: async () => ({ state: "applied", actualProvider: "google" }) });
+    await expect(driver.launch(profile.id)).rejects.toThrow("PAGE_CREATION_FAILED");
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(mocks.stopBridge).toHaveBeenCalledExactlyOnceWith(profile.id);
+    expect(driver.isRunning(profile.id)).toBe(false);
+    expect(driver.getSearchState(profile.id)?.state).toBe("failed");
+  });
+
+  it("reports cleanup if the startup page closes during navigation", async () => {
+    const context = new ControlledContext(); const { driver, profile } = fixture(context);
+    context.page.goto.mockImplementation(async () => { context.externalClose(); });
+    mocks.prepare.mockResolvedValue({ result: { state: "pending" }, finish: async () => ({ state: "applied", actualProvider: "google" }) });
+    await expect(driver.launch(profile.id)).rejects.toThrow("Browser closed during startup");
+    expect(context.close).toHaveBeenCalledTimes(1);
+    expect(mocks.stopBridge).toHaveBeenCalledExactlyOnceWith(profile.id);
+    expect(driver.isRunning(profile.id)).toBe(false);
+    expect(context.listenerCount("close")).toBe(0);
+  });
+});

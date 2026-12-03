@@ -1,6 +1,6 @@
 import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
-import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
+import { DEFAULT_SEARCH_PROVIDER, isSearchProviderId, normalizeProfileNetwork, type ProfileNetwork, type SearchProviderId } from "@multizen/types";
 import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
 import { ProfileAutomationSection } from "../automation/ProfileAutomationSection";
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
@@ -9,6 +9,7 @@ import { FingerprintForm } from "./FingerprintForm";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { EmojiField } from "./EmojiField";
 import { BrowserSection, DEFAULT_START_URL } from "./BrowserSection";
+import { SearchProviderSelect } from "./SearchProviderSection";
 import type { BrowserEngine, ExtensionConfig, FingerprintConfig } from "../../types";
 import {
   Field,
@@ -42,6 +43,12 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
   const [tagsRaw, setTagsRaw] = useState("");
   const [icon, setIcon] = useState<string | undefined>(undefined);
   const [startUrl, setStartUrl] = useState(DEFAULT_START_URL);
+  const [searchProvider, setSearchProvider] = useState<SearchProviderId>();
+  const [initialSearchProvider, setInitialSearchProvider] = useState<SearchProviderId>();
+  const [searchDefaultsLoading, setSearchDefaultsLoading] = useState(true);
+  const [searchDefaultsError, setSearchDefaultsError] = useState<unknown>(null);
+  const [defaultsRetry, setDefaultsRetry] = useState(0);
+  const searchEdited = useRef(false);
   // New profiles default to CloakBrowser (the app's default engine this phase);
   // the create IPC also falls back to the default when this is unset.
   const [engine, setEngine] = useState<BrowserEngine>("cloakbrowser");
@@ -63,6 +70,24 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
     void window.multizen.fingerprint.generate().then(setFingerprint);
   }, []);
 
+  // A create form snapshots the default once; later settings/language changes
+  // must not overwrite a choice the user has already made in this draft.
+  useEffect(() => {
+    let active = true;
+    setSearchDefaultsLoading(true); setSearchDefaultsError(null);
+    void (async () => {
+      try {
+        if (!window.multizen?.settings?.get) throw { errorCode: "SEARCH_DEFAULT_LOAD_FAILED" };
+        const settings = await window.multizen.settings.get();
+        const provider = settings.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER;
+        if (!isSearchProviderId(provider)) throw { errorCode: "SEARCH_PROVIDER_INVALID" };
+        if (active && !searchEdited.current) { setSearchProvider(provider); setInitialSearchProvider(provider); }
+      } catch (cause) { if (active) setSearchDefaultsError(cause); }
+      finally { if (active) setSearchDefaultsLoading(false); }
+    })();
+    return () => { active = false; };
+  }, [defaultsRetry]);
+
   // Track "dirty" — anything the user typed that's not the default. The
   // freshly-generated fingerprint isn't user input so we ignore it.
   const dirtyRef = useRef(false);
@@ -73,13 +98,13 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
       icon !== undefined ||
       notes.trim() !== "" ||
       startUrl.trim() !== DEFAULT_START_URL ||
-      extensions.length > 0 || jevEnabled;
+      extensions.length > 0 || jevEnabled || searchProvider !== initialSearchProvider;
     const networkDirty = network.mode !== "direct";
     if ((dirty || networkDirty) !== dirtyRef.current) {
       dirtyRef.current = dirty || networkDirty;
       onDirtyChange?.(dirty || networkDirty);
     }
-  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, jevEnabled, onDirtyChange]);
+  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, jevEnabled, searchProvider, initialSearchProvider, onDirtyChange]);
 
   // Camoufox is Firefox — Chrome extensions don't apply, so the section is
   // hidden for it (and any staged extensions are not passed to create). Switch
@@ -89,9 +114,10 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
     if (extensionsHidden && section === "extensions") setSection("browser");
   }, [extensionsHidden, section]);
 
-  const canSubmit = name.trim() !== "" && !busy;
+  const canSubmit = name.trim() !== "" && !busy && !searchDefaultsLoading && searchDefaultsError === null && searchProvider !== undefined;
 
   async function submit(autoLaunch: boolean): Promise<void> {
+    if (busy || searchDefaultsLoading || searchDefaultsError !== null || searchProvider === undefined) return;
     if (!name.trim()) {
       setError({ key: "profiles:validation.nameRequired" });
       setSection("general");
@@ -113,6 +139,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
         icon,
         notes: notes.trim() || undefined,
         startUrl: startUrl.trim() || undefined,
+        searchProvider,
         engine,
         network,
         fingerprint: fingerprint ?? undefined,
@@ -195,6 +222,12 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
               onStartUrl={setStartUrl}
               engine={engine}
               onEngine={setEngine}
+              searchControl={<div className="space-y-2">
+                <SearchProviderSelect value={searchProvider} disabled={busy || searchDefaultsLoading || searchDefaultsError !== null}
+                  onChange={value => { if (value !== null) { searchEdited.current = true; setSearchProvider(value); } }} />
+                <p className="text-[11px] leading-relaxed text-slate-500">{tr("search.description")}</p>
+                <p className="text-[11px] leading-relaxed text-slate-500">{tr(searchDefaultsLoading ? "search.loadingDefaults" : "search.draftHint")}</p>
+              </div>}
             />
           )}
 
@@ -231,6 +264,11 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
       >
         <div className="flex-1 min-w-0 text-[11px] leading-snug text-red-400">
           {error && ("key" in error ? tr(error.key) : formatUiError(error.cause, tr))}
+          {searchDefaultsLoading && <p role="status" className="text-slate-500">{tr("search.loadingDefaults")}</p>}
+          {searchDefaultsError !== null && <div role="alert" className="space-y-1">
+            <p>{tr("search.defaultsUnavailable")}</p>
+            <button type="button" className="btn-ghost rounded px-2 py-1" disabled={searchDefaultsLoading || busy} onClick={() => setDefaultsRetry(value => value + 1)}>{tr("search.retryDefaults")}</button>
+          </div>}
         </div>
         <button
           type="button"

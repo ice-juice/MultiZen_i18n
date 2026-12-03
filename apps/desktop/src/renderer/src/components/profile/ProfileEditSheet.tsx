@@ -17,6 +17,7 @@ import { FingerprintForm } from "./FingerprintForm";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { EmojiField } from "./EmojiField";
 import { BrowserSection } from "./BrowserSection";
+import { SearchProviderSection } from "./SearchProviderSection";
 import {
   Field,
   Input,
@@ -109,11 +110,12 @@ interface Props {
   /** Whether the profile is currently running — locks the engine picker,
    *  since the engine can't change under a live browser. */
   isRunning?: boolean;
+  isLaunching?: boolean;
   /** Fired after each successful autosave so the host can refresh the list. */
   onSaved?: () => void;
 }
 
-export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props): JSX.Element {
+export function ProfileEditSheet({ profile, isRunning = false, isLaunching = false, onSaved }: Props): JSX.Element {
   const { t: tr } = useTranslation("profiles");
   const [section, setSection] = useState<SectionId>("general");
   const [form, setForm] = useState<FormState>(() => toForm(profile));
@@ -256,8 +258,9 @@ export function ProfileEditSheet({ profile, isRunning = false, onSaved }: Props)
             onStartUrl={(v) => update("startUrl", v)}
             engine={shownEngine}
             onEngine={(v) => update("engine", v)}
-            engineDisabled={isRunning}
+            engineDisabled={isRunning || isLaunching}
             engineDisabledReason={tr("profiles:browser.locked")}
+            searchControl={<SearchProviderSection key={profile.id} profileId={profile.id} isRunning={isRunning} isLaunching={isLaunching} onSaved={onSaved} />}
           />
         )}
 

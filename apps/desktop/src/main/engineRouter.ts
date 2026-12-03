@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
-import { resolveEngine } from "@multizen/types";
-import type { BrowserEngine, LaunchedProfile, ProfileId } from "@multizen/types";
+import { resolveEngine, isSearchProviderId } from "@multizen/types";
+import type { BrowserEngine, LaunchedProfile, ProfileId, SearchApplicationResult } from "@multizen/types";
 import type { BrowserDriver } from "@multizen/mcp-server";
 import type { ProfileManager } from "@multizen/profile-manager";
 import type { EngineRegistry } from "./engineRegistry.ts";
@@ -19,6 +19,7 @@ import { AutomationExecutionError, type AutomationContextBinding } from "@multiz
 
 interface EngineRouterEvents {
   "running-changed": (change: RunningStateChange) => void;
+  "search-changed": (change: { profileId: ProfileId; result: SearchApplicationResult }) => void;
 }
 
 export interface EngineRouterOptions {
@@ -54,6 +55,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private closing: Promise<void> | null = null;
   /** profileId → the driver it launched on (bound at launch, cleared on close). */
   private readonly bindings = new Map<ProfileId, BrowserDriver>();
+  private readonly searchLaunchFailures = new Map<ProfileId, { engine: BrowserEngine; result: SearchApplicationResult }>();
 
   constructor(opts: EngineRouterOptions) {
     super();
@@ -102,6 +104,8 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
           networkService: this.networkService,
           browserDataDir: (profile) => browserDataDirForEngine(profile.dataDir, "camoufox"),
           buildFingerprintConfig: (profile) => camoufoxConfigForProfile(profile),
+          searchCandidatesDirectory: this.engineRegistry.get("camoufox").getSearchCandidateRoot?.(),
+          onSearchStateChanged: (profileId, result) => this.emit("search-changed", { profileId, result }),
         });
         driver.on("running-changed", (c) => this.onSubEvent(c));
         this.firefoxDriver = driver;
@@ -152,10 +156,15 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     if (bound) return bound.launch(profileId);
     const profile = this.profileManager.get(profileId);
     if (this.networkService && !profile) throw new Error("Profile not found");
+    const engine = this.engineFor(profileId);
+    this.searchLaunchFailures.delete(profileId);
     try {
     if (this.networkService) await this.networkService.prepare(profile!);
-    const engine = this.engineFor(profileId);
-    await this.engineRegistry.get(engine).ensure();
+    const bootstrap = this.engineRegistry.get(engine);
+    const adopted = engine === "camoufox" && profile && bootstrap.resolveAdoptedSearchCandidate
+      ? await bootstrap.resolveAdoptedSearchCandidate(browserDataDirForEngine(profile.dataDir, "camoufox"))
+      : undefined;
+    if (!adopted) await bootstrap.ensure();
     if (this.shuttingDown) throw new Error("Application is shutting down");
     const driver = await this.driverForEngine(engine);
     if (this.shuttingDown) throw new Error("Application is shutting down");
@@ -165,6 +174,17 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     this.bindings.set(profileId, driver);
     return result;
     } catch (error) {
+      // Candidate resolution can fail before a concrete driver exists. Keep
+      // its search diagnostic separate from a stopped browser's pending choice.
+      if (error instanceof Error && /^SEARCH_[A-Z_]+$/.test(error.message)) {
+        const result: SearchApplicationResult = {
+          state: error.message.endsWith("UNVERIFIED") ? "unverified" : "failed",
+          requestedProvider: profile?.searchProviderManaged && isSearchProviderId(profile.searchProvider) ? profile.searchProvider : undefined,
+          reasonCode: error.message, checkedAt: new Date().toISOString(), capability: "unknown",
+        };
+        this.searchLaunchFailures.set(profileId, { engine, result });
+        this.emit("search-changed", { profileId, result });
+      }
       await this.networkService?.release(profileId);
       throw error;
     }
@@ -190,6 +210,21 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   isRunning(profileId: ProfileId): boolean {
     const driver = this.bindings.get(profileId);
     return driver ? driver.isRunning(profileId) : false;
+  }
+
+  /** Launch initialization owns its engine even before the browser is exposed as running. */
+  isLaunching(profileId: ProfileId): boolean {
+    return this.launches.has(profileId);
+  }
+
+  getSearchState(profileId: ProfileId): SearchApplicationResult | undefined {
+    const bound = this.bindings.get(profileId);
+    if (bound) return bound.getSearchState?.(profileId);
+    const engine = this.engineFor(profileId);
+    const failure = this.searchLaunchFailures.get(profileId);
+    if (failure?.engine === engine) return { ...failure.result };
+    const driver = engine === "camoufox" ? this.firefoxDriver : this.chromiumDriver;
+    return driver?.getSearchState?.(profileId);
   }
 
   async getAutomationContext(profileId: ProfileId): Promise<AutomationContextBinding> {

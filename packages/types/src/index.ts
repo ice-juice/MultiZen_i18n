@@ -1,8 +1,11 @@
 export type ProfileId = string;
 export * from "./network.js";
 export * from "./automation.js";
+export * from "./search.js";
+export * from "./searchStatus.js";
 import type { ProfileNetwork, ProfileNetworkState } from "./network.js";
 import type { ProfileAutomationConfig, AutomationConfigDiagnostic } from "./automation.js";
+import type { SearchProviderId } from "./search.js";
 
 /**
  * Browser engine that runs a profile.
@@ -207,11 +210,10 @@ export interface Profile {
    *  the app default (DuckDuckGo). Opened as a positional URL arg; not enforced,
    *  so later in-browser navigation / session restore is untouched. */
   startUrl?: string;
-  /** Reserved: per-profile default search engine. NOT wired yet — ungoogled
-   *  CloakBrowser ignores both pref-seeding and extension `search_provider`
-   *  overrides (verified), so this is deferred to the patched-Chromium build.
-   *  The column/field are kept so the feature can land without a migration. */
+  /** Desired native default. Legacy reserved strings are kept when unmanaged. */
   searchProvider?: string;
+  /** Explicit management opt-in; absent legacy data is unmanaged. */
+  searchProviderManaged?: boolean;
   /** Browser engine that runs this profile. Unset → the app's default engine
    *  (settings.browserEngine) is resolved at launch. See {@link BrowserEngine}. */
   engine?: BrowserEngine;
@@ -227,6 +229,8 @@ export interface Profile {
 }
 
 export interface ProfileSummary {
+  searchProvider?: string;
+  searchProviderManaged?: boolean;
   /** Stable installation-local number, independent of list order and name. */
   profileNumber?: number;
   automation?: ProfileAutomationConfig;
@@ -263,7 +267,7 @@ export interface CreateProfileInput {
   tags?: string[];
   icon?: string;
   startUrl?: string;
-  searchProvider?: string;
+  searchProvider?: SearchProviderId;
   /** Engine for the new profile. Unset → the app's default engine. */
   engine?: BrowserEngine;
   proxy?: ProxyConfig;
@@ -278,7 +282,8 @@ export interface UpdateProfileInput {
   tags?: string[];
   icon?: string | null;
   startUrl?: string | null;
-  searchProvider?: string | null;
+  /** null stops app management; omitted leaves the saved choice untouched. */
+  searchProvider?: SearchProviderId | null;
   /** null clears → revert to the app default engine; undefined keeps existing. */
   engine?: BrowserEngine | null;
   proxy?: ProxyConfig | null;

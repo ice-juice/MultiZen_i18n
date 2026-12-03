@@ -11,9 +11,9 @@ import { promisify } from "node:util";
 const execFileP = promisify(execFile);
 import type { BrowserDriver } from "@multizen/mcp-server";
 import type { ProfileManager } from "@multizen/profile-manager";
-import type { ClientHints, FingerprintConfig, LaunchedProfile, ProfileId } from "@multizen/types";
+import type { ClientHints, FingerprintConfig, LaunchedProfile, ProfileId, SearchApplicationResult } from "@multizen/types";
 import { waitForCdpSessionReady } from "./cdpReadiness";
-import { resolveEngine, type BrowserEngine } from "@multizen/types";
+import { isSearchProviderId, resolveEngine, type BrowserEngine } from "@multizen/types";
 import { CdpSession } from "@multizen/cdp-driver";
 import { EngineRegistry } from "./engineRegistry.ts";
 import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
@@ -21,6 +21,7 @@ import { probeProxyGeo } from "./proxyGeo";
 import { companionDir } from "./extensions/companion";
 import { resolveLoadDir } from "./extensions/extensionStore.ts";
 import { sanitizeStartUrl } from "./startPage";
+import { applyChromiumSearchProvider, readChromiumSearchVersion } from "./search/chromiumSearch";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import type { AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { AutomationExecutionError } from "@multizen/browser-automation/execution";
@@ -87,6 +88,7 @@ interface RunningProcess {
 }
 
 export interface ChromiumBrowserDriverOptions {
+  onSearchStateChanged?: (profileId: ProfileId, result: SearchApplicationResult) => void;
   networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   /** Registry that owns the per-engine bootstraps. The driver resolves each
@@ -148,6 +150,8 @@ interface DriverEvents {
 export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver {
   private readonly networkService?: ProfileNetworkService;
   private readonly running = new Map<ProfileId, RunningProcess>();
+  private readonly searchStates = new Map<ProfileId, SearchApplicationResult>();
+  private readonly onSearchStateChanged?: ChromiumBrowserDriverOptions["onSearchStateChanged"];
   private nextPort = 9222;
   private readonly profileManager: ProfileManager;
   private readonly engineRegistry: EngineRegistry;
@@ -162,6 +166,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
   constructor(opts: ChromiumBrowserDriverOptions) {
     super();
+    this.onSearchStateChanged = opts.onSearchStateChanged;
     this.profileManager = opts.profileManager;
     this.networkService = opts.networkService;
     this.engineRegistry = opts.engineRegistry;
@@ -174,6 +179,17 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
   override on<K extends keyof DriverEvents>(event: K, listener: DriverEvents[K]): this {
     return super.on(event, listener);
+  }
+
+  getSearchState(profileId: ProfileId): SearchApplicationResult | undefined {
+    const state = this.searchStates.get(profileId);
+    return state ? { ...state } : undefined;
+  }
+
+  private setSearchState(profileId: ProfileId, result: SearchApplicationResult): void {
+    this.searchStates.set(profileId, { ...result });
+    try { this.onSearchStateChanged?.(profileId, { ...result }); }
+    catch (error) { console.warn("[multizen] search state listener failed", error); }
   }
 
   override emit<K extends keyof DriverEvents>(
@@ -196,6 +212,11 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
     const profile = this.profileManager.get(profileId);
     if (!profile) throw new Error(`Profile ${profileId} not found`);
+    this.setSearchState(profileId, {
+      state: profile.searchProviderManaged === true ? "pending" : "unmanaged",
+      requestedProvider: isSearchProviderId(profile.searchProvider) ? profile.searchProvider : undefined,
+      checkedAt: new Date().toISOString(),
+    });
     const network = this.networkService?.current(profileId);
     if (this.networkService && !network) throw new Error("NETWORK_NOT_RUNNING");
     const hasProxy = network ? network.hops.length > 0 : !!profile.proxy;
@@ -703,6 +724,21 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
         console.error("[multizen] CDP bootstrap failed:", e);
       });
 
+    // Apply search after fingerprint bootstrap and before exposing launch ready.
+    // Windows GUI builds may not print --version; use the running protocol's
+    // product field, independently of the spoofed UA, plus exact binary hashes.
+    const searchEngineVersion = profile.searchProviderManaged === true
+      ? await readChromiumSearchVersion(() => session.cdpSend("Browser.getVersion", {}))
+      : undefined;
+    this.setSearchState(profileId, await applyChromiumSearchProvider({
+      cdpEndpoint, binaryPath: chromiumPath, engineVersion: searchEngineVersion, profile,
+    }));
+    if (child.exitCode !== null || child.killed) {
+      await session.close().catch(() => {});
+      await stopBridgeForProfile(profileId).catch(() => {});
+      throw new Error("Chromium closed during search initialization");
+    }
+
     // Wire the companion's "Add to MultiZen" channel for this profile — scoped
     // to Web Store pages only (the host polls a DOM attribute there, never on
     // the user's normal browsing). The CDP session is profile-scoped, so any
@@ -730,7 +766,8 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // not on every tick while pages stay at zero during the ~1.5–4s wind-down.
     let signalledClose = false;
     const windowWatcher = createWindowWatcher(port, startedAt, () => {
-      if (signalledClose) return;
+      // An in-flight poll can finish after close/relaunch replaced this record.
+      if (signalledClose || this.running.get(profileId) !== r) return;
       signalledClose = true;
       r.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
       // Window closed but the process lingers (mac app lifecycle) — tell the GUI
@@ -758,17 +795,17 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
     child.on("exit", () => {
       record.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
-      const wasTracked = this.running.has(profileId);
       clearInterval(record.windowWatcher);
       void session.close().catch(() => {});
+      // Windows can deliver the old child's exit after PID death was confirmed
+      // and the same profile relaunched. Only its current owner may clear the
+      // profile binding or release the profile-scoped bridge. Explicit close()
+      // removes its record first and owns that close's bridge release itself.
+      if (this.running.get(profileId) !== record) return;
       void stopBridgeForProfile(profileId).catch(() => {});
       this.running.delete(profileId);
-      if (wasTracked) {
-        // close() removes from the map first so wasTracked is false there;
-        // this path covers (a) user quit Chrome directly with ⌘Q, and (b)
-        // our own kill() from the windowWatcher when the last window closed.
-        this.emit("running-changed", { kind: "closed", profileId, reason: "external-exit" });
-      }
+      // Covers user exit and the current record's last-window watcher.
+      this.emit("running-changed", { kind: "closed", profileId, reason: "external-exit" });
     });
 
     this.emit("running-changed", { kind: "launched", profileId });

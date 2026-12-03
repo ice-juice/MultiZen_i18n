@@ -23,6 +23,7 @@ files:
 extraMetadata:
   dependencies:
     "@modelcontextprotocol/sdk": "^1.0.4"
+    adm-zip: "^0.6.1"
     better-sqlite3: "^11.7.0"
     chrome-remote-interface: "^0.33.3"
     extract-zip: "^2.0.1"
@@ -60,6 +61,12 @@ asarUnpack:
 # button on Web Store pages). Copied verbatim into <resources>/companion so the
 # driver can pass it to --load-extension for every profile.
 extraResources:
+  - from: resources/search-source
+    to: search-source
+  - from: src/main/search/camoufoxSearchPatch.ts
+    to: search-source/camoufoxSearchPatch.ts
+  - from: ../../packages/types/src/search.ts
+    to: search-source/search.ts
   - from: resources/xray
     to: xray
     filter:

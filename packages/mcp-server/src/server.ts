@@ -19,11 +19,13 @@ import type {
   UpdateProfileInput,
   FingerprintConfig,
   ProxyConfig,
+  SearchApplicationResult,
+  StoredSearchConfig,
 } from "@multizen/types";
 import { ActivityLog } from "./ActivityLog.js";
 import { resolveProfileNumber, withProfileNumber } from "./ProfileSelector.js";
 import { AUTOMATION_TOOLS, AUTOMATION_TOOL_NAMES, AUTOMATION_REPORT_TOOL_NAMES, LEGACY_TASK_CONTEXT_TOOL_NAMES, TASK_CONTEXT_INPUT_SCHEMA, MAX_REPORT_RESPONSE_BYTES, type AutomationMcpGateway } from "./automation.js";
-import { normalizeProfileNetwork } from "@multizen/types";
+import { normalizeProfileNetwork, profileSearchStatus, SEARCH_PROVIDER_IDS } from "@multizen/types";
 import type { ProfileNetworkState } from "@multizen/types";
 
 // ── Security gates (engine-independent, enforced in the MCP dispatch layer) ──
@@ -192,6 +194,8 @@ function rawCdpEnabled(): boolean {
  * MCP server can be exercised without a browser.
  */
 export interface BrowserDriver {
+  /** Optional for legacy/mock drivers; observes configuration and never changes it. */
+  getSearchState?(profileId: ProfileId): SearchApplicationResult | undefined;
   launch(profileId: ProfileId): Promise<LaunchedProfile>;
   close(profileId: ProfileId): Promise<void>;
   isRunning(profileId: ProfileId): boolean;
@@ -226,6 +230,8 @@ export interface BrowserDriver {
 }
 
 export interface MultizenMcpServerOptions {
+  /** Committed search changes only. Notification failure never rolls back the profile. */
+  onProfileSearchChanged?: (profileId: ProfileId) => void;
   automation?: AutomationMcpGateway;
   network?: { state(id: string): ProfileNetworkState; testSaved(id: string): Promise<unknown>;instances?():unknown };
   profileManager: ProfileManager;
@@ -359,7 +365,8 @@ const CreateProfileSchema = z.object({
   fingerprint: FingerprintInputSchema.optional(),
   // Optional entropy seed; rotates CloakBrowser canvas/audio/WebGL noise.
   seed: z.string().min(1).optional(),
-});
+  search_provider: z.enum(SEARCH_PROVIDER_IDS).optional(),
+}).strict();
 
 const UpdateProfileSchema = ProfileIdSchema.extend({
   network: NetworkSchema.optional(),
@@ -369,7 +376,13 @@ const UpdateProfileSchema = ProfileIdSchema.extend({
   // `null` clears the proxy; omitted leaves it untouched.
   proxy: ProxySchema.nullable().optional(),
   fingerprint: FingerprintInputSchema.optional(),
-});
+  search_provider: z.enum(SEARCH_PROVIDER_IDS).nullable().optional(),
+  // The shared public profile selector currently advertises these envelope
+  // fields. Preserve compatibility; they cannot set any profile policy.
+  tab_id: z.string().optional(),
+  request_id: z.string().optional(),
+  page_scope: z.record(z.unknown()).optional(),
+}).strict();
 
 /**
  * Server-level guidance surfaced to any connecting agent via the MCP
@@ -391,6 +404,7 @@ const MULTIZEN_MCP_INSTRUCTIONS = [
   "Use automation_get_report with a returned report_ref to read that automation's timings, analysis and decisions. automation_list_tasks locates older tasks; automation_trace follows report continuations. These report queries never call Jev, access a live page, replay actions or renew job leases.",
   "To correlate several browser calls, automation_task begin returns a task_id for each call's task_context; finish closes the reporting window. Client-declared success/timing is separate from independently verified results. Missing metrics are unknown, not zero.",
   "4. Leave the profile running for follow-up actions; close_profile only when done. State persists either way.",
+  "Search: create_profile may set search_provider to google, bing, or duckduckgo; omission snapshots the app default. update_profile omission preserves the choice, while null cancels management. get_profile_search separates the saved choice from the current browser's application status; saved or mock-driver state is not proof of applied search. Changes to running profiles apply on the next launch.",
   "5. In any situation, if you can complete the authorized task independently using the tools and access available to you, continue. Do not stop and ask a human to perform work you can complete yourself. Ask for help only when a concrete missing prerequisite actually prevents progress.",
   "",
   "Constraints:",
@@ -443,7 +457,7 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
       const args = resolveProfileNumber(rawArgs, definition?.inputSchema as import("@modelcontextprotocol/sdk/types.js").Tool["inputSchema"] | undefined,
         profileManager, AUTOMATION_REPORT_TOOL_NAMES.has(name));
       event = activityLog.startCall(name, args);
-      const result = await dispatch(name, args, { profileManager, browserDriver, network: opts.network, automation: opts.automation });
+      const result = await dispatch(name, args, { profileManager, browserDriver, network: opts.network, automation: opts.automation, onProfileSearchChanged: opts.onProfileSearchChanged });
       const response = AUTOMATION_REPORT_TOOL_NAMES.has(name) ? reportOk(result) : ok(result);
       activityLog.finish(event, "ok", summarize(result), startedAt);
       return response;
@@ -469,6 +483,7 @@ export function createMultizenMcpServer(opts: MultizenMcpServerOptions): Multize
 }
 
 interface DispatchDeps {
+  onProfileSearchChanged?: MultizenMcpServerOptions["onProfileSearchChanged"];
   automation?: AutomationMcpGateway;
   network?: MultizenMcpServerOptions["network"];
   profileManager: ProfileManager;
@@ -490,11 +505,19 @@ async function dispatch(
   if (["create_profile", "update_profile"].includes(name) && Object.keys(args).some(key => /^(automation|jev)/i.test(key)))
     throw Object.assign(new Error("Automation policy is managed in the desktop UI"), { code: "AUTOMATION_POLICY_UI_ONLY" });
   const driver = deps.browserDriver;
+  const searchStatus = (profile: StoredSearchConfig & { id: ProfileId }) => profileSearchStatus(
+    profile, driver.isRunning(profile.id), driver.getSearchState?.(profile.id),
+  );
+  const notifySearchChanged = (profileId: ProfileId): void => {
+    // This is a post-commit notification, not part of the persistence transaction.
+    try { void Promise.resolve(deps.onProfileSearchChanged?.(profileId)).catch(() => console.warn("[multizen] profile search notification failed")); }
+    catch { console.warn("[multizen] profile search notification failed"); }
+  };
   const browserDriver = deps.automation ? new Proxy(driver, {
     get(target, key, receiver) {
       const value = Reflect.get(target, key, receiver);
       if (typeof value !== "function") return value;
-      if (key === "isRunning") return value.bind(target);
+      if (key === "isRunning" || key === "getSearchState") return value.bind(target);
       return (...parameters: unknown[]) => deps.automation!.legacy(name, args, () => value.apply(target, parameters));
     },
   }) : driver;
@@ -511,13 +534,20 @@ async function dispatch(
       if (!deps.network) throw new Error("NETWORK_UNAVAILABLE");
       return deps.network.testSaved(input.profile_id);
     }
+    case "get_profile_search": {
+      const input = ProfileIdSchema.parse(args);
+      const profile = profileManager.get(input.profile_id);
+      if (!profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { code: "PROFILE_NOT_FOUND" });
+      return { id: profile.id, profile_number: profile.profileNumber, search: searchStatus(profile) };
+    }
     case "list_profiles": {
-      const profiles = profileManager.list().map(({ profileNumber, ...p }) => ({
+      const profiles = profileManager.list().map(({ profileNumber, searchProvider, searchProviderManaged, ...p }) => ({
         ...p,
         profile_number: profileNumber,
         // Never echo proxy credentials to the agent — redact the summary's proxy.
         proxy: redactedProxy(p.proxy),
         isRunning: browserDriver.isRunning(p.id),
+        search: searchStatus({ id: p.id, searchProvider, searchProviderManaged }),
       }));
       return { profiles };
     }
@@ -529,6 +559,7 @@ async function dispatch(
         notes: input.notes,
         tags: input.tags,
         proxy: input.proxy,
+        searchProvider: input.search_provider,
       };
       const seed = input.seed;
       // Build a fingerprint when the caller passes knobs OR a seed. Seed from a
@@ -539,6 +570,7 @@ async function dispatch(
         createInput.fingerprint = seed ? { ...reconciled, seed } : reconciled;
       }
       const created = profileManager.create(createInput);
+      notifySearchChanged(created.id);
       return {
         id: created.id,
         profile_number: created.profileNumber,
@@ -546,6 +578,7 @@ async function dispatch(
         proxy: redactedProxy(created.proxy),
         network: created.network,
         fingerprint: fingerprintSummary(created.fingerprint),
+        search: searchStatus(created),
       };
     }
     case "update_profile": {
@@ -560,11 +593,13 @@ async function dispatch(
       if (input.tags !== undefined) patch.tags = input.tags;
       // `proxy: null` clears it, `proxy: {…}` sets it, omitted leaves as-is.
       if (input.proxy !== undefined) patch.proxy = input.proxy;
+      if (input.search_provider !== undefined) patch.searchProvider = input.search_provider;
       if (input.fingerprint !== undefined) {
         patch.fingerprint = reconcileFingerprint(existing.fingerprint, input.fingerprint);
       }
 
       const updated = profileManager.update(input.profile_id, patch);
+      if (updated.searchProvider !== existing.searchProvider || updated.searchProviderManaged !== existing.searchProviderManaged) notifySearchChanged(updated.id);
       return {
         id: updated.id,
         profile_number: updated.profileNumber,
@@ -573,6 +608,7 @@ async function dispatch(
         proxy: redactedProxy(updated.proxy),
         network: updated.network,
         fingerprint: fingerprintSummary(updated.fingerprint),
+        search: searchStatus(updated),
         // Surface the caveat: a live browser keeps the old proxy/fingerprint.
         appliesOnNextLaunch: browserDriver.isRunning(input.profile_id),
       };
@@ -597,7 +633,8 @@ async function dispatch(
       // ChromiumBrowserDriver.launch() handles markOpened internally so
       // every entry-point (UI, MCP, palette) gets the same timestamp.
       const launched = await browserDriver.launch(profile_id);
-      return { ...launched, profile_number: profileManager.get(profile_id)?.profileNumber };
+      const profile = profileManager.get(profile_id)!;
+      return { ...launched, profile_number: profile.profileNumber, search: searchStatus(profile) };
     }
     case "close_profile": {
       const { profile_id } = ProfileIdSchema.parse(args);
@@ -791,6 +828,7 @@ const NETWORK_JSON_SCHEMA = {
 } as const;
 
 const TOOL_DEFINITIONS = [
+  { name: "get_profile_search", description: "Read this profile's saved default search choice, current launch application result and appliesOnNextLaunch. Does not launch a browser, open settings, send a search or mutate configuration. A pending/unverified result is not applied search.", annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true }, inputSchema: { type: "object", required: ["profile_id"], properties: { profile_id: { type: "string" } } } },
   {name:"list_xray_instances",description:"List independently enabled shared Xray instances and consumers. Selecting an instance never starts it. Manage lifecycle in the desktop UI.",inputSchema:{type:"object",properties:{}}},
   { name: "list_proxies", description: "List saved ordinary proxy IDs, protocols, addresses and authentication presence. Credentials are never returned. Manage proxy records in the desktop Proxy Management page.", inputSchema: { type: "object", properties: {} } },
   { name: "get_profile_network", description: "Read saved and running route summaries and whether a restart is needed. No credentials.", inputSchema: { type: "object", required: ["profile_id"], properties: { profile_id: { type: "string" } } } },
@@ -798,16 +836,17 @@ const TOOL_DEFINITIONS = [
   {
     name: "list_profiles",
     description:
-      "List all browser profiles available on this machine. Returns id, stable profile_number, name, tags, last opened, and running state. Use profile_number to address an environment without copying its UUID.",
+      "List all browser profiles available on this machine. Returns id, stable profile_number, name, tags, last opened, running state, and search (saved choice and current application result). Use profile_number to address an environment without copying its UUID.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "create_profile",
     description:
-      "Create a new browser profile with an automatically assigned, non-reused profile_number. Only `name` is required; a coherent default fingerprint is generated. Optionally pass a `proxy`, high-level `fingerprint` knobs, and/or a `seed` (rotates canvas/audio/WebGL noise). Call list_fingerprint_options for valid device families and locale ids.",
+      "Create a new browser profile with an automatically assigned, non-reused profile_number. Only `name` is required; a coherent default fingerprint is generated. Optional search_provider is google, bing or duckduckgo; omission copies the current app default into this new profile. The response's saved search is pending until native application is confirmed at launch. Optionally pass a proxy, fingerprint knobs, or seed. Call list_fingerprint_options for fingerprint choices.",
     inputSchema: {
       type: "object",
       required: ["name"],
+      additionalProperties: false,
       properties: {
         name: { type: "string", description: "Human-readable name" },
         notes: { type: "string" },
@@ -816,13 +855,14 @@ const TOOL_DEFINITIONS = [
         network: NETWORK_JSON_SCHEMA,
         fingerprint: FINGERPRINT_JSON_SCHEMA,
         seed: { type: "string", description: "Optional entropy seed for the native fingerprint noise." },
+        search_provider: { type: "string", enum: [...SEARCH_PROVIDER_IDS], description: "Address-bar default search engine. Omit to snapshot the app default. Independent of the start page." },
       },
     },
   },
   {
     name: "launch_profile",
     description:
-      "Launch a profile in patched Chromium. Returns CDP endpoint. Idempotent: returns existing endpoint if already running.",
+      "Launch a profile with its configured browser engine. Returns its endpoint and saved/current search application status. Idempotent when already running; it does not reapply a newly saved search choice to a live browser.",
     inputSchema: {
       type: "object",
       required: ["profile_id"],
@@ -903,10 +943,11 @@ const TOOL_DEFINITIONS = [
   {
     name: "update_profile",
     description:
-      "Update an existing profile's name, notes, tags, proxy, and/or fingerprint. Every field is optional — only the ones you pass change. Set `proxy` to null to remove it. Fingerprint changes are reconciled for coherence. If the profile is running, changes apply on the next launch (response includes appliesOnNextLaunch). Proxy credentials are never echoed back.",
+      "Update a profile's name, notes, tags, proxy, fingerprint or search_provider. Omitted fields stay unchanged. search_provider accepts google, bing, duckduckgo, or null to cancel MultiZen search management while preserving the browser's current default. Running profiles apply saved choices on next launch; search separates saved/current state. Set proxy to null to remove it. Proxy credentials are never returned.",
     inputSchema: {
       type: "object",
       required: ["profile_id"],
+      additionalProperties: false,
       properties: {
         profile_id: { type: "string" },
         name: { type: "string" },
@@ -918,6 +959,7 @@ const TOOL_DEFINITIONS = [
         },
         network: NETWORK_JSON_SCHEMA,
         fingerprint: FINGERPRINT_JSON_SCHEMA,
+        search_provider: { description: "Omit to keep the saved choice; null stops management; a supported ID adopts that choice on next launch.", anyOf: [{ type: "string", enum: [...SEARCH_PROVIDER_IDS] }, { type: "null" }] },
       },
     },
   },

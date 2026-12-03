@@ -1,11 +1,9 @@
 /**
  * Per-profile start page helpers (opened on a profile's first launch).
  *
- * NOTE: a per-profile default-search-engine feature was prototyped alongside
- * this, but ungoogled CloakBrowser ignores both pref-seeding and extension
- * `search_provider` overrides (verified on the real binary — see
- * specs/profile-startpage-search). Default search is therefore deferred to the
- * patched-Chromium build; only the start page ships for now.
+ * Default search is independent of this start URL. CloakBrowser search is
+ * applied through its native settings service by search/chromiumSearch; the
+ * verified build ignores the earlier preference-seeding approach.
  */
 
 /** Opened on a profile's first launch when it has no explicit `startUrl`. */

@@ -11,7 +11,7 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import type { Profile } from "@multizen/types";
-import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint, defaultAutomationConfig } from "@multizen/types";
+import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint, defaultAutomationConfig, normalizeImportedSearchConfig } from "@multizen/types";
 import type { ArchivedProxy,ArchivedXray } from "@multizen/types";
 
 const scrypt = promisify(scryptCb);
@@ -276,7 +276,7 @@ function portableProfile(profile: Profile): Profile {
     extensions: profile.extensions,
     icon: profile.icon,
     startUrl: profile.startUrl,
-    searchProvider: profile.searchProvider,
+    ...normalizeImportedSearchConfig(profile),
     engine: profile.engine,
     dataDir: profile.dataDir,
     createdAt: profile.createdAt,

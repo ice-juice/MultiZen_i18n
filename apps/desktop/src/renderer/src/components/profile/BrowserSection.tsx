@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { JSX } from "react";
+import type { JSX, ReactNode } from "react";
 import type { BrowserEngine } from "../../types";
 
 /**
@@ -7,11 +7,8 @@ import type { BrowserEngine } from "../../types";
  * Self-contained (own labels/inputs) so both sheets can drop it into their own
  * "Browser" group.
  *
- * NOTE: a per-profile default-search-engine control lived here too, but ungoogled
- * CloakBrowser ignores both pref-seeding and extension `search_provider` overrides
- * (verified on the real binary — see specs/profile-startpage-search). It needs a
- * Chromium source patch, so search is deferred to the patched-Chromium build and
- * intentionally not surfaced here yet.
+ * Search owns an independent draft/save lifecycle supplied by the parent.
+ * The native adapter applies that choice separately from the start page.
  */
 
 /** Prefilled into the Start page input for new profiles (a real, editable
@@ -43,6 +40,7 @@ export function BrowserSection({
   onEngine,
   engineDisabled = false,
   engineDisabledReason,
+  searchControl,
 }: {
   startUrl: string;
   onStartUrl: (v: string) => void;
@@ -52,6 +50,7 @@ export function BrowserSection({
   engineDisabled?: boolean;
   /** Shown under the picker to explain why it's locked. */
   engineDisabledReason?: string;
+  searchControl?: ReactNode;
 }): JSX.Element {
   const { t: tr } = useTranslation("profiles");
   return (
@@ -91,6 +90,8 @@ export function BrowserSection({
           </p>
         ) : null}
       </SectionField>
+
+      {searchControl}
 
       <SectionField label={tr("profiles:browser.startPage")}>
         <input

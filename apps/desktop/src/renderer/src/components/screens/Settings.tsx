@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -20,6 +21,7 @@ import { JevSettingsPanel } from "../automation/JevSettingsPanel";
 import type { TFunction } from "i18next";
 import { relativeTime } from "../../lib/relativeTime";
 import { formatUiError } from "../../i18n/errors";
+import { DEFAULT_SEARCH_PROVIDER, SEARCH_PROVIDERS, isSearchProviderId, type SearchProviderId } from "@multizen/types";
 import type {
   AppSettings,
   ChromiumStatus,
@@ -49,6 +51,10 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
   const [sandbox, setSandbox] = useState<SandboxStatus | null>(null);
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const [sandboxCmdCopied, setSandboxCmdCopied] = useState(false);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [searchError, setSearchError] = useState<unknown>(null);
+  const [searchUnknown, setSearchUnknown] = useState(false);
+  const searchWriting = useRef(false);
 
   useEffect(() => {
     if (!window.multizen) return;
@@ -79,6 +85,37 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
     if (!settings) return;
     const next = await window.multizen.settings.update(p);
     setSettings(next);
+  }
+
+  async function refreshSearchDefault(): Promise<void> {
+    if (searchWriting.current) return;
+    searchWriting.current = true; setSearchBusy(true);
+    try {
+      const current = await window.multizen.settings.get();
+      if (!isSearchProviderId(current.defaultSearchProvider)) throw { errorCode: "SEARCH_DEFAULT_LOAD_FAILED" };
+      setSettings(previous => previous ? { ...previous, defaultSearchProvider: current.defaultSearchProvider } : previous);
+      setSearchUnknown(false); setSearchError(null);
+    } catch (cause) { setSearchUnknown(true); setSearchError(cause); }
+    finally { searchWriting.current = false; setSearchBusy(false); }
+  }
+
+  async function changeSearchDefault(provider: SearchProviderId): Promise<void> {
+    if (!settings || searchWriting.current || provider === settings.defaultSearchProvider) return;
+    searchWriting.current = true; setSearchBusy(true); setSearchError(null);
+    try {
+      const next = await window.multizen.settings.update({ defaultSearchProvider: provider });
+      if (!isSearchProviderId(next.defaultSearchProvider)) throw { errorCode: "SEARCH_DEFAULT_LOAD_FAILED" };
+      setSettings(previous => previous ? { ...previous, defaultSearchProvider: next.defaultSearchProvider } : previous);
+      setSearchUnknown(false);
+    } catch (cause) {
+      setSearchError(cause);
+      try {
+        const current = await window.multizen.settings.get();
+        if (!isSearchProviderId(current.defaultSearchProvider)) throw { errorCode: "SEARCH_DEFAULT_LOAD_FAILED" };
+        setSettings(previous => previous ? { ...previous, defaultSearchProvider: current.defaultSearchProvider } : previous);
+        setSearchUnknown(false);
+      } catch { setSearchUnknown(true); }
+    } finally { searchWriting.current = false; setSearchBusy(false); }
   }
 
   async function checkForUpdates(): Promise<void> {
@@ -227,6 +264,23 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
         </Row>
 
         <JevSettingsPanel />
+
+        <Row icon={<Search size={16} strokeWidth={1.5} />} title={t("search.title")} desc={t("search.description")}>
+          <label className="flex flex-col gap-2 text-[12px] text-slate-400">
+            <span>{t("search.label")}</span>
+            <select value={searchUnknown ? "unknown" : settings.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER} disabled={searchBusy || searchUnknown}
+              onChange={event => { if (isSearchProviderId(event.target.value)) void changeSearchDefault(event.target.value); }}
+              className="h-9 w-full max-w-[260px] rounded-lg bg-[#1d1d25] px-2.5 text-slate-200 disabled:opacity-50">
+              {searchUnknown && <option value="unknown" disabled>{t("search.unknown")}</option>}
+              {SEARCH_PROVIDERS.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+            </select>
+          </label>
+          {searchBusy && <p role="status" className="mt-2 text-[11px] text-slate-500">{t("search.saving")}</p>}
+          {searchError !== null && <div role="alert" className="mt-2 space-y-1 text-[11px] text-amber-300">
+            <p>{formatUiError(searchError, t)}</p>
+            <button type="button" disabled={searchBusy} className="btn-ghost rounded px-2 py-1" onClick={() => void refreshSearchDefault()}>{t("search.refresh")}</button>
+          </div>}
+        </Row>
 
         <Row
           icon={<Chrome size={16} strokeWidth={1.5} />}

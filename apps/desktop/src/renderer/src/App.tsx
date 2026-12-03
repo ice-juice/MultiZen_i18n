@@ -93,6 +93,7 @@ export function App(): JSX.Element {
   const [showSheet, setShowSheet] = useState(false);
   const [sheetDirty, setSheetDirty] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
+  const [launchingIds, setLaunchingIds] = useState<Set<string>>(() => new Set());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [modal, setModal] = useState<ModalState>({ kind: "none" });
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -111,6 +112,14 @@ export function App(): JSX.Element {
     void window.multizen.activity.recent().then(setEvents);
 
     const offEvents = window.multizen.activity.onEvent((e) => {
+      if (e.tool === "launch_profile" && e.profileId) {
+        const id = e.profileId;
+        setLaunchingIds(previous => {
+          const next = new Set(previous);
+          if (e.status === "pending") next.add(id); else next.delete(id);
+          return next;
+        });
+      }
       setEvents((prev) => {
         const idx = prev.findIndex((x) => x.id === e.id);
         if (idx >= 0) {
@@ -138,6 +147,7 @@ export function App(): JSX.Element {
     // "Terminating…" while the process winds down (still in the running map).
     const offRunning = window.multizen.profiles.onRunningChanged((change) => {
       const id = change.profileId;
+      if (change.kind === "launched" || change.kind === "closed") setLaunchingIds(previous => { const next = new Set(previous); next.delete(id); return next; });
       const timers = closingTimers.current;
       // Any state transition ends the previous episode's safety timer, so a
       // stale timer can never clear a card that a later episode re-marked.
@@ -248,10 +258,13 @@ export function App(): JSX.Element {
   }
 
   async function launchProfile(id: string): Promise<void> {
+    setLaunchingIds(previous => new Set(previous).add(id));
     try {
       await window.multizen.profiles.launch(id);
     } catch (e) {
       showToast({ key: "toast.launchFailed", error: e as UiErrorDetails });
+    } finally {
+      setLaunchingIds(previous => { const next = new Set(previous); next.delete(id); return next; });
     }
     await refresh();
   }
@@ -446,6 +459,7 @@ export function App(): JSX.Element {
           <ProfileEditSheet
             profile={editingProfile}
             isRunning={profiles.some((p) => p.id === editingProfile.id && p.isRunning)}
+            isLaunching={launchingIds.has(editingProfile.id)}
             onSaved={() => void refresh()}
           />
         )}
