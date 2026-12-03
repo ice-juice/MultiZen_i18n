@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/xray-product.yml'
       - 'scripts/xray-cross-platform/m4/**'
+      - 'scripts/xray-cross-platform/m6/compatibility/**'
       - 'scripts/xray-cross-platform/m5/linux/test_shared_runner.py'
       - 'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py'
       - 'scripts/xray-cross-platform/m0/asset-lock.json'
@@ -35,7 +36,8 @@ jobs:
   product:
     name: PRODUCT ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Mac adds genuine old-source build, independent signing and native ABI checks.
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 45 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,6 +55,7 @@ jobs:
       run:
         shell: bash
     env:
+      PRODUCT_PHASE: m4
       PRODUCT_PLATFORM: ${{ matrix.platform }}
       PRODUCT_MACHINE: ${{ matrix.machine }}
       PRODUCT_PYTHON: ${{ matrix.platform == 'win32-x64' && 'python' || 'python3' }}
@@ -75,6 +78,9 @@ jobs:
           "$PRODUCT_PYTHON" scripts/xray-cross-platform/m4/run-product-ci.py record
           corepack yarn --version | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/yarn-version.log"
           test "$(cat "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/yarn-version.log")" = '4.5.0'
+      - name: Freeze Windows M6 verification sources before dependency installation
+        if: ${{ matrix.platform == 'win32-x64' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs record
       - name: Install locked build tools without changing native ABIs
         run: corepack yarn install --immutable --mode=skip-build
       - name: Regress build isolation and product verification boundaries
@@ -97,6 +103,7 @@ jobs:
           --reporter=json
           --outputFile.json=../../scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/snapshot-document-tests.json
       - name: Build and validate the same product and Mac installation archives
+        id: m4_product
         env:
           XRAY_ENGINE_GITHUB_TOKEN: ${{ github.token }}
         run: '"$PRODUCT_PYTHON" scripts/xray-cross-platform/m4/run-product-ci.py validate'
@@ -110,5 +117,84 @@ jobs:
             scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/**/*.log
             scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/product/*.png
             scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/shared/*.png
+          if-no-files-found: error
+          retention-days: 14
+      # Windows M6 starts only after this job's complete M4 gate and evidence upload.
+      - name: Admit the same-job NSIS-installed B for Windows compatibility
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs admit
+      - name: Check Windows compatibility input and orchestration boundaries
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs test
+      - name: Fetch only the genuine Windows A source object
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs fetch
+      - name: Rebuild genuine Windows A in this same product job
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs prepare
+      - name: Run the real Windows A B A application and data roundtrip
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs run
+      - name: Verify the Windows compatibility gate and preserve failure evidence
+        if: ${{ matrix.platform == 'win32-x64' && !cancelled() }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs gate
+      - name: Select bounded Windows M6 JSON and log evidence
+        id: m6_windows_evidence
+        if: ${{ matrix.platform == 'win32-x64' && !cancelled() }}
+        run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs collect
+      - name: Upload Windows M6 reports only
+        if: ${{ matrix.platform == 'win32-x64' && !cancelled() && steps.m6_windows_evidence.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-roundtrip-win32-x64-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/.runtime/roundtrip-upload/**/*.json
+            scripts/xray-cross-platform/m6/compatibility/.runtime/roundtrip-upload/**/*.log
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+      # Native Mac A preparation is separate from Windows A/B/A acceptance.
+      - name: Record same-job Mac A preparation after complete M4 acceptance
+        id: mac_a_record
+        if: ${{ startsWith(matrix.platform, 'darwin-') }}
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs record
+      - name: Check Mac A source, signing and CI boundaries
+        id: mac_a_test
+        if: ${{ startsWith(matrix.platform, 'darwin-') }}
+        timeout-minutes: 4
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs test
+      - name: Fetch only the genuine old Mac A object without changing refs
+        id: mac_a_fetch
+        if: ${{ startsWith(matrix.platform, 'darwin-') }}
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs fetch
+      - name: Build and ad-hoc sign genuine native Mac A without opening the app
+        id: mac_a_prepare
+        if: ${{ startsWith(matrix.platform, 'darwin-') }}
+        timeout-minutes: 55
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs prepare
+      - name: Verify Mac A preparation evidence without granting roundtrip acceptance
+        id: mac_a_gate
+        if: ${{ !cancelled() && startsWith(matrix.platform, 'darwin-') && steps.mac_a_record.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs gate
+      - name: Collect bounded Mac A preparation reports only
+        id: mac_a_collect
+        if: ${{ !cancelled() && startsWith(matrix.platform, 'darwin-') && steps.mac_a_record.outcome == 'success' }}
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs collect
+      - name: Upload Mac A preparation evidence without application or user data
+        if: ${{ !cancelled() && startsWith(matrix.platform, 'darwin-') && steps.mac_a_collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-mac-baseline-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/posix/.runtime/ci-upload/${{ matrix.platform }}/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14

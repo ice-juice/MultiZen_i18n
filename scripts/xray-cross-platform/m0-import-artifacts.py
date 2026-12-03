@@ -21,19 +21,21 @@ run_id, commit = receipt['runId'], receipt['sourceCommit']
 run_attempt = receipt.get('runAttempt')
 assert run_attempt is None or type(run_attempt) is int and run_attempt > 0
 phase = receipt.get('phase', 'm0')
-assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline')
+assert phase in ('m0', 'm1', 'm2', 'm3', 'm4-packaging', 'm4-product', 'm5-environment', 'm5-product', 'm6-baseline', 'm6-roundtrip', 'm6-mac-baseline')
 assert type(run_id) is int and run_id > 0
 assert re.fullmatch('[0-9a-f]{64}', commit)
 allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
 rows, seen = [], set()
 evidence_group = {'m0': 'ci-runs', 'm4-packaging': 'm4/packaging-ci-runs',
                   'm4-product': 'm4/product-ci-runs', 'm5-environment': 'm5/environment-ci-runs',
-                  'm5-product': 'm5/product-ci-runs', 'm6-baseline': 'm6/baseline-ci-runs'}.get(phase, phase + '/ci-runs')
+                  'm5-product': 'm5/product-ci-runs', 'm6-baseline': 'm6/baseline-ci-runs',
+                  'm6-roundtrip': 'm6/roundtrip-ci-runs', 'm6-mac-baseline': 'm6/mac-baseline-ci-runs'}.get(phase, phase + '/ci-runs')
 destination = root / 'evidence' / evidence_group / (str(run_id) if run_attempt is None else f'{run_id}-attempt-{run_attempt}')
 for artifact in receipt['artifacts']:
     platform, expected = artifact['platform'], artifact['sha256']
     assert platform in allowed and platform not in seen
-    assert phase != 'm6-baseline' or platform == 'win32-x64'
+    assert phase not in ('m6-baseline', 'm6-roundtrip') or platform == 'win32-x64'
+    assert phase != 'm6-mac-baseline' or platform in ('darwin-arm64', 'darwin-x64')
     assert re.fullmatch('[0-9a-f]{64}', expected)
     seen.add(platform)
     prefix = {'m5-environment': 'xray-linux-environment', 'm5-product': 'xray-m5-unpacked'}.get(phase, f'xray-{phase}')
@@ -59,10 +61,18 @@ for artifact in receipt['artifacts']:
                 assert resolved.read_bytes() == bundle.read(entry)
         gate_name = 'm5-gate.json' if phase == 'm5-product' else 'gate.json'
         gate_entries = [e for e in entries if PurePosixPath(e.filename).name == gate_name]
+        # Same-job M6 bundles retain the subordinate baseline gate too. Select
+        # the exact outer contract instead of confusing its nested preparation
+        # PASS with application compatibility acceptance.
+        if phase in ('m6-roundtrip', 'm6-mac-baseline'):
+            kind = 'M6_SAME_JOB_APPLICATION_ROUNDTRIP_GATE' if phase == 'm6-roundtrip' else 'M6_SAME_JOB_MAC_BASELINE_GATE'
+            gate_entries = [e for e in gate_entries if json.loads(bundle.read(e)).get('kind') == kind]
         assert len(gate_entries) <= 1
         if gate_entries:
             gate = json.loads(bundle.read(gate_entries[0]))
             assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
+            if phase in ('m6-roundtrip', 'm6-mac-baseline'):
+                assert str(gate.get('runId')) == str(run_id)
             if run_attempt is not None:
                 assert str(gate.get('runId')) == str(run_id) and str(gate.get('runAttempt')) == str(run_attempt)
             report_parent = PurePosixPath(gate_entries[0].filename).parent
@@ -77,6 +87,9 @@ for artifact in receipt['artifacts']:
             gate = {'status': capability['status'], 'checks': capability.get('checks', [])}
         else:
             environments = [e for e in entries if PurePosixPath(e.filename).name == 'environment.json']
+            if phase in ('m6-roundtrip', 'm6-mac-baseline') and environments:
+                depth = min(len(PurePosixPath(e.filename).parts) for e in environments)
+                environments = [e for e in environments if len(PurePosixPath(e.filename).parts) == depth]
             assert len(environments) == 1, 'Incomplete artifact must still identify its exact candidate'
             environment = json.loads(bundle.read(environments[0]))
             assert environment['sourceCommit'] == commit and environment['platformKey'] == platform
@@ -146,6 +159,13 @@ for artifact in receipt['artifacts']:
                              'candidateB': gate.get('candidateB'),
                              'baselinePackage': gate.get('baselinePackage'),
                              'scope': 'Genuine old application preparation only; no A/B/A compatibility, installer upgrade or release acceptance'}
+    if phase in ('m6-roundtrip', 'm6-mac-baseline'):
+        row['m6'] = {'baselineSourceCommit': gate.get('baselineSourceCommit'),
+                     'compatibilityResult': gate.get('compatibilityResult', 'NOT_EXECUTED'),
+                     'acceptance': gate.get('acceptance'),
+                     'baselineBuildStatus': report('baseline/baseline-build.json' if phase == 'm6-roundtrip' else 'baseline-build.json').get('status'),
+                     'scope': 'Same-job Windows application/data roundtrip, excluding installer semver acceptance' if phase == 'm6-roundtrip'
+                              else 'Same-job genuine native Mac A preparation only; no POSIX roundtrip or release acceptance'}
     rows.append(row)
     print(json.dumps(row))
 destination.mkdir(parents=True, exist_ok=True)
