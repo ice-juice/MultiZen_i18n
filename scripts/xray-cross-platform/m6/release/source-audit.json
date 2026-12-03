@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "status": "SOURCE_REVIEW_ONLY_NOT_RELEASE_ACCEPTANCE",
+  "reviewedFileSha256": {
+    ".github/workflows/release.yml": "6b199399c0a5abe1e3e8c5539aa7a62ab2e73c5739784afcbae328ec77abcad9",
+    ".github/workflows/xray-product.yml": "a9b1090a373c4fe705de275d36e27e87fe660fcb5ef3ceecc35517d650553e4f",
+    ".github/workflows/xray-linux-product.yml": "5c6a1f3f3e54a2ab17b6c03e1b64521ae436b1740d262c9098faa1c759f014a5",
+    ".github/workflows/xray-compatibility.yml": "5c0988e40d808c147d9f4eb8746cff0568a435781b35beca99a487fa46a90438",
+    "docs/xray-cross-platform-development-plan.md": "b53c5a6633743677335ae889492840525e4e62a23b36414ce73c85745fa92159"
+  },
+  "releaseWorkflowChangesApplied": false,
+  "releaseTagPushOrMainMergePerformed": false,
+  "findings": [
+    {
+      "id": "R01",
+      "finding": "prepare-release creates a public Release before native build and gates"
+    },
+    {
+      "id": "R02",
+      "finding": "Four release targets omit linux-arm64"
+    },
+    {
+      "id": "R03",
+      "finding": "Node24 and ubuntu-latest drift from pinned acceptance tools and OS targets"
+    },
+    {
+      "id": "R04",
+      "finding": "Parallel builder publish can leave a partial public release and notes update after a build failure"
+    },
+    {
+      "id": "R05",
+      "finding": "Computed package tag is not compared with triggering ref; --target can create a different missing tag"
+    },
+    {
+      "id": "R06",
+      "finding": "Native workflows retain reports but not a sealed publishable set of the exact tested package bytes"
+    }
+  ],
+  "currentBlockers": [
+    "Five target release receipts and sealed package retention are not implemented",
+    "Linux mounted two-browser ordinary/shared runtime acceptance is incomplete",
+    "Genuine baseline preparation does not establish complete A/B/A or POSIX A/B/A/B",
+    "Real B/D/B build-policy disabled variant has not been accepted across five targets",
+    "Updater metadata aggregation and final no-rebuild publisher are not implemented"
+  ],
+  "minimumMacOS": {
+    "target": "13",
+    "status": "DEFERRED_BY_USER_NOT_VALIDATED",
+    "blocksOtherDevelopment": false,
+    "minimumRaised": false
+  },
+  "scope": "Current local source and assigned acceptance boundaries; no live remote conclusion is inferred and no release action is performed"
+}
