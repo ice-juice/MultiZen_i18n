@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-12-02T23:17:31.756226+00:00",
+  "status": "NATIVE_STORAGE_ABI_STEPS_PASSED_MACOS_M0_GATES_INCOMPLETE",
+  "m0Complete": false,
+  "checks": [
+    {
+      "id": "BUILD_NODE_PIN",
+      "result": "PASS",
+      "evidence": "node-22.23.5.json"
+    },
+    {
+      "id": "WINDOWS_REAL_SAFE_STORAGE",
+      "result": "PASS",
+      "evidence": "windows-storage.json"
+    },
+    {
+      "id": "WINDOWS_REFERENCE_SQLITE_ELECTRON_ABI",
+      "result": "PASS",
+      "evidence": "windows-storage.json"
+    },
+    {
+      "id": "ISOLATED_CI_DEPENDENCY_PREPARATION",
+      "result": "PASS",
+      "evidence": "windows-ci-runtime.json"
+    },
+    {
+      "id": "ISOLATED_CI_SQLITE_ELECTRON_ABI",
+      "result": "PASS",
+      "evidence": "windows-ci-storage.json"
+    },
+    {
+      "id": "DIAGNOSTIC_MISSING_NODE",
+      "result": "PASS",
+      "evidence": "negative-missing-node.json"
+    },
+    {
+      "id": "DARWIN_ARM64_KEYCHAIN_ABI",
+      "result": "PASS_CI_STEP_SOURCE_CHECKED",
+      "evidence": "ci-run-46989641032-platform-review.json",
+      "runId": 46989641032,
+      "jobId": 143852796441,
+      "candidateCommit": "f7da77d2ad9880e5ff507a269db819219516a3f9624381c22ee835a024e73efa",
+      "scope": "The executed real storage and SQLite load steps only; not whole M0 or product acceptance",
+      "rawArtifactReportsInspected": false
+    },
+    {
+      "id": "DARWIN_X64_KEYCHAIN_ABI",
+      "result": "PASS_CI_STEP_SOURCE_CHECKED",
+      "evidence": "ci-run-46989641032-platform-review.json",
+      "runId": 46989641032,
+      "jobId": 143852796649,
+      "candidateCommit": "f7da77d2ad9880e5ff507a269db819219516a3f9624381c22ee835a024e73efa",
+      "scope": "The executed real storage and SQLite load steps only; not whole M0 or product acceptance",
+      "rawArtifactReportsInspected": false
+    },
+    {
+      "id": "LINUX_X64_GLIBC_SECRET_SERVICE_ABI",
+      "result": "PASS_CI_STEP_SOURCE_CHECKED",
+      "evidence": "ci-run-46989641032-platform-review.json",
+      "runId": 46989641032,
+      "jobId": 143852796677,
+      "candidateCommit": "f7da77d2ad9880e5ff507a269db819219516a3f9624381c22ee835a024e73efa",
+      "scope": "The executed real storage and SQLite load steps only; not whole M0 or product acceptance",
+      "rawArtifactReportsInspected": false
+    },
+    {
+      "id": "LINUX_ARM64_GLIBC_SECRET_SERVICE_ABI",
+      "result": "PASS_CI_STEP_SOURCE_CHECKED",
+      "evidence": "ci-run-46989641032-platform-review.json",
+      "runId": 46989641032,
+      "jobId": 143852796713,
+      "candidateCommit": "f7da77d2ad9880e5ff507a269db819219516a3f9624381c22ee835a024e73efa",
+      "scope": "The executed real storage and SQLite load steps only; not whole M0 or product acceptance",
+      "rawArtifactReportsInspected": false
+    }
+  ],
+  "sourceScriptSha256": {
+    "acquire-node.py": "5b06ee28cfb0bdb8492d6881bbb47feca7b3d2a7b519ee3bd82f720a53278dc5",
+    "collect-environment.py": "e54124ca5ce6b16b222f88d5b31c44cbf16b139fa202fcbaaa460646e7215c77",
+    "linux-environment.sh": "5413be424058ee525f27b989395ac88df7e0aab9d7b898536b95910af07ad771",
+    "prepare-ci-runtime.py": "11f1e49b4223df98cb9b834b9813601ffc9e6fc534427a21a06dbe1e667f7203",
+    "run-linux-ci.py": "2ba411d4774139b71a302d90d85e771641b520348fca0b60fe187bc083104b83",
+    "run-safe-storage.py": "26838dfa9f2429c82f88c03ed0fc3aa442096d12984d2167249e1b67a7bb819b",
+    "safe-storage.cjs": "0b7fa2e692e63c838d4e660271797d44c2ef8fc4b6fa7725d7ab5b7b70573d2d"
+  },
+  "planChanges": [
+    "Freeze build Node22.23.5 separately from Electron33.4.11 embedded Node20.18.3 and ABI130",
+    "Reuse no native modules across Electron ABI or platform architecture without actual load verification",
+    "Use Linux WSL musl only for kernel mechanism experiments; native glibc desktop CI is a separate gate",
+    "Require real secret service backend and encrypted round-trip; never accept basic_text",
+    "Official macOS core minimum header version13.0 is not the complete app minimum OS guarantee",
+    "CI labels do not prove architecture; compare process.arch from every native runtime report",
+    "Native CI removed the previous lack-of-platform-environment uncertainty for protected storage and SQLite loading on all four POSIX targets",
+    "Linux CI requires the pinned official Electron sandbox helper root:root/4755 preparation on some runners; this is not AppImage installer acceptance",
+    "macOS asset/lifecycle/signing gates remain independent of successful Electron storage steps"
+  ],
+  "boundaries": [
+    "No production code changed",
+    "No product dependency rebuild or user profile access",
+    "No M0 overall PASS is claimed before native CI, host supervision, asset and signing evidence are integrated"
+  ],
+  "productAcceptanceComplete": false,
+  "sourceScriptSha256Scope": "Original local validation snapshot; exact native CI candidate source bindings are in nativeCiReview",
+  "nativeCiReview": {
+    "evidence": "ci-run-46989641032-platform-review.json",
+    "runId": 46989641032,
+    "candidateCommit": "f7da77d2ad9880e5ff507a269db819219516a3f9624381c22ee835a024e73efa",
+    "platformJobIds": {
+      "darwin-arm64": 143852796441,
+      "darwin-x64": 143852796649,
+      "linux-x64": 143852796677,
+      "linux-arm64": 143852796713,
+      "win32-x64": 143852796745
+    },
+    "remainingCandidateGaps": [
+      "darwin-x64 process-host step failed; native gate failed",
+      "darwin-arm64 asset step failed; process-host and signing were skipped; native gate failed",
+      "Raw artifact report field values were not inspected by this review"
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "status": "FAIL",
+  "startedAtUtc": "2026-12-03T00:39:39.447679+00:00",
+  "platform": "linux",
+  "machine": "x86_64",
+  "python": "3.14.10",
+  "scope": "M0 official Xray private UDS and exclusive Python relay feasibility only",
+  "cases": [
+    {
+      "iteration": 1,
+      "scenario": "setup",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "reason": "UDS_READY_TIMEOUT"
+    }
+  ],
+  "cleanups": [
+    {
+      "iteration": 1,
+      "ownedCoreReaped": true,
+      "relayClosed": false,
+      "privateDirectoryRemoved": true,
+      "errors": [],
+      "ownedCorePid": 3587160
+    }
+  ],
+  "iterations": 1,
+  "expectedCases": 5,
+  "scriptSha256": "9f0ab8e225d7fbd5a64be88f1c69ea2b0a6991428168803829c6158b01f790a2",
+  "credentialsUsed": false,
+  "externalNetworkUsed": false,
+  "coreSha256": "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d",
+  "coreVersion": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.",
+  "peerIdentityApi": {
+    "method": "SO_PEERCRED",
+    "level": 1,
+    "option": 17,
+    "structure": "pid:int32,uid:uint32,gid:uint32",
+    "bytes": 12
+  },
+  "fileDescriptors": {
+    "before": 4,
+    "after": 4,
+    "noGrowth": true,
+    "verification": "VERIFIED_NO_GROWTH"
+  },
+  "exactScenarioMatrix": false,
+  "cleanupVerified": false,
+  "passedCases": 0,
+  "finishedAtUtc": "2026-12-03T00:39:47.612769+00:00",
+  "limitations": [
+    "Python relay proves transport feasibility only, not a native production host",
+    "No parent/guardian death, PID-reuse adversary, crash-window, TLS/VLESS, public-node or packaged-product acceptance",
+    "Slow-reader backpressure and forced-small-buffer behavior are not tested",
+    "Wrong-peer PID/UID rejection is implemented but no wrong-peer injection negative case is exercised",
+    "This Python relay has no core-exit watcher: dead-core connections are rejected, but automatic TCP listener closure is not implemented or verified",
+    "Server-first half-close with continued long-running upload is not tested; only the client-first half-close scenario is exercised",
+    "Fresh private directories, child handles, sockets and threads belong exclusively to this probe",
+    "M2 must close the above transport and core-death gaps when integrating the native relay, guardian and gated child lifecycle"
+  ]
+}

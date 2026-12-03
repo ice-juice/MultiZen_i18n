@@ -1,0 +1,78 @@
+"""Import authenticated CI downloads using digests copied from the exact run page.
+
+No network or credentials. Receipt schema: runId, sourceCommit, artifacts with
+platform and sha256. Only the scoped evidence directory is written.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import stat
+import zipfile
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--receipt', type=Path, required=True)
+parser.add_argument('--downloads', type=Path, required=True)
+args = parser.parse_args()
+root = Path(__file__).resolve().parent
+receipt = json.loads(args.receipt.read_text(encoding='utf-8'))
+run_id, commit = receipt['runId'], receipt['sourceCommit']
+assert type(run_id) is int and run_id > 0
+assert re.fullmatch('[0-9a-f]{64}', commit)
+allowed = {'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'}
+rows, seen = [], set()
+destination = root / 'evidence' / 'ci-runs' / str(run_id)
+for artifact in receipt['artifacts']:
+    platform, expected = artifact['platform'], artifact['sha256']
+    assert platform in allowed and platform not in seen
+    assert re.fullmatch('[0-9a-f]{64}', expected)
+    seen.add(platform)
+    matches = [p for p in args.downloads.glob(f'xray-m0-{platform}-*.zip')
+               if p.is_file() and p.stat().st_size < 50_000_000
+               and hashlib.sha256(p.read_bytes()).hexdigest() == expected]
+    assert len(matches) == 1, f'{platform}: expected exactly one digest-matching download'
+    archive, target = matches[0], destination / platform
+    with zipfile.ZipFile(archive) as bundle:
+        entries, names = bundle.infolist(), set()
+        assert len(entries) <= 1000 and sum(e.file_size for e in entries) <= 100_000_000
+        for entry in entries:
+            relative = PurePosixPath(entry.filename)
+            assert not relative.is_absolute() and '..' not in relative.parts
+            assert ':' not in entry.filename and '\\' not in entry.filename
+            assert not stat.S_ISLNK(entry.external_attr >> 16)
+            assert entry.filename.casefold() not in names
+            names.add(entry.filename.casefold())
+            resolved = (target / entry.filename).resolve()
+            assert resolved.is_relative_to(target.resolve())
+            # Never overwrite a different preexisting extraction.
+            if resolved.is_file():
+                assert resolved.read_bytes() == bundle.read(entry)
+        gate_entries = [e for e in entries if PurePosixPath(e.filename).name == 'gate.json']
+        assert len(gate_entries) == 1
+        gate = json.loads(bundle.read(gate_entries[0]))
+        assert gate['sourceCommit'] == commit and gate['platformKey'] == platform
+        bundle.extractall(target)
+    directory = target / PurePosixPath(gate_entries[0].filename).parent
+
+    def report(name):
+        path = directory / name
+        return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+
+    host, storage, entry = report('process-host.json'), report('storage.json'), report('private-entry.json')
+    row = {'platform': platform, 'artifact': archive.name, 'sha256': expected,
+           'gate': gate['status'], 'failedChecks': [c['name'] for c in gate['checks'] if not c['passed']],
+           'environment': report('environment.json'), 'lifecycle': host.get('summary', host.get('status')),
+           'signing': report('signing.json').get('status'), 'storage': storage.get('safeStorage'),
+           'sqlite': storage.get('nativeSqlite'),
+           'privateEntry': {k: entry.get(k) for k in ('status', 'passedCases', 'expectedCases',
+                                                   'cleanupVerified', 'fileDescriptors')}}
+    row['privateEntry']['upstreamLimitationStatus'] = entry.get('upstreamLimitations', {}).get('status')
+    row['privateEntry']['officialCoreEndToEndHalfCloseSupported'] = entry.get('officialCoreEndToEndHalfClose', {}).get('supported')
+    row['privateEntry']['relayHalfCloseStatus'] = entry.get('relayHalfClose', {}).get('status')
+    rows.append(row)
+    print(json.dumps(row))
+destination.mkdir(parents=True, exist_ok=True)
+summary = {'runId': run_id, 'sourceCommit': commit,
+           'source': 'Authenticated GitHub downloads; SHA256 compared with exact run page', 'artifacts': rows}
+(destination / 'verified-downloads.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')

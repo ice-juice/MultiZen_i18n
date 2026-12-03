@@ -1,0 +1,210 @@
+{
+  "capturedAtUtc": "2026-12-03T01:21:17.104917+00:00",
+  "system": "Darwin",
+  "architecture": "x86_64",
+  "status": "PASS_NATIVE_FIXTURE",
+  "checks": [
+    {
+      "name": "explicit inner signing changes official core bytes",
+      "passed": true
+    },
+    {
+      "name": "outer app signing leaves inner core bytes matching runtime manifest",
+      "passed": true
+    },
+    {
+      "name": "editing runtime manifest after outer signing invalidates app seal",
+      "passed": true
+    },
+    {
+      "name": "re-signing core after manifest produces stale runtime digest",
+      "passed": true
+    },
+    {
+      "name": "re-signing inner core after outer seal invalidates app",
+      "passed": true
+    },
+    {
+      "name": "recomputed manifest followed by outer signing closes integrity chain",
+      "passed": true
+    }
+  ],
+  "limitations": [
+    "Minimal app signing-order fixture only",
+    "No Developer ID, notarization, Gatekeeper acceptance, or Electron runtime verification"
+  ],
+  "toolchain": {
+    "compiler": "/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang",
+    "sdk": "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
+    "environmentKeys": [
+      "PATH",
+      "TMPDIR"
+    ]
+  },
+  "coreOriginalSha256": "e0421c5877c4819f672b5bc56e553502a4e14efcc17ec88691240a5d7f52cc31",
+  "firstSignedCoreSha256": "6d69eef00bddec8fca8e794c6b398a88732b7de5a2b4f93926de084ddfd1ecb6",
+  "finalCoreSha256": "d988618a2b2b335bf5ef0823270253ba019ef5862d994ed57d67085107b963be",
+  "commands": [
+    {
+      "argv": [
+        "/usr/bin/xcrun",
+        "--sdk",
+        "macosx",
+        "--find",
+        "clang"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/xcrun",
+        "--sdk",
+        "macosx",
+        "--show-sdk-path"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang",
+        "-isysroot",
+        "/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk",
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "<probe>/probe.c",
+        "-o",
+        "<probe>/SigningProbe.app/Contents/MacOS/SigningProbe"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--force",
+        "--sign",
+        "-",
+        "--identifier",
+        "com.multizen.xray.m0.xray",
+        "<probe>/SigningProbe.app/Contents/Resources/xray/xray"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--strict",
+        "<probe>/SigningProbe.app/Contents/Resources/xray/xray"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--force",
+        "--sign",
+        "-",
+        "--identifier",
+        "com.multizen.xray.m0.xray-host",
+        "<probe>/SigningProbe.app/Contents/Resources/xray/xray-host"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--strict",
+        "<probe>/SigningProbe.app/Contents/Resources/xray/xray-host"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--force",
+        "--sign",
+        "-",
+        "<probe>/SigningProbe.app"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--strict",
+        "<probe>/SigningProbe.app"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "<probe>/SigningProbe.app/Contents/Resources/xray/xray",
+        "version"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--strict",
+        "<probe>/SigningProbe.app"
+      ],
+      "exitCode": 1
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--strict",
+        "<probe>/SigningProbe.app"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--force",
+        "--sign",
+        "-",
+        "--identifier",
+        "com.multizen.xray.m0.changed",
+        "<probe>/SigningProbe.app/Contents/Resources/xray/xray"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--strict",
+        "<probe>/SigningProbe.app"
+      ],
+      "exitCode": 1
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--force",
+        "--sign",
+        "-",
+        "<probe>/SigningProbe.app"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/codesign",
+        "--verify",
+        "--strict",
+        "<probe>/SigningProbe.app"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "artifactRelativePath": ".xiaojiu/xray-cross-platform/assets/macos-signing-probe-in5ctg6l"
+}

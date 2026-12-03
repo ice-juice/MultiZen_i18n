@@ -1,0 +1,68 @@
+{
+  "status": "PASS_STATIC_AUDIT",
+  "capturedAtUtc": "2026-12-02T21:56:57.983295+00:00",
+  "versions": {
+    "app-builder-lib": "25.1.8",
+    "electron-builder": "25.1.8",
+    "electron": "33.4.11"
+  },
+  "files": {
+    "app-builder-lib/out/macPackager.js": {
+      "sha256": "998c9dc6543b4f204dfd748276df69aa70a6d21fac8dea634756a197f3290508",
+      "excerpts": [
+        {
+          "start": 176,
+          "end": 213,
+          "text": "176:     async sign(appPath, outDir, masOptions, arch) {\n177:         if (!(0, macCodeSign_1.isSignAllowed)()) {\n178:             return false;\n179:         }\n180:         const isMas = masOptions != null;\n181:         const options = masOptions == null ? this.platformSpecificBuildOptions : masOptions;\n182:         const qualifier = options.identity;\n183:         if (qualifier === null) {\n184:             if (this.forceCodeSigning) {\n185:                 throw new builder_util_1.InvalidConfigurationError(\"identity explicitly is set to null, but forceCodeSigning is set to true\");\n186:             }\n187:             builder_util_1.log.info({ reason: \"identity explicitly is set to null\" }, \"skipped macOS code signing\");\n188:             return false;\n189:         }\n190:         const keychainFile = (await this.codeSigningInfo.value).keychainFile;\n191:         const explicitType = options.type;\n192:         const type = explicitType || \"distribution\";\n193:         const isDevelopment = type === \"development\";\n194:         const certificateTypes = getCertificateTypes(isMas, isDevelopment);\n195:         let identity = null;\n196:         for (const certificateType of certificateTypes) {\n197:             identity = await (0, macCodeSign_1.findIdentity)(certificateType, qualifier, keychainFile);\n198:             if (identity != null) {\n199:                 break;\n200:             }\n201:         }\n202:         if (identity == null) {\n203:             if (!isMas && !isDevelopment && explicitType !== \"distribution\") {\n204:                 identity = await (0, macCodeSign_1.findIdentity)(\"Mac Developer\", qualifier, keychainFile);\n205:                 if (identity != null) {\n206:                     builder_util_1.log.warn(\"Mac Developer is used to sign app \u2014 it is only for development and testing, not for production\");\n207:                 }\n208:             }\n209:             if (!options.sign && identity == null) {\n210:                 await (0, macCodeSign_1.reportError)(isMas, certificateTypes, qualifier, keychainFile, this.forceCodeSigning);\n211:                 return false;\n212:             }\n213:         }"
+        },
+        {
+          "start": 227,
+          "end": 274,
+          "text": "227:         let binaries = options.binaries || undefined;\n228:         if (binaries) {\n229:             // Accept absolute paths for external binaries, else resolve relative paths from the artifact's app Contents path.\n230:             binaries = await Promise.all(binaries.map(async (destination) => {\n231:                 if (await (0, builder_util_1.statOrNull)(destination)) {\n232:                     return destination;\n233:                 }\n234:                 return path.resolve(appPath, destination);\n235:             }));\n236:             builder_util_1.log.info({ binaries }, \"signing additional user-defined binaries\");\n237:         }\n238:         const customSignOptions = (isMas ? masOptions : this.platformSpecificBuildOptions) || this.platformSpecificBuildOptions;\n239:         const signOptions = {\n240:             identityValidation: false,\n241:             // https://github.com/electron-userland/electron-builder/issues/1699\n242:             // kext are signed by the chipset manufacturers. You need a special certificate (only available on request) from Apple to be able to sign kext.\n243:             ignore: (file) => {\n244:                 if (filterRe != null) {\n245:                     for (const regExp of filterRe) {\n246:                         if (regExp.test(file)) {\n247:                             return true;\n248:                         }\n249:                     }\n250:                 }\n251:                 return (file.endsWith(\".kext\") ||\n252:                     file.startsWith(\"/Contents/PlugIns\", appPath.length) ||\n253:                     file.includes(\"/node_modules/puppeteer/.local-chromium\") ||\n254:                     file.includes(\"/node_modules/playwright-firefox/.local-browsers\") ||\n255:                     file.includes(\"/node_modules/playwright/.local-browsers\"));\n256:                 /* Those are browser automating modules, browser (chromium, nightly) cannot be signed\n257:                   https://github.com/electron-userland/electron-builder/issues/2010\n258:                   https://github.com/electron-userland/electron-builder/issues/5383\n259:                   */\n260:             },\n261:             identity: identity ? identity.hash || identity.name : undefined,\n262:             type,\n263:             platform: isMas ? \"mas\" : \"darwin\",\n264:             version: this.config.electronVersion || undefined,\n265:             app: appPath,\n266:             keychain: keychainFile || undefined,\n267:             binaries,\n268:             // https://github.com/electron-userland/electron-builder/issues/1480\n269:             strictVerify: options.strictVerify,\n270:             preAutoEntitlements: options.preAutoEntitlements,\n271:             optionsForFile: await this.getOptionsForFile(appPath, isMas, customSignOptions),\n272:             provisioningProfile: customSignOptions.provisioningProfile || undefined,\n273:         };\n274:         await this.doSign(signOptions, customSignOptions);"
+        },
+        {
+          "start": 344,
+          "end": 355,
+          "text": "344:     async doSign(opts, customSignOptions) {\n345:         const customSign = await (0, resolve_1.resolveFunction)(this.appInfo.type, customSignOptions.sign, \"sign\");\n346:         const { app, platform, type, identity, provisioningProfile } = opts;\n347:         builder_util_1.log.info({\n348:             file: builder_util_1.log.filePath(app),\n349:             platform,\n350:             type,\n351:             identity: identity || \"none\",\n352:             provisioningProfile: provisioningProfile || \"none\",\n353:         }, customSign ? \"executing custom sign\" : \"signing\");\n354:         return customSign ? Promise.resolve(customSign(opts, this)) : (0, macCodeSign_1.sign)(opts);\n355:     }"
+        }
+      ]
+    },
+    "app-builder-lib/out/platformPackager.js": {
+      "sha256": "29c3cbdbdbe00969b019b491278afb5b726f12311b6b78123112381ff9ee8dee",
+      "excerpts": [
+        {
+          "start": 239,
+          "end": 275,
+          "text": "239:         const transformerForExtraFiles = this.createTransformerForExtraFiles(packContext);\n240:         await (0, fileMatcher_1.copyFiles)(extraResourceMatchers, transformerForExtraFiles);\n241:         await (0, fileMatcher_1.copyFiles)(extraFileMatchers, transformerForExtraFiles);\n242:         if (this.info.cancellationToken.cancelled) {\n243:             return;\n244:         }\n245:         await this.info.afterPack(packContext);\n246:         if (framework.afterPack != null) {\n247:             await framework.afterPack(packContext);\n248:         }\n249:         const isAsar = asarOptions != null;\n250:         await this.sanityCheckPackage(appOutDir, isAsar, framework, !!this.config.disableSanityCheckAsar);\n251:         if (sign) {\n252:             await this.doSignAfterPack(outDir, appOutDir, platformName, arch, platformSpecificBuildOptions, targets);\n253:         }\n254:     }\n255:     async doSignAfterPack(outDir, appOutDir, platformName, arch, platformSpecificBuildOptions, targets) {\n256:         const asarOptions = await this.computeAsarOptions(platformSpecificBuildOptions);\n257:         const isAsar = asarOptions != null;\n258:         const packContext = {\n259:             appOutDir,\n260:             outDir,\n261:             arch,\n262:             targets,\n263:             packager: this,\n264:             electronPlatformName: platformName,\n265:         };\n266:         const didSign = await this.signApp(packContext, isAsar);\n267:         const afterSign = await (0, resolve_1.resolveFunction)(this.appInfo.type, this.config.afterSign, \"afterSign\");\n268:         if (afterSign != null) {\n269:             if (didSign) {\n270:                 await Promise.resolve(afterSign(packContext));\n271:             }\n272:             else {\n273:                 builder_util_1.log.warn(null, `skipping \"afterSign\" hook as no signing occurred, perhaps you intended \"afterPack\"?`);\n274:             }\n275:         }"
+        }
+      ]
+    },
+    "app-builder-lib/out/options/macOptions.d.ts": {
+      "sha256": "62fa074aa6eadbe6748abe5c5ebb27207018f8a2c27048d7dc77c430a2c644ae",
+      "excerpts": [
+        {
+          "start": 144,
+          "end": 151,
+          "text": "144:     /**\n145:      * Regex or an array of regex's that signal skipping signing a file.\n146:      */\n147:     readonly signIgnore?: Array<string> | string | null;\n148:     /**\n149:      * The custom function (or path to file or module id) to sign an app bundle.\n150:      */\n151:     readonly sign?: CustomMacSign | string | null;"
+        }
+      ]
+    }
+  },
+  "assertions": {
+    "customSignSkipsMissingIdentityRejection": true,
+    "customSignFunctionReceivesOptsAndPackager": true,
+    "identityNullReturnsBeforeCustomSign": true,
+    "customSignOptionsIncludeAdditionalBinaries": true
+  },
+  "recommendedIntegration": {
+    "prepare": "beforePack/isolated preparation chooses explicit target assets",
+    "sign": "mac.sign custom callback owns final inner signatures, runtime manifest, then outer app seal",
+    "afterSign": "read-only final validation only; do not write runtime manifest here",
+    "identity": "Do not set identity=null when relying on custom sign; custom callback must choose explicit ad-hoc or Developer ID identity",
+    "alternative": "afterPack can sign core/host and write manifest only if later signing demonstrably leaves those bytes unchanged; not selected until native proof"
+  },
+  "limitations": [
+    "Source audit does not execute codesign or prove native macOS packaging",
+    "Custom signer must correctly preserve Electron helper/framework signing and entitlements; the M0 mini-app probe is not an Electron app test"
+  ]
+}

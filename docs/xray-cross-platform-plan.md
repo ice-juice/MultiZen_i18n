@@ -5,6 +5,8 @@
 - 适用范围：MultiZen Desktop（Electron 33 / macOS / Windows / Linux）
 - 关联问题：内置 Xray 当前仅支持 Windows x64
 
+> 2026-12-03 评审补充：已形成 [需求评估](xray-cross-platform-requirements-review.md) 与 [开发方案](xray-cross-platform-development-plan.md)。下文保留为原始方案输入；宿主强杀回收、签名后摘要、目标架构、平台验收和工期等调整见评审文档，尚未实施。
+
 ---
 
 ## 1. 背景

@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "objective": "M0 native verification, revise the implementation plan from M0 evidence, then implement and accept M1 through M6",
+  "sourceBaseline": "47a84bde5b8dc83344e857e4aae5f9ca5b555e57",
+  "implementationBranch": "feat/xray-cross-platform",
+  "verificationBranch": "ci/xray-m0-validation",
+  "status": "in_progress",
+  "stages": [
+    {
+      "id": "M0",
+      "status": "complete",
+      "gatePassed": true,
+      "evidence": "evidence/ci-runs/47010528271/verified-downloads.json"
+    },
+    {
+      "id": "M1",
+      "status": "in_progress",
+      "dependsOn": [
+        "M0"
+      ],
+      "owners": [
+        "m0_assets_signing",
+        "m0_platform_acceptance"
+      ],
+      "work": "Shared source/runtime asset contract, isolated preparation, platform and read-only runtime verification"
+    },
+    {
+      "id": "M2",
+      "status": "not_started",
+      "dependsOn": [
+        "M0",
+        "M1"
+      ]
+    },
+    {
+      "id": "M3",
+      "status": "not_started",
+      "dependsOn": [
+        "M1",
+        "M2"
+      ]
+    },
+    {
+      "id": "M4",
+      "status": "not_started",
+      "dependsOn": [
+        "M3"
+      ]
+    },
+    {
+      "id": "M5",
+      "status": "not_started",
+      "dependsOn": [
+        "M3"
+      ]
+    },
+    {
+      "id": "M6",
+      "status": "not_started",
+      "dependsOn": [
+        "M4",
+        "M5"
+      ]
+    }
+  ],
+  "m0": {
+    "assets": {
+      "status": "PASS_STATIC",
+      "evidence": "evidence/m0/assets-signing/asset-lock-candidate.json"
+    },
+    "windowsHost": {
+      "status": "PASS",
+      "checks": 60,
+      "evidence": "evidence/m0/windows-baseline.json"
+    },
+    "windowsStorage": {
+      "status": "PASS",
+      "evidence": "evidence/m0/platform-acceptance/windows-ci-storage.json"
+    },
+    "linuxHost": {
+      "status": "PASS_NATIVE_CI",
+      "checks": 260,
+      "evidence": "evidence/ci-runs/47002890781/linux-x64/ci/linux-x64/process-host.json",
+      "note": "Both native Linux targets pass 260/260; native macOS targets pass 380/380 on the same source.",
+      "timeoutNegativeEvidence": "evidence/m0/process-host/timeout-verification.json",
+      "timeoutNegativeStatus": "PASS",
+      "sourceSha256": "7e565cc340062c806393da7f1c5891fef64bf9532402156a87d4ba87da103839"
+    },
+    "nativeCi": {
+      "status": "PASS_ALL_FIVE_TARGETS",
+      "targets": [
+        "darwin-arm64",
+        "darwin-x64",
+        "linux-x64",
+        "linux-arm64",
+        "win32-x64"
+      ],
+      "commit": "d7989190bed5e80fcadf5c04a8e008d407f67b9b794bc0311030d884895677bd",
+      "note": "All gates passed on one exact CI commit; scoped feasibility only, not packaged product acceptance.",
+      "evidence": "evidence/ci-runs/47010528271/verified-downloads.json",
+      "previousRunId": 47009710863,
+      "platforms": {
+        "darwin-arm64": "PASS_M0_NATIVE_GATE",
+        "darwin-x64": "PASS_M0_NATIVE_GATE",
+        "linux-arm64": "PASS_M0_NATIVE_GATE",
+        "linux-x64": "PASS_M0_NATIVE_GATE",
+        "win32-x64": "PASS_M0_WINDOWS_HOST_BASELINE"
+      },
+      "runId": 47010528271,
+      "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47010528271"
+    },
+    "planRevision": "completed_HTTP_UDS_exclusive_entry_signing_toolchain_and_FIN_boundary",
+    "privateEntry": {
+      "status": "PASS_ALL_FOUR_NATIVE_TARGETS_WITH_DOCUMENTED_UPSTREAM_LIMITATION",
+      "reason": "SOCKS UDS disproved. HTTP UDS/exclusive relay passes local transport checks; official request-FIN response limitation confirmed against existing SOCKS TCP and HTTP TCP/UDS baselines. Relay FIN is checked independently.",
+      "evidence": "evidence/ci-runs/47010528271/verified-downloads.json",
+      "transportCases": 25,
+      "relayFinCases": 10,
+      "upstreamBaselineObservations": 20,
+      "officialCoreEndToEndHalfCloseSupported": false,
+      "gateNegativeEvidence": "

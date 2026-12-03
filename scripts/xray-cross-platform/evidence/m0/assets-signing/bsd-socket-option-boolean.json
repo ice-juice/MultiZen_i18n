@@ -1,0 +1,19 @@
+{
+  "capturedAtUtc": "2026-12-03T01:18:19.745618+00:00",
+  "status": "SOURCE_CONFIRMED_NATIVE_RERUN_PENDING",
+  "sources": [
+    {
+      "file": "darwin-uipc_socket.c",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/kern/uipc_socket.c",
+      "sha256": "68d5a0dfb22ad62bca963b3bc3b1c08ed28549f3c7679789a549eae428fa60bc",
+      "status": 200
+    }
+  ],
+  "darwinConstants": {
+    "SO_REUSEADDR": 4,
+    "SO_REUSEPORT": 512
+  },
+  "getterBehavior": "so_options & sopt_name, copied as int",
+  "expectedPredicate": "rawReuseAddress != 0 && rawReusePort == 0",
+  "runtimeScope": "Native macOS rerun must retain raw observed values and exclusion scenarios"
+}

@@ -1,0 +1,98 @@
+{
+  "capturedAtUtc": "2026-12-02T23:59:03.537767+00:00",
+  "status": "GENERIC_UDS_SUPPORTED_BUT_SOCKS_UNIX_WORKER_NOT_CREATED",
+  "xrayCommit": "676eaf66f8f05d4d558ee7a74b4736623d3feeb9",
+  "sources": [
+    {
+      "file": "xray-conf-xray.go",
+      "url": "https://raw.githubusercontent.com/XTLS/Xray-core/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/infra/conf/xray.go",
+      "status": 200,
+      "sha256": "6620e01be06b90b4452dcf6bf2d9ced2cda3d1362ed353273b9000cb31af856f"
+    },
+    {
+      "file": "go-unixsock_posix.go",
+      "url": "https://raw.githubusercontent.com/golang/go/go1.27.3/src/net/unixsock_posix.go",
+      "status": 200,
+      "sha256": "472016972215bcb170c588bab5d36fb920e071e64c0b595d68da91a45147d561"
+    },
+    {
+      "file": "sys-ztypes_linux.go",
+      "url": "https://raw.githubusercontent.com/golang/sys/v0.49.0/unix/ztypes_linux.go",
+      "status": 200,
+      "sha256": "af6b811bd5fa50ea1f6d5961e97fdc7a4a7eb9789eba67d113baa447fa3baa21"
+    },
+    {
+      "file": "darwin-un.h",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/sys/un.h",
+      "status": 200,
+      "sha256": "3a45612e83bd6182ffe78fe7ab40a346bd5ad773cc11590de00b2b7f467b9838"
+    },
+    {
+      "file": "darwin-uipc_usrreq.c",
+      "url": "https://raw.githubusercontent.com/apple-oss-distributions/xnu/main/bsd/kern/uipc_usrreq.c",
+      "status": 200,
+      "sha256": "c34d28100931762957c2cb2f3b7a2bef5fe078e4d9c1dca1c494345cbec0e12c"
+    },
+    {
+      "file": "linux-sock.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/v6.18/net/core/sock.c",
+      "status": 200,
+      "sha256": "42d20ab6d561aab6b827f4674478253e251929b0d67d38a1d4b25abcf5df0c77"
+    },
+    {
+      "file": "xray-filelocker.go",
+      "url": "https://raw.githubusercontent.com/XTLS/Xray-core/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/transport/internet/filelocker.go",
+      "status": 200,
+      "sha256": "e5aa99f766b97481498dae28de05c25cd695ae8535d8caf62ccec22f528dadaa"
+    },
+    {
+      "file": "xray-filelocker_other.go",
+      "url": "https://raw.githubusercontent.com/XTLS/Xray-core/676eaf66f8f05d4d558ee7a74b4736623d3feeb9/transport/internet/filelocker_other.go",
+      "status": 200,
+      "sha256": "30b0d978b738016d40b7942db8de3880096b1985b36424ee4b768d0e25625e3f"
+    }
+  ],
+  "configuration": {
+    "listen": "<short-private-generation-directory>/core.sock,0600",
+    "port": "OMITTED",
+    "protocol": "socks",
+    "settings": {
+      "auth": "noauth",
+      "udp": false
+    },
+    "streamSettings": {
+      "network": "tcp",
+      "security": "none"
+    }
+  },
+  "peerIdentity": {
+    "linux": {
+      "level": 1,
+      "option": 17,
+      "structure": "int32 pid,uint32 uid,uint32 gid",
+      "bytes": 12
+    },
+    "darwin": {
+      "level": 0,
+      "option": 2,
+      "structure": "native pid_t",
+      "expectedBytes": 4,
+      "uidGid": "getpeereid"
+    }
+  },
+  "nativeRunnerOwner": "m0/private-entry",
+  "limitations": [
+    "No native run executed by this source review",
+    "Apple main source is semantic reference; validate actual SDK and native results",
+    "Public TCP listener owner changes from Xray to host and requires explicit protocol/acceptance update"
+  ],
+  "initialStatus": "SOURCE_SUPPORT_CONFIRMED_NATIVE_FEASIBILITY_PENDING",
+  "configurationPurpose": "CI5 rejected SOCKS UDS configuration, retained for counterexample; not an implementation recommendation",
+  "correction": {
+    "ciRun": 47002890781,
+    "failure": "4 POSIX platforms: UDS_READY_TIMEOUT, 0/25",
+    "reason": "SOCKS Network returns TCP only; nil PortList requires UNIX capability to create dsWorker",
+    "nextCandidate": "HTTP UDS; native feasibility not yet closed",
+    "source": "proxy/socks/server.go:61-62 and app/proxyman/inbound/always.go:111-127"
+  }
+}
