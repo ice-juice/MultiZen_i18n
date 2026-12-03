@@ -23,7 +23,7 @@ export function validateIdentities(identities) {
 }
 
 /** The C observer serializes public CSSM lists, never password data. */
-export function validateAcl(acl, identities) {
+function validateAclShape(acl, identities, partitionRequired) {
   validateIdentities(identities);
   const wanted = sorted(identities.map(x => x.requirementHex));
   function word(slot, expected) { assert.deepEqual(slot, { word: expected }); }
@@ -46,14 +46,16 @@ export function validateAcl(acl, identities) {
     assert.deepEqual(sorted(requirements), owner ? [] : wanted, 'STORED_DR_SET_CHANGED');
   }
   assert.equal(acl.owner.delegate, false); threshold(acl.owner.subject, true);
-  assert.ok(Array.isArray(acl.entries) && acl.entries.length >= 2 && acl.entries.length <= 3);
+  assert.ok(Array.isArray(acl.entries) && (partitionRequired?acl.entries.length>=2&&acl.entries.length<=3:acl.entries.length===1));
   const decrypt = acl.entries.filter(x => stable(x.authorizations) === stable(['DECRYPT']));
   assert.equal(decrypt.length, 1); assert.equal(decrypt[0].delegate, false); threshold(decrypt[0].subject);
   const partition = acl.entries.filter(x => stable(x.authorizations) === stable(['PARTITION_ID']));
-  assert.equal(partition.length, 1); assert.equal(partition[0].delegate, false);
-  assert.equal(partition[0].subject.kind, 'PARTITION');
-  assert.deepEqual(Object.keys(partition[0].subject.payload).sort(), ['Partitions']);
-  assert.deepEqual(sorted(partition[0].subject.payload.Partitions), sorted(identities.map(x => 'cdhash:' + x.cdhash)));
+  assert.equal(partition.length,partitionRequired?1:0);
+  if(partitionRequired) {
+    assert.equal(partition[0].delegate,false);assert.equal(partition[0].subject.kind,'PARTITION');
+    assert.deepEqual(Object.keys(partition[0].subject.payload).sort(),['Partitions']);
+    assert.deepEqual(sorted(partition[0].subject.payload.Partitions),sorted(identities.map(x=>'cdhash:'+x.cdhash)));
+  }
   for (const entry of acl.entries) {
     assert.equal(entry.delegate, false); assert.equal(entry.authorizations.length, 1);
     assert.ok(['DECRYPT', 'PARTITION_ID', 'INTEGRITY'].includes(entry.authorizations[0]), 'UNEXPECTED_ACL_RIGHT');
@@ -63,6 +65,32 @@ export function validateAcl(acl, identities) {
   }
 }
 
+export function validateAcl(acl,identities) {return validateAclShape(acl,identities,true);}
+function validateTemplateShape(value,products) {
+  assert.equal(value.status,products?'PASS_EXACT_NATIVE_ACCESS_TEMPLATE':'PASS_MEMORY_ACCESS_TEMPLATE_ONLY');
+  assert.equal(value.productIdentitiesTested,products);assert.equal(value.keychainCreated,false);
+  for(const key of ['ownerUnchanged','unlimitedEncryptRemoved','decryptOnly'])assert.equal(value[key],true);
+  assert.equal(value.initialComponents.length,3);assert.deepEqual(value.initialComponents.map(x=>x.index).sort(),[0,1,2]);
+  const rows=Object.fromEntries(value.initialComponents.map(x=>[x.role,x]));assert.deepEqual(Object.keys(rows).sort(),['limited','owner','remove-encrypt']);
+  for(const [role,count,nil,mask]of [['owner',0,false,1],['remove-encrypt',0,true,2],['limited',3,false,252]]) {
+    const row=rows[role];assert.equal(row.appCount,count);assert.equal(row.appsNull,nil);assert.equal(row.rightsMask,mask);assert.equal(row.promptFlags,0);
+  }
+}
+export function validateAccessTemplate(value,identities) {validateTemplateShape(value,true);validateAclShape(value.acl,identities,false);}
+export function validateMemoryAccessProbe(value) {
+  validateTemplateShape(value,false);
+  assert.equal(value.acl.owner.delegate,false);assert.equal(value.acl.owner.subject.kind,'THRESHOLD');
+  assert.deepEqual(value.acl.owner.subject.slots.slice(1,3),[{word:1},{word:1}]);assert.equal(value.acl.owner.subject.slots.length,4);
+  assert.equal(value.acl.owner.subject.slots[3].list.kind,'PROMPT');assert.equal(value.acl.entries.length,1);
+  const entry=value.acl.entries[0];assert.equal(entry.delegate,false);assert.deepEqual(entry.authorizations,['DECRYPT']);assert.equal(entry.subject.kind,'THRESHOLD');
+  assert.deepEqual(entry.subject.slots.slice(1,3),[{word:1},{word:4}]);assert.equal(entry.subject.slots.length,7);
+  const requirements=[];for(const row of entry.subject.slots.slice(3,6)) {
+    assert.equal(row.list.kind,'CODE_SIGNATURE');assert.equal(row.list.signatureTypeSupported,true);assert.equal(row.list.requirementValid,true);
+    assert.equal(row.list.slots.length,5);assert.ok(hex(row.list.slots[4].data));requirements.push(row.list.slots[4].data);
+  }
+  assert.equal(new Set(requirements).size,1,'MEMORY_PROBE_MUST_USE_ONLY_ITS_EXPLICIT_SELF_REFERENCE');assert.equal(entry.subject.slots[6].list.kind,'PROMPT');
+  return {status:value.status,productIdentitiesTested:false,keychainCreated:false};
+}
 export function validateSelection(snapshot, original, privatePath) {
   assert.deepEqual(snapshot.dynamic, []); assert.deepEqual(snapshot.common, original.common); assert.deepEqual(snapshot.system, original.system);
   assert.equal(snapshot.user.length, 1); assert.equal(snapshot.user[0].path, privatePath);

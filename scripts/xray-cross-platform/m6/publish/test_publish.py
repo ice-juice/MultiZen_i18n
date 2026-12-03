@@ -175,42 +175,11 @@ class GateTests(Fixture):
 
 class IntakeBindingTests(Fixture):
     def assembled(self):
-        # Keep the established five-target fixture and the existing collector /
-        # assembler. Only adapt its synthetic per-target run IDs to one caller.
-        run_id = 5000; replacements = {}
-        def adapt(value):
-            if isinstance(value, list): return [adapt(item) for item in value]
-            if not isinstance(value, dict): return value
-            result = {key: adapt(item) for key, item in value.items()}
-            if 'runId' in result: result['runId'] = str(run_id)
-            if 'run_id' in result: result['run_id'] = run_id
-            if 'workflow' in result and 'attempt' in result and 'id' in result: result['id'] = str(run_id)
-            if 'repository' in result and 'run_attempt' in result and 'head_sha' in result: result['id'] = run_id
-            return result
-        def rebind(value):
-            if isinstance(value, dict): return {key: rebind(item) for key, item in value.items()}
-            if isinstance(value, list): return [rebind(item) for item in value]
-            if isinstance(value, str):
-                seen = set()
-                while value in replacements:
-                    self.assertNotIn(value, seen); seen.add(value); value = replacements[value]
-            return value
-        paths = list(self.root.rglob('*.json'))
-        for path in paths:
-            before = M.A.digest(path); path.write_bytes(M.canonical(adapt(M.read(path)))); after = M.A.digest(path)
-            if after != before: replacements[before] = after
-        # Existing gate/raw/controller hash edges form a DAG. Rebind them as
-        # fixture data only; the unchanged aggregate must independently pass.
-        for _ in range(20):
-            changed = False
-            for path in paths:
-                old = path.read_bytes(); new = M.canonical(rebind(json.loads(old)))
-                if new != old:
-                    path.write_bytes(new); replacements[hashlib.sha256(old).hexdigest()] = hashlib.sha256(new).hexdigest(); changed = True
-            if not changed: break
-        else: self.fail('Synthetic evidence hash chain did not converge')
-        self.manifest = rebind(self.manifest); self.fixture.manifest = self.manifest
-        self.fixture.source = rebind(self.fixture.source); self.fixture.lock = rebind(self.fixture.lock)
+        # The fixture builds every original report for this caller before hashing.
+        # Preserve the original config, sealed audit and native report bytes.
+        run_id = 5000
+        for target in M.A.CONTRACT['targets']:
+            self.assertEqual(self.fixture.target(target)['run']['id'], str(run_id))
         intake = self.root / 'intake'; intake.mkdir(); (intake / 'api').mkdir(); (intake / 'targets').mkdir()
         records = []; saved = {}; inputs = {}
         for index, target in enumerate(M.A.CONTRACT['targets']):

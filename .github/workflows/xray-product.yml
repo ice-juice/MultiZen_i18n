@@ -246,7 +246,7 @@ jobs:
         run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs gate
       - name: Collect bounded Windows installer compatibility evidence
         id: m6_windows_installer_collect
-        if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_record.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_record.outcome != 'skipped' }}
         run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs collect
       - name: Upload original Windows installer compatibility reports
         if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_collect.outcome == 'success' }}
@@ -340,16 +340,16 @@ jobs:
         run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs prepare
       - name: Check the private Keychain fixture and bounded recovery contracts
         id: mac_keychain_test
-        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'gate' && steps.keychain_sdk_probe.outcome == 'success' && steps.mac_a_gate.outcome == 'success' && steps.m6_mac_disabled_prepare.outcome == 'success' }}
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE != 'off' && steps.keychain_sdk_probe.outcome == 'success' && steps.mac_a_gate.outcome == 'success' && steps.m6_mac_disabled_prepare.outcome == 'success' }}
         timeout-minutes: 3
         run: |
-          node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.test.mjs
+          node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-hooks.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-gate.test.mjs
           "$PRODUCT_PYTHON" -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/posix -p 'test_keychain*.py'
       - name: Validate real native Keychain access and restoration for exact A B D builds
         id: mac_keychain_fixture
-        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'gate' && steps.mac_keychain_test.outcome == 'success' }}
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE != 'off' && steps.mac_keychain_test.outcome == 'success' }}
         timeout-minutes: 60
-        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs gate
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs "$M6_MAC_KEYCHAIN_MODE"
       - name: Independently recover or confirm the exact owned Keychain lease
         id: mac_keychain_recovery
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.mac_keychain_fixture.outcome != 'skipped' }}
@@ -376,8 +376,29 @@ jobs:
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'off' && steps.m6_mac_disabled_prepare.outcome == 'success' }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs run
       - name: Verify independent Mac disabled-policy runtime gate
-        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'off' && steps.m6_mac_disabled_record.outcome == 'success' }}
+        id: m6_mac_disabled_gate
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && (env.M6_MAC_KEYCHAIN_MODE == 'off' || (env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_fixture.outcome == 'success' && steps.mac_keychain_recovery.outcome == 'success')) && steps.m6_mac_disabled_record.outcome == 'success' }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs gate
+      - name: Bind original sealed business audits after independent restoration
+        id: mac_keychain_business_gate
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_fixture.outcome == 'success' && steps.mac_keychain_recovery.outcome == 'success' && steps.m6_mac_disabled_gate.outcome == 'success' }}
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs business-gate
+      - name: Retain only original private-Keychain business metadata
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_fixture.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-business-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fixture/${{ matrix.platform }}/business-proof/
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-roundtrip/${{ matrix.platform }}/*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require complete private-Keychain business closure
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' }}
+        env:
+          BUSINESS_GATE_OUTCOME: ${{ steps.mac_keychain_business_gate.outcome }}
+        run: test "$BUSINESS_GATE_OUTCOME" = success
       - name: Select bounded Mac disabled-policy evidence
         id: m6_mac_disabled_collect
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}

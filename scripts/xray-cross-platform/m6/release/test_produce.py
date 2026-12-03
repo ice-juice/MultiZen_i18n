@@ -152,6 +152,20 @@ class CollectionBoundaries(unittest.TestCase):
             for name in P.A.requirement_names(target):
                 self.assertEqual((output / receipt['requirements'][name]['rawReport']['path']).read_bytes(),
                     (self.inputs[target] / original['requirements'][name]['rawReport']['path']).read_bytes())
+            if target.startswith('darwin-'):
+                def compare_keychain_references(actual, expected):
+                    if isinstance(expected, dict):
+                        if set(expected) == {'path', 'sha256'}:
+                            self.assertEqual(actual['sha256'], expected['sha256'])
+                            self.assertEqual((output / actual['path']).read_bytes(), (self.inputs[target] / expected['path']).read_bytes())
+                        else:
+                            self.assertEqual(set(actual), set(expected))
+                            for name in expected: compare_keychain_references(actual[name], expected[name])
+                    elif isinstance(expected, list):
+                        self.assertEqual(len(actual), len(expected))
+                        for first, second in zip(actual, expected): compare_keychain_references(first, second)
+                    else: self.assertEqual(actual, expected)
+                compare_keychain_references(receipt['macKeychain'], original['macKeychain'])
         self.assertEqual(count, 7)
 
     def test_different_source_or_changed_native_archive_cannot_be_collected_as_a_ready_candidate(self):

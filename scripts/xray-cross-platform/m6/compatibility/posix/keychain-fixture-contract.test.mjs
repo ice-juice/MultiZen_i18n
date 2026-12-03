@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sha256, stable, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal } from './keychain-fixture-contract.mjs';
+import { sha256, stable, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal,validateAccessTemplate,validateMemoryAccessProbe } from './keychain-fixture-contract.mjs';
 const identities = ['A','B','D'].map((role,i) => { const cdhash = String(i+1).repeat(40), requirementHex = 'abcd' + String(i+1).repeat(8);
   return { role, bundle: '/owned/'+role+'.app', signatureValid: true, adHoc: true, identifier: 'com.multizen.desktop', cdhash,
     requirementHex, requirementSha256: sha256(Buffer.from(requirementHex,'hex')), requirementText: `cdhash H"${cdhash}"` }; });
@@ -9,6 +9,34 @@ const threshold = rows => ({kind:'THRESHOLD',slots:[{word:1},{word:1},{word:rows
   slots:[{word:2},{word:1},{data:'11'.repeat(20)},{data:'2f4100'},{data:x.requirementHex}]}})), {list:prompt}]});
 const acl = () => ({owner:{delegate:false,subject:threshold([])},entries:[{delegate:false,authorizations:['DECRYPT'],subject:threshold(identities)},
   {delegate:false,authorizations:['PARTITION_ID'],subject:{kind:'PARTITION',slots:[],payload:{Partitions:identities.map(x=>'cdhash:'+x.cdhash)}}}]});
+function template(probe=false) {
+  const narrowed=acl();narrowed.entries=narrowed.entries.slice(0,1);
+  if(probe)narrowed.entries[0].subject=threshold([identities[0],identities[0],identities[0]]);
+  return {status:probe?'PASS_MEMORY_ACCESS_TEMPLATE_ONLY':'PASS_EXACT_NATIVE_ACCESS_TEMPLATE',productIdentitiesTested:!probe,keychainCreated:false,
+    ownerUnchanged:true,unlimitedEncryptRemoved:true,decryptOnly:true,initialComponents:[
+      {index:0,role:'owner',appsNull:false,appCount:0,rightsMask:1,promptFlags:0},
+      {index:1,role:'remove-encrypt',appsNull:true,appCount:0,rightsMask:2,promptFlags:0},
+      {index:2,role:'limited',appsNull:false,appCount:3,rightsMask:252,promptFlags:0}],acl:narrowed};
+}
+test('the prompt-only owner is preserved while only the three exact product DRs receive DECRYPT',()=>{
+  validateAccessTemplate(template(),identities);
+  for(const mutate of [v=>v.initialComponents[0].appsNull=true,v=>v.initialComponents[0].appCount=3,v=>v.initialComponents[2].appCount=0,
+    v=>v.initialComponents[2].appsNull=true,v=>v.initialComponents[2].rightsMask|=256,v=>v.initialComponents[1].role='owner',
+    v=>v.initialComponents[0].promptFlags=1,v=>v.ownerUnchanged=false,v=>v.acl.entries.push(v.acl.entries[0]),
+    v=>v.acl.entries[0].authorizations=['ANY'],v=>v.acl.entries[0].subject.slots[3].list.slots[4].data=identities[1].requirementHex,
+    v=>v.acl.owner.subject=threshold([identities[0]])]) {
+    const value=template();mutate(value);assert.throws(()=>validateAccessTemplate(value,identities));
+  }
+  assert.throws(()=>validateAcl(template().acl,identities),'A pre-partition template is never a sealed business ACL');
+});
+test('early memory-only API probing uses explicit self references and never grants product identity or K2 acceptance',()=>{
+  const value=template(true);assert.deepEqual(validateMemoryAccessProbe(value),{status:'PASS_MEMORY_ACCESS_TEMPLATE_ONLY',productIdentitiesTested:false,keychainCreated:false});
+  assert.throws(()=>validateAccessTemplate(value,identities));
+  for(const mutate of [v=>v.productIdentitiesTested=true,v=>v.keychainCreated=true,v=>v.status='PASS_NATIVE_FIXTURE_GATE',
+    v=>v.acl.entries[0].subject.slots[4].list.slots[4].data=identities[1].requirementHex,v=>v.acl.owner.subject.kind='ANY']) {
+    const bad=template(true);mutate(bad);assert.throws(()=>validateMemoryAccessProbe(bad));
+  }
+});
 test('normalized fixture digests use fixed ASCII key order independent of ICU locale',()=>{
   const value={'a_path':4,'a-path':3,'Z/path':2,'A/path':1,'nested':{'z':2,'A':1}};
   assert.equal(stable(value),'{"A/path":1,"Z/path":2,"a-path":3,"a_path":4,"nested":{"A":1,"z":2}}');

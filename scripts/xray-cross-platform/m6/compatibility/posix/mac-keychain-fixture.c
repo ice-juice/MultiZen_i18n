@@ -95,15 +95,110 @@ static CFDictionaryRef subject(const CSSM_LIST *list,unsigned depth,int integrit
   }set(d,"slots",slots);CFRelease(slots);return d;
 }
 static const char *rightname(uint32 t) { switch(t){case CSSM_ACL_AUTHORIZATION_DECRYPT:return "DECRYPT";case CSSM_ACL_AUTHORIZATION_ENCRYPT:return "ENCRYPT";case CSSM_ACL_AUTHORIZATION_ANY:return "ANY";case CSSM_ACL_AUTHORIZATION_PARTITION_ID:return "PARTITION_ID";case CSSM_ACL_AUTHORIZATION_INTEGRITY:return "INTEGRITY";case CSSM_ACL_AUTHORIZATION_CHANGE_ACL:return "CHANGE_ACL";default:return "UNKNOWN";} }
-static CFDictionaryRef aclof(SecKeychainItemRef item) {
-  SecAccessRef access=NULL;ok(SecKeychainItemCopyAccess(item,&access),"COPY_ACCESS");CSSM_ACL_OWNER_PROTOTYPE *owner=NULL;CSSM_ACL_ENTRY_INFO *entries=NULL;uint32 count=0;ok(SecAccessGetOwnerAndACL(access,&owner,&count,&entries),"COPY_RAW_ACL");require(owner&&count<=16,"ACL_COUNT_LIMIT");subject_nodes=0;
+static CFDictionaryRef access_acl(SecAccessRef access) {
+  CSSM_ACL_OWNER_PROTOTYPE *owner=NULL;CSSM_ACL_ENTRY_INFO *entries=NULL;uint32 count=0;ok(SecAccessGetOwnerAndACL(access,&owner,&count,&entries),"COPY_RAW_ACL");require(owner&&count<=16,"ACL_COUNT_LIMIT");subject_nodes=0;
   CFMutableDictionaryRef d=dict(),o=dict();boolean(o,"delegate",owner->Delegate!=0);CFDictionaryRef s=subject(&owner->TypedSubject,0,0);set(o,"subject",s);CFRelease(s);set(d,"owner",o);CFRelease(o);CFMutableArrayRef a=array();
   for(uint32 i=0;i<count;i++){CSSM_ACL_ENTRY_PROTOTYPE *entry=&entries[i].EntryPublicInfo;CFMutableDictionaryRef e=dict();boolean(e,"delegate",entry->Delegate!=0);CFMutableArrayRef rights=array();require(entry->Authorization.NumberOfAuthTags<=16,"ACL_RIGHT_LIMIT");int integrity=0;
     for(uint32 j=0;j<entry->Authorization.NumberOfAuthTags;j++){uint32 tag=entry->Authorization.AuthTags[j];CFStringRef name=str(rightname(tag));CFArrayAppendValue(rights,name);CFRelease(name);if(tag==CSSM_ACL_AUTHORIZATION_INTEGRITY)integrity=1;}
     set(e,"authorizations",rights);CFRelease(rights);s=subject(&entry->TypedSubject,0,integrity);set(e,"subject",s);CFRelease(s);CFArrayAppendValue(a,e);CFRelease(e);}
-  set(d,"entries",a);CFRelease(a);CFRelease(access);
+  set(d,"entries",a);CFRelease(a);
   /* Public legacy getter allocates owner and ACL arrays as independent chunks. */
   free(owner);free(entries);return d;
+}
+static CFDictionaryRef aclof(SecKeychainItemRef item) {
+  SecAccessRef access=NULL;ok(SecKeychainItemCopyAccess(item,&access),"COPY_ACCESS");CFDictionaryRef result=access_acl(access);CFRelease(access);return result;
+}
+/* Access::copySecACLs includes its owner component. A non-null empty app list
+ * is prompt-only, whereas NULL means allow-all. Never conflate those forms. */
+enum { R_CHANGE=1,R_ENCRYPT=2,R_DECRYPT=4,R_SIGN=8,R_MAC=16,R_DERIVE=32,R_CLEAR=64,R_WRAPPED=128,R_UNKNOWN=256 };
+static unsigned rights_mask(const CSSM_ACL_AUTHORIZATION_TAG *tags,uint32 count) {
+  require(count>0&&count<=16,"TEMPLATE_RIGHT_COUNT");unsigned mask=0;
+  for(uint32 i=0;i<count;i++){unsigned bit;
+    switch(tags[i]){case CSSM_ACL_AUTHORIZATION_CHANGE_ACL:bit=R_CHANGE;break;case CSSM_ACL_AUTHORIZATION_ENCRYPT:bit=R_ENCRYPT;break;
+      case CSSM_ACL_AUTHORIZATION_DECRYPT:bit=R_DECRYPT;break;case CSSM_ACL_AUTHORIZATION_SIGN:bit=R_SIGN;break;case CSSM_ACL_AUTHORIZATION_MAC:bit=R_MAC;break;
+      case CSSM_ACL_AUTHORIZATION_DERIVE:bit=R_DERIVE;break;case CSSM_ACL_AUTHORIZATION_EXPORT_CLEAR:bit=R_CLEAR;break;case CSSM_ACL_AUTHORIZATION_EXPORT_WRAPPED:bit=R_WRAPPED;break;
+      default:bit=R_UNKNOWN;break;}
+    require(!(mask&bit),"TEMPLATE_DUPLICATE_RIGHT");mask|=bit;
+  }return mask;
+}
+static CSSM_LIST_ELEMENT *list_slot(const CSSM_LIST *list,unsigned index) {
+  CSSM_LIST_ELEMENT *node=list?list->Head:NULL;for(unsigned i=0;node&&i<index;i++)node=node->NextElement;require(node!=NULL,"TEMPLATE_SUBJECT_SLOT");return node;
+}
+static unsigned list_count(const CSSM_LIST *list) {
+  unsigned count=0;for(CSSM_LIST_ELEMENT *node=list->Head;node;node=node->NextElement)require(++count<=16,"TEMPLATE_SUBJECT_BOUND");return count;
+}
+static void subject_word(const CSSM_LIST *list,unsigned index,uint32 value) {
+  CSSM_LIST_ELEMENT *node=list_slot(list,index);require(node->ElementType==CSSM_LIST_ELEMENT_WORDID&&node->WordID==value,"TEMPLATE_SUBJECT_WORD");
+}
+static void template_subject(const CSSM_LIST *list,CFArrayRef expected) {
+  CFIndex n=CFArrayGetCount(expected);require(n==0||n==3,"TEMPLATE_EXACT_APPLICATION_COUNT");
+  require(list_count(list)==(unsigned)n+4,"TEMPLATE_SUBJECT_SHAPE");subject_word(list,0,CSSM_ACL_SUBJECT_TYPE_THRESHOLD);subject_word(list,1,1);subject_word(list,2,(uint32)n+1);
+  int matched[3]={0,0,0};
+  for(CFIndex i=0;i<n;i++){
+    CSSM_LIST_ELEMENT *slot=list_slot(list,(unsigned)i+3);require(slot->ElementType==CSSM_LIST_ELEMENT_SUBLIST,"TEMPLATE_SIGNED_APP_REQUIRED");CSSM_LIST *code=&slot->Element.Sublist;
+    require(list_count(code)==5,"TEMPLATE_CODE_SHAPE");subject_word(code,0,CSSM_ACL_SUBJECT_TYPE_CODE_SIGNATURE);subject_word(code,1,CSSM_ACL_CODE_SIGNATURE_OSX);
+    CSSM_LIST_ELEMENT *legacy=list_slot(code,2),*path=list_slot(code,3),*requirement=list_slot(code,4);
+    require(legacy->ElementType==CSSM_LIST_ELEMENT_DATUM&&legacy->Element.Word.Length==20&&path->ElementType==CSSM_LIST_ELEMENT_DATUM&&path->Element.Word.Length>0&&path->Element.Word.Length<=4096,
+      "TEMPLATE_CODE_METADATA");
+    require(requirement->ElementType==CSSM_LIST_ELEMENT_DATUM&&requirement->Element.Word.Length>0&&requirement->Element.Word.Length<=32768,"TEMPLATE_CODE_REQUIREMENT");
+    CFDataRef bytes=CFDataCreate(NULL,requirement->Element.Word.Data,(CFIndex)requirement->Element.Word.Length);SecRequirementRef req=NULL;ok(SecRequirementCreateWithData(bytes,0,&req),"TEMPLATE_VALID_REQUIREMENT");CFRelease(req);CFRelease(bytes);
+    CFStringRef actual=hexstr(requirement->Element.Word.Data,(size_t)requirement->Element.Word.Length);int found=0;
+    for(CFIndex j=0;j<n;j++)if(!matched[j]&&CFEqual(actual,CFArrayGetValueAtIndex(expected,j))){matched[j]=1;found=1;break;}
+    CFRelease(actual);require(found,"TEMPLATE_EXACT_DESIGNATED_REQUIREMENTS");
+  }
+  CSSM_LIST_ELEMENT *last=list_slot(list,(unsigned)n+3);require(last->ElementType==CSSM_LIST_ELEMENT_SUBLIST,"TEMPLATE_PROMPT_REQUIRED");CSSM_LIST *prompt=&last->Element.Sublist;
+  require(list_count(prompt)==3,"TEMPLATE_PROMPT_SHAPE");subject_word(prompt,0,CSSM_ACL_SUBJECT_TYPE_KEYCHAIN_PROMPT);
+  CSSM_LIST_ELEMENT *flags=list_slot(prompt,1),*description=list_slot(prompt,2);require(flags->ElementType==CSSM_LIST_ELEMENT_DATUM&&flags->Element.Word.Length==sizeof(CSSM_ACL_KEYCHAIN_PROMPT_SELECTOR),"TEMPLATE_PROMPT_SELECTOR");
+  CSSM_ACL_KEYCHAIN_PROMPT_SELECTOR selector;memcpy(&selector,flags->Element.Word.Data,sizeof(selector));require(selector.version==CSSM_ACL_KEYCHAIN_PROMPT_CURRENT_VERSION&&selector.flags==0,"TEMPLATE_DEFAULT_PROMPT_ONLY");
+  require(description->ElementType==CSSM_LIST_ELEMENT_DATUM&&description->Element.Word.Length>0&&description->Element.Word.Length<=4096,"TEMPLATE_PROMPT_DESCRIPTION");
+}
+static SecAccessRef narrow_template(CFArrayRef trusted,CFArrayRef expected,int probe,CFDictionaryRef *evidence) {
+  const unsigned limitedMask=R_DECRYPT|R_SIGN|R_MAC|R_DERIVE|R_CLEAR|R_WRAPPED;
+  require(trusted&&CFArrayGetCount(trusted)==3&&CFArrayGetCount(expected)==3,"TEMPLATE_THREE_EXPLICIT_APPLICATIONS");
+  if(!probe)for(CFIndex i=0;i<3;i++)for(CFIndex j=i+1;j<3;j++)require(!CFEqual(CFArrayGetValueAtIndex(expected,i),CFArrayGetValueAtIndex(expected,j)),"TEMPLATE_THREE_DISTINCT_REQUIREMENTS");
+  SecAccessRef access=NULL;CFStringRef descriptor=str(label);ok(SecAccessCreate(descriptor,trusted,&access),"CREATE_ACCESS");
+  CFArrayRef acls=NULL;ok(SecAccessCopyACLList(access,&acls),"LIST_INITIAL_ACL");require(acls!=NULL,"INITIAL_COMPONENT_LIST_REQUIRED");
+  fprintf(stderr,"KEYCHAIN_ACL_TEMPLATE:componentCount=%ld\n",(long)CFArrayGetCount(acls));require(CFArrayGetCount(acls)==3,"INITIAL_THREE_COMPONENTS_REQUIRED");
+  unsigned ownerCount=0,encryptCount=0,limitedCount=0;CFMutableArrayRef observed=array();
+  for(CFIndex i=0;i<CFArrayGetCount(acls);i++){
+    SecACLRef acl=(SecACLRef)CFArrayGetValueAtIndex(acls,i);CSSM_ACL_AUTHORIZATION_TAG tags[16];uint32 count=16;ok(SecACLGetAuthorizations(acl,tags,&count),"INITIAL_RIGHTS");unsigned mask=rights_mask(tags,count);
+    CFArrayRef apps=NULL;CFStringRef desc=NULL;SecKeychainPromptSelector selector=0;ok(SecACLCopyContents(acl,&apps,&desc,&selector),"INITIAL_ACL_CONTENTS");CFIndex appCount=apps?CFArrayGetCount(apps):0;
+    fprintf(stderr,"KEYCHAIN_ACL_OBSERVATION:index=%ld appsNull=%d appCount=%ld rightsMask=%u promptFlags=%u\n",(long)i,apps==NULL,(long)appCount,mask,(unsigned)selector);
+    CFMutableDictionaryRef row=dict();number(row,"index",i);boolean(row,"appsNull",apps==NULL);number(row,"appCount",appCount);number(row,"rightsMask",mask);number(row,"promptFlags",selector);
+    require(selector==0&&desc&&CFEqual(desc,descriptor),"INITIAL_DEFAULT_PROMPT_REQUIRED");
+    if(mask==R_CHANGE){require(apps&&appCount==0,"INITIAL_OWNER_MUST_BE_PROMPT_ONLY");ownerCount++;textv(row,"role","owner");}
+    else if(mask==R_ENCRYPT){require(apps==NULL,"INITIAL_ENCRYPT_MUST_BE_ALLOW_ALL");encryptCount++;textv(row,"role","remove-encrypt");}
+    else{require(mask==limitedMask&&apps&&appCount==3,"INITIAL_EXACT_LIMITED_APPLICATIONS");limitedCount++;textv(row,"role","limited");}
+    CFArrayAppendValue(observed,row);CFRelease(row);if(apps)CFRelease(apps);CFRelease(desc);
+  }
+  require(ownerCount==1&&encryptCount==1&&limitedCount==1,"INITIAL_EXACT_COMPONENT_SET");CFRelease(acls);CFRelease(descriptor);
+  CSSM_ACL_OWNER_PROTOTYPE *owner=NULL;CSSM_ACL_ENTRY_INFO *entries=NULL;uint32 entryCount=0;ok(SecAccessGetOwnerAndACL(access,&owner,&entryCount,&entries),"INITIAL_RAW_OWNER_AND_ACL");
+  require(owner&&entries&&!owner->Delegate&&entryCount==2,"INITIAL_RAW_COMPONENT_SET");CFArrayRef empty=array();template_subject(&owner->TypedSubject,empty);CFRelease(empty);
+  CSSM_ACL_ENTRY_INFO *limited=NULL;unsigned rawEncrypt=0;
+  for(uint32 i=0;i<entryCount;i++){CSSM_ACL_ENTRY_PROTOTYPE *entry=&entries[i].EntryPublicInfo;require(!entry->Delegate,"INITIAL_NO_DELEGATION");unsigned mask=rights_mask(entry->Authorization.AuthTags,entry->Authorization.NumberOfAuthTags);
+    if(mask==limitedMask){require(limited==NULL,"INITIAL_DUPLICATE_LIMITED");limited=&entries[i];template_subject(&entry->TypedSubject,expected);}else{require(mask==R_ENCRYPT,"INITIAL_UNKNOWN_RAW_AUTHORIZATION");rawEncrypt++;}}
+  require(limited&&rawEncrypt==1,"INITIAL_RAW_LIMITED_AND_ENCRYPT_REQUIRED");
+  /* Reconstruct only the exact owner and one DECRYPT entry. SecACLRemove marks
+   * a row deleted but leaves it in the access map; serializing that invalid
+   * row with GetOwnerAndACL is not a valid post-removal check. */
+  CSSM_ACL_ENTRY_INFO single=*limited;CSSM_ACL_AUTHORIZATION_TAG decrypt=CSSM_ACL_AUTHORIZATION_DECRYPT;single.EntryPublicInfo.Authorization.NumberOfAuthTags=1;single.EntryPublicInfo.Authorization.AuthTags=&decrypt;
+  SecAccessRef narrowed=NULL;ok(SecAccessCreateFromOwnerAndACL(owner,1,&single,&narrowed),"CREATE_NARROW_OWNER_AND_DECRYPT");
+  subject_nodes=0;CFDictionaryRef originalOwner=subject(&owner->TypedSubject,0,0);free(owner);free(entries);CFRelease(access);
+  owner=NULL;entries=NULL;entryCount=0;ok(SecAccessGetOwnerAndACL(narrowed,&owner,&entryCount,&entries),"VERIFY_NARROW_OWNER_AND_ACL");require(owner&&entries&&!owner->Delegate&&entryCount==1,"NARROW_NO_EXTRA_ACL");
+  empty=array();template_subject(&owner->TypedSubject,empty);CFRelease(empty);subject_nodes=0;CFDictionaryRef finalOwner=subject(&owner->TypedSubject,0,0);require(CFEqual(originalOwner,finalOwner),"NARROW_OWNER_CHANGED");CFRelease(originalOwner);CFRelease(finalOwner);
+  require(!entries[0].EntryPublicInfo.Delegate&&rights_mask(entries[0].EntryPublicInfo.Authorization.AuthTags,entries[0].EntryPublicInfo.Authorization.NumberOfAuthTags)==R_DECRYPT,"NARROW_DECRYPT_ONLY");
+  template_subject(&entries[0].EntryPublicInfo.TypedSubject,expected);free(owner);free(entries);
+  CFMutableDictionaryRef result=dict();textv(result,"status",probe?"PASS_MEMORY_ACCESS_TEMPLATE_ONLY":"PASS_EXACT_NATIVE_ACCESS_TEMPLATE");set(result,"initialComponents",observed);CFRelease(observed);
+  boolean(result,"ownerUnchanged",1);boolean(result,"unlimitedEncryptRemoved",1);boolean(result,"decryptOnly",1);boolean(result,"keychainCreated",0);boolean(result,"productIdentitiesTested",!probe);
+  CFDictionaryRef raw=access_acl(narrowed);set(result,"acl",raw);CFRelease(raw);*evidence=result;return narrowed;
+}
+static CFDictionaryRef memory_template(void) {
+  char path[PATH_MAX];snprintf(path,sizeof(path),"%s/mac-keychain-fixture",root);char current[PROC_PIDPATHINFO_MAXSIZE];require(proc_pidpath(getpid(),current,sizeof(current))>0&&!strcmp(path,current),"PROBE_EXACT_SELF_IMAGE");
+  CFURLRef url=CFURLCreateFromFileSystemRepresentation(NULL,(const UInt8*)path,(CFIndex)strlen(path),false);SecStaticCodeRef code=NULL;ok(SecStaticCodeCreateWithPath(url,kSecCSDefaultFlags,&code),"PROBE_SELF_CODE");CFRelease(url);
+  ok(SecStaticCodeCheckValidity(code,kSecCSStrictValidate|kSecCSCheckAllArchitectures,NULL),"PROBE_SELF_SIGNATURE");SecRequirementRef req=NULL;ok(SecCodeCopyDesignatedRequirement(code,0,&req),"PROBE_SELF_REQUIREMENT");CFDataRef bytes=NULL;ok(SecRequirementCopyData(req,0,&bytes),"PROBE_SELF_REQUIREMENT_BYTES");
+  CFStringRef hex=hexstr(CFDataGetBytePtr(bytes),(size_t)CFDataGetLength(bytes));CFMutableArrayRef trusted=array(),expected=array();
+  for(int i=0;i<3;i++){SecTrustedApplicationRef app=NULL;ok(SecTrustedApplicationCreateFromPath(path,&app),"PROBE_SELF_TRUSTED_REFERENCE");CFArrayAppendValue(trusted,app);CFArrayAppendValue(expected,hex);CFRelease(app);}
+  CFDictionaryRef result=NULL;SecAccessRef access=narrow_template(trusted,expected,1,&result);CFRelease(access);CFRelease(trusted);CFRelease(expected);CFRelease(hex);CFRelease(bytes);CFRelease(req);CFRelease(code);return result;
 }
 static unsigned items(SecKeychainRef kc,const char *account,int with_label,SecKeychainItemRef *first) {
   char service[]="MultiZen Safe Storage";SecKeychainAttribute attrs[]={{kSecServiceItemAttr,(UInt32)strlen(service),service},{kSecAccountItemAttr,(UInt32)strlen(account),(void*)account},{kSecLabelItemAttr,(UInt32)strlen(label),label}};
@@ -118,13 +213,11 @@ static CFDictionaryRef audit_private(int lookup) {
 static void secret(unsigned char *b,uint32_t *length) { uint32_t n=0;require(fread(&n,1,4,stdin)==4,"SECRET_FRAME");n=ntohl(n);require(n>=16&&n<=128,"SECRET_LENGTH");require(fread(b,1,n,stdin)==n,"SECRET_READ");for(uint32_t i=0;i<n;i++)require(b[i]>=32&&b[i]<127,"SECRET_CHAR");*length=n; }
 static CFDictionaryRef create(void) {
   struct stat st;require(lstat(kcpath,&st)!=0&&errno==ENOENT,"KEYCHAIN_MUST_BE_NEW");unsigned char password[129]={0},key[129]={0};uint32_t plen=0,klen=0;secret(password,&plen);secret(key,&klen);require(getchar()==EOF,"SECRET_EXTRA_BYTES");require(klen==24,"SYNTHETIC_KEY_FORMAT");
-  CFArrayRef ids=identities();CFRelease(ids);CFArrayRef bundles=get(config,"bundles");CFMutableArrayRef trusted=array();for(CFIndex i=0;i<3;i++){char path[PATH_MAX];stringbuf(get(CFArrayGetValueAtIndex(bundles,i),"bundle"),path,sizeof(path));SecTrustedApplicationRef app=NULL;ok(SecTrustedApplicationCreateFromPath(path,&app),"TRUSTED_APPLICATION");CFArrayAppendValue(trusted,app);CFRelease(app);}
-  SecAccessRef access=NULL;CFStringRef descriptor=str(label);ok(SecAccessCreate(descriptor,trusted,&access),"CREATE_ACCESS");CFRelease(descriptor);CFRelease(trusted);CFArrayRef acls=NULL;ok(SecAccessCopyACLList(access,&acls),"LIST_INITIAL_ACL");unsigned limited=0,removed=0;
-  for(CFIndex i=0;i<CFArrayGetCount(acls);i++){SecACLRef acl=(SecACLRef)CFArrayGetValueAtIndex(acls,i);CFArrayRef rights=SecACLCopyAuthorizations(acl);require(rights!=NULL,"INITIAL_RIGHTS");CFArrayRef apps=NULL;CFStringRef desc=NULL;SecKeychainPromptSelector selector=0;ok(SecACLCopyContents(acl,&apps,&desc,&selector),"INITIAL_ACL_CONTENTS");
-    if(!apps){require(CFArrayGetCount(rights)==1&&CFEqual(CFArrayGetValueAtIndex(rights,0),kSecACLAuthorizationEncrypt),"UNEXPECTED_INITIAL_UNLIMITED");ok(SecACLRemove(acl),"REMOVE_UNLIMITED_ENCRYPT");removed++;}
-    else{require(CFArrayGetCount(apps)==3,"INITIAL_APP_COUNT");const void *v[]={kSecACLAuthorizationDecrypt};CFArrayRef only=CFArrayCreate(NULL,v,1,&kCFTypeArrayCallBacks);ok(SecACLUpdateAuthorizations(acl,only),"NARROW_DECRYPT");CFRelease(only);limited++;CFRelease(apps);}if(desc)CFRelease(desc);CFRelease(rights);}
-  require(limited==1&&removed==1,"INITIAL_ACL_SHAPE");CFRelease(acls);SecKeychainRef kc=NULL;ok(SecKeychainCreate(kcpath,plen,password,false,NULL,&kc),"CREATE_PRIVATE_KEYCHAIN");ok(SecKeychainUnlock(kc,plen,password,true),"UNLOCK_PRIVATE_KEYCHAIN");SecKeychainSettings settings={SEC_KEYCHAIN_SETTINGS_VERS1,false,false,INT_MAX};ok(SecKeychainSetSettings(kc,&settings),"PRIVATE_KEYCHAIN_TIMEOUT");
-  char service[]="MultiZen Safe Storage",account[]="MultiZen Key";SecKeychainAttribute attrs[]={{kSecServiceItemAttr,(UInt32)strlen(service),service},{kSecAccountItemAttr,(UInt32)strlen(account),account},{kSecLabelItemAttr,(UInt32)strlen(label),label}};SecKeychainAttributeList list={3,attrs};SecKeychainItemRef item=NULL;ok(SecKeychainItemCreateFromContent(kSecGenericPasswordItemClass,&list,klen,key,kc,access,&item),"CREATE_PRIVATE_ITEM");erase_secret(password,sizeof(password));erase_secret(key,sizeof(key));CFRelease(item);CFRelease(access);CFRelease(kc);return audit_private(0);
+  CFArrayRef ids=identities();CFArrayRef bundles=get(config,"bundles");CFMutableArrayRef trusted=array(),expected=array();for(CFIndex i=0;i<3;i++){char path[PATH_MAX];stringbuf(get(CFArrayGetValueAtIndex(bundles,i),"bundle"),path,sizeof(path));SecTrustedApplicationRef app=NULL;ok(SecTrustedApplicationCreateFromPath(path,&app),"TRUSTED_APPLICATION");CFArrayAppendValue(trusted,app);CFRelease(app);CFArrayAppendValue(expected,get(CFArrayGetValueAtIndex(ids,i),"requirementHex"));}
+  CFDictionaryRef templateEvidence=NULL;SecAccessRef access=narrow_template(trusted,expected,0,&templateEvidence);CFRelease(trusted);CFRelease(expected);CFRelease(ids);
+  SecKeychainRef kc=NULL;ok(SecKeychainCreate(kcpath,plen,password,false,NULL,&kc),"CREATE_PRIVATE_KEYCHAIN");ok(SecKeychainUnlock(kc,plen,password,true),"UNLOCK_PRIVATE_KEYCHAIN");SecKeychainSettings settings={SEC_KEYCHAIN_SETTINGS_VERS1,false,false,INT_MAX};ok(SecKeychainSetSettings(kc,&settings),"PRIVATE_KEYCHAIN_TIMEOUT");
+  char service[]="MultiZen Safe Storage",account[]="MultiZen Key";SecKeychainAttribute attrs[]={{kSecServiceItemAttr,(UInt32)strlen(service),service},{kSecAccountItemAttr,(UInt32)strlen(account),account},{kSecLabelItemAttr,(UInt32)strlen(label),label}};SecKeychainAttributeList list={3,attrs};SecKeychainItemRef item=NULL;ok(SecKeychainItemCreateFromContent(kSecGenericPasswordItemClass,&list,klen,key,kc,access,&item),"CREATE_PRIVATE_ITEM");erase_secret(password,sizeof(password));erase_secret(key,sizeof(key));CFRelease(item);CFRelease(access);CFRelease(kc);
+  CFDictionaryRef audit=audit_private(0);CFMutableDictionaryRef result=CFDictionaryCreateMutableCopy(NULL,0,audit);CFRelease(audit);set(result,"accessTemplate",templateEvidence);CFRelease(templateEvidence);return result;
 }
 static void load(const char *path) {config=(CFMutableDictionaryRef)readplist(path);stringbuf(get(config,"runDirectory"),root,sizeof(root));char actual[PATH_MAX];require(realpath(root,actual)&&!strcmp(actual,root),"RUN_DIRECTORY_ALIAS");struct stat st;require(!lstat(root,&st)&&S_ISDIR(st.st_mode)&&st.st_uid==getuid()&&(st.st_mode&077)==0,"RUN_DIRECTORY_PERMISSIONS");char expected[PATH_MAX];snprintf(expected,sizeof(expected),"%s/config.plist",root);require(!strcmp(path,expected),"CONFIG_PATH");stringbuf(get(config,"keychainPath"),kcpath,sizeof(kcpath));snprintf(expected,sizeof(expected),"%s/private.keychain-db",root);require(!strcmp(kcpath,expected),"KEYCHAIN_PATH");stringbuf(get(config,"label"),label,sizeof(label));require(!strncmp(label,"m6-keychain-",12),"LABEL");int64_t uid=-1;require(CFNumberGetValue(get(config,"uid"),kCFNumberSInt64Type,&uid)&&uid==(int64_t)getuid()&&getuid()==geteuid()&&getuid()!=0,"UID_CHANGED");}
 static CFDictionaryRef original(void) {char p[PATH_MAX];snprintf(p,sizeof(p),"%s/original.plist",root);return readplist(p);}
@@ -135,6 +228,7 @@ int main(int argc,char **argv) {
   load(argv[2]);ok(SecKeychainSetUserInteractionAllowed(false),"DISABLE_HELPER_INTERACTION");CFTypeRef result=NULL;
   if(!strcmp(argv[1],"snapshot"))result=snapshot();
   else if(!strcmp(argv[1],"identities"))result=identities();
+  else if(!strcmp(argv[1],"memory-access-template"))result=memory_template();
   else if(!strcmp(argv[1],"create"))result=create();
   else if(!strcmp(argv[1],"audit"))result=audit_private(1);
   else if(!strcmp(argv[1],"inspect-item"))result=audit_private(0);

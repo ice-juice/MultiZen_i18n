@@ -53,7 +53,7 @@ test('original business traffic, ciphertext, signature, account and command log 
     ['disabled/runtime.json',v=>v.stages[2].signatureAfter.status='FAIL'],
     ['disabled/commands.json',v=>v.pop()],['disabled/commands.json',v=>v[2].log.sha256='f'.repeat(64)],
     ['disabled/gate.json',v=>v.runtimeSha256='f'.repeat(64)],['fixture.json',v=>v.business[0].reportSha256='f'.repeat(64)],
-    ['d-preparation.json',v=>v.source.soleParent='f'.repeat(64)],['audit-final-business.json',v=>v.itemCount=2]];
+    ['d-preparation.json',v=>v.source.soleParent='f'.repeat(64)],['d-preparation.json',v=>v.source.status='FAIL'],['audit-final-business.json',v=>v.itemCount=2]];
   for(const [file,mutation]of edits)await withFixture(f=>assert.throws(()=>validate(f)),{includeGate:false,mutate:(name,value)=>{if(name===file)mutation(value);}});
 });
 test('bundle reader rejects changed raw bytes, wrapper traversal and absent audit files',async()=>{
