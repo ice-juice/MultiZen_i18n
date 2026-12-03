@@ -56,7 +56,7 @@ function stages() {
     account:context.account,session:context.session,isolation:{userData:'/owned/userData',userDataVerified:true,sessionDataVerified:true,userProfilesReused:false},
     runtime:{electron:'33.4.11',modules:'130'},storage:{available:true,platform:'linux',backend:'gnome_libsecret'},preflight:{ok:plan.xraySupported,...(!plan.xraySupported?{errorCode:'XRAY_PLATFORM_UNSUPPORTED'}:{})},
     unsupportedEnable:{ok:false,errorCode:'XRAY_PLATFORM_UNSUPPORTED'},unsupportedObservations:[{runtimeRoles:[]},{runtimeRoles:[]},{runtimeRoles:[]}],
-    runtimeRoles:plan.xraySupported?[{kind:'host'},{kind:'core'},{kind:'guardian'}]:[],generation:plan.xraySupported?'generation-'+index:null,
+    runtimeRoles:plan.xraySupported?[{kind:'host'},{kind:'core'}]:[],generation:plan.xraySupported?'generation-'+index:null,
     requests:plan.routes.map(kind=>({kind,ok:plan.xraySupported||kind==='ordinary',geoIp:'192.0.2.44',stale:false,
       controlledGeoHits:plan.xraySupported||kind==='ordinary'?1:0,xrayPeerRequests:plan.xraySupported&&kind!=='ordinary'?1:0,
       authenticatedExitRequests:(plan.xraySupported||kind==='ordinary')&&['ordinary','chain'].includes(kind)?1:0,
@@ -72,7 +72,8 @@ test('four stages require actual success/refusal observations and preserved enab
   for(const change of [v=>v[2].savedState.references=[],v=>v[3].generation=v[1].generation,v=>v[2].requests[0].errorCode='UNKNOWN',
     v=>v[2].requests[0].xrayPeerRequests=1,v=>v[3].requests[0].controlledGeoHits=0,v=>v[2].storage.backend='basic_text',
     v=>v[3].session.dbusAddressSha256=sha('other'),v=>v[3].applicationCleanup.forced=true,v=>v[2].ciphertext.credentials=[],
-    v=>v[1].package.mainSha256=sha('foreign-main')]) {
+    v=>v[1].package.mainSha256=sha('foreign-main'),v=>v[1].runtimeRoles=v[1].runtimeRoles.filter(row=>row.kind!=='host'),
+    v=>v[3].runtimeRoles=v[3].runtimeRoles.filter(row=>row.kind!=='core')]) {
     const value=structuredClone(rows);change(value);assert.throws(()=>assertLinuxStages(value,context));
   }
 });

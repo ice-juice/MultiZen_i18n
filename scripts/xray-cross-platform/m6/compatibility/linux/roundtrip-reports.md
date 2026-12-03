@@ -85,6 +85,10 @@
 
 `forcedHarnessCleanup` 或非空 `forcedActorCleanup` 必然阻止 controller PASS。阶段停止观察保留真实 `missing/different/same-stopped` 分类，不能把所有非运行状态伪写成 missing。同 start 的 executable inode/owner 变化属于不明确身份并失败。harness 退出未知时不开始 actor 清理，root 不卸载未知策略。
 
+带端口的 actor 在存活登记时额外保存 `networkNamespace:{device,inode}`。`actorExitObservations[].portReclamation` 和 `fixtureExitObservations[].portReclamation` 保留独立内核证明：目标端口的 before/during/after TCP 行、探针 socket inode、真实 actorBefore/actorAfter、同 namespace、原始截止时间、错误原因。`portBindable:true` 必须由完整 `PASS_LINUX_PORT_RECLAMATION` 返回后才能写入。无目标行时使用普通 bind+listen；仅确证 inode=0、state=06、timerActive=03 的 TIME_WAIT 行时使用 SO_REUSEADDR，始终不启用 SO_REUSEPORT。探针保持监听时必须在 /proc 中精确观察为唯一新 listener，其关闭后的目标行也须复核；无关端口和倒计时变化不参与比较。TIME_WAIT 消失只允许在原始期限内重新读证据，不重试策略 mutation。
+
+执行器在请求 `end-stage` 前先保存完整业务和清理观察，并写 `leaseReleaseStatus:PENDING_CONTROLLER_ACK`；成功 ACK 后为 `CONFIRMED`，失败为 `FAILED`。若 controller 提前终止执行器，raw 的总 result 仍可为 RUNNING，但已完成的清理证据不会只留在内存；这种报告不能满足最终 gate。
+
 ## `gate.json`：独立内层门禁
 
 ```json

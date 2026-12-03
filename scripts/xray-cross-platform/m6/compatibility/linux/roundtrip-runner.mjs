@@ -273,7 +273,13 @@ export async function runLinuxRoundtrip(sessionPath) {
         } catch (error) { record.cleanupErrors.push(redact(error.message)); }
       }
       if (record.cleanupErrors.length || record.pageErrors.length || record.applicationCleanup?.confirmed !== true || record.applicationCleanup?.forced === true || record.runtimeCleanup?.confirmed !== true || record.runtimeCleanup?.forced === true || record.allApplicationActorsStopped?.confirmed !== true) record.result = 'FAIL';
-      if (record.result === 'PASS_LINUX_APPLICATION_STAGE') try { record.leaseCleanup = await session.end(plan.name); } catch (error) { record.cleanupErrors.push(redact(error.message)); record.result = 'FAIL'; }
+      // Persist actual business/cleanup observations before the independent
+      // controller ACK; a controller refusal may stop this harness immediately.
+      record.leaseReleaseStatus = record.result === 'PASS_LINUX_APPLICATION_STAGE' ? 'PENDING_CONTROLLER_ACK' : 'NOT_REQUESTED_STAGE_FAILED';
+      await save();
+      if (record.result === 'PASS_LINUX_APPLICATION_STAGE') try {
+        record.leaseCleanup = await session.end(plan.name); record.leaseReleaseStatus = 'CONFIRMED';
+      } catch (error) { record.cleanupErrors.push(redact(error.message)); record.result = 'FAIL'; record.leaseReleaseStatus = 'FAILED'; }
       await save();
     }
     assert.equal(record.result, 'PASS_LINUX_APPLICATION_STAGE', plan.name + ' failed; no data reset or automatic retry');

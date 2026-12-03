@@ -103,7 +103,8 @@ export function assertLinuxStages(stages, context) {
       assert.equal(row.preflight.errorCode,'XRAY_PLATFORM_UNSUPPORTED');assert.equal(row.unsupportedEnable.errorCode,'XRAY_PLATFORM_UNSUPPORTED');assert.equal(row.unsupportedEnable.ok,false);
       assert.deepEqual(row.runtimeRoles,[]);assert.ok(row.unsupportedObservations.length>=3&&row.unsupportedObservations.every(value=>value.runtimeRoles.length===0));
     } else {
-      assert.ok(['host','core','guardian'].every(kind=>row.runtimeRoles.some(actor=>actor.kind===kind)));assert.ok(row.generation);
+      // Linux uses the native parent-death mechanism; guardian is a Mac role.
+      assert.ok(['host','core'].every(kind=>row.runtimeRoles.some(actor=>actor.kind===kind)));assert.ok(row.generation);
     }
     assert.deepEqual(row.requests.map(value=>value.kind),STAGES[index].routes);
     for (const request of row.requests) assertRequest(request,STAGES[index].xraySupported);

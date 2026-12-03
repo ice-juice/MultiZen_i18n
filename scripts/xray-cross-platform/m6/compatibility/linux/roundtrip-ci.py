@@ -17,6 +17,7 @@ def load(name,path):
     spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 POLICY=load('m6_scoped_roundtrip_policy',HERE/'roundtrip-policy.py');S,P=POLICY.S,POLICY.P;need=P.need
 PROCESS=load('m6_saved_process_identity',ROOT/'scripts/xray-cross-platform/m5/installation/support.py')
+PORTS=load('m6_linux_port_reclamation',HERE/'roundtrip-ports.py')
 
 
 def enabled(environment=None):
@@ -111,6 +112,8 @@ class Coordinator:
         actor={**value,'kind':kind}
         if message.get('port') is not None:
             need(kind=='core' and type(message['port']) is int and 1024<=message['port']<=65535,'M6_CORE_PORT_REQUIRED');actor['port']=message['port']
+            actor['networkNamespace']=PORTS.network_namespace(actor['pid'])
+            need(actor['networkNamespace']==PORTS.network_namespace(os.getpid()) and observe_actor(actor)['status']=='same-running','M6_CORE_NAMESPACE_OR_IDENTITY_CHANGED')
         return actor
 
     def operation(self,message):
@@ -165,6 +168,8 @@ class Coordinator:
                     need(all(actor[field]==saved[field] for field in ('kind','uid','device','inode','executable','parentPid','group','session')),'M6_REGISTERED_ACTOR_CHANGED')
                     if actor.get('port'):
                         need(not saved.get('port') or saved['port']==actor['port'],'M6_CORE_PORT_CHANGED');saved['port']=actor['port']
+                        need(not saved.get('networkNamespace') or saved['networkNamespace']==actor['networkNamespace'],'M6_CORE_NAMESPACE_CHANGED')
+                        saved['networkNamespace']=actor['networkNamespace']
             self.save();return {'registered':True}
         if op=='cleanup-stage':
             need(self.cleanup_deadline is None,'M6_ONE_CLEANUP_PHASE_REQUIRED')
@@ -177,11 +182,16 @@ class Coordinator:
             for (pid,start),actor in self.order.current['actors'].items():
                 observation=observe_actor(actor)
                 need(observation['status'] in ('missing','different','same-stopped'),'M6_REGISTERED_ACTOR_STILL_RUNNING')
+                exit_record={'actor':actor,'observation':observation,'portBindable':None}
+                self.report['stages'][-1].setdefault('actorExitObservations',[]).append(exit_record)
                 port_free=None
                 if actor.get('port'):
-                    with socket.socket() as probe:probe.bind(('127.0.0.1',actor['port']));port_free=True
+                    exit_record['portReclamation']={}
+                    try:
+                        PORTS.reclaimed(actor,observe_actor,self.cleanup_deadline,exit_record['portReclamation'])
+                        port_free=exit_record['portBindable']=True
+                    finally:self.save()
                 self.order.stopped(pid,start,observation,port_free)
-                self.report['stages'][-1].setdefault('actorExitObservations',[]).append({'actor':actor,'observation':observation,'portBindable':port_free})
             self.order.can_release()
             proof=self.policy.call(op,self.cleanup_deadline,stage=self.current_stage) if self.policy else {'confirmed':True,'policyMutations':0}
             self.order.released(proof);self.report['stages'][-1]['cleanup']=proof;self.current_stage=None;self.cleanup_deadline=None;self.save();return proof
@@ -234,7 +244,8 @@ class Coordinator:
                         while time.monotonic()<until and observe_actor(actor)['status']=='same-running':time.sleep(.05)
                     observation=observe_actor(actor);observations.append({'actor':actor,'observation':observation})
                     need(observation['status'] in ('missing','different','same-stopped'),'M6_FIXTURE_CLEANUP_UNCONFIRMED')
-                    with socket.socket() as probe:probe.bind(('127.0.0.1',actor['port']))
+                    observations[-1]['portReclamation']={}
+                    PORTS.reclaimed(actor,observe_actor,deadline,observations[-1]['portReclamation'])
                     observations[-1]['portBindable']=True
                 except Exception as error:self.report['cleanupErrors'].append({'stage':'fixture','pid':actor['pid'],'reason':str(error)})
             self.report['fixtureExitObservations']=observations
