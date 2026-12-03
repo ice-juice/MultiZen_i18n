@@ -32,8 +32,8 @@ def main():
     if not 1 <= args.iterations <= 100:
         raise ValueError('Iterations must be 1..100')
     root = Path(__file__).resolve().parents[3]
-    manifest = json.loads((root / 'apps/desktop/resources/xray/manifest.json').read_text(encoding='utf-8'))
-    expected = manifest.get('executableSha256')
+    manifest = json.loads((root / 'scripts/xray-cross-platform/m0/asset-lock.json').read_text(encoding='utf-8'))
+    expected = manifest['assets']['win32-x64']['upstreamExecutableSha256']
     if not expected or sha(args.core) != expected:
         raise RuntimeError('Windows core does not match the source manifest')
     runtime = Path(__file__).resolve().parent / '.runtime'
