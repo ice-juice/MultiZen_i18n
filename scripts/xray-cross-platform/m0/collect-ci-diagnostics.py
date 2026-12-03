@@ -34,7 +34,7 @@ for name in ['process-host.json', 'private-entry.json', 'signing.json', 'electro
     if path.is_file():
         report = json.loads(path.read_text(encoding='utf-8'))
         status = report.get('result', report.get('status'))
-        if status not in ('PASS', 'PASS_NATIVE_FIXTURE', 'PASS_CI_SANDBOX_HELPER', 'PASS_PRIVATE_ENTRY_FEASIBILITY'):
+        if status not in ('PASS', 'PASS_NATIVE_FIXTURE', 'PASS_CI_SANDBOX_HELPER', 'PASS_PRIVATE_ENTRY_WITH_UPSTREAM_LIMITATION'):
             detail = {'report': name, 'status': status,
                       **{key: report[key] for key in ['phase', 'reasonCode', 'errorType', 'error', 'url', 'statusCode'] if key in report}}
             if name == 'process-host.json':
@@ -47,6 +47,10 @@ for name in ['process-host.json', 'private-entry.json', 'signing.json', 'electro
                 detail.update({key: report[key] for key in ['reason', 'expectedCases', 'passedCases', 'exactScenarioMatrix', 'cleanupVerified', 'fileDescriptors'] if key in report})
                 detail['failedCases'] = [row for row in report.get('cases', []) if not row.get('passed')][:3]
                 detail['cleanupErrors'] = [row.get('errors') for row in report.get('cleanups', []) if row.get('errors')][:3]
+                detail['upstreamBaselineStatus'] = report.get('upstreamLimitations', {}).get('status')
+                detail['unclassifiedBaselines'] = [row for row in report.get('upstreamLimitations', {}).get('observations', []) if row.get('status') != 'KNOWN_UPSTREAM_LIMITATION'][:2]
+                detail['relayFinStatus'] = report.get('relayHalfClose', {}).get('status')
+                detail['failedRelayFinCases'] = [row for row in report.get('relayHalfClose', {}).get('cases', []) if not row.get('passed')][:2]
             failed_reports.append(detail)
 for pattern in patterns:
     for path in base.glob(pattern):

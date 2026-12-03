@@ -23,7 +23,7 @@ import tempfile
 import threading
 import time
 
-CASES = ('private_uds_and_peer_identity', 'socks_binary_round_trip', 'socks_half_close',
+CASES = ('private_uds_and_peer_identity', 'http_connect_binary_round_trip', 'http_origin_form_400_ready',
          'foreign_reuseport_listener_first', 'exclusive_relay_first_xray_competitor')
 
 
@@ -86,11 +86,11 @@ def peer_identity(stream, api):
 
 
 def config(listen, port=None):
-    inbound = {'listen': listen, 'protocol': 'socks', 'settings': {'auth': 'noauth', 'udp': False},
+    inbound = {'listen': listen, 'protocol': 'http', 'settings': {'allowTransparent': False},
                'streamSettings': {'network': 'tcp', 'security': 'none'}}
     if port is not None:
         inbound['port'] = port
-    return {'log': {'loglevel': 'error'}, 'inbounds': [inbound],
+    return {'log': {'loglevel': 'debug'}, 'inbounds': [inbound],
             'outbounds': [{'protocol': 'freedom', 'settings': {}}]}
 
 
@@ -98,9 +98,10 @@ class Core:
     def __init__(self, executable, configuration, directory):
         self.stderr = tempfile.TemporaryFile()
         self.process = None
+        self.directory = directory
         try:
             self.process = subprocess.Popen([str(executable), 'run', '-format=json', '-c', 'stdin:'],
-                                            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.stderr,
+                                            stdin=subprocess.PIPE, stdout=self.stderr, stderr=subprocess.STDOUT,
                                             cwd=directory, env={}, start_new_session=True, close_fds=True)
             self.process.stdin.write(json.dumps(configuration).encode('utf-8'))
             self.process.stdin.close()
@@ -113,9 +114,15 @@ class Core:
         return self.process.pid
 
     def diagnostic(self):
-        self.stderr.flush()
-        self.stderr.seek(0)
-        return self.stderr.read(4000).decode('utf-8', 'replace')
+        return self.diagnostics()['combinedOutputTail']
+
+    def diagnostics(self):
+        size = os.fstat(self.stderr.fileno()).st_size
+        # pread leaves the child's shared output offset untouched.
+        output = os.pread(self.stderr.fileno(), min(size, 4096), max(0, size - 4096))
+        return {'stdinClosed': self.process.stdin.closed, 'exitCode': self.process.poll(),
+                'combinedOutputBytes': size, 'combinedOutputTruncated': size > 4096,
+                'combinedOutputTail': output.decode('utf-8', 'replace').replace(str(self.directory), '<private-dir>')}
 
     def close(self):
         try:
@@ -224,7 +231,11 @@ class Relay:
             upload = threading.Thread(target=self.copy, args=(client, private), daemon=True)
             upload.start()
             self.copy(private, client)
-            upload.join(timeout=3)
+            deadline = time.monotonic() + 10
+            while upload.is_alive() and not self.stop.is_set() and time.monotonic() < deadline:
+                upload.join(timeout=0.1)
+            if upload.is_alive() and not self.stop.is_set():
+                self.errors.append('PROBE_UPLOAD_FIN_DEADLINE_EXCEEDED')
         except (OSError, RuntimeError) as error:
             with self.lock:
                 self.errors.append(type(error).__name__ + ':' + str(error).replace(str(self.endpoint), '<private-socket>')[:120])
@@ -273,6 +284,11 @@ class LocalTarget:
         self.connection = None
         self.error = None
         self.observed_eof = False
+        self.received_bytes = 0
+        self.received_sha256 = None
+        self.request_eof_at = None
+        self.response_write_attempted = False
+        self.response_write_completed = False
         try:
             self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             self.server.bind(('127.0.0.1', 0))
@@ -295,8 +311,11 @@ class LocalTarget:
                     data = self.connection.recv(65536)
                     if not data:
                         self.observed_eof = True
+                        self.request_eof_at = time.monotonic()
                         break
                     received.extend(data)
+                    self.received_bytes = len(received)
+                    self.received_sha256 = hashlib.sha256(received).hexdigest()
                     need(len(received) < 1024 * 1024, 'TARGET_REQUEST_TOO_LARGE')
                 response = b'AFTER_EOF:' + hashlib.sha256(received).digest()
             else:
@@ -305,8 +324,10 @@ class LocalTarget:
                 request = exact(self.connection, size)
                 response = b'ECHO:' + request[::-1]
             framed = struct.pack('!I', len(response)) + response
+            self.response_write_attempted = True
             for start in range(0, len(framed), 4093):
                 self.connection.sendall(framed[start:start + 4093])
+            self.response_write_completed = True
             self.connection.shutdown(socket.SHUT_WR)
         except (OSError, RuntimeError) as error:
             self.error = type(error).__name__ + ':' + str(error)[:120]
@@ -326,46 +347,85 @@ class LocalTarget:
         need(not self.thread.is_alive(), 'LOCAL_TARGET_THREAD_NOT_STOPPED')
 
 
-def socks_connect(port, target_port):
-    stream = socket.create_connection(('127.0.0.1', port), timeout=5)
-    try:
-        stream.sendall(b'\x05\x01\x00')
-        need(exact(stream, 2) == b'\x05\x00', 'SOCKS_GREETING_FAILED')
-        stream.sendall(b'\x05\x01\x00\x01' + socket.inet_aton('127.0.0.1') + struct.pack('!H', target_port))
-        version, reply, reserved, address_type = exact(stream, 4)
-        need((version, reply, reserved) == (5, 0, 0), 'SOCKS_CONNECT_FAILED')
-        lengths = {1: 4, 4: 16}
-        address_size = exact(stream, 1)[0] if address_type == 3 else lengths.get(address_type)
-        need(address_size is not None, 'SOCKS_ADDRESS_TYPE_INVALID')
-        exact(stream, address_size + 2)
-        return stream
-    except BaseException:
-        stream.close()
-        raise
+def http_connect(stream, target_port):
+    authority = '127.0.0.1:' + str(target_port)
+    stream.sendall(('CONNECT ' + authority + ' HTTP/1.1\r\nHost: ' + authority + '\r\n\r\n').encode('ascii'))
+    header = bytearray()
+    while not header.endswith(b'\r\n\r\n'):
+        need(len(header) < 8192, 'HTTP_CONNECT_HEADERS_TOO_LARGE')
+        header.extend(exact(stream, 1))
+    status = bytes(header).split(b'\r\n', 1)[0].split(b' ')
+    need(len(status) >= 2 and status[0] in (b'HTTP/1.0', b'HTTP/1.1') and status[1] == b'200', 'HTTP_CONNECT_REJECTED')
 
 
-def exchange(relay, half_close=False):
+def socks_connect(stream, target_port):
+    stream.sendall(b'\x05\x01\x00')
+    need(exact(stream, 2) == b'\x05\x00', 'SOCKS_GREETING_FAILED')
+    stream.sendall(b'\x05\x01\x00\x01' + socket.inet_aton('127.0.0.1') + struct.pack('!H', target_port))
+    version, reply, reserved, address_type = exact(stream, 4)
+    need((version, reply, reserved) == (5, 0, 0), 'SOCKS_CONNECT_FAILED')
+    size = exact(stream, 1)[0] if address_type == 3 else {1: 4, 4: 16}.get(address_type)
+    need(size is not None, 'SOCKS_ADDRESS_TYPE_INVALID')
+    exact(stream, size + 2)
+
+
+def exchange(relay, half_close=False, direct_uds=False, protocol='http'):
     target = LocalTarget(half_close=half_close)
     payload = (bytes(range(256)) + '本机透明转发'.encode('utf-8')) * 256
+    half_close_started = None
+    client = None
+    stage = 'connect_proxy'
+    negotiation_completed = upload_completed = False
     try:
-        with socks_connect(relay.port, target.port) as client:
-            if half_close:
-                client.sendall(payload)
-                client.shutdown(socket.SHUT_WR)
-                expected = b'AFTER_EOF:' + hashlib.sha256(payload).digest()
-            else:
-                client.sendall(struct.pack('!I', len(payload)) + payload)
-                expected = b'ECHO:' + payload[::-1]
-            size = struct.unpack('!I', exact(client, 4))[0]
-            need(size < 1024 * 1024 and exact(client, size) == expected, 'PAYLOAD_NOT_TRANSPARENT')
-            need(client.recv(1) == b'', 'RESPONSE_FIN_NOT_PROPAGATED')
+        client = relay.private_connection() if direct_uds else socket.create_connection(('127.0.0.1', relay.port), timeout=5)
+        stage = 'proxy_negotiation'
+        if protocol == 'http':
+            http_connect(client, target.port)
+        else:
+            need(protocol == 'socks', 'UNKNOWN_TEST_PROTOCOL')
+            socks_connect(client, target.port)
+        negotiation_completed = True
+        stage = 'upload_request'
+        if half_close:
+            client.sendall(payload)
+            upload_completed = True
+            half_close_started = time.monotonic()
+            client.shutdown(socket.SHUT_WR)
+            expected = b'AFTER_EOF:' + hashlib.sha256(payload).digest()
+        else:
+            client.sendall(struct.pack('!I', len(payload)) + payload)
+            upload_completed = True
+            expected = b'ECHO:' + payload[::-1]
+        stage = 'response_length'
+        size = struct.unpack('!I', exact(client, 4))[0]
+        stage = 'response_body'
+        need(size < 1024 * 1024 and exact(client, size) == expected, 'PAYLOAD_NOT_TRANSPARENT')
+        stage = 'response_fin'
+        need(client.recv(1) == b'', 'RESPONSE_FIN_NOT_PROPAGATED')
         target.thread.join(timeout=1)
         need(target.error is None, 'LOCAL_TARGET_ERROR')
         if half_close:
             need(target.observed_eof, 'REQUEST_FIN_NOT_PROPAGATED')
         return {'requestBytes': len(payload), 'responseBytes': len(expected), 'requestHalfCloseObserved': target.observed_eof,
-                'responseFinObserved': True, 'destination': 'owned loopback-only TCP fixture'}
+                'responseFinObserved': True, 'protocol': protocol, 'httpConnectStatus': 200 if protocol == 'http' else None,
+                'transport': 'direct_uds' if direct_uds else getattr(relay, 'transport_label', 'exclusive_tcp_relay_to_uds'),
+                'destination': 'owned loopback-only TCP fixture'}
+    except (OSError, RuntimeError) as error:
+        target.thread.join(timeout=1)
+        error.observation = {'endToEndPostFinResponse': False, 'protocol': protocol,
+                             'capturedBeforeClientCleanup': True, 'failureStage': stage,
+                             'proxyNegotiationCompleted': negotiation_completed, 'requestUploadCompleted': upload_completed,
+                             'targetReceivedBytes': target.received_bytes, 'expectedRequestBytes': len(payload),
+                             'targetReceivedPayloadMatches': target.received_sha256 == hashlib.sha256(payload).hexdigest(),
+                             'targetSawEof': target.observed_eof,
+                             'targetEofDelayMs': round((target.request_eof_at - half_close_started) * 1000, 3) if target.request_eof_at and half_close_started else None,
+                             'targetResponseWriteAttempted': target.response_write_attempted,
+                             'targetResponseWriteCompleted': target.response_write_completed,
+                             'targetError': target.error}
+        raise
     finally:
+        if client is not None:
+            client.close()
         target.close()
 
 
@@ -397,11 +457,23 @@ def run_iteration(number, core_path, api, report):
         relay = Relay(socket_path, core, api)
 
         def private_check():
-            with relay.private_connection() as stream:
-                stream.sendall(b'\x05\x01\x00')
-                need(exact(stream, 2) == b'\x05\x00', 'DIRECT_UDS_SOCKS_GREETING_FAILED')
+            baseline = exchange(relay, direct_uds=True)
             return {'directoryMode': '0o700', 'socketMode': '0o600', 'socketOwnerUid': observed.st_uid,
-                    'privatePeerPid': core.pid, 'privatePeerUid': os.geteuid(), 'relayOptions': relay.options}
+                    'privatePeerPid': core.pid, 'privatePeerUid': os.geteuid(), 'relayOptions': relay.options,
+                    'directUdsHttpConnectBaseline': baseline}
+
+        def local_ready():
+            with relay.private_connection() as connection:
+                connection.sendall(b'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n')
+                response = bytearray()
+                while not response.endswith(b'\r\n\r\n'):
+                    need(len(response) < 8192, 'READY_RESPONSE_TOO_LARGE')
+                    response.extend(exact(connection, 1))
+                lines = bytes(response).split(b'\r\n')
+                need(lines[0].split(b' ')[1] == b'400', 'ORIGIN_FORM_NOT_REJECTED')
+                need(any(line.lower() == b'content-length: 0' for line in lines), 'ORIGIN_FORM_RESPONSE_NOT_EMPTY')
+                return {'httpStatus': 400, 'originForm': True, 'outboundTargetRequested': False,
+                        'privatePeerCheckedBeforeRequest': True}
 
         def foreign_first():
             foreign = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -444,12 +516,13 @@ def run_iteration(number, core_path, api, report):
                 need('address already in use' in diagnostic.lower(), 'COMPETITOR_FAILURE_NOT_PORT_CONFLICT')
                 health = exchange(relay)
                 return {'competitorExitCode': code, 'defaultXraySocketOptionsUnchanged': True,
-                        'failureIsAddressInUse': True, 'originalRelayStillServing': True, 'health': health}
+                        'competitorProtocol': 'http', 'failureIsAddressInUse': True,
+                        'originalRelayStillServing': True, 'health': health}
             finally:
                 competitor.close()
 
         operations = ((CASES[0], private_check), (CASES[1], lambda: exchange(relay)),
-                      (CASES[2], lambda: exchange(relay, half_close=True)),
+                      (CASES[2], local_ready),
                       (CASES[3], foreign_first), (CASES[4], relay_first))
         for name, operation in operations:
             started = time.monotonic()
@@ -476,6 +549,14 @@ def run_iteration(number, core_path, api, report):
             cleanup['relayErrors'] = relay.errors
         if core is not None:
             cleanup['ownedCorePid'] = core.pid
+            try:
+                cleanup['coreDiagnostics'] = core.diagnostics()
+                cleanup['privateDirectoryEntriesBeforeCleanup'] = [
+                    {'name': child.name[:128], 'mode': oct(stat.S_IMODE(child.lstat().st_mode)),
+                     'kind': 'socket' if stat.S_ISSOCK(child.lstat().st_mode) else 'other'}
+                    for child in list(directory.iterdir())[:16]]
+            except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+                cleanup['errors'].append('core-diagnostics:' + type(error).__name__)
             try:
                 core.close()
                 cleanup['ownedCoreReaped'] = core.process.poll() is not None
@@ -504,11 +585,17 @@ def main():
     parser.add_argument('--iterations', type=int, default=5)
     args = parser.parse_args()
     need(1 <= args.iterations <= 20, 'ITERATIONS_OUTSIDE_BOUNDED_RANGE')
-    report = {'schemaVersion': 1, 'status': 'NOT_RUN', 'startedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    from direct_baselines import run_baselines
+    from relay_half_close import run_controlled
+    probe_module = sys.modules[__name__]
+    sources = {name: sha(Path(__file__).with_name(name)) for name in ('run.py', 'direct_baselines.py', 'relay_half_close.py', 'controlled_uds.py')}
+    report = {'schemaVersion': 2, 'status': 'NOT_RUN', 'startedAtUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
               'platform': sys.platform, 'machine': platform.machine(), 'python': platform.python_version(),
               'scope': 'M0 official Xray private UDS and exclusive Python relay feasibility only',
+              'protocol': 'http', 'privateInbound': 'HTTP CONNECT over Unix Domain Socket',
               'cases': [], 'cleanups': [], 'iterations': args.iterations, 'expectedCases': len(CASES) * args.iterations,
-              'scriptSha256': sha(Path(__file__)), 'credentialsUsed': False, 'externalNetworkUsed': False}
+              'scriptSha256': sources['run.py'], 'sourceSha256': sources,
+              'credentialsUsed': False, 'externalNetworkUsed': False}
     before_fds = fd_count()
     try:
         need(sys.platform in ('linux', 'darwin'), 'NATIVE_POSIX_REQUIRED')
@@ -522,6 +609,8 @@ def main():
         report['peerIdentityApi'] = api
         for iteration in range(1, args.iterations + 1):
             run_iteration(iteration, core, api, report)
+        report['upstreamLimitations'] = run_baselines(probe_module, core, api, args.iterations, include_policy=False)
+        report['relayHalfClose'] = run_controlled(probe_module, api, args.iterations)
         need(sha(core) == args.expected_sha256, 'CORE_BYTES_CHANGED')
         expected = {(i, name) for i in range(1, args.iterations + 1) for name in CASES}
         actual = {(c['iteration'], c['scenario']) for c in report['cases']}
@@ -532,9 +621,19 @@ def main():
         no_growth = after_fds <= before_fds if fds_observed else None
         report['fileDescriptors'] = {'before': before_fds, 'after': after_fds, 'noGrowth': no_growth,
                                      'verification': 'NOT_VERIFIED' if not fds_observed else 'VERIFIED_NO_GROWTH' if no_growth else 'GROWTH_DETECTED'}
+        transport_pass = complete and clean and all(c['passed'] for c in report['cases'])
+        unchanged = sources == {name: sha(Path(__file__).with_name(name)) for name in sources}
+        report['sourceFilesUnchangedDuringRun'] = unchanged
+        report['transportChecks'] = {'status': 'PASS_HTTP_UDS_ROUTE_FEASIBILITY' if transport_pass else 'FAIL',
+                                     'expectedCases': len(expected), 'passedCases': sum(c['passed'] is True for c in report['cases']),
+                                     'exactScenarioMatrix': complete, 'cleanupVerified': clean}
+        report['officialCoreEndToEndHalfClose'] = {'status': report['upstreamLimitations']['status'], 'supported': False,
+                                                 'notCountedAsPassedTransportCase': True}
         report.update({'exactScenarioMatrix': complete, 'cleanupVerified': clean,
                        'passedCases': sum(c['passed'] is True for c in report['cases']),
-                       'status': 'PASS_PRIVATE_ENTRY_FEASIBILITY' if complete and clean and fds_observed and no_growth is True and all(c['passed'] for c in report['cases']) else 'FAIL'})
+                       'status': 'PASS_PRIVATE_ENTRY_WITH_UPSTREAM_LIMITATION' if transport_pass and fds_observed and no_growth is True
+                                 and unchanged and report['upstreamLimitations']['status'] == 'KNOWN_UPSTREAM_LIMITATION_CONFIRMED'
+                                 and report['relayHalfClose']['status'] == 'PASS_RELAY_HALF_CLOSE' else 'FAIL'})
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         report.update({'status': 'NOT_RUN' if sys.platform not in ('linux', 'darwin') else 'FAIL', 'errorType': type(error).__name__, 'reason': str(error)[:500]})
     report['finishedAtUtc'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -543,7 +642,7 @@ def main():
                             'Slow-reader backpressure and forced-small-buffer behavior are not tested',
                             'Wrong-peer PID/UID rejection is implemented but no wrong-peer injection negative case is exercised',
                             'This Python relay has no core-exit watcher: dead-core connections are rejected, but automatic TCP listener closure is not implemented or verified',
-                            'Server-first half-close with continued long-running upload is not tested; only the client-first half-close scenario is exercised',
+                            'Relay FIN semantics are proved only against a controlled owned UDS child; official-core end-to-end half-close remains unsupported by the measured baseline',
                             'Fresh private directories, child handles, sockets and threads belong exclusively to this probe',
                             'M2 must close the above transport and core-death gaps when integrating the native relay, guardian and gated child lifecycle']
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -551,7 +650,7 @@ def main():
     print(json.dumps({'status': report['status'], 'platform': sys.platform, 'cases': len(report['cases']),
                       'passedCases': report.get('passedCases'), 'cleanupVerified': report.get('cleanupVerified'),
                       'failedScenarios': [c for c in report['cases'] if not c['passed']]}))
-    return 0 if report['status'] == 'PASS_PRIVATE_ENTRY_FEASIBILITY' else 2
+    return 0 if report['status'] == 'PASS_PRIVATE_ENTRY_WITH_UPSTREAM_LIMITATION' else 2
 
 
 if __name__ == '__main__':

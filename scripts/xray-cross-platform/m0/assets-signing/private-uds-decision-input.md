@@ -1,10 +1,12 @@
 # M0 私有 UDS + 宿主独占 TCP：决策输入
 
-状态：已完成精确源码核对，运行可行性由 `m0/private-entry` 探针验证；本文不把合法 JSON 或源码支持等同于实际通过。Xray 仍为官方未改的 26.11.9 / commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`。
+状态更新：**首版 SOCKS-over-UDS 建议已被 CI5 否证，不能作为实施依据。** Run `47002890781` 的四个平台均在 setup 出现 UDS_READY_TIMEOUT（0/25）。后续查明首版只审阅通用地址/UDS listener 链，遗漏协议的 Network 能力门禁：SOCKS `Server.Network()` 仅 TCP，而 nil PortList 只有协议声明 UNIX 才创建 dsWorker。core 因此可存活但没有 UDS worker。下方保留原配置作为失败样本及通用机制来源；新候选为 **HTTP-over-UDS + 宿主独占 TCP**，详见 `M0-final-input.md`，仍需实际探针验收。
 
-## 精确配置与源码支持
+Xray 仍为官方未改的 26.11.9 / commit `676eaf66f8f05d4d558ee7a74b4736623d3feeb9`。不得把此更正抹去后继续宣称已验证 SOCKS UDS 支持。
 
-将以下项放入测试配置的 `inbounds`；路径必须换成探针新建的短、私有目录。**省略 port**，不使用 Linux abstract `@` socket，以便两平台一致且可验证文件权限：
+## 已否证的 SOCKS 配置与通用 UDS 源码（保留）
+
+以下是 CI5 的失败配置形态，**不再建议用于实现**。省略 port 和绝对私有路径能被通用配置层接受，但不能使 SOCKS 协议声明 UNIX：
 
 ```json
 {
@@ -15,9 +17,9 @@
 }
 ```
 
-源码链：`infra/conf/xray.go:158–173` 将绝对路径 listen 识别为 UDS，PortList 保持 nil（即使配置 port 也清为 nil）；`transport/internet/tcp/hub.go:45–46` 的内部 port=0 构造 `net.UnixAddr`；`system_listener.go:115–116` 的 Unix 分支把 `lc.Control=nil`，因此不走 TCP 的默认 `setReusePort(1)`。路径后缀 `,0600` 在同文件 128–164 行以八进制解析，并对 socket 执行 chmod。
+通用源码链：`infra/conf/xray.go:158–173` 将绝对路径 listen 识别为 UDS，PortList 保持 nil（即使配置 port 也清为 nil）；`transport/internet/tcp/hub.go:45–46` 的内部 port=0 构造 `net.UnixAddr`；`system_listener.go:115–116` 的 Unix 分支把 `lc.Control=nil`，因此不走 TCP 的默认 `setReusePort(1)`。路径后缀 `,0600` 在同文件 128–164 行以八进制解析，并对 socket 执行 chmod。**该链只有上层创建了对应 worker 才会到达**，不是所有入站协议都支持 UDS。
 
-宿主对外持有 `127.0.0.1:<动态端口>` 的独占 listener，不启用 SO_REUSEPORT；接收连接后连接私有 UDS，验证 peer 身份，随后只转发字节。SOCKS 协议仍由 Xray 处理，环境/程序代理仍连接既有本地 SOCKS 端点。实际是否能完成真实 SOCKS CONNECT/数据传输，必须由探针证明，不能只做问候。
+新候选仍由宿主对外持有 `127.0.0.1:<动态端口>` 的独占 listener，不启用 SO_REUSEPORT；连接私有 UDS 并验证 peer 后只转发字节。POSIX 入站改为官方 HTTP 协议，业务端点使用已有 `type: http` 能力；Windows 继续 SOCKS5。具体源码、就绪探针和半关闭边界见 `M0-final-input.md`，不能沿用原 SOCKS 握手验收。
 
 ## 权限、身份与生命周期
 
@@ -43,7 +45,7 @@
 
 直接修 core 的默认 REUSEPORT 或增加末尾开关，可能代码更少，但违反“官方未修改二进制”当前约束，并承担上游跟进、构建复现、许可证声明和五平台签名/完整性基线维护。它只能作为另行明确采用的备选，不能混入当前官方资产清单。
 
-建议只有在 native 探针证明独占端口前后抢占均拒绝、UDS peer 正确/伪造路径被拒绝、真实 SOCKS CONNECT/数据往返、正常和强杀回收、外来 fixture 保留后，才把私有入口方案纳入 M0 修订结论。当前阶段仍保持待验证。
+建议只有在 native 探针证明独占端口前后抢占均拒绝、UDS peer 正确、真实 HTTP CONNECT/数据往返、相对既有 core 的行为边界明确后，才冻结新的可行性结论。伪造 peer、背压、完整半关闭、core 死亡即关闭 relay 以及原生 guardian 集成的未验证项仍需单列；不能把原配置失败计入新候选通过数量。
 
 ## 精确来源
 

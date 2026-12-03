@@ -39,3 +39,40 @@
 ## 后续原生实现审查入口
 
 原生架构建议另见 `private-entry-native-review.md`。特别是：先创建受门禁控制的 core/guardian，再由宿主创建唯一 TCP listener；core/guardian 不持有入口副本；每条 UDS 连接验证对端；core 或 guardian 故障使入口与已有 relay 一起关闭；ready 的 endpoint owner 是 host 而非 core。这里只记录这些约束，没有实施生产 relay。
+
+## HTTP UDS 与分层半关闭证据门禁
+
+后续只读样本：HTTP 候选 `a29fa878add77a1cdc573442a0573cc966ac380439575f4f40e07e5d5bd73e67`。它已改用真实 HTTP UDS；其 `half_close_check()` 在 direct UDS 失败时立即抛出，因而这一版本的失败**不证明 via-relay 半关闭已实际执行**。作者正在补充独立路径对照，最终实现仍需另行核对候选摘要。
+
+新分层门禁必须满足以下条件，才能区分上游 core 限制与 relay 回归：
+
+1. **每条路径独立执行。** HTTP UDS direct、HTTP UDS via relay、HTTP TCP direct、SOCKS TCP direct 都实际启动并测试。某一路失败不能跳过其他路径；每一路先完成相同 payload 的普通往返，以排除握手、配置或目标不可达。
+2. **保留功能失败。** 官方 core 的半关闭原始结果继续是 FAIL；诊断比较成功最多说明“观测与固定基线一致”，不能把 raw 功能记录改为 passed。报告分别表达 routeFeasibility、relayHalfClose、officialCoreEndToEndHalfCloseSupported。
+3. **固定错误归因。** 不能把任意 RuntimeError、超时或配置失败归为已知上游限制。至少保留 CONNECT/ SOCKS 成功状态、目标实际收到的请求字节数及摘要、目标 EOF 观察、响应接收阶段、精确错误码和耗时。只有目标完整收到相同 payload、实际 core 路径均产生预期且一致的失败模式时，才能使用 known-upstream-limitation 标签。
+4. **不得掩盖能力差异。** 如果旧 SOCKS TCP 支持该模式而新 HTTP 路线失败，就不能称为既有通用限制；如果 direct HTTP UDS 成功而 via relay 失败，则应判为新 relay 失败。不同平台必须分别判定，不能把 Linux 的结果自动套用 macOS。
+5. **受控 UDS 正例必须是真子进程。** fixture 有实际 Popen/系统 PID，与 relay 使用相同 private_connection/peer PID/UID 校验，不伪造身份或跳过验证。该 fixture 在收到请求 EOF 后才返回完整摘要/载荷，客户端仍能读完整响应和 FIN，证明 relay 不会把双向半关闭误成双向立刻关闭。它始终标为 fixture，不冒充官方 core。
+6. **每一路都清理。** core、fixture 子进程、本地目标、relay、连接线程和私有目录各自有最终收尾记录。异常路径也要清理；一个总 FD 数不增长不能替代具体子进程已回收。
+7. **汇总名称与能力一致。** 若 route 可行但官方 core 端到端 FIN 失败，M0 结果必须明显带已知限制，不能对外简称“半关闭通过”。`passedCases` 不能把“失败模式比较通过”计成“官方端到端 FIN 支持”。根任务的 gate 必须读取分层字段，而非只接受一个旧版 PASS 字符串。
+
+分层证据可以帮助 M0 决定路线，但不能自动将原开发计划中 M2 的端到端 FIN 项打勾。若固定官方 core 的既有行为确实构成限制，应在 M0 修订方案中明确能力边界、受影响的协议场景和后续处理，不把无法支持的能力藏在探针分类中。
+
+补充诊断审查：中间候选 `377f20f670c29853ffc97890445a262566200acf28d32e0805c98118eb239cb3` 已增加目标实际收包长度和摘要，但 `exchange()` 中 `with client` 会在进入异常处理前完整关闭客户端。随后再观察的 target EOF 可能由清理关闭引发，不能拿它证明原 `SHUT_WR` 已传播。最终候选需要在清理前记录握手完成、发送完成、失败阶段、目标收包/EOF快照，并将清理后的观测分开。该意见已通知作者及根代理，尚不代表最终代码已修复。
+
+## 分层候选的源码与本地证据复核
+
+已复核冻结候选：run.py `16b8e3036699b0928270fee35b41c39b4382b59da036e784d66d5a0405739b21`；direct_baselines.py `d19cabdcc48d2446aada1698742d89eea7b2dea9564341e5618c85c15b0a77f4`；relay_half_close.py `e185ce41601a9f92f80a02199ac42d3170ae5ef3d6ffc03475c06022fcf96389`；controlled_uds.py `7e4763c67a6d629243fe80573286e06982272fd1ab74fc060c96471d48adc510`。
+
+同时读取 `evidence/m0/private-entry/linux-http-layered.json`，对 20 条官方路径失败和 10 条受控 relay 正例做独立条件校验，结果见 [layered-private-entry-review.json](../../evidence/m0/process-host/layered-private-entry-review.json)。这是现有 Linux 样本复核，不代替随后四个平台原生 CI。
+
+- 四种官方路径每轮独立运行，均先完成 70144 字节请求/70149 字节响应的普通往返，随后独立执行 FIN 模式；direct 失败已不再跳过其他路径。
+- `exchange()` 已将客户端保留到 finally，失败时先采集目标快照。known 限定为 `EARLY_STREAM_EOF`、`response_length` 阶段、握手和上传完成、目标完整收包摘要匹配、目标见 EOF 且尝试回包；没有把任意异常归为上游限制。
+- 官方记录的 `endToEndHalfCloseSupported` 保持 false；总状态明确带 `WITH_UPSTREAM_LIMITATION`，官方 FIN 失败不计入 25 个 route 通过项。
+- 独立 UDS fixture 具有真实子进程 PID，两个连接都走同一个 Relay 的 peer PID/UID 校验；每轮实际验证客户端先 FIN 后回包，以及服务端先 FIN 后等待 3.2 秒再上传的反向场景。目标端记录实际收到的 76800 字节和固定摘要，不只相信客户端 send 完成。
+- 每次 fixture 的子进程回收、两次 peer 检查、私有目录移除均有记录；样本 FD 计数为前后 4，不增长。
+
+这一候选发现两项小修，已通知作者与根代理，修复后应由新候选 CI 形成证据：
+
+1. direct_baselines 的 finally 先读 core.diagnostics 且未保护，诊断读取异常可能跳过 core.close。应隔离诊断读取和回收，并将 baseline relay.errors 纳入 cleanupErrors，避免隐藏内部上传截止错误。
+2. 根 gate 的受控 FIN 摘要不能只检查 `receivedSha256 == requestSha256`；两者同时缺失或被一致污染也可能相等。应对本候选固定 payload 核对完整摘要 `f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392`。
+
+除上述明确小修外，未发现分层正负例被合并成官方 FIN 支持的假 PASS；不扩大本轮审查为尚未实施的 native M2 场景。根 gate 最终仍须在报告中保留官方端到端 FIN 限制，不能仅输出一句“半关闭通过”。

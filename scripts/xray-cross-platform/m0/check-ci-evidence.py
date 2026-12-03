@@ -65,23 +65,81 @@ else:
             and host.get('probeSourceUnchangedDuringRun') is True and host.get('timedOut') is False)
     entry = read('private-entry.json')
     entry_source = root / 'scripts/xray-cross-platform/m0/private-entry/run.py'
-    entry_scenarios = {'private_uds_and_peer_identity', 'socks_binary_round_trip', 'socks_half_close',
+    entry_scenarios = {'private_uds_and_peer_identity', 'http_connect_binary_round_trip', 'http_origin_form_400_ready',
                        'foreign_reuseport_listener_first', 'exclusive_relay_first_xray_competitor'}
     entry_expected = {(i, name) for i in range(1, 6) for name in entry_scenarios}
     entry_cases = entry.get('cases', [])
-    require('exclusive entry and private core feasibility', entry.get('status') == 'PASS_PRIVATE_ENTRY_FEASIBILITY'
+    entry_sources = {name: hashlib.sha256((entry_source.parent / name).read_bytes()).hexdigest()
+                     for name in ('run.py', 'direct_baselines.py', 'relay_half_close.py', 'controlled_uds.py')}
+    require('exclusive HTTP entry and private core feasibility', entry.get('schemaVersion') == 2
+            and entry.get('status') == 'PASS_PRIVATE_ENTRY_WITH_UPSTREAM_LIMITATION' and entry.get('protocol') == 'http'
             and entry.get('coreSha256') == locked['assets'][args.platform]['upstreamExecutableSha256']
-            and entry.get('scriptSha256') == hashlib.sha256(entry_source.read_bytes()).hexdigest()
+            and entry.get('scriptSha256') == entry_sources['run.py'] and entry.get('sourceSha256') == entry_sources
+            and entry.get('sourceFilesUnchangedDuringRun') is True
             and entry.get('platform') == args.platform.split('-')[0] and entry.get('machine') == env.get('machine')
             and entry.get('passedCases') == entry.get('expectedCases') == 25
             and len(entry_cases) == 25 and {(c.get('iteration'), c.get('scenario')) for c in entry_cases} == entry_expected
-            and all(c.get('passed') is True for c in entry_cases) and entry.get('exactScenarioMatrix') is True)
+            and all(c.get('passed') is True for c in entry_cases) and entry.get('exactScenarioMatrix') is True
+            and entry.get('transportChecks', {}).get('status') == 'PASS_HTTP_UDS_ROUTE_FEASIBILITY')
     require('private-entry resources reclaimed with observed FD counts', entry.get('cleanupVerified') is True
             and entry.get('fileDescriptors', {}).get('noGrowth') is True
             and type(entry.get('fileDescriptors', {}).get('before')) is int
             and type(entry.get('fileDescriptors', {}).get('after')) is int
             and len(entry.get('cleanups', [])) == 5
-            and all(c.get('allPeerChecksMatchOwnedCore') is True and bool(c.get('peerChecks')) for c in entry.get('cleanups', [])))
+            and all(c.get('allPeerChecksMatchOwnedCore') is True and bool(c.get('peerChecks'))
+                    and c.get('ownedCoreReaped') is True and c.get('privateDirectoryRemoved') is True
+                    and c.get('relayClosed') is True and not c.get('errors') and not c.get('relayErrors')
+                    for c in entry.get('cleanups', [])))
+    upstream = entry.get('upstreamLimitations', {})
+    baseline_names = {'http_uds_direct_client_first_eof', 'http_tcp_direct_client_first_eof',
+                      'socks_tcp_direct_client_first_eof', 'http_uds_via_relay_client_first_eof'}
+    baseline_expected = {(i, name) for i in range(1, 6) for name in baseline_names}
+    observations = upstream.get('observations', [])
+    comparisons = upstream.get('comparisons', [])
+    def observed_core_limitation(row):
+        observation = row.get('observation', {})
+        normal = row.get('ordinaryPayloadRoundTrip', {})
+        return (row.get('status') == 'KNOWN_UPSTREAM_LIMITATION' and row.get('endToEndHalfCloseSupported') is False
+                and row.get('cleanupVerified') is True and not row.get('cleanupErrors')
+                and row.get('reason') == 'EARLY_STREAM_EOF'
+                and normal.get('requestBytes') == 70144 and normal.get('responseBytes') == 70149
+                and normal.get('responseFinObserved') is True
+                and observation.get('targetReceivedPayloadMatches') is True
+                and observation.get('targetReceivedBytes') == observation.get('expectedRequestBytes') == 70144
+                and observation.get('targetSawEof') is True and observation.get('targetResponseWriteAttempted') is True
+                and observation.get('capturedBeforeClientCleanup') is True
+                and observation.get('proxyNegotiationCompleted') is True and observation.get('requestUploadCompleted') is True
+                and observation.get('failureStage') == 'response_length'
+                and isinstance(observation.get('targetEofDelayMs'), (int, float)))
+    require('official core FIN limitation measured on all four paths without claiming support',
+            upstream.get('status') == 'KNOWN_UPSTREAM_LIMITATION_CONFIRMED'
+            and upstream.get('endToEndHalfCloseSupported') is False and upstream.get('expectedObservations') == 20
+            and len(observations) == 20
+            and {(r.get('iteration'), r.get('scenario')) for r in observations} == baseline_expected
+            and all(observed_core_limitation(r) for r in observations)
+            and len(comparisons) == 5 and {c.get('iteration') for c in comparisons} == set(range(1, 6))
+            and all(c.get('sameOutcomeAcrossOfficialEntriesAndRelay') is True for c in comparisons)
+            and entry.get('officialCoreEndToEndHalfClose', {}).get('supported') is False
+            and entry.get('officialCoreEndToEndHalfClose', {}).get('notCountedAsPassedTransportCase') is True)
+    relay = entry.get('relayHalfClose', {})
+    fin_cases = relay.get('cases', [])
+    fin_expected = {(i, name) for i in range(1, 6) for name in ('relay_client_first_fin', 'relay_server_first_fin')}
+    require('relay itself preserves both FIN directions with an owned independent UDS child',
+            relay.get('status') == 'PASS_RELAY_HALF_CLOSE' and relay.get('expectedCases') == 10
+            and relay.get('exactScenarioMatrix') is True and relay.get('cleanupVerified') is True
+            and relay.get('fixtureSourceSha256') == entry_sources['controlled_uds.py']
+            and len(fin_cases) == 10 and {(c.get('iteration'), c.get('scenario')) for c in fin_cases} == fin_expected
+            and all(c.get('passed') is True and c.get('clientObservedResponseFin') is True
+                    and c.get('childObservation', {}).get('requestFinObserved') is True
+                    and c.get('childObservation', {}).get('responseFinSent') is True
+                    and c.get('childObservation', {}).get('receivedBytes') == c.get('requestBytes') == 76800
+                    and c.get('childObservation', {}).get('receivedSha256') == c.get('requestSha256') == 'f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392'
+                    and (c.get('scenario') != 'relay_server_first_fin' or c.get('uploadAfterResponseFinDelayMs', 0) >= 3200)
+                    for c in fin_cases)
+            and len(relay.get('cleanups', [])) == 5
+            and all(c.get('ownedChildReaped') is True and c.get('privateDirectoryRemoved') is True
+                    and c.get('peerChecksMatchOwnedChild') is True and len(c.get('peerChecks', [])) == 2
+                    and not c.get('errors') and not c.get('relayErrors') for c in relay.get('cleanups', [])))
     runtime = read('electron-runtime.json')
     require('pinned build runtime', runtime.get('result') == 'PASS'
             and runtime.get('electronVersion') == '33.4.11'
@@ -139,7 +197,7 @@ report = {'status': passed_status if not failures else 'FAIL', 'platformKey': ar
           'sourceCommit': os.environ.get('GITHUB_SHA'), 'checks': checks,
           'limitations': ['M0 mechanism and environment gate, not M4/M5 packaged product acceptance']}
 if args.platform != 'win32-x64':
-    report['limitations'].append('Native process-control and Python private-entry fixtures are separate feasibility proofs; M2 must integrate the native relay and revalidate lifecycle/FD boundaries')
+    report['limitations'].extend(['Native process-control and Python private-entry fixtures are separate feasibility proofs; M2 must integrate the native relay and revalidate lifecycle/FD boundaries', 'Official Xray freedom end-to-end request-FIN/post-FIN response is a measured upstream limitation on existing SOCKS TCP and HTTP paths; controlled relay FIN success does not imply official-core support'])
 if args.platform == 'win32-x64':
     report['limitations'].append('This Windows job covers the host only; Windows encryption and ABI require separate evidence')
 (directory / 'gate.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')

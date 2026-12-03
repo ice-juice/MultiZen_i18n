@@ -1,6 +1,8 @@
 # M0 私有 UDS 与独占 TCP 入口可行性探针
 
-背景：官方 Xray 的 TCP listener 默认启用 SO_REUSEPORT，不能只凭“自身 PID 持有端口”排除其他同配置 listener 共绑。本探针验证另一条路线：官方 Xray 仅监听任务私有 Unix Domain Socket，由独立 TCP relay 使用 `SO_REUSEADDR=1 / SO_REUSEPORT=0` 持有应用回环入口。
+背景：官方 Xray 的 TCP listener 默认启用 SO_REUSEPORT，不能只凭“自身 PID 持有端口”排除其他同配置 listener 共绑。当前候选是官方 Xray 的 **HTTP 入站**仅监听任务私有 Unix Domain Socket，由独立 TCP relay 使用 `SO_REUSEADDR=1 / SO_REUSEPORT=0` 持有应用回环入口。宿主只转发字节，不做 SOCKS/HTTP 协议翻译；后续业务需显式使用 HTTP endpoint，Windows 既有 SOCKS 路线独立保留。
+
+原 SOCKS UDS 候选已被 CI5 四平台及本地真实 core 否证：通用 JSON 层接受 Unix 路径，但锁定 core 的 SOCKS `Network()` 仅返回 TCP，而 nil-PortList 的 UDS worker 要求协议声明 UNIX。结果是 core 存活且配置合法，却没有 listener。旧源 SHA、四平台 CI 引用和本地失败均保留，见 [SOCKS 候选否证](../../evidence/m0/private-entry/socks-uds-rejected-source.json)。这不是 stdin EOF 或 chmod 问题，不能靠延长等待修复。
 
 这里只提供 Python 可行性探针，**不是原生生产宿主，也不是完整父死亡/guardian/崩溃窗口验收**。既有 C 进程监管实验独立保留，M2 需要集成原生 relay 后重新验证生命周期和 FD 继承。
 
@@ -16,17 +18,35 @@ python3 scripts/xray-cross-platform/m0/private-entry/run.py \
   --iterations 5
 ```
 
-其他平台从 `scripts/xray-cross-platform/m0/asset-lock.json` 取对应平台的 `upstreamExecutableSha256`，不能使用另一架构摘要。结果 0 表示 `PASS_PRIVATE_ENTRY_FEASIBILITY`，2 表示失败或 NOT_RUN；Windows 明确 NOT_RUN，不执行 core。
+其他平台从 `scripts/xray-cross-platform/m0/asset-lock.json` 取对应平台的 `upstreamExecutableSha256`，不能使用另一架构摘要。结果 0 只表示 `PASS_PRIVATE_ENTRY_WITH_UPSTREAM_LIMITATION`，2 表示失败或 NOT_RUN；Windows 明确 NOT_RUN，不执行 core。该成功状态包含已测出的官方 core 端到端半关闭限制，不能简写为“全部网络语义通过”。
 
 ## 每轮五项检查
 
-1. 在 `/tmp` 创建全新 0700 短目录，Xray SOCKS 入站使用绝对 `c.sock,0600`、省略 port；检查 socket 类型、属主、0600，以及直接 UDS SOCKS 问候。
-2. 经独占 TCP relay 执行真实 SOCKS CONNECT，仅访问本探针的回环 TCP 服务，发送包含所有字节值和 UTF-8 的二进制负载，验证分块响应逐字节一致。
-3. 客户端请求方向 half-close 后，受控目标必须观察 EOF，随后仍能经相反方向返回摘要；响应 FIN 也必须传递。
+1. 在 `/tmp` 创建全新 0700 短目录，Xray HTTP 入站使用绝对 `c.sock,0600`、省略 port；检查 socket 类型、属主、0600，并直接 UDS 执行 CONNECT 与真实完整数据往返。
+2. 经独占 TCP relay 执行真实 HTTP CONNECT，仅访问本探针的回环 TCP 服务，发送 70,144 字节包含所有字节值和 UTF-8 的负载，验证分块响应逐字节一致。HTTP 200 仅是握手，不等于目标已可达。
+3. 对已核对身份的私有 UDS 发送 origin-form `GET /`，`allowTransparent=false` 应返回 HTTP 400 与 Content-Length 0；该本地 ready 检查不请求出站目标。
 4. 外来 fixture 使用 `SO_REUSEADDR=1 / SO_REUSEPORT=1` 先监听：relay 必须以 EADDRINUSE 拒绝，原 listener 仍能返回验证标记。
 5. relay 先就绪：另一个未经修改、使用默认 TCP socket 选项的官方 Xray 必须因 address-in-use 退出；原 relay 随后仍完成完整 SOCKS 数据往返。
 
-默认 5 轮共 25 个场景。报告验证场景集合/唯一性、每轮精确清理以及本进程 FD 数无增长，不通过缩减场景数凑成 PASS。FD 的 before/after 必须都实际观测为整数且 after 不大于 before；未观测时标记 `NOT_VERIFIED`、`noGrowth=null` 并使总结果 FAIL，不能把未知算成通过。首次原生 CI 结果仍须审阅，语法检查不等于真实可行性通过。
+默认 5 轮共 25 个 transportChecks。另执行下述独立 20 个官方基线观测和 10 个 relay 半关闭正例；三组分开计数。报告验证场景集合/唯一性、每轮精确清理以及本进程 FD 数无增长。FD before/after 必须都实际观测为整数且 after 不大于 before；未观测时标记 `NOT_VERIFIED`、`noGrowth=null` 并使总结果 FAIL。四份源码摘要在运行前后保持一致才可通过。
+
+## 端到端半关闭限制与 relay 语义分层
+
+原 HTTP 严格端到端探针真实执行结果为 20/25，5 次半关闭失败，且直接 UDS 对照同样失败；原报告 [linux-http-uds.json](../../evidence/m0/private-entry/linux-http-uds.json) 与 [对应源码摘要](../../evidence/m0/private-entry/http-strict-half-close-source.json) 保留，不改成 PASS。
+
+为区分 relay 回归和既有 core 限制，`direct_baselines.py` 在每轮独立运行 HTTP UDS 直连、HTTP TCP 直连、SOCKS TCP 直连、HTTP UDS 经 relay 四条链路。每条先完成同一 70,144 字节普通往返，然后上传完整 payload 并 SHUT_WR，请求目标在收到 FIN 后回复摘要。只有协商和上传成功、目标完整 payload 摘要匹配、目标观察 EOF、且客户端在**清理关闭之前**的 `response_length` 阶段收到明确 EARLY_STREAM_EOF，才归类 `KNOWN_UPSTREAM_LIMITATION`；任意超时或连接错误均不能归类为该限制。
+
+25 次独立对照（含 5 次诊断性 `downlinkOnly=2`）显示：四种默认入口都在约 1 秒后整连接关闭，目标收到 FIN 后发送的响应回不到客户端；把 policy 改成 2 秒只会推迟关闭，不会获得半关闭支持。该结果与锁定源码 freedom 在请求 EOF 后设置 DownlinkOnly 超时、未对目标执行 CloseWrite 一致。policy 诊断保留在 [基线报告](../../evidence/m0/private-entry/linux-official-half-close-baselines.json)，不会作为额外近似场景扩大 CI 必选矩阵。
+
+同一 Relay 的 FIN 行为由独立 `controlled_uds.py` 子进程证明，仍使用真实 peer PID/UID 检查，**不使用 Xray**：客户端先 FIN 后子进程返回摘要；服务端先 FIN 后客户端等待 3.2 秒继续上传，子进程核对完整摘要并观察请求 FIN。5 轮共 10 个正例。它只能证明 relay 双向 FIN，不会把官方 core 的端到端失败改成支持。
+
+schema v2 的关键字段：
+
+- `transportChecks.status=PASS_HTTP_UDS_ROUTE_FEASIBILITY`：25 项 HTTP UDS/真实数据/本地400/双向抢占检查。
+- `relayHalfClose.status=PASS_RELAY_HALF_CLOSE`：独立子进程的 10 项双向 FIN 正例。
+- `upstreamLimitations.status=KNOWN_UPSTREAM_LIMITATION_CONFIRMED`：20 项官方入口观测及每轮一致性比较。
+- `officialCoreEndToEndHalfClose.supported=false`，并标记不计入通过的 transport case。
+- 总状态只可为 `PASS_PRIVATE_ENTRY_WITH_UPSTREAM_LIMITATION`，仍不构成原生宿主、TLS/VLESS 或完整产品验收。
 
 ## 私有连接身份与所有权
 
@@ -43,10 +63,12 @@ python3 scripts/xray-cross-platform/m0/private-entry/run.py \
 - 没有强制小 socket buffer 或 slow-reader 场景，不能宣称背压已经验证。
 - 每连接 PID/UID 拒绝逻辑已实现，但没有注入错误 peer 的负例。
 - Python relay 没有 core-exit watcher。core 死亡后的新 UDS 连接会被拒绝，但 TCP listener 本身不会自动关闭；不能宣称 core 死亡立即关闭入口已验收。
-- 当前只测客户端先 half-close 的场景，没有测服务端先 half-close 后客户端继续长时间上传。原生双向转发必须独立覆盖这一语义。
+- 独立 UDS fixture 已测两种 FIN 顺序和服务端 FIN 后延迟 3.2 秒继续上传；更长连接、满缓冲、多并发及生产原生实现仍需 M2 独立覆盖。
 
 若首次原生半关闭检查失败，应补充直接连接同一 Xray UDS 的对照，再区分 relay 缺陷与 core 行为限制；保留现有断言及失败结果，不提前删掉验收条件。
 
 ## 当前证据
 
-本地仅完成 Python 语法检查和 [Windows 非 POSIX 拒绝结果](../../evidence/m0/private-entry/windows-not-run.json)。现有 WSL 没有 Python，没有为此安装系统包。macOS/Linux 的真实 UDS、peer 身份、数据、半关闭和端口排他结果等待 CI 5 原生执行；本目录没有宣称这些项目已经通过。
+本地已在 WSL Linux x64 用固定 SHA 的官方 core 完成 [分层验证报告](../../evidence/m0/private-entry/linux-http-layered.json)：transport 25/25，relay FIN 10/10，官方限制观测 20/20，FD 4→4、全部自有进程/连接/临时目录清理通过。解释器通过官方 Alpine `apk fetch` 仅下载并解包到任务私有临时目录，没有安装系统包或更改 WSL；[解释器来源与包摘要](../../evidence/m0/private-entry/linux-isolated-python.json) 已记录。
+
+该证据仅覆盖 Linux 内核与传输机制，不能代验 glibc 桌面产品或 macOS。新 HTTP 分层候选仍需四平台原生 CI；旧 CI5 的 SOCKS UDS 超时和严格 HTTP 半关闭失败都保留，未被覆盖或计入新候选成功。

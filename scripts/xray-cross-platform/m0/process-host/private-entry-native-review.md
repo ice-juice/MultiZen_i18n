@@ -2,6 +2,8 @@
 
 状态：设计与验证要求，尚未实现生产 relay。对应新路线的 Python 可行性结果由 `m0/private-entry` 工作包单独交付；这些结果不能替代原生 C 生命周期、签名或产品验收。
 
+后续 M0 修订：固定 core 的 SOCKS 入站不支持 UNIX network，原 SOCKS UDS 探针未建立 worker。候选改为 POSIX HTTP UDS，业务 endpoint 明确为 `http`，Windows 保留 SOCKS。以下所有私有传输步骤均以该修订为准；本地 ready 与远端 HTTP CONNECT 可达性不能混为一个条件。
+
 ## 为什么需要改变入口归属
 
 锁定的官方 Xray 26.11.9 在 POSIX TCP listener 上最终开启 SO_REUSEPORT。独立实测默认配置 5/5 与已有 ADDR+PORT fixture 共绑；请求 customSockopt=0 的合法配置也 5/5 共绑，两个 socket inode 不同。仅验证 core PID 拥有监听不足以证明入口独占；ready 时一次枚举也不能阻止另一 listener 在其后加入。
@@ -14,8 +16,8 @@
 2. fork core 子进程，先设置 Linux 父死亡机制或等待 macOS 监管握手，在私有 gate 上阻塞；创建可信的非零 PID/启动身份记录。任何读取失败都不能提前进入 ready。
 3. macOS fork guardian。它仅接收应用/host/core 的身份和必要的清理信息，关闭继承的配置写端、应用输入及无关 fd，先完成 kqueue 监测并返回 armed。Linux 按已有父死亡机制完成相应保护。
 4. **在 core 和 guardian 已 fork 且监管已 armed 后**，host 创建 TCP socket，显式 REUSEPORT=0，完成 bind+listen。这保证它从创建起只由 host 持有；不再依赖稍后的 exec 去关闭继承副本。冲突则关闭 gate 并回收本任务子进程，不能结束竞争 listener。
-5. 发送仅含本次配置的 stdin 数据并释放 core gate，让 core 建立 UDS。host 在有界时间内连接 UDS并验证对端 PID/身份，然后做真实 SOCKS 握手。
-6. 所有条件满足后才发布 ready 并开始用户态 accept/relay。TCP 入口在监管 armed 后才出现，因此即使连接进入内核 backlog，也不能绕过监管建立窗口；core 未验证前不能转发或返回 SOCKS 成功。
+5. 发送仅含本次配置的 stdin 数据并释放 core gate，让 core 建立 HTTP UDS。host 在有界时间内连接 UDS并验证对端 PID/身份；HTTP 本地烟测必须另行验证其不会触发外部请求，不能用公网 CONNECT 成功作为本地启用条件。
+6. 所有本地准备条件满足后才发布 ready 并开始用户态 accept/relay。TCP 入口在监管 armed 后才出现，因此即使连接进入内核 backlog，也不能绕过监管建立窗口；core 未验证前不能转发或提前返回代理成功响应。
 
 若实现因其他约束必须先创建 listener 再 fork，FD_CLOEXEC **不足以消除 fork 到 exec 前的继承窗口**。core 与 guardian 子分支必须第一时间显式关闭入口 fd，并补充该窗口 host 强杀测试。优先选择上面的“fork 后创建入口”顺序，避免引入本可消除的持有者。
 
@@ -52,7 +54,7 @@ core 异常退出可能遗留 UDS 路径。unlink 必须在确认本代次归属
 
 ## M0 与后续验收门槛
 
-M0 Python 可行性至少需要：foreign 先占端口时 host 拒绝；host 先占端口时 ADDR+PORT contender 拒绝；真实 core 的 UDS 可运行；每连接 peer PID 可识别；错误 peer 被拒绝；core 死亡后入口关闭；foreign fixture 全程保持。所有场景独立记录真实候选与平台。
+M0 Python transport 可行性需要：foreign 先占端口时 host 拒绝；host 先占端口时 ADDR+PORT contender 拒绝；真实 core 的 HTTP UDS 可运行；每连接 peer PID 可识别；真实 CONNECT 字节交换和客户端先半关闭通过；foreign fixture 全程保持。所有场景独立记录真实候选与平台。错误 peer 注入、core 死亡时入口自动关闭及双向半关闭/背压等完整实现要求明确进入下述 M2 验收，不能从正向 transport 结果推定已通过。
 
 后续原生实现还需验证：fork/exec FD 泄漏、guardian armed 前后的主进程/host/core/guardian 故障、core 在客户端刚 accept/UDS connect/开始转发时退出、内核 backlog 的关闭、半关闭和背压、共享消费者/下载租约、包内签名和安装路径。Python 可行性通过只说明这条路线值得进入修订方案，不等于 M2/M4/M5 完成。
 
