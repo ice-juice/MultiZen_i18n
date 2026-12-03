@@ -99,14 +99,16 @@ def validate_api(run, job, environment, target):
 
 class Producer:
     def __init__(self, repository, reports, output, target, artifacts=None, run_record=None, job_record=None,
-                 roundtrip=None, disabled=None):
-        self.repository, self.reports, self.output = Path(repository), Path(reports).resolve(strict=True), Path(output).absolute()
+                 roundtrip=None, disabled=None, disabled_preparation=None, installer_roundtrip=None):
+        self.repository, self.reports, self.output = Path(repository).resolve(strict=True), Path(reports).resolve(strict=True), Path(output).absolute()
         need(target in A.CONTRACT['targets'], 'EXPLICIT_RELEASE_TARGET_REQUIRED')
         need(not self.output.exists(), 'NEW_RELEASE_BUNDLE_REQUIRED')
         self.target, self.spec, self.paths = target, A.CONTRACT['targets'][target], layout(target)
         self.artifacts = artifacts or {}; self.run_record, self.job_record = run_record, job_record
         self.roundtrip = Path(roundtrip).resolve(strict=True) if roundtrip else None
         self.disabled = Path(disabled).resolve(strict=True) if disabled else None
+        self.disabled_preparation = Path(disabled_preparation).resolve(strict=True) if disabled_preparation else None
+        self.installer_roundtrip = Path(installer_roundtrip).resolve(strict=True) if installer_roundtrip else None
         self.refs = {}; self.blockers = []; self.output.mkdir(parents=True)
 
     def put(self, name, value):
@@ -125,6 +127,35 @@ class Producer:
 
     def raw(self, relative): return self.keep(A.owned_file(self.reports, relative), 'raw/product/' + relative)
 
+    def keep_text(self, path, name, limit):
+        path = regular(path)
+        checksum = stable_copy(path, self.output / name, limit=limit)
+        self.refs[name] = {'path': name, 'sha256': checksum}
+        return self.refs[name]
+
+    def installer_proof(self, proof, candidate):
+        directory = self.installer_roundtrip
+        need(self.target == 'win32-x64' and directory is not None, 'WINDOWS_INSTALLER_EVIDENCE_NOT_PROVIDED')
+        prefix = 'raw/installer-semver/'
+        def keep(name): return self.keep(A.owned_file(directory, name), prefix + name)
+        for field, name in {'gateReport': 'gate.json', 'rawReport': 'runtime.json', 'preparationReport': 'preparation.json',
+                            'environmentReport': 'environment.json', 'finalSessionReport': 'final-session.json',
+                            'admissionReport': 'admission.json', 'baselineBuildReport': 'a-source-build.json'}.items():
+            proof[field] = keep(name)
+        proof['inputs'] = {'A': keep('a-input.json'), 'B': keep('b-immutable-input.json')}
+        proof['inventories'] = {key: keep(name + '-inventory.json') for key, name in
+                                [('A', 'a-source'), ('B', 'b-source'), ('oldBefore', 'old-a-before'), ('oldAfter', 'old-a-after')]}
+        proof['ciphertextReports'] = {name: keep(name + '-ciphertext.json') for name in A.INSTALLER.STAGES}
+        proof['originalBaselineBuildReport'] = self.keep(A.owned_file(self.repository,
+            'scripts/xray-cross-platform/m6/compatibility/evidence/windows-baseline/baseline-build.json'), prefix + 'original-baseline-build.json')
+        proof['m4InstallationReport'] = self.raw(self.paths['installation'])
+        proof['builderConfigurationFile'] = self.keep(A.owned_file(self.repository, candidate['nsisInstaller']['config']), prefix + 'builder.json')
+        need(self.roundtrip is not None and self.disabled is not None, 'WINDOWS_INSTALLER_PREREQUISITES_MISSING')
+        proof['prerequisiteGates'] = {'product': self.raw(self.paths['product']),
+            'dataRoundtrip': self.keep(A.owned_file(self.roundtrip, 'gate.json'), 'raw/data-roundtrip/gate.json'),
+            'platformDisabled': self.keep(A.owned_file(self.disabled, 'gate.json'), 'raw/platform-disabled/gate.json')}
+        return proof
+
     def blocked(self, stage, error):
         row = {'stage': stage, 'reason': str(error)}; self.blockers.append(row); return row
 
@@ -141,7 +172,7 @@ class Producer:
             subject = A.fingerprint({key: candidate[key] for key in A.CONTRACT['fingerprintFields']})
             source, inputs = C.source_manifest(self.repository, environment['sourceCommit'])
             binding = C.validate_checkout(environment, source)
-            implementation = {name: A.digest(HERE / name) for name in ('produce.py', 'canonical.py', 'aggregate.py', 'contract.json')}
+            implementation = {name: A.digest(HERE / name) for name in A.IMPLEMENTATION_FILES}
             try:
                 C.validate_checkout({**environment, 'sourceSha256': {'scripts/xray-cross-platform/m6/release/' + name: value for name, value in implementation.items()}}, source)
             except Exception as error: self.blocked('producer-source', error)
@@ -176,14 +207,31 @@ class Producer:
             need(packaged['signingMode'] == mode and packaged['runtime']['signing']['mode'] == mode, 'ACTUAL_DISTRIBUTION_TRUST_CHANGED')
             report['distributionTrust'] = {'mode': 'adhoc' if mode == 'ad-hoc' else 'unsigned', 'developerIdNotarized': False,
                                          'authenticodeTrusted': False, 'packageEvidence': package_ref}
+            report['packagedUpdater'] = {
+                'configurationFile': self.keep_text(A.owned_file(self.reports, 'package/app-update.yml'), 'raw/product/package/app-update.yml', 32768),
+                'inspectionReport': self.raw('package/updater-config.json'),
+                'productGateReport': self.raw(self.paths['product']), 'packageEntryReport': entry_ref}
+            report['packagedUpdaterValidation'] = A.UPDATER.validate(self.output, report['packagedUpdater'], report, source)
             installation_ref = self.raw(self.paths['installation']); installation = A.referenced(self.output, installation_ref)
             need(installation['sourceCommit'] == common['sourceCommit'] and installation['platformKey'] == self.target, 'INSTALLATION_SOURCE_CHANGED')
             hashes = installed_hashes(self.target, installation, subject)
             need(set(hashes) == set(self.spec['artifactRoles']) and all(A.SHA256.fullmatch(value) for value in hashes.values()), 'EXACT_TESTED_ARCHIVE_HASHES_REQUIRED')
             report['testedArtifactSha256'] = hashes
             need(not set(self.artifacts) - set(hashes), 'UNDECLARED_DISTRIBUTION_ROLE')
+            installer_admitted = self.target != 'win32-x64'
+            if not installer_admitted:
+                proof = {'status': 'NOT_RUN', 'sourceCommit': common['sourceCommit'], 'run': report['run'], 'subject': subject,
+                         'artifactSha256': hashes, 'cleanupConfirmed': False}
+                report['requirements']['installer-semver'] = proof
+                try:
+                    self.installer_proof(proof, candidate)
+                    proof['preRetentionValidation'] = A.INSTALLER.validate_reports(self.output, proof, report, source)
+                    installer_admitted = True
+                except Exception as error:
+                    proof.update(status='INCOMPLETE', reason=str(error)); self.blocked('installer-before-retention', error)
             for role in hashes:
                 try:
+                    need(installer_admitted, 'ORIGINAL_INSTALLED_B_RESTORATION_NOT_ACCEPTED_NO_BINARY_RETAINED')
                     need(role in self.artifacts, 'TESTED_DISTRIBUTION_BYTES_NOT_RETAINED:' + role)
                     extension = {'nsis': 'exe', 'dmg': 'dmg', 'zip': 'zip', 'appimage': 'AppImage'}[role]
                     need(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', common['version']), 'SAFE_RELEASE_VERSION_REQUIRED')
@@ -196,12 +244,15 @@ class Producer:
                     report['artifacts'].append({'role': role, 'name': name, 'path': destination.relative_to(self.output).as_posix(),
                         'sha256': checksum, 'bytes': destination.stat().st_size, 'payload': subject})
                 except Exception as error: self.blocked('artifact:' + role, error)
-            for name in A.CONTRACT['requirements']:
+            for name in A.requirement_names(self.target):
                 proof = {'status': 'NOT_RUN', 'sourceCommit': common['sourceCommit'], 'run': report['run'], 'subject': subject,
                          'artifactSha256': hashes, 'cleanupConfirmed': False}
+                if name == 'installer-semver': proof.update(report['requirements'].get(name, {}))
                 report['requirements'][name] = proof
                 try:
-                    if name in ('product', 'installation', 'runtime'):
+                    if name == 'installer-semver':
+                        need(installer_admitted, 'ORIGINAL_INSTALLED_B_RESTORATION_NOT_ACCEPTED')
+                    elif name in ('product', 'installation', 'runtime'):
                         proof['rawReport'] = self.raw(self.paths[name])
                     else:
                         directory = self.roundtrip if name == 'data-roundtrip' else self.disabled
@@ -210,11 +261,13 @@ class Producer:
                         proof['rawReport'] = self.keep(A.owned_file(directory, raw_name), 'raw/' + name + '/' + raw_name)
                         proof['gateReport'] = proof['rawReport'] if self.target.startswith('darwin-') and name == 'data-roundtrip' else self.keep(A.owned_file(directory, 'gate.json'), 'raw/' + name + '/gate.json')
                         proof['scenario'] = self.spec['roundTripScenario'] if name == 'data-roundtrip' else 'B-D-B'
-                        if name == 'data-roundtrip' and self.target.startswith('linux-'):
-                            proof['controllerReport'] = self.keep(A.owned_file(directory, 'controller.json'), 'raw/data-roundtrip/controller.json')
+                        if self.target.startswith('linux-'):
+                            proof['controllerReport'] = self.keep(A.owned_file(directory, 'controller.json'), 'raw/' + name + '/controller.json')
                             proof['privateSessionReport'] = self.raw('private-session.json')
                             proof['sessionContextReport'] = self.raw('session-context.json')
-                        if name == 'platform-disabled': proof['preparationReport'] = self.keep(A.owned_file(directory, 'preparation.json'), 'raw/' + name + '/preparation.json')
+                        if name == 'platform-disabled':
+                            prepared = self.disabled_preparation or A.owned_file(directory, 'preparation.json')
+                            proof['preparationReport'] = self.keep(prepared, 'raw/' + name + '/preparation.json')
                     if name == 'runtime':
                         proof['startupReport'] = self.raw(self.paths['startup'])
                         proof['matrices'] = {kind: self.raw(self.paths[kind]) for kind in ('ordinary', 'shared')}
@@ -227,7 +280,7 @@ class Producer:
                 report['status'] = 'PASS_NATIVE_RELEASE_RECEIPT'
                 A.validate_target(self.output, self.target, report, common, set(), source)
         except Exception as error: self.blocked('producer', error)
-        after = {name: A.digest(HERE / name) for name in ('produce.py', 'canonical.py', 'aggregate.py', 'contract.json')}
+        after = {name: A.digest(HERE / name) for name in A.IMPLEMENTATION_FILES}
         if implementation is not None and after != implementation: self.blocked('producer-source', 'PRODUCER_IMPLEMENTATION_CHANGED_DURING_RETENTION')
         if self.blockers: report['status'] = 'INCOMPLETE_NATIVE_RELEASE_RECEIPT'
         report['producer'] = {'sourceSha256': after,
@@ -244,10 +297,13 @@ def main():
     parser.add_argument('--artifact', action='append', default=[], help='Exact tested role=path, never a rebuilt replacement')
     parser.add_argument('--run-record', type=Path); parser.add_argument('--job-record', type=Path)
     parser.add_argument('--roundtrip', type=Path); parser.add_argument('--disabled', type=Path)
+    parser.add_argument('--disabled-preparation', type=Path)
+    parser.add_argument('--installer-roundtrip', type=Path)
     args = parser.parse_args(); artifacts = {}
     for item in args.artifact:
         role, path = item.split('=', 1); need(role not in artifacts, 'DUPLICATE_ARTIFACT_ROLE'); artifacts[role] = Path(path)
-    value = Producer(args.source_repository, args.reports, args.output, args.target, artifacts, args.run_record, args.job_record, args.roundtrip, args.disabled).execute()
+    value = Producer(args.source_repository, args.reports, args.output, args.target, artifacts, args.run_record, args.job_record,
+                     args.roundtrip, args.disabled, args.disabled_preparation, args.installer_roundtrip).execute()
     print(json.dumps({'status': value['status'], 'platformKey': value['platformKey'], 'blockers': value['blockers']}, ensure_ascii=False))
     return 0 if value['status'] == 'PASS_NATIVE_RELEASE_RECEIPT' else 2
 

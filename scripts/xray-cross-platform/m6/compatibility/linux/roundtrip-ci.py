@@ -106,6 +106,22 @@ class Coordinator:
     def save(self):
         (self.output/'controller.json').write_text(json.dumps(portable(self.report),ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 
+    def harness_command(self,path):
+        return [str(self.runner.NODE),str(HERE/'roundtrip-runner.mjs'),'--session',str(path)]
+
+    def read_runtime_report(self):
+        return POLICY.read_json(self.output/'roundtrip.json')
+
+    def check_runtime_report(self,raw):
+        need(raw['result']=='PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP' and raw['cleanupErrors']==[]
+             and raw.get('fixtureCleanup',{}).get('confirmed') is True,'M6_RAW_ROUNDTRIP_NOT_PASSED')
+
+    def validate_ledger(self,ledger):
+        S.validate_ledger(ledger,self.task_id,self.snapshot['bindings'])
+
+    def snapshot_inputs(self):
+        return POLICY.snapshot_inputs(self.context)
+
     def actor(self,message,kind):
         need(type(message['pid']) is int and message['pid']>1 and isinstance(message['start'],str),'M6_SAVED_ACTOR_REQUIRED')
         value=PROCESS.process_identity(message['pid']);need(value['start']==message['start'],'M6_ACTOR_START_CHANGED')
@@ -261,7 +277,7 @@ class Coordinator:
             protocol=(self.output/'channel.jsonl').open('x',encoding='utf-8')
             with (self.output/'harness.stdout.log').open('xb') as stdout,(self.output/'harness.stderr.log').open('xb') as stderr:
                 environment={**os.environ,'XRAY_M6_ROUNDTRIP_FD':str(child_socket.fileno())}
-                self.child=subprocess.Popen([str(self.runner.NODE),str(HERE/'roundtrip-runner.mjs'),'--session',str(path)],cwd=ROOT,env=environment,
+                self.child=subprocess.Popen(self.harness_command(path),cwd=ROOT,env=environment,
                     pass_fds=(child_socket.fileno(),),stdout=stdout,stderr=stderr,start_new_session=True)
                 child_socket.close();self.harness=POLICY.process_identity(self.child.pid);stream=parent.makefile('rb',buffering=0);reader=P.JsonLines(stream);sequence=0;channel_open=True
                 while self.child.poll() is None:
@@ -281,9 +297,8 @@ class Coordinator:
                         raise
                     parent.settimeout(2);parent.sendall((json.dumps({'seq':sequence,'token':token,'result':value})+'\n').encode())
                 need(self.child.returncode==0 and self.order is not None and self.order.report()['status']=='PASS_LOGICAL_ACTOR_LEASE_ORDER','M6_HARNESS_OR_STAGE_ORDER_FAILED')
-                raw=POLICY.read_json(self.output/'roundtrip.json')
-                need(raw['result']=='PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP' and raw['cleanupErrors']==[]
-                     and raw.get('fixtureCleanup',{}).get('confirmed') is True,'M6_RAW_ROUNDTRIP_NOT_PASSED')
+                raw=self.read_runtime_report()
+                self.check_runtime_report(raw)
                 complete=True
         except Exception as error:self.report['error']={'type':type(error).__name__,'reason':str(error)}
         finally:
@@ -301,7 +316,7 @@ class Coordinator:
                 if complete:
                     try:
                         need(proof['status']=='PASS_M6_LINUX_POLICY_COORDINATOR' and proof['workerExitCode']==0,'M6_FINAL_POLICY_NOT_PASSED')
-                        S.validate_ledger(proof['ledger'],self.task_id,self.snapshot['bindings'])
+                        self.validate_ledger(proof['ledger'])
                     except Exception as error:self.report['cleanupErrors'].append({'stage':'policy-proof','reason':str(error)})
             else:self.report['policyCleanupConfirmed']=self.context['strategy']=='native-userns'
             for resource in (stream,child_socket,parent,protocol):
@@ -309,7 +324,7 @@ class Coordinator:
                     try:resource.close()
                     except Exception as error:self.report['cleanupErrors'].append({'stage':'channel-close','reason':str(error)})
             try:
-                need(POLICY.snapshot_inputs(self.context)==self.snapshot,'M6_INPUT_CHANGED_AFTER_ROUNDTRIP')
+                need(self.snapshot_inputs()==self.snapshot,'M6_INPUT_CHANGED_AFTER_ROUNDTRIP')
                 need(all(hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==checksum for name,checksum in self.frozen.items()),'M6_SOURCE_CHANGED_AFTER_ROUNDTRIP')
                 self.report['inputsAndSourcesUnchanged']=True
             except Exception as error:self.report['cleanupErrors'].append({'stage':'input-final','reason':str(error)})

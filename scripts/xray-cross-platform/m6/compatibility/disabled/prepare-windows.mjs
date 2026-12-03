@@ -1,5 +1,6 @@
 /** Hosted Windows D preparation only. No application execution, IPC, installation or publication. */
 import assert from 'node:assert/strict';
+import {inspectConfiguration} from '../../../m4/installation/windows/updater-config.mjs';
 import {execFile} from 'node:child_process';
 import {promisify,parseArgs} from 'node:util';
 import {createRequire} from 'node:module';
@@ -86,27 +87,31 @@ export async function prepareWindowsDisabled({output=defaultOutput,'yarn-cli':ya
     await command('private-electron-download',await privateDependency('electron/install.js'),[],desktop,300000);
     const packageOutput=join(desktop,'release/disabled-output');
     await command('unchanged-unified-package-entry',join(desktop,'scripts/xray/entry.mjs'),
-      ['package','--target',TARGET,'--dir','--publish','never','--output',packageOutput],desktop,15*60*1000);
+      ['package','--target',TARGET,'--config',join(desktop,'packaging/windows/x64.json'),'--publish','never','--output',packageOutput],desktop,20*60*1000);
     const stages=await readdir(join(desktop,'release/xray-staging'));assert.equal(stages.length,1,'D must have one fresh package entry');
     assert.match(stages[0],/^entry-[0-9a-f-]{36}$/);const stage=join(desktop,'release/xray-staging',stages[0]);await noLinks(stage);
     const entry=await json(join(stage,'entry-receipt.json')),packaging=await json(join(stage,TARGET,'package-receipt.json')),
       native=await json(join(stage,'native-rebuild.json')),guard=await json(join(stage,'workspace-native-guard.json'));
     const executable=join(packageOutput,'win-unpacked/MultiZen.exe'),disabled=await inspectWindowsPackage(executable,inspection);
+    const updater={B:await inspectConfiguration(join(dirname(base.input.executable),'resources/app-update.yml')),D:await inspectConfiguration(join(disabled.resources,'app-update.yml'))};
+    const installerName='MultiZen-'+disabled.evidence.version+'-windows-x64-setup.exe';
+    assert.deepEqual((await readdir(packageOutput)).filter(name=>name.endsWith('.exe')),[installerName]);
+    report.normalPackageArtifacts=[{role:'nsis',path:join(packageOutput,installerName),sha256:await hashFile(await noLinks(join(packageOutput,installerName)))}];
     assert.equal(resolve(privateRoot,packaging.resourceDirectory),join(disabled.resources,'xray'));
     assert.equal(disabled.evidence.mainSha256,await hashFile(join(desktop,'out/main/index.js')));
     const config=require(await privateDependency('js-yaml')).load(await readFile(join(desktop,'electron-builder.yml'),'utf8'));
     const sameBlob=async path=>assert.equal((await git(privateRoot,['rev-parse',derived.provenance.baseCommit+':'+path])).trim(),
       (await git(privateRoot,['rev-parse',derived.provenance.disabledCommit+':'+path])).trim());
-    for(const path of ['apps/desktop/electron-builder.yml','apps/desktop/package.json','apps/desktop/resources/xray/XrayHost.cs',
+    for(const path of ['apps/desktop/electron-builder.yml','apps/desktop/packaging/windows/x64.json','apps/desktop/packaging/windows/x64.nsh','apps/desktop/package.json','apps/desktop/resources/xray/XrayHost.cs',
       'apps/desktop/resources/xray/manifest.json','apps/desktop/scripts/xray/entry.mjs'])await sameBlob(path);
     const identity={appId:config.appId,productName:config.productName,version:JSON.parse(await readFile(join(desktop,'package.json'),'utf8')).version,
       configUnchanged:true,hostSourceBlobUnchanged:true,coreManifestBlobUnchanged:true};
     const originalB=await derived.verify();await admittedB(context,inspection);
     report.baseAfter=await inventory('after');assert.deepEqual(report.baseAfter,report.baseBefore,'Complete original B package changed');
     const validation={source:derived.provenance,basePackage:base.input.package,disabledPackage:disabled.evidence,identity,entry,packaging,native,guard,
-      originalB,privateSourceVerified:true};
+      originalB,privateSourceVerified:true,updater};
     Object.assign(report,validatePreparation(validation),{disabledCommit:derived.provenance.disabledCommit,package:disabled.evidence,executable,
-      validation:{identity,entry,packaging,native,guard,originalB,privateSourceVerified:true},
+      validation:{identity,entry,packaging,native,guard,originalB,privateSourceVerified:true,updater},
       toolchain:{node:process.versions.node,yarn:'4.5.0',electron:'33.4.11',electronAbi:'130'},finishedAt:new Date().toISOString()});
     await save();
     await writeFile(join(dirname(output),'source-diff.patch'),await git(privateRoot,['diff','--no-ext-diff','--no-textconv','--binary',

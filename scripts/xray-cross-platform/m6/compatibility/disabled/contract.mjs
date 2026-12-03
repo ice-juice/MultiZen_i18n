@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {POLICY_PATH,TARGET} from './source-variant.mjs';
+import {requireMatchingConfigurations} from '../../../m4/installation/windows/updater-config.mjs';
 
-export function validatePreparation({source,basePackage,disabledPackage,identity,entry,packaging,native,guard,originalB,privateSourceVerified}) {
+export function validatePreparation({source,basePackage,disabledPackage,identity,entry,packaging,native,guard,originalB,privateSourceVerified,updater}) {
+  requireMatchingConfigurations(updater);
   assert.equal(source.kind,'M6_DECLARED_DISABLED_SOURCE');assert.equal(source.status,'PASS_DECLARED_DISABLED_SOURCE');
   assert.equal(source.target,TARGET);assert.equal(source.soleParent,source.baseCommit);assert.notEqual(source.disabledCommit,source.baseCommit);
   assert.notEqual(source.baseTree,source.disabledTree);assert.equal(source.policy.path,POLICY_PATH);assert.deepEqual(source.policy.disabledPlatforms,[TARGET]);

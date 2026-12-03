@@ -9,7 +9,7 @@
       "failed": 0
     },
     "pythonLeaseDecisionTests": {
-      "passed": 12,
+      "passed": 19,
       "failed": 0,
       "faultInjectionScope": "Logic-only interrupted launch/registration boundaries, fixed exec transition and nonblocking absolute restore-lock deadline; not native OS fault injection"
     },
@@ -23,9 +23,13 @@
     "javascriptAdmissionTests": {
       "passed": 6,
       "failed": 0
+    },
+    "javascriptPythonIdentityTests": {
+      "passed": 4,
+      "failed": 0
     }
   },
-  "nativeFixtureGate": "FAIL_ADMISSION_BEFORE_NATIVE_KEYCHAIN_OPERATIONS_RUN_47197871295",
+  "nativeFixtureGate": "FAIL_PYTHON_EXECUTABLE_IDENTITY_AFTER_NATIVE_ADMISSION_RUN_47202464745",
   "nativeBusinessFixture": "NOT_EXECUTED",
   "nativeFailureInjectionMatrix": "NOT_EXECUTED",
   "firstNativeCompile": {
@@ -54,8 +58,8 @@
     },
     {
       "file": "mac-keychain-lease.py",
-      "bytes": 31663,
-      "sha256": "99a2786bad4f8c6528a1f71e37efad91cf6ad8b028608b5d85864afa7c94567c"
+      "bytes": 34726,
+      "sha256": "9e2c0fe712e09c2ff82a2cd45a8386b7bcc7340bd1a8986b1f31617db174c004"
     },
     {
       "file": "mac-keychain-partition-pty.py",
@@ -89,18 +93,18 @@
     },
     {
       "file": "keychain-fixture-hooks.mjs",
-      "bytes": 3405,
-      "sha256": "3fbdb2f865097de88b73c4134a6443b61e114205c42cfe2a89e633135b289003"
+      "bytes": 3430,
+      "sha256": "00ae39588ebddb30d967a0c9eb6d8ff76462fe6380bf016fa9bf939999a26561"
     },
     {
       "file": "keychain-fixture-ci.mjs",
-      "bytes": 29100,
-      "sha256": "48258fd837c944e3dbe9d982731934950c3be9d11cbc5b5d540e9c20f40cf727"
+      "bytes": 33417,
+      "sha256": "607819fd5af15e0dba5ceb6549b20b5fff6646299025bfda807ebc48525aa5bb"
     },
     {
       "file": "test_keychain_lease.py",
-      "bytes": 14850,
-      "sha256": "cafaa88b7eab7437012d21aafe65c3af809b489dc2e8bac09847828276c788f5"
+      "bytes": 24623,
+      "sha256": "b18acce2b46f2c246ddd831c03f092a737d0f91b3733883bec13013d1cfebfc8"
     },
     {
       "file": "KEYCHAIN-FIXTURE-INTEGRATION.md",
@@ -109,11 +113,16 @@
     },
     {
       "file": "keychain-fixture-ci.test.mjs",
-      "bytes": 17076,
-      "sha256": "98487a86739ed8e368f8c1ea3ec2b2e8e5f4192ecf73f632608302551d486732"
+      "bytes": 21406,
+      "sha256": "67ba461d5b9db586b3e9fb73d29a0993d8754ae0e4c1ee338242becb4e33b259"
+    },
+    {
+      "file": "mac-python-identity.py",
+      "bytes": 5981,
+      "sha256": "98b20b0d96f052207a3a99335901bedc3c7cab4ddb8d434efcdc39035da5625f"
     }
   ],
-  "reviewRevision": 4,
+  "reviewRevision": 5,
   "reviewFixes": {
     "workerLaunch": "Durable pending before spawn; fixed Python launcher waits on inherited stdin pipe until exact PID/start/UID/PGID and Python-to-Node transition are durably registered; EOF never starts Node",
     "restoreLock": "LOCK_EX | LOCK_NB with absolute 10 second monotonic deadline; timeout is FAIL_CLEANUP_UNKNOWN_RESTORE_LOCK_TIMEOUT",
@@ -124,8 +133,10 @@
     ],
     "otherDeliveryFilesUnchanged": true,
     "independentGuardian": "Recovery refuses a live exact guardian, reobserves it after configuration restoration and requires guardianStoppedVerified for PASS",
-    "inventorySchemas": "Use fixed read-only M4 inspection for original M4 digest, and independently retain M6 full-bundle/signature equality; freeze own Git sources before admission and record exact diagnostic stages"
+    "inventorySchemas": "Use fixed read-only M4 inspection for original M4 digest, and independently retain M6 full-bundle/signature equality; freeze own Git sources before admission and record exact diagnostic stages",
+    "pythonIdentity": "Separate exact launcher and observed runtime paths and bytes, two fixed-launch probes, bounded kernel identity stabilization and unchanged UNKNOWN handling"
   },
   "integrationScope": "Root hooks and fixed recovery are implemented; native workflow selects gate-only mode before business acceptance",
-  "latestAdmissionFixNativeVerification": "PENDING"
+  "latestAdmissionFixNativeVerification": "PENDING",
+  "pythonIdentityFixNativeVerification": "PENDING"
 }

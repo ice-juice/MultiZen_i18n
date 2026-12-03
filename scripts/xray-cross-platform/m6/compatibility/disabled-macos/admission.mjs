@@ -18,7 +18,7 @@ export const DEPENDENCIES=[...FIXTURE_SOURCE_FILES.map(name=>'scripts/xray-cross
   'scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs','scripts/xray-cross-platform/m6/compatibility/posix/mac-package.mjs',
   'scripts/xray-cross-platform/m6/compatibility/posix/ciphertext-snapshot.py','scripts/xray-cross-platform/m6/compatibility/inputs.mjs',
   'scripts/xray-cross-platform/m6/compatibility/roundtrip-contract.mjs','scripts/xray-cross-platform/m6/compatibility/baseline-support.mjs',
-  'scripts/xray-cross-platform/m4/product/support.mjs','scripts/xray-cross-platform/m4/product/process-observer.c',
+  'scripts/xray-cross-platform/m4/product/support.mjs','scripts/xray-cross-platform/m4/product/process-observer.c','scripts/xray-cross-platform/m4/installation/windows/updater-config.mjs',
   'scripts/xray-cross-platform/m4/installation/run-macos.py','apps/desktop/scripts/xray/entry.mjs','apps/desktop/scripts/xray/packaging-hooks.mjs',
   'apps/desktop/scripts/xray/assets.mjs','apps/desktop/scripts/xray/build-support.mjs','apps/desktop/scripts/xray/workspace-native.mjs',
   'apps/desktop/scripts/xray/runtime-preparation.mjs','apps/desktop/scripts/xray/rebuild-stage.mjs',

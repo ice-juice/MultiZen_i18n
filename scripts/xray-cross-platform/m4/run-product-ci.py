@@ -118,6 +118,17 @@ def sources():
         names.update({'.github/workflows/xray-linux-product.yml', '.github/workflows/xray-linux-environment.yml',
                       '.github/workflows/xray-m0.yml'})
         directories.append(M5)
+        # Freeze pre-session preparation and all shared Linux/D verifier code.
+        # Only fixed contract JSON is source; generated reports are never inputs.
+        compatibility = ROOT / 'scripts/xray-cross-platform/m6/compatibility'
+        for folder in (compatibility, *(compatibility / name for name in ('linux', 'disabled-linux', 'disabled', 'posix'))):
+            names.update(path.relative_to(ROOT).as_posix() for path in folder.iterdir()
+                         if path.is_file() and path.suffix in ('.py', '.mjs', '.cjs', '.c', '.h', '.ps1'))
+        names.update((compatibility / name).relative_to(ROOT).as_posix() for name in
+                     ('contract.json', 'roundtrip-contract.json', 'windows-path-model.json',
+                      'linux/roundtrip-contract.json', 'disabled/contract.json', 'disabled-linux/contract.json'))
+        names.update('scripts/xray-cross-platform/m0/platform-acceptance/' + name for name in
+                     ('configure-linux-sandbox.py', 'run-safe-storage.py', 'safe-storage.cjs'))
     for directory in directories:
         for path in directory.rglob('*'):
             if (path.is_file() and not any(part in ('node_modules', '.runtime', 'dist', 'evidence') for part in path.relative_to(directory).parts)
@@ -162,6 +173,13 @@ def run(name, argv, timeout=300):
     started, log = time.monotonic(), OUT / (name + '.log')
     row = {'name': name, 'passed': False}
     env = dict(os.environ)
+    # Provider metadata must remain in the package, but publishing credentials
+    # must never reach normal builds or product children. Only the separately
+    # scoped browser-download token is restored for its dedicated phase below.
+    for key in list(env):
+        if key.casefold() in {'gh_token', 'github_token', 'gh_enterprise_token', 'node_auth_token', 'npm_token',
+                             'actions_runtime_token', 'actions_id_token_request_token', 'xray_engine_github_token'}:
+            env.pop(key)
     for key in ('ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'NODE_OPTIONS', 'MULTIZEN_XRAY_PREPARED_DIRECTORY'):
         env.pop(key, None)
     if name == 'prepare-fresh-engines' and ENGINE_GITHUB_TOKEN:
@@ -424,13 +442,27 @@ def locate_product():
     files = {'executableSha256': executable, 'appAsarSha256': resources.parent / 'app.asar',
              'runtimeManifestSha256': resources / 'manifest.runtime.json', 'coreSha256': resources / core_name,
              'hostSha256': resources / host_name,
-             'packagedSqliteSha256': resources.parent / 'app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node'}
+             'packagedSqliteSha256': resources.parent / 'app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+             'updaterConfigSha256': resources.parent / 'app-update.yml'}
     need(all(path.is_file() and not path.is_symlink() for path in files.values()), 'A required product file is missing or redirected')
     candidate = {**hashes(files), 'platformKey': KEY, 'sourceCommit': os.environ['GITHUB_SHA'],
                  'runtimeVersion': manifest['version'], 'entryProtocol': manifest['entryProtocol'],
                  'hostProtocolVersion': manifest['host']['protocolVersion'], 'executable': executable.relative_to(ROOT).as_posix(),
                  'resourceDirectory': resources.relative_to(ROOT).as_posix(), 'packageReceipt': summary['receipt'],
                  'scope': 'Exact unpacked application; no installer, upgrade, rollback or minimum-OS acceptance'}
+    updater = json.loads(subprocess.check_output([NODE, M4 / 'installation/windows/updater-config.mjs', files['updaterConfigSha256']],
+                        cwd=ROOT, timeout=30, text=True))
+    need(updater['sha256'] == candidate['updaterConfigSha256'], 'Original package updater configuration differs')
+    write('package/updater-config.json', updater)
+    (OUT / 'package').mkdir(parents=True, exist_ok=True)
+    (OUT / 'package/app-update.yml').write_bytes(files['updaterConfigSha256'].read_bytes())
+    if not POSIX:
+        version = read(DESKTOP / 'package.json')['version']
+        installer = OUTPUT / ('MultiZen-' + version + '-windows-x64-setup.exe')
+        need(installer.is_file() and not installer.is_symlink() and list(OUTPUT.glob('*.exe')) == [installer], 'One normal-build NSIS required')
+        candidate['nsisInstaller'] = {'path': installer.relative_to(ROOT).as_posix(), 'sha256': digest(installer),
+            'bytes': installer.stat().st_size, 'config': (TASK / 'builder.json').relative_to(ROOT).as_posix(),
+            'configSha256': digest(TASK / 'builder.json'), 'publish': 'never'}
     write('candidate.json', candidate)
     stage = receipt_path.parent
     for path in [receipt_path, stage / 'prepare-receipt.json', stage / 'source-manifest.json', stage / 'host-build/host-build-receipt.json',
@@ -443,6 +475,10 @@ def locate_product():
 
 def package_gate(candidate, files, stage, resources, frozen):
     need(hashes(files) == {name: candidate[name] for name in files}, 'Product files changed after packaging')
+    updater = read(OUT / 'package/updater-config.json')
+    need(updater['status'] == 'PASS_PACKAGED_UPDATER_CONFIGURATION' and updater['automaticUpdateExecuted'] is False
+         and updater['sha256'] == candidate['updaterConfigSha256'] == digest(OUT / 'package/app-update.yml')
+         and (OUT / 'package/app-update.yml').read_bytes() == files['updaterConfigSha256'].read_bytes(), 'Original updater configuration evidence changed')
     manifest, package, prepare = read(resources / 'manifest.runtime.json'), read(stage / 'package-receipt.json'), read(stage / 'prepare-receipt.json')
     lock = read(ROOT / 'scripts/xray-cross-platform/m0/asset-lock.json')['assets'][KEY]
     need(manifest['schemaVersion'] == 2 and manifest['platformKey'] == KEY and package['runtime'] == manifest, 'Final product manifest differs')
@@ -716,7 +752,9 @@ def windows_installation_gate(report, candidate, frozen, input_sha, matrix_execu
     need(all(path == executable for path in matrix_executables.values()), 'Browser matrices did not select NSIS-installed candidate')
     inspector = runpy.run_path(str(M4 / 'installation/windows/run-windows.py'))
     need(inspector['inventory_hash'](inspector['inventory'](executable.parent)) == installed['inventorySha256'], 'NSIS-installed bytes changed during validation')
-    need(digest(owned(producer['installer'], DESKTOP / 'release/xray-installation/windows')) == producer['installerSha256'] == installed['installerSha256'], 'NSIS artifact changed')
+    need(producer['mode'] == 'normal-package-existing-installer' and producer['installer'] == candidate['nsisInstaller']['path'], 'NSIS was rebuilt or replaced')
+    need(digest(owned(producer['installer'], OUTPUT)) == producer['installerSha256'] == installed['installerSha256'] == candidate['nsisInstaller']['sha256'], 'NSIS artifact changed')
+    need(digest(executable.parent / 'resources/app-update.yml') == candidate['updaterConfigSha256'] == report['updaterConfiguration']['sha256'], 'Installed updater configuration changed')
     inspector['check_hashes'](executable.parent, candidate)
 
 
@@ -756,8 +794,9 @@ def validate(prepared_runtime_report=None, lifecycle=None):
              '--cache-directory', TASK / 'auth-self-test', '--output', OUT / 'engine-auth-scope.json', '--self-test'], 60),
          'Engine authorization boundary self-test failed')
     config = TASK / 'builder.json'
-    config.write_text(json.dumps({'extends': str(DESKTOP / 'electron-builder.yml'), 'electronDist': str(ELECTRON_MODULE / 'dist'), 'electronVersion': '33.4.11', 'publish': None}), encoding='utf-8')
-    built = run('build-product', [NODE, DESKTOP / 'scripts/xray/entry.mjs', 'package', '--target', KEY, *(['--dir'] if KEY == 'win32-x64' else []), '--publish', 'never',
+    config.write_text(json.dumps({'extends': str(DESKTOP / ('packaging/windows/x64.json' if KEY == 'win32-x64' else 'electron-builder.yml')),
+        'electronDist': str(ELECTRON_MODULE / 'dist'), 'electronVersion': '33.4.11'}), encoding='utf-8')
+    built = run('build-product', [NODE, DESKTOP / 'scripts/xray/entry.mjs', 'package', '--target', KEY, '--publish', 'never',
                                  '--output', OUTPUT, '--config', config], 1200)
     need(built, 'Controlled product build failed')
     candidate, files, stage, resources = locate_product()

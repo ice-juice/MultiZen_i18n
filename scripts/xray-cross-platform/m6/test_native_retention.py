@@ -1,6 +1,8 @@
 """Byte-selection tests; tiny fixtures do not establish native product acceptance."""
 import hashlib
 import importlib.util
+import copy
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -29,14 +31,51 @@ class RetentionTests(unittest.TestCase):
         candidate = {'sourceCommit': 'a' * 64, 'platformKey': target, 'executable': executable.relative_to(self.root).as_posix()}
         return base, candidate
 
+    def windows_package(self):
+        base, candidate = self.package('win32-x64')
+        path = self.file(base + '/MultiZen-0.4.7-windows-x64-setup.exe')
+        config = self.file('scripts/xray-cross-platform/m4/.runtime/task/builder.json', json.dumps({
+            'extends': str(self.root / 'apps/desktop/packaging/windows/x64.json')}).encode())
+        candidate['nsisInstaller'] = {'path': path.relative_to(self.root).as_posix(), 'sha256': M.digest(path),
+            'bytes': path.stat().st_size, 'config': config.relative_to(self.root).as_posix(),
+            'configSha256': M.digest(config), 'publish': 'never'}
+        installation = {'producer': {'mode': 'normal-package-existing-installer', 'installer': candidate['nsisInstaller']['path'],
+            'installerSha256': M.digest(path), 'configSha256': M.digest(config), 'publish': 'never'},
+            'installed': {'installerSha256': M.digest(path)}}
+        return path, config, candidate, installation
+
     def test_exact_installed_nsis_is_selected_and_mutation_refused(self):
-        path = self.file('apps/desktop/release/installation/tested.exe')
-        installation = {'producer': {'installer': path.relative_to(self.root).as_posix()}, 'installed': {'installerSha256': M.digest(path)}}
-        candidate = {'sourceCommit': 'a' * 64, 'platformKey': 'win32-x64'}
+        path, _, candidate, installation = self.windows_package()
         self.assertEqual(M.choose_artifacts(self.root, 'win32-x64', self.context, candidate, installation), {'nsis': path})
         path.write_bytes(b'changed')
         with self.assertRaisesRegex(ValueError, 'INSTALLED_NSIS_BYTES_CHANGED'):
             M.choose_artifacts(self.root, 'win32-x64', self.context, candidate, installation)
+
+    def test_repackaged_or_another_nsis_cannot_replace_the_accepted_normal_output(self):
+        path, _, candidate, installation = self.windows_package()
+        for changed in ('mode', 'installer'):
+            bad = copy.deepcopy(installation)
+            bad['producer'][changed] = 'legacy-repackage' if changed == 'mode' else 'another.exe'
+            with self.assertRaisesRegex(ValueError, 'ORIGINAL_NORMAL_NSIS_REQUIRED'):
+                M.choose_artifacts(self.root, 'win32-x64', self.context, candidate, bad)
+        self.file(path.parent.relative_to(self.root) / 'another.exe')
+        with self.assertRaisesRegex(ValueError, 'ONE_SAME_JOB_NORMAL_NSIS_REQUIRED'):
+            M.choose_artifacts(self.root, 'win32-x64', self.context, candidate, installation)
+
+    def test_null_provider_or_changed_build_configuration_is_rejected(self):
+        _, config, candidate, installation = self.windows_package()
+        config.write_text(json.dumps({'extends': str(self.root / 'apps/desktop/packaging/windows/x64.json'), 'publish': None}))
+        candidate['nsisInstaller']['configSha256'] = installation['producer']['configSha256'] = M.digest(config)
+        with self.assertRaisesRegex(ValueError, 'NORMAL_NSIS_CONFIGURATION_CHANGED'):
+            M.choose_artifacts(self.root, 'win32-x64', self.context, candidate, installation)
+
+    def test_normal_installer_cannot_claim_a_publishing_build(self):
+        _, _, candidate, installation = self.windows_package()
+        for owner in (candidate['nsisInstaller'], installation['producer']):
+            owner['publish'] = 'always'
+            with self.assertRaisesRegex(ValueError, 'NSIS_PUBLISH_MODE_CHANGED'):
+                M.choose_artifacts(self.root, 'win32-x64', self.context, candidate, installation)
+            owner['publish'] = 'never'
 
     def test_two_mac_archives_and_single_linux_image_use_accepted_hashes(self):
         for target in ('darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64'):

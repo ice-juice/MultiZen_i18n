@@ -26,6 +26,8 @@ BUDGET_SPEC = importlib.util.spec_from_file_location('m5_session_time_envelopes'
 BUDGET = importlib.util.module_from_spec(BUDGET_SPEC); BUDGET_SPEC.loader.exec_module(BUDGET)
 M6_SPEC = importlib.util.spec_from_file_location('m6_same_session_extension', ROOT / 'scripts/xray-cross-platform/m6/compatibility/linux/roundtrip-ci.py')
 M6 = importlib.util.module_from_spec(M6_SPEC); M6_SPEC.loader.exec_module(M6)
+D_SPEC = importlib.util.spec_from_file_location('m6_disabled_session_extension', ROOT / 'scripts/xray-cross-platform/m6/compatibility/disabled-linux/ci.py')
+D = importlib.util.module_from_spec(D_SPEC); D_SPEC.loader.exec_module(D)
 
 
 def need(value, code):
@@ -37,8 +39,15 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def session_budget(mode, environment=None):
+    environment = os.environ if environment is None else environment
+    if D.enabled(environment):
+        need(environment.get('XRAY_M6_LINUX_ROUNDTRIP') == '1' and mode == 'dual-browser', 'M6_D_REQUIRES_ABAB_AND_DUAL_BROWSER')
+    return D.session_budget(M6.session_budget(BUDGET.limits(mode), environment), environment)
+
+
 def session_environment(parent, directory):
-    allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'XRAY_M5_APPIMAGE_MODE', 'XRAY_M6_LINUX_ROUNDTRIP',
+    allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TMPDIR', 'XRAY_M5_APPIMAGE_MODE', 'XRAY_M6_LINUX_ROUNDTRIP', 'XRAY_M6_LINUX_DISABLED',
                'GITHUB_ACTIONS', 'GITHUB_WORKSPACE', 'GITHUB_SHA', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT',
                'GITHUB_SERVER_URL', 'GITHUB_JOB', 'GITHUB_REPOSITORY', 'RUNNER_TEMP', 'RUNNER_OS', 'RUNNER_ARCH', 'RUNNER_ENVIRONMENT', 'PRODUCT_PHASE', 'PRODUCT_PLATFORM', 'PRODUCT_MACHINE',
                'YARN_ENABLE_SCRIPTS', 'YARN_ENABLE_GLOBAL_CACHE', 'PYTHONDONTWRITEBYTECODE']
@@ -81,7 +90,7 @@ def main(argv=None):
     parser.add_argument('--appimage-mode', choices=('smoke', 'dual-browser'), default=BUDGET.mode(os.environ))
     parser.add_argument('--in-session', type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    budget = M6.session_budget(BUDGET.limits(args.appimage_mode))
+    budget = session_budget(args.appimage_mode)
     if args.timeout is None: args.timeout = budget['sessionSeconds']
     # A pipe carries the optional scoped GitHub engine token through desktop
     # launchers without exposing it in their environment, argv or keyring logs.

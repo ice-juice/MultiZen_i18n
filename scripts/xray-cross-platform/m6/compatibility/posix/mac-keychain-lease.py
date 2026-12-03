@@ -20,8 +20,11 @@ import sys
 import time
 
 HERE = Path(__file__).resolve().parent
+_identity_spec = importlib.util.spec_from_file_location('mac_python_identity', HERE / 'mac-python-identity.py')
+PYTHON_IDENTITY = importlib.util.module_from_spec(_identity_spec); _identity_spec.loader.exec_module(PYTHON_IDENTITY)
 SCENARIO = 'm6-macos-preprovisioned-private-keychain-v1'
 RESTORE_LOCK_WAIT_SECONDS = 10
+PYTHON_BARRIER_SECONDS = 5
 
 
 def demand(value, code):
@@ -117,37 +120,86 @@ class Lease:
         self.env = {k: v for k, v in os.environ.items() if not any(x in k.upper() for x in ('TOKEN', 'SECRET', 'PASSWORD')) and
                     not k.startswith(('GIT_', 'NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'MULTIZEN_XRAY_PREPARED_DIRECTORY'))}
         self.env['M6_KEYCHAIN_FIXTURE_CONFIG'] = str(self.config_path)
+        self.verify_python_binding()
+        demand(os.path.realpath(sys.executable) == self.config['pythonExecutable'], 'LEASE_PYTHON_LAUNCHER_CHANGED')
+        self.python_actor = self.helper_call('process', argument=os.getpid())
+        self.require_python_actor(self.python_actor, 'LEASE_PYTHON_IDENTITY', pid=os.getpid(), parent=os.getppid())
 
-    def helper_call(self, operation, secret=None, argument=None):
+    def verify_python_binding(self):
+        return PYTHON_IDENTITY.verify_binding(self.config['pythonIdentity'], self.config['pythonExecutable'],
+                                              self.config['helperSha256'], self.config['uid'])
+
+    def require_python_actor(self, actor, code, pid, parent, group=None):
+        PYTHON_IDENTITY.actor_identity(actor)
+        demand(actor['pid'] == pid and actor['ppid'] == parent and actor['uid'] == self.config['uid'], code)
+        demand(actor['executable'] == self.config['pythonIdentity']['runtime']['path'], code + '_EXECUTABLE')
+        if group is not None:
+            demand(actor['pgid'] == group, code + '_PRIVATE_GROUP')
+        return actor
+
+    def python_barrier(self, pid, code):
+        """Only the proven entry -> actual-image transition, within one deadline."""
+        deadline = time.monotonic() + PYTHON_BARRIER_SECONDS
+        actual = self.verify_python_binding()
+        first = None
+        runtime_seen = False
+        while True:
+            remaining = deadline - time.monotonic()
+            demand(remaining > 0, code + '_DEADLINE_UNKNOWN')
+            actor = self.helper_call('process', argument=pid, process_timeout=min(2, remaining))
+            demand(time.monotonic() < deadline, code + '_DEADLINE_UNKNOWN')
+            PYTHON_IDENTITY.actor_identity(actor)
+            demand(actor['pid'] == pid and actor['ppid'] == os.getpid() and actor['uid'] == self.config['uid'] and actor['pgid'] == pid, code + '_IDENTITY')
+            identity = tuple(actor[key] for key in ('pid', 'start', 'uid', 'ppid', 'pgid'))
+            if first is None:
+                first = identity
+            demand(identity == first, code + '_IDENTITY_CHANGED')
+            if actor['executable'] == actual:
+                if runtime_seen:
+                    self.verify_python_binding()
+                    demand(time.monotonic() < deadline, code + '_DEADLINE_UNKNOWN')
+                    return actor
+                runtime_seen = True
+            else:
+                demand(not runtime_seen and actor['executable'] == self.config['pythonExecutable'], code + '_EXECUTABLE')
+            time.sleep(min(0.02, max(0, deadline - time.monotonic())))
+
+    def helper_call(self, operation, secret=None, argument=None, process_timeout=None):
         demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
         demand(read(self.config_path) == self.config and plistlib.loads((self.run / 'config.plist').read_bytes()) == self.config, 'CONFIG_CHANGED')
         if self.tracking is not None and operation != 'process':
+            self.verify_python_binding()
             journal = self.tracking
-            journal['nativeHelperLaunchPending'] = operation
+            journal['nativeHelperLaunchPending'] = {'operation': operation, 'phase': 'before-spawn'}
             durable(self.journal_path, journal)
             child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-child.py'),
                                       str(self.config_path), operation], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, env=self.env, start_new_session=True)
-            actor = self.helper_call('process', argument=child.pid)
-            demand(actor['status'] == 'running' and actor['ppid'] == os.getpid(), 'NATIVE_HELPER_BARRIER_IDENTITY')
-            demand(actor['executable'] == self.config['pythonExecutable'], 'NATIVE_HELPER_BARRIER_EXECUTABLE')
-            actor['allowedExecutables'] = [self.config['pythonExecutable'], '/usr/bin/security' if operation == 'settings' else str(self.helper)]
-            demand(actor['pgid'] == child.pid, 'HELPER_PRIVATE_GROUP_REQUIRED')
-            journal.setdefault('ownedGroups', []).append(child.pid)
-            journal['actors'][str(actor['pid']) + ':' + actor['start']] = actor
-            journal['nativeHelperLaunchPending'] = None
-            durable(self.journal_path, journal)
             try:
+                journal['nativeHelperLaunchPending'].update(pid=child.pid, phase='spawned-awaiting-registration')
+                durable(self.journal_path, journal)
+                actor = self.python_barrier(child.pid, 'NATIVE_HELPER_BARRIER')
+                actor['allowedExecutables'] = [self.config['pythonIdentity']['runtime']['path'], '/usr/bin/security' if operation == 'settings' else str(self.helper)]
+                journal.setdefault('ownedGroups', []).append(child.pid)
+                journal['actors'][str(actor['pid']) + ':' + actor['start']] = actor
+                journal['nativeHelperLaunchPending'] = None
+                durable(self.journal_path, journal)
                 stdout, stderr = child.communicate(b'1' + (secret or b''), timeout=20)
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.communicate(timeout=5)
                 raise RuntimeError('NATIVE_HELPER_TIMEOUT_' + operation)
+            finally:
+                # EOF never authorizes the fixed exec. Pending remains durable
+                # on failed registration; no invented actor/cleanup success.
+                if child.stdin is not None and not child.stdin.closed:
+                    child.stdin.close()
             code = child.returncode
         else:
             args = ['/usr/bin/security', 'show-keychain-info', self.config['keychainPath']] if operation == 'settings' else [str(self.helper), operation, str(argument or self.run / 'config.plist')]
             value = subprocess.run(args,
-                                   input=secret, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env, timeout=20)
+                                   input=secret, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env,
+                                   timeout=process_timeout if operation == 'process' and process_timeout is not None else 20)
             stdout, stderr, code = value.stdout, value.stderr, value.returncode
         demand(len(stdout) < 1024 * 1024 and len(stderr) < 32768, 'HELPER_OUTPUT_LIMIT')
         # Error labels contain only operation/status, never raw stderr or item data.
@@ -332,6 +384,7 @@ class Lease:
             timeout = 1000
         else:
             raise RuntimeError('WORKER_REFUSED')
+        self.verify_python_binding()
         journal['workerLaunchPending'] = {'name': name, 'role': role, 'sequence': sequence, 'phase': 'before-spawn'}
         durable(self.journal_path, journal)
         child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-child.py'),
@@ -341,12 +394,9 @@ class Lease:
         try:
             journal['workerLaunchPending'].update({'pid': child.pid, 'phase': 'spawned-awaiting-registration'})
             durable(self.journal_path, journal)
-            actor = self.helper_call('process', argument=child.pid)
-            demand(actor['status'] == 'running' and actor['ppid'] == os.getpid(), 'WORKER_IDENTITY_MISSING')
-            demand(actor['uid'] == self.config['uid'] and actor['executable'] == self.config['pythonExecutable'], 'WORKER_BARRIER_EXECUTABLE_CHANGED')
-            demand(actor['pgid'] == child.pid, 'WORKER_PRIVATE_GROUP_REQUIRED')
+            actor = self.python_barrier(child.pid, 'WORKER_BARRIER')
             actor['finalExecutable'] = os.path.realpath(self.config['nodeExecutable'])
-            actor['allowedExecutables'] = [self.config['pythonExecutable'], actor['finalExecutable']]
+            actor['allowedExecutables'] = [self.config['pythonIdentity']['runtime']['path'], actor['finalExecutable']]
             actor['execTransitionComplete'] = False
             journal.setdefault('ownedGroups', []).append(child.pid)
             journal['actors'][str(actor['pid']) + ':' + actor['start']] = actor
@@ -390,11 +440,14 @@ class Lease:
 def guardian(config_path):
     lease = Lease(config_path)
     original_owner = read(lease.journal_path)['owner']
-    durable(lease.run / 'guardian-ready.json', lease.helper_call('process', argument=os.getpid()))
+    durable(lease.run / 'guardian-ready.json', lease.python_actor)
     while True:
         if (lease.run / 'done.json').exists():
-            result = lease.restore()
-            durable(lease.run / 'guardian.json', {'status': 'PASS_INDEPENDENT_RESTORE_OBSERVATION', 'cleanup': result})
+            try:
+                result = lease.restore()
+                durable(lease.run / 'guardian.json', {'status': 'PASS_INDEPENDENT_RESTORE_OBSERVATION', 'cleanup': result})
+            except Exception as error:
+                durable(lease.run / 'guardian.json', {'status': 'FAIL_CLEANUP_UNKNOWN', 'error': str(error)[:160]})
             return
         if not lease.same_actor(original_owner):
             try:
@@ -422,7 +475,7 @@ def execute(config_path, mode):
     demand(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1 and info.st_mode & 0o077 == 0, 'ACCOUNT_LEASE_FILE')
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     report = {'schemaVersion': 1, 'scenario': SCENARIO, 'mode': mode, 'status': 'RUNNING', **lease.config['context'],
-              'preprovisionedBeforeBusiness': True, 'applicationFirstSystemItemCreateCovered': False,
+              'preprovisionedBeforeBusiness': False, 'nativeFixtureExecuted': False, 'applicationFirstSystemItemCreateCovered': False,
               'existingLoginItemUpgradeCovered': False, 'developerIdNoPromptCovered': False,
               'nativeGate': {'status': 'NOT_EXECUTED', 'probes': []}, 'business': [], 'cleanupErrors': [],
               'policyUnchangedWhileSealed': False, 'sourceSha256': lease.config['sourceSha256']}
@@ -434,11 +487,12 @@ def execute(config_path, mode):
     demand(original['dynamic'] == [], 'DYNAMIC_PRECEDENCE_NOT_SUPPORTED')
     durable(lease.run / 'original.json', original)
     private_plist(lease.run / 'original.plist', original)
-    journal = {'owner': lease.helper_call('process', argument=os.getpid()), 'original': original, 'allowedStates': [state_paths(original)],
+    journal = {'owner': lease.python_actor, 'original': original, 'allowedStates': [state_paths(original)],
                'completed': [], 'actors': {}, 'intent': None, 'deadline': time.monotonic() + 3300}
     durable(lease.journal_path, journal)
     # Inherited flock FD keeps the account lease held if the owner is killed.
-    guard = subprocess.Popen([sys.executable, '-B', str(HERE / 'mac-keychain-lease.py'), 'guardian', str(lease.config_path)],
+    lease.verify_python_binding()
+    guard = subprocess.Popen([lease.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-lease.py'), 'guardian', str(lease.config_path)],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True, pass_fds=(lock,), env=lease.env)
     def interrupted(_signum, _frame):
@@ -452,6 +506,7 @@ def execute(config_path, mode):
             demand(guard.poll() is None, 'GUARDIAN_START_FAILED')
             time.sleep(0.05)
         journal['guardian'] = read(lease.run / 'guardian-ready.json')
+        lease.require_python_actor(journal['guardian'], 'GUARDIAN_PYTHON_IDENTITY', pid=guard.pid, parent=os.getpid(), group=guard.pid)
         demand(lease.same_actor(journal['guardian']), 'GUARDIAN_NOT_ARMED')
         durable(lease.journal_path, journal)
         lease.tracking = journal
@@ -475,11 +530,8 @@ def execute(config_path, mode):
         journal['partitionLaunchPending'] = True
         durable(lease.journal_path, journal)
         def register_partition(pid):
-            actor = lease.helper_call('process', argument=pid)
-            demand(actor['status'] == 'running' and actor['ppid'] == os.getpid(), 'PARTITION_CHILD_IDENTITY')
-            demand(actor['executable'] == lease.config['pythonExecutable'], 'PARTITION_BARRIER_EXECUTABLE')
-            actor['allowedExecutables'] = [lease.config['pythonExecutable'], '/usr/bin/security']
-            demand(actor['pgid'] == pid, 'PARTITION_PRIVATE_GROUP_REQUIRED')
+            actor = lease.python_barrier(pid, 'PARTITION_BARRIER')
+            actor['allowedExecutables'] = [lease.config['pythonIdentity']['runtime']['path'], '/usr/bin/security']
             journal.setdefault('ownedGroups', []).append(pid)
             journal['actors'][str(pid) + ':' + actor['start']] = actor
             journal['partitionLaunchPending'] = None
@@ -497,6 +549,7 @@ def execute(config_path, mode):
         durable(lease.run / 'sealed-ready.json', {'status': 'SEALED', 'scenario': SCENARIO,
                 'configSha256': lease.config['configSha256ForHooks'], 'sealedSha256': hashlib.sha256((lease.run / 'sealed.json').read_bytes()).hexdigest(),
                 'owner': journal['owner'], 'guardian': journal['guardian']})
+        report['preprovisionedBeforeBusiness'] = True
         for index, role in enumerate(('A', 'B', 'D')):
             report['nativeGate']['probes'].append(lease.worker('probe', journal, role, index))
             durable(report_path, report)
@@ -527,8 +580,8 @@ def execute(config_path, mode):
         try:
             guard.wait(timeout=15)
             independent = read(lease.run / 'guardian.json')
-            demand(independent['status'] == 'PASS_INDEPENDENT_RESTORE_OBSERVATION', 'GUARDIAN_RESTORE_NOT_CONFIRMED')
             report['guardianEvidence'] = independent
+            demand(independent['status'] == 'PASS_INDEPENDENT_RESTORE_OBSERVATION', 'GUARDIAN_RESTORE_NOT_CONFIRMED')
             report.setdefault('cleanup', {})['guardianObservedCompletion'] = True
         except Exception as error:
             report['cleanupErrors'].append(str(error)[:200])

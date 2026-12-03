@@ -28,7 +28,8 @@ class ControllerFailures(unittest.TestCase):
             mount=Mock();mount.run_after_unpacked.side_effect=lambda _runner:result('mounted',mounted)
             hook=Mock();hook.run_in_session.side_effect=lambda _runner:result('roundtrip',roundtrip)
             with self.subTest(codes=(unpacked,mounted,roundtrip)),patch.object(entry,'shared',return_value=runner),\
-                 patch.object(entry,'appimage_stage',return_value=mount),patch.object(entry,'load',return_value=hook):
+                 patch.object(entry,'appimage_stage',return_value=mount),patch.object(entry,'load',return_value=hook),\
+                 patch.dict(entry.os.environ,{'XRAY_M6_LINUX_DISABLED':'0'}):
                 self.assertEqual(entry.main(['validate']),expected);self.assertEqual(calls,wanted)
 
     def test_budget_is_explicit_and_additive_without_changing_old_limits(self):

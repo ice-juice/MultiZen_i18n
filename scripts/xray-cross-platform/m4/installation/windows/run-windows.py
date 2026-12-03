@@ -4,7 +4,9 @@ Importing this module performs no installation, process launch or registry acces
 The local test suite exercises pure logic and temporary files only.
 """
 import argparse
+from datetime import datetime, timezone
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -18,6 +20,8 @@ import time
 import uuid
 
 BASE = Path(__file__).resolve().parent
+_crash_spec = importlib.util.spec_from_file_location('owned_nsis_crash_diagnostics', BASE / 'crash-diagnostics.py')
+CRASH = importlib.util.module_from_spec(_crash_spec); _crash_spec.loader.exec_module(CRASH)
 ROOT = BASE.parents[4]
 DESKTOP = ROOT / 'apps/desktop'
 APP_GUID = str(uuid.uuid5(uuid.UUID('50e065bc-3134-11e6-9bab-38c9862bdaf3'), 'com.multizen.desktop'))
@@ -31,6 +35,7 @@ HASH_PATHS = {
     'coreSha256': 'resources/xray/xray.exe',
     'hostSha256': 'resources/xray/XrayHost.exe',
     'packagedSqliteSha256': 'resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+    'updaterConfigSha256': 'resources/app-update.yml',
 }
 SMOKE_NAMES = {'exact packaged schema2 resources verified',
                'actual application encrypted storage and local preflight pass',
@@ -300,6 +305,21 @@ def clean_environment(env):
     return {k: v for k, v in env.items() if k.casefold() not in removed}
 
 
+def crash_diagnostic(application, process, output):
+    """Optional bounded evidence. Caller must still fail on the original exit."""
+    try:
+        check_context(os.environ, sys.platform, platform.machine(), ROOT, True)
+        output = no_links(output, missing=True)
+        need(output.is_relative_to(ROOT / 'scripts/xray-cross-platform') and not output.exists(), 'NEW_OWNED_DIAGNOSTIC_REQUIRED')
+        report = CRASH.collect(application, process)
+        report.update(sourceCommit=os.environ['GITHUB_SHA'], runId=os.environ['GITHUB_RUN_ID'],
+                      runAttempt=os.environ['GITHUB_RUN_ATTEMPT'], installerSha256=digest(application))
+        write(output, report)
+        return {'path': output.relative_to(ROOT).as_posix(), 'sha256': digest(output), 'status': report['status']}
+    except Exception as error:
+        return {'status': 'UNAVAILABLE', 'errorType': type(error).__name__}
+
+
 def run_owned(application, command_line, cwd, log, timeout, env):
     """Create suspended -> assign private kill-on-close Job -> resume.
 
@@ -367,6 +387,7 @@ def run_owned(application, command_line, cwd, log, timeout, env):
             startup.hStdInput, startup.hStdOutput, startup.hStdError = in_handle, out_handle, out_handle
             os.set_handle_inheritable(out_handle, True); os.set_handle_inheritable(in_handle, True)
             try:
+                started_utc = datetime.now(timezone.utc).isoformat()
                 checked(kernel.CreateProcessW(str(application), c.create_unicode_buffer(command_line), None, None, True,
                                                0x4 | 0x400 | 0x08000000, environment, str(cwd), c.byref(startup), c.byref(info)), 'CREATE_OWNED_PROCESS_FAILED')
             finally:
@@ -396,6 +417,7 @@ def run_owned(application, command_line, cwd, log, timeout, env):
             checked(kernel.GetExitCodeProcess(info.hProcess, c.byref(code)), 'OWNED_PROCESS_EXIT_UNOBSERVABLE')
             finished = True
             return {'pid': info.dwProcessId, 'exitCode': code.value, 'timedOut': terminated,
+                    'startedUtc': started_utc, 'finishedUtc': datetime.now(timezone.utc).isoformat(),
                     'cleanupConfirmed': accounting.ActiveProcesses == 0, 'containedProcesses': accounting.TotalProcesses,
                     'ownership': 'Created suspended; assigned to private kill-on-close Windows Job before resume',
                     'elapsedMs': round((time.monotonic() - start) * 1000)}
@@ -420,12 +442,16 @@ def run_owned(application, command_line, cwd, log, timeout, env):
             if info.hProcess: kernel.CloseHandle(info.hProcess)
 
 
-def builder_config(output):
-    return {'extends': str(DESKTOP / 'packaging/windows/x64.json'), 'appId': 'com.multizen.desktop', 'productName': 'MultiZen',
-            'directories': {'output': str(output)}, 'publish': None,
-            'nsis': {'guid': APP_GUID, 'oneClick': False, 'perMachine': False, 'allowToChangeInstallationDirectory': True,
-                     'runAfterFinish': False, 'deleteAppDataOnUninstall': False},
-            'win': {'target': [{'target': 'nsis', 'arch': ['x64']}], 'artifactName': 'MultiZen-windows-x64-task-setup.${ext}'}}
+def validate_normal_installer(source, artifact, version, root=ROOT):
+    desktop = Path(root) / 'apps/desktop'
+    installer = owned_path(artifact['path'], desktop / 'release', root=root)
+    need(installer.parent == source.parent and installer.name == 'MultiZen-' + version + '-windows-x64-setup.exe', 'NORMAL_NSIS_LAYOUT_REQUIRED')
+    need(installer.stat().st_size == artifact['bytes'] and digest(installer) == artifact['sha256'] and artifact['publish'] == 'never', 'NORMAL_NSIS_BYTES_CHANGED')
+    config_path = owned_path(artifact['config'], root, root=root)
+    need(digest(config_path) == artifact['configSha256'], 'NORMAL_NSIS_CONFIG_CHANGED')
+    config = read(config_path)
+    need('publish' not in config and Path(config['extends']) == desktop / 'packaging/windows/x64.json', 'INHERITED_NORMAL_PACKAGE_PROVIDER_REQUIRED')
+    return installer, config_path
 
 
 class Verifier:
@@ -457,9 +483,11 @@ class Verifier:
         # '${productName} ${version}'. Do not change installer behavior to fit
         # the assertion, and do not accept a merely matching name prefix.
         self.expected_display_name = metadata['productName'] + ' ' + metadata['version']
+        self.expected_version = metadata['version']
+        self.installer, self.normal_config = validate_normal_installer(self.source, self.candidate['nsisInstaller'], metadata['version'])
         need(not (ROOT / 'build/installer.nsi').exists(), 'UNAUDITED_CUSTOM_NSIS_SCRIPT_REFUSED')
         self.frozen_sources = {path.relative_to(ROOT).as_posix(): digest(no_links(path)) for path in [
-            Path(__file__), BASE / 'smoke-system-path.mjs', DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs',
+            Path(__file__), BASE / 'smoke-system-path.mjs', BASE / 'updater-config.mjs', BASE / 'crash-diagnostics.py', BASE / 'crash-events.ps1', DESKTOP / 'scripts/xray/tests/product-package-smoke.mjs',
             ROOT / 'scripts/xray-cross-platform/m4/product/support.mjs', DESKTOP / 'scripts/xray/entry.mjs',
             DESKTOP / 'packaging/windows/x64.json', DESKTOP / 'packaging/windows/x64.nsh', DESKTOP / 'electron-builder.yml',
             DESKTOP / 'node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js',
@@ -501,6 +529,8 @@ class Verifier:
         self.commands.append({'name': name, 'executable': str(executable), 'arguments': list(map(str, arguments)),
                               **({'nativeCommandLine': line} if raw is not None else {}),
                               'log': log.relative_to(ROOT).as_posix(), **result})
+        if name == 'install-nsis' and result['exitCode'] != 0:
+            self.commands[-1]['crashDiagnostic'] = crash_diagnostic(executable, result, self.output.parent / 'install-nsis-crash.json')
         need(result['exitCode'] == 0 and not result['timedOut'] and result['cleanupConfirmed'], 'OWNED_COMMAND_FAILED_' + name)
         return result
 
@@ -515,22 +545,15 @@ class Verifier:
     def run(self):
         try:
             self.absence_check()
-            producer = self.task / 'producer'; producer.mkdir()
-            payload = producer / 'prepackaged'
-            shutil.copytree(self.source, payload, copy_function=shutil.copy2)
-            need(inventory(payload) == self.original, 'PRODUCER_COPY_MISMATCH')
-            artifacts = producer / 'artifacts'
-            config = producer / 'builder.json'; write(config, builder_config(artifacts))
-            self.command('build-nsis', self.node, [DESKTOP / 'scripts/xray/entry.mjs', 'repackage', '--target', 'win32-x64',
-                         '--prepackaged', payload, '--config', config, '--publish', 'never'], 1200)
-            produced = inventory(payload)
-            additions = compare_payload(self.original, produced, {'resources/elevate.exe'})
-            check_hashes(payload, self.candidate)
-            installer = no_links(artifacts / 'MultiZen-windows-x64-task-setup.exe')
-            need(installer.is_file(), 'GENUINE_NSIS_OUTPUT_MISSING')
-            need({p.name for p in artifacts.glob('*.exe')} == {installer.name}, 'AMBIGUOUS_NSIS_ARTIFACTS')
+            payload = self.source; produced = inventory(payload); additions = []
+            installer = no_links(self.installer); config = self.normal_config
+            need(produced == self.original, 'NORMAL_PACKAGE_BYTES_CHANGED')
+            self.report['updaterConfiguration'] = json.loads(subprocess.check_output([str(self.node), str(BASE / 'updater-config.mjs'),
+                str(payload / 'resources/app-update.yml')], env=clean_environment(os.environ), timeout=30, text=True))
+            need(self.report['updaterConfiguration']['sha256'] == self.candidate['updaterConfigSha256'], 'NORMAL_UPDATER_BYTES_CHANGED')
             frozen_installer = digest(installer)
-            self.report['producer'] = {'publish': 'never', 'candidateSha256': self.candidate_sha, 'sourceCommit': self.candidate['sourceCommit'],
+            need(frozen_installer == self.candidate['nsisInstaller']['sha256'], 'NORMAL_NSIS_CHANGED_BEFORE_INSTALL')
+            self.report['producer'] = {'mode': 'normal-package-existing-installer', 'publish': 'never', 'candidateSha256': self.candidate_sha, 'sourceCommit': self.candidate['sourceCommit'],
                 'configSha256': digest(config), 'installerSha256': frozen_installer, 'installer': installer.relative_to(ROOT).as_posix(),
                 'prepackagedInventorySha256': inventory_hash(produced), 'builderAddedFiles': additions,
                 'builder': '25.1.8', 'sourceCandidateUnmodified': inventory(self.source) == self.original}
@@ -543,6 +566,7 @@ class Verifier:
                          raw=nsis_command(installer, self.installed))
             after = registry_snapshot()
             record_installed_registry(self.report, after, self.installed, self.expected_display_name)
+            need(all(row['values'].get('DisplayVersion') == self.expected_version for row in after if row['exists'] and row['key'] == UNINSTALL_KEY), 'INSTALLED_SEMVER_MISMATCH')
             installed_inventory = inventory(self.installed)
             extra = compare_payload(produced, installed_inventory, {'Uninstall MultiZen.exe', 'uninstallerIcon.ico'})
             need(any(row['path'] == 'Uninstall MultiZen.exe' for row in extra), 'NSIS_UNINSTALLER_MISSING')

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {requireMatchingConfigurations} from '../../../m4/installation/windows/updater-config.mjs';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
@@ -38,7 +39,8 @@ export async function inspectCurrentMac(input,stage,{sourceDesktop}={}) {
     sourceManifestSha256:manifest.sourceManifestSha256,upstreamCoreSha256:manifest.core.upstreamSha256,signingMode:manifest.signing.mode,
     bundleInventorySha256:inventoryHash(files),nativeMachOFiles:files.filter(row=>row.architectures?.length).length}};
 }
-export function validateMacPreparation({source,basePackage,disabledPackage,entry,packaging,native,guard,embeddedRuntime,signed,originalB}) {
+export function validateMacPreparation({source,basePackage,disabledPackage,entry,packaging,native,guard,embeddedRuntime,signed,originalB,updater}) {
+  requireMatchingConfigurations(updater);
   assert.equal(source.kind,'M6_DECLARED_MAC_DISABLED_SOURCE');assert.equal(source.status,'PASS_DECLARED_MAC_DISABLED_SOURCE');assert.ok(MAC_TARGETS.includes(source.target));
   assert.equal(source.soleParent,source.baseCommit);assert.notEqual(source.disabledCommit,source.baseCommit);assert.notEqual(source.disabledTree,source.baseTree);
   assert.equal(source.policy.path,POLICY_PATH);assert.deepEqual(source.policy.disabledPlatforms,[source.target]);assert.notEqual(source.policy.beforeSha256,source.policy.afterSha256);

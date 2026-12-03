@@ -108,7 +108,7 @@ export async function main(mode) {
   const ctx=await nativeContext();if(mode==='record')return recordEnvironment(ctx);if(mode==='gate')return gate(ctx);if(mode==='collect')return collect(ctx);
   await frozenEnvironment(ctx);
   if(mode==='test')return runCommand(ctx,'pure-tests',process.execPath,['--test',...TESTS.map(name=>join(here,name))],180000);
-  if(mode==='prepare')return runCommand(ctx,'prepare-mac-disabled',process.execPath,[join(here,'prepare-macos.mjs')],25*60*1000);
+  if(mode==='prepare')return runCommand(ctx,'prepare-mac-disabled',process.execPath,[join(here,'prepare-macos.mjs')],35*60*1000);
   if(mode==='run')return runCommand(ctx,'run-mac-disabled',process.execPath,[join(here,'run-macos.mjs')],15*60*1000);
   throw new Error('Expected record, test, prepare, run, gate or collect');
 }

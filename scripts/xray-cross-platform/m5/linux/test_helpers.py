@@ -75,14 +75,28 @@ class HelperGuards(unittest.TestCase):
     def test_session_preserves_home_and_replaces_only_private_xdg_paths(self):
         parent = {'HOME': '/original/home', 'CODEX_HOME': '/original/codex', 'PATH': '/usr/bin',
                   'DBUS_SESSION_BUS_ADDRESS': 'user-session', 'DISPLAY': ':0', 'XAUTHORITY': '/user/auth',
+                  'XRAY_M6_LINUX_ROUNDTRIP': '1', 'XRAY_M6_LINUX_DISABLED': '1', 'XRAY_M5_APPIMAGE_MODE': 'dual-browser',
                   'API_KEY': 'do-not-inherit', 'HTTP_PROXY': 'http://private', 'XDG_DATA_HOME': '/user/data'}
         result = desktop.session_environment(parent, self.root)
         self.assertEqual(result['HOME'], parent['HOME'])
         self.assertEqual(parent['XDG_DATA_HOME'], '/user/data')
+        for name in ('XRAY_M6_LINUX_ROUNDTRIP', 'XRAY_M6_LINUX_DISABLED', 'XRAY_M5_APPIMAGE_MODE'):
+            self.assertEqual(result[name], parent[name])
         for name in ('CODEX_HOME', 'DBUS_SESSION_BUS_ADDRESS', 'DISPLAY', 'XAUTHORITY', 'API_KEY', 'HTTP_PROXY'):
             self.assertNotIn(name, result)
         for name, suffix in [('XDG_DATA_HOME', 'data'), ('XDG_CONFIG_HOME', 'config'), ('XDG_CACHE_HOME', 'cache'), ('XDG_RUNTIME_DIR', 'runtime')]:
             self.assertEqual(result[name], str(self.root / suffix))
+
+    def test_disabled_session_budget_is_additive_and_requires_dual_abab(self):
+        previous = desktop.session_budget('dual-browser', {'XRAY_M6_LINUX_ROUNDTRIP': '1'})
+        combined = desktop.session_budget('dual-browser', {'XRAY_M6_LINUX_ROUNDTRIP': '1', 'XRAY_M6_LINUX_DISABLED': '1'})
+        self.assertEqual(combined, {**previous, 'sessionSeconds': previous['sessionSeconds'] + 1000,
+                                   'sessionMaxSeconds': previous['sessionMaxSeconds'] + 1000,
+                                   'jobMinutes': previous['jobMinutes'] + 17, 'm6DisabledSeconds': 1000})
+        self.assertEqual(desktop.session_budget('smoke', {'XRAY_M6_LINUX_DISABLED': '0'}), desktop.BUDGET.limits('smoke'))
+        for mode, flag in [('smoke', '1'), ('dual-browser', '0')]:
+            with self.subTest(mode=mode, abab=flag), self.assertRaisesRegex(RuntimeError, 'REQUIRES_ABAB_AND_DUAL_BROWSER'):
+                desktop.session_budget(mode, {'XRAY_M6_LINUX_ROUNDTRIP': flag, 'XRAY_M6_LINUX_DISABLED': '1'})
 
     def test_unverified_apply_never_calls_privileged_subprocess(self):
         output = self.root / 'refused.json'

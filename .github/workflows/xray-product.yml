@@ -7,6 +7,7 @@ on:
       - '.github/workflows/xray-product.yml'
       - 'scripts/xray-cross-platform/m4/**'
       - 'scripts/xray-cross-platform/m6/compatibility/**'
+      - 'scripts/xray-cross-platform/m6/installer-compatibility/**'
       - 'scripts/xray-cross-platform/m5/linux/test_shared_runner.py'
       - 'scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py'
       - 'scripts/xray-cross-platform/m0/asset-lock.json'
@@ -48,12 +49,12 @@ jobs:
   product:
     name: PRODUCT ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    # Windows: existing 45 + D preparation 25 + B/D/B 15 minutes.
+    # Windows adds 65 minutes for the NSIS cycle, 15 for its wrapper/gates, and 10 for normal D packaging.
     # Mac: existing 90 + four-stage roundtrip 25 minutes.
     # Each target adds 20 minutes for bounded receipt/API/retention work.
     # Mac adds 25+15 minutes for independent D preparation/runtime and 10 minutes for its admission/gates.
     # The separate preprovisioned Keychain gate adds up to 55 minutes on Mac.
-    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 105 || 240 }}
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 195 || 250 }}
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +101,10 @@ jobs:
       - name: Freeze Windows M6 verification sources before dependency installation
         if: ${{ matrix.platform == 'win32-x64' }}
         run: node scripts/xray-cross-platform/m6/compatibility/roundtrip-ci.mjs record
+      - name: Freeze native Windows installer compatibility sources
+        id: m6_windows_installer_record
+        if: ${{ matrix.platform == 'win32-x64' }}
+        run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs record
       - name: Compile and inspect the native Keychain fixture without changing Keychain state
         id: keychain_sdk_probe
         if: ${{ startsWith(matrix.platform, 'darwin-') }}
@@ -116,6 +121,11 @@ jobs:
           retention-days: 14
       - name: Install locked build tools without changing native ABIs
         run: corepack yarn install --immutable --mode=skip-build
+      - name: Check original packaged updater configuration boundaries
+        run: node --test scripts/xray-cross-platform/m4/installation/windows/updater-config.test.mjs
+      - name: Check owned Windows installer transitions
+        if: ${{ matrix.platform == 'win32-x64' }}
+        run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs test
       - name: Regress build isolation and product verification boundaries
         run: |
           mkdir -p apps/desktop/release
@@ -149,6 +159,7 @@ jobs:
           path: |
             scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/**/*.json
             scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/**/*.log
+            scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/package/app-update.yml
             scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/product/*.png
             scripts/xray-cross-platform/evidence/m4/product-ci/${{ matrix.platform }}/shared/*.png
           if-no-files-found: error
@@ -200,6 +211,7 @@ jobs:
         if: ${{ matrix.platform == 'win32-x64' && success() && steps.m4_product.outcome == 'success' }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs run
       - name: Verify Windows disabled-policy runtime gate
+        id: m6_windows_disabled_gate
         if: ${{ matrix.platform == 'win32-x64' && !cancelled() }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs gate
       - name: Select bounded Windows disabled-policy evidence
@@ -218,6 +230,33 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+
+      - name: Prepare genuine A NSIS and freeze the exact accepted B installer
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m6_windows_disabled_gate.outcome == 'success' }}
+        timeout-minutes: 25
+        run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs prepare
+      - name: Install and run A B A B with one account and encrypted userData
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m6_windows_disabled_gate.outcome == 'success' }}
+        timeout-minutes: 47
+        run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs run
+      - name: Require native installer cycle and exact restored B before retention
+        id: m6_windows_installer_gate
+        if: ${{ matrix.platform == 'win32-x64' && success() && steps.m6_windows_disabled_gate.outcome == 'success' }}
+        timeout-minutes: 6
+        run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs gate
+      - name: Collect bounded Windows installer compatibility evidence
+        id: m6_windows_installer_collect
+        if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_record.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs collect
+      - name: Upload original Windows installer compatibility reports
+        if: ${{ !cancelled() && matrix.platform == 'win32-x64' && steps.m6_windows_installer_collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-installer-roundtrip-win32-x64-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/installer-compatibility/.runtime/upload/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
 
       # Native Mac A preparation is separate from Windows A/B/A acceptance.
       - name: Record same-job Mac A preparation after complete M4 acceptance
@@ -373,7 +412,7 @@ jobs:
           --output scripts/xray-cross-platform/evidence/m6/actions-context/${{ matrix.platform }}
       - name: Retain exact tested distribution bytes and produce scoped receipt
         id: native_receipt
-        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' && (matrix.platform != 'win32-x64' || steps.m6_windows_installer_gate.outcome == 'success') }}
         continue-on-error: true
         timeout-minutes: 12
         run: >-

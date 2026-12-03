@@ -15,6 +15,7 @@ class RunnerEnvironmentTests(unittest.TestCase):
         self.token = 'fixture-ci-token-never-real'
         self.environment = patch.dict(os.environ, {
             'XRAY_ENGINE_GITHUB_TOKEN': self.token,
+            'GH_TOKEN': 'fixture-publish-token', 'GITHUB_TOKEN': 'fixture-job-token', 'NODE_AUTH_TOKEN': 'fixture-registry-token',
             'GITHUB_ACTIONS': 'true',
             'GITHUB_SERVER_URL': 'https://github.com',
         })
@@ -30,7 +31,7 @@ class RunnerEnvironmentTests(unittest.TestCase):
         self.assertNotIn('XRAY_ENGINE_GITHUB_TOKEN', os.environ)
         for name in ('engine-auth-scope', 'build-product', 'product-smoke', 'electron-xray-component', 'product', 'shared'):
             self.assertTrue(self.run_phase(name, [sys.executable, '-c',
-                'import os; assert "XRAY_ENGINE_GITHUB_TOKEN" not in os.environ']))
+                'import os; assert not ({"xray_engine_github_token", "gh_token", "github_token", "node_auth_token"} & {key.casefold() for key in os.environ})']))
 
     def test_only_engine_child_receives_token_and_output_is_redacted(self):
         self.assertTrue(self.run_phase('prepare-fresh-engines', [sys.executable, '-c',

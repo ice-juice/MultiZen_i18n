@@ -5,10 +5,10 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 
 BASE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('tested_release_producer', BASE / 'produce.py')
@@ -92,24 +92,25 @@ class RealNativeArtifacts(unittest.TestCase):
             for target, reports, roundtrip, has_roundtrip in cases:
                 with self.subTest(target=target):
                     output = Path(temporary) / target
+                    originals = {path: P.A.digest(path) for folder in [REAL_EVIDENCE / reports / target,
+                        *([REAL_EVIDENCE / roundtrip / target] if roundtrip else [])] for path in folder.rglob('*.json')}
                     value = P.Producer(REAL_REPOSITORY, REAL_EVIDENCE / reports / target, output, target,
                         roundtrip=REAL_EVIDENCE / roundtrip / target if roundtrip else None).execute()
                     self.assertEqual(value['status'], 'INCOMPLETE_NATIVE_RELEASE_RECEIPT')
                     self.assertEqual(value['artifacts'], [])
                     self.assertFalse(value['publicationAuthorized'])
                     self.assertEqual(value['minimumMacOS']['target'], '13')
-                    for name in ('product', 'installation', 'runtime'): self.assertEqual(value['requirements'][name]['status'], 'PASS', value['blockers'])
-                    self.assertEqual(value['requirements']['data-roundtrip']['status'], 'PASS' if has_roundtrip else 'INCOMPLETE')
-                    self.assertEqual(value['requirements']['platform-disabled']['status'], 'INCOMPLETE')
                     self.assertIn('native-job-provenance', [row['stage'] for row in value['blockers']])
-                    self.assertNotIn('producer', [row['stage'] for row in value['blockers']])
-                    native = value['requirements']['runtime']['rawReport']
-                    original = REAL_EVIDENCE / reports / target / P.layout(target)['runtime']
-                    self.assertEqual((output / native['path']).read_bytes(), original.read_bytes())
-                    changed = P.read(output / native['path']); changed['sourceCommit'] = 'f' * 64
-                    (output / native['path']).write_bytes(json.dumps(changed).encode()); native['sha256'] = P.A.digest(output / native['path'])
-                    with self.assertRaisesRegex(ValueError, 'RAW_NATIVE_RUN_MISMATCH'):
-                        P.A.validate_requirement(output, 'runtime', value['requirements']['runtime'], value, P.A.CONTRACT['targets'][target], value['testedArtifactSha256'])
+                    # Historical PASS reports prove their original scope only.
+                    # They lack the newly mandatory raw updater/manual evidence;
+                    # do not invent a modern PASS or rewrite those old reports.
+                    self.assertNotIn('packagedUpdaterValidation', value)
+                    self.assertIn('producer', [row['stage'] for row in value['blockers']])
+                    self.assertEqual({path: P.A.digest(path) for path in originals}, originals)
+                    for source_path, digest in originals.items():
+                        if source_path.parent == REAL_EVIDENCE / reports / target and source_path.name in ('environment.json', 'candidate.json', 'toolchain.json'):
+                            kept = output / 'raw/product' / source_path.name
+                            if kept.exists(): self.assertEqual(P.A.digest(kept), digest)
 
 
 class CollectionBoundaries(unittest.TestCase):
@@ -148,7 +149,7 @@ class CollectionBoundaries(unittest.TestCase):
             receipt = P.A.referenced(output, reference); original = P.read(self.inputs[target] / 'receipt.json')
             for asset, source in zip(receipt['artifacts'], original['artifacts']):
                 self.assertEqual((output / asset['path']).read_bytes(), (self.inputs[target] / source['path']).read_bytes()); count += 1
-            for name in P.A.CONTRACT['requirements']:
+            for name in P.A.requirement_names(target):
                 self.assertEqual((output / receipt['requirements'][name]['rawReport']['path']).read_bytes(),
                     (self.inputs[target] / original['requirements'][name]['rawReport']['path']).read_bytes())
         self.assertEqual(count, 7)
@@ -174,43 +175,98 @@ class CollectionBoundaries(unittest.TestCase):
             self.assertTrue(all(row['reason'] == "'sourceManifest'" for row in result['collectionFailures']))
             self.assertTrue((self.fixture.root / ('missing-source-' + str(count)) / 'aggregate.json').is_file())
 
-    def test_producer_composes_existing_native_reports_and_retains_passed_asset_when_disabled_is_missing(self):
-        target = 'win32-x64'; receipt = self.fixture.target(target); root = self.fixture.root
+    def producer_fixture(self):
+        """Real local Git source objects and the complete reusable native graph."""
+        repository = self.fixture.root / 'producer-repository'; repository.mkdir()
+        def git(*arguments): return P.C.git(repository, *arguments)
+        git('init', '--object-format=sha256')
+        git('config', 'user.name', 'Synthetic native fixture'); git('config', 'user.email', 'fixture@example.invalid')
+        git('config', 'core.autocrlf', 'false')
+        names = {*self.fixture.read(self.fixture.source)['files'], 'package.json'}
+        for name in names:
+            destination = repository / name; destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(BASE.parents[3] / name, destination)
+        (repository / 'package.json').write_bytes(b'{"packageManager":"yarn@4.5.0"}\n')
+        (repository / 'apps/desktop/package.json').write_bytes(b'{"name":"@multizen/desktop","version":"0.4.7"}\n')
+        git('add', '.'); git('commit', '-m', 'Independent synthetic release source')
+        commit = git('rev-parse', 'HEAD').decode().strip()
+        manifest, inputs = P.C.source_manifest(repository, commit)
+        fixture = type(self.fixture)(); fixture.source_override = manifest; fixture.lock_override = inputs['yarn.lock']
+        fixture.setUp(); self.addCleanup(fixture.tearDown)
+        receipt = fixture.target(); root = fixture.root
         reports = root / 'producer-input'; reports.mkdir()
         def retain(reference, name, base=reports):
-            source = P.A.referenced(root, reference, as_json=False); P.stable_copy(source, base / name, reference['sha256'])
-        for key, name in [('environmentEvidence','environment.json'),('candidateEvidence','candidate.json'),('toolchainEvidence','toolchain.json')]: retain(receipt[key], name)
-        environment = P.read(reports/'environment.json'); environment['status']='PASS_NATIVE_IDENTITY'
-        (reports/'environment.json').write_bytes(json.dumps(environment).encode())
-        retain(receipt['requirements']['product']['rawReport'], 'gate.json')
-        runtime = receipt['requirements']['runtime']; retain(runtime['startupReport'], 'product-smoke.json')
-        retain(runtime['matrices']['ordinary'], 'product/product.json'); retain(runtime['matrices']['shared'], 'shared/shared.json')
-        installed = self.fixture.read(receipt['requirements']['installation']['rawReport'])
-        installed.update(checks=[{'passed': True}], sourceAppUnchanged=True,
-            producer={'sourceCandidateUnmodified': True, 'publish':'never', 'installerSha256': receipt['artifacts'][0]['sha256']})
-        installed['installed'].update(receipt['subject'])
-        for name, value in [('windows-installation/evidence.json', installed),
-            ('package/entry-receipt.json', {'status':'PASS_PACKAGE_ENTRY','target':target,'publish':'never'}),
-            ('package/package-receipt.json', {'status':'VERIFIED_PACKAGE_RESOURCES','platformKey':target,'sourceCommit':receipt['candidate']['sourceCommit'],
-                'signingMode':'none','runtime':{'signing':{'mode':'none'}}})]:
-            path = reports / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(json.dumps(value).encode())
-        roundtrip = root / 'rt-input'; disabled = root / 'd-input'
-        for key, folder, raw_name in [('data-roundtrip',roundtrip,'roundtrip.json'),('platform-disabled',disabled,'runtime.json')]:
-            proof=receipt['requirements'][key]; retain(proof['rawReport'], raw_name, folder); retain(proof['gateReport'], 'gate.json', folder)
-            if key=='platform-disabled': retain(proof['preparationReport'], 'preparation.json', folder)
-        manifest = self.fixture.read(self.fixture.source); manifest['gitObjectFormat']='sha256'
-        manifest['files'].update({'scripts/xray-cross-platform/m6/release/' + name: P.A.digest(BASE/name)
-                                 for name in ('produce.py','canonical.py','aggregate.py','contract.json')})
-        inputs = {'package.json':b'{"packageManager":"yarn@4.5.0"}', 'apps/desktop/package.json':json.dumps({'version':receipt['candidate']['version']}).encode(), 'yarn.lock':b'canonical fixture lock'}
-        for with_disabled in (True, False):
-            with patch.object(P.C, 'source_manifest', return_value=(manifest, inputs)):
-                result=P.Producer(root,reports,root/('produced-' + str(with_disabled)),target,
-                    {'nsis':root/receipt['artifacts'][0]['path']},root/receipt['runEvidence']['path'],root/receipt['jobEvidence']['path'],
-                    roundtrip,disabled if with_disabled else None).execute()
-            self.assertEqual(len(result['artifacts']),1,result['blockers'])
-            self.assertEqual(result['artifacts'][0]['sha256'],receipt['artifacts'][0]['sha256'])
-            self.assertEqual(result['requirements']['runtime']['status'],'PASS',result['blockers'])
-            self.assertEqual(result['status'],'PASS_NATIVE_RELEASE_RECEIPT' if with_disabled else 'INCOMPLETE_NATIVE_RELEASE_RECEIPT',result['blockers'])
+            source = P.A.referenced(root, reference, as_json=False)
+            P.stable_copy(source, base / name, reference['sha256'])
+        for key, name in [('environmentEvidence','environment.json'), ('candidateEvidence','candidate.json'), ('toolchainEvidence','toolchain.json')]:
+            retain(receipt[key], name)
+        runtime = receipt['requirements']['runtime']
+        for reference, name in [(receipt['requirements']['product']['rawReport'], 'gate.json'), (runtime['startupReport'], 'product-smoke.json'),
+            (runtime['matrices']['ordinary'], 'product/product.json'), (runtime['matrices']['shared'], 'shared/shared.json'),
+            (receipt['requirements']['installation']['rawReport'], 'windows-installation/evidence.json'),
+            (receipt['packagedUpdater']['packageEntryReport'], 'package/entry-receipt.json'),
+            (receipt['distributionTrust']['packageEvidence'], 'package/package-receipt.json'),
+            (receipt['packagedUpdater']['configurationFile'], 'package/app-update.yml'),
+            (receipt['packagedUpdater']['inspectionReport'], 'package/updater-config.json')]:
+            retain(reference, name)
+        roundtrip, disabled, installer = (root / name for name in ('rt-input', 'd-input', 'installer-input'))
+        for key, folder, raw_name in [('data-roundtrip',roundtrip,'roundtrip.json'), ('platform-disabled',disabled,'runtime.json')]:
+            proof = receipt['requirements'][key]
+            retain(proof['rawReport'], raw_name, folder); retain(proof['gateReport'], 'gate.json', folder)
+            if key == 'platform-disabled': retain(proof['preparationReport'], 'preparation.json', folder)
+        proof = receipt['requirements']['installer-semver']
+        for field, name in {'gateReport':'gate.json', 'rawReport':'runtime.json', 'preparationReport':'preparation.json',
+            'environmentReport':'environment.json', 'finalSessionReport':'final-session.json', 'admissionReport':'admission.json',
+            'baselineBuildReport':'a-source-build.json'}.items(): retain(proof[field], name, installer)
+        for role, name in [('A','a-input.json'), ('B','b-immutable-input.json')]: retain(proof['inputs'][role], name, installer)
+        for role, name in [('A','a-source'), ('B','b-source'), ('oldBefore','old-a-before'), ('oldAfter','old-a-after')]:
+            retain(proof['inventories'][role], name + '-inventory.json', installer)
+        for stage, reference in proof['ciphertextReports'].items(): retain(reference, stage + '-ciphertext.json', installer)
+        retain(proof['originalBaselineBuildReport'], 'scripts/xray-cross-platform/m6/compatibility/evidence/windows-baseline/baseline-build.json', repository)
+        candidate = fixture.read(receipt['candidateEvidence'])
+        retain(proof['builderConfigurationFile'], candidate['nsisInstaller']['config'], repository)
+        return fixture, repository, reports, roundtrip, disabled, installer, receipt
+
+    def test_producer_revalidates_full_manual_cycle_before_retaining_exact_normal_nsis(self):
+        fixture, repository, reports, roundtrip, disabled, installer, receipt = self.producer_fixture()
+        output = fixture.root / 'produced-complete'
+        result = P.Producer(repository, reports, output, 'win32-x64',
+            {'nsis': fixture.root / receipt['artifacts'][0]['path']}, fixture.root / receipt['runEvidence']['path'],
+            fixture.root / receipt['jobEvidence']['path'], roundtrip, disabled, installer_roundtrip=installer).execute()
+        self.assertEqual(result['status'], 'PASS_NATIVE_RELEASE_RECEIPT', result['blockers'])
+        self.assertEqual(len(result['artifacts']), 1)
+        self.assertEqual((output / result['artifacts'][0]['path']).read_bytes(), (fixture.root / receipt['artifacts'][0]['path']).read_bytes())
+        self.assertTrue(all(result['requirements'][name]['status'] == 'PASS' for name in P.A.requirement_names('win32-x64')))
+        self.assertEqual(result['requirements']['installer-semver']['preRetentionValidation']['status'], 'PASS_WINDOWS_MANUAL_NSIS_RAW_EVIDENCE')
+        self.assertFalse(result['packagedUpdaterValidation']['automaticUpdateValidationComplete'])
+
+    def test_missing_updater_or_unrestored_manual_installer_never_copies_the_nsis(self):
+        fixture, repository, reports, roundtrip, disabled, installer, receipt = self.producer_fixture()
+        artifact = fixture.root / receipt['artifacts'][0]['path']; original_sha = P.A.digest(artifact)
+        for mode in ('updater-missing', 'installer-missing', 'ciphertext-missing', 'B-not-restored', 'disabled-missing'):
+            with self.subTest(mode=mode):
+                copied_reports, copied_installer = fixture.root / (mode + '-reports'), fixture.root / (mode + '-installer')
+                shutil.copytree(reports, copied_reports); shutil.copytree(installer, copied_installer)
+                if mode == 'updater-missing': (copied_reports / 'package/app-update.yml').unlink()
+                if mode == 'ciphertext-missing': (copied_installer / 'B-restored-ciphertext.json').unlink()
+                if mode == 'B-not-restored':
+                    raw = P.read(copied_installer / 'runtime.json'); raw['installationFinal']['originalBRestored'] = False
+                    (copied_installer / 'runtime.json').write_bytes(json.dumps(raw).encode())
+                    gate = P.read(copied_installer / 'gate.json'); checksum = P.A.digest(copied_installer / 'runtime.json')
+                    gate['runtimeSha256'] = checksum; gate['runtime']['sha256'] = checksum
+                    (copied_installer / 'gate.json').write_bytes(json.dumps(gate).encode())
+                output = fixture.root / ('produced-' + mode)
+                result = P.Producer(repository, copied_reports, output, 'win32-x64', {'nsis': artifact},
+                    fixture.root / receipt['runEvidence']['path'], fixture.root / receipt['jobEvidence']['path'],
+                    roundtrip, disabled if mode != 'disabled-missing' else None,
+                    installer_roundtrip=copied_installer if mode != 'installer-missing' else None).execute()
+                self.assertEqual(result['status'], 'INCOMPLETE_NATIVE_RELEASE_RECEIPT')
+                self.assertEqual(result['artifacts'], [], result['blockers'])
+                self.assertFalse(list(output.rglob('*.exe')))
+                self.assertEqual(P.A.digest(artifact), original_sha)
+                if mode != 'updater-missing':
+                    self.assertIn('installer-before-retention', [row['stage'] for row in result['blockers']])
+                if mode == 'B-not-restored': self.assertIn('INDEPENDENT_FINAL_INSTALLED_B_CHECK_REQUIRED', json.dumps(result['blockers']))
 
 
 if __name__ == '__main__':

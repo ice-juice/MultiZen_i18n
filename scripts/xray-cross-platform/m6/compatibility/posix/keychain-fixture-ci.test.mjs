@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, relative, resolve } from 'node:path';
 import { recoverFixture, recoveryLayout, SOURCES, RECOVERY_TIMEOUT_MS, fixedRecoveryInvocation,
-  inspectInstalledCopies,verifyM4InstalledCopies,verifyM6BPackageEquivalence,admissionStage,freezeFixtureEntry,requireUnchangedEarlySources } from './keychain-fixture-ci.mjs';
+  inspectInstalledCopies,verifyM4InstalledCopies,verifyM6BPackageEquivalence,admissionStage,freezeFixtureEntry,requireUnchangedEarlySources,
+  validatePythonBinding,discoverPythonIdentity } from './keychain-fixture-ci.mjs';
 import { digest } from './mac-keychain-compile.mjs';
 import { stable } from './keychain-fixture-contract.mjs';
 
@@ -12,19 +13,25 @@ function harness() {
   const run=join(layout.runParent,'123e4567-e89b-42d3-a456-426614174000'),files=new Map(),dirs=new Set([layout.root,layout.outputDir,layout.runParent,run]);
   const paths={environment:join(layout.outputDir,'environment.json'),recovery:join(layout.outputDir,'recovery.json'),fixture:join(layout.outputDir,'fixture.json'),
     config:join(run,'config.json'),journal:join(run,'journal.json'),cleanup:join(run,'cleanup.json'),original:join(run,'original.json'),
-    helper:join(run,'mac-keychain-fixture'),keychain:join(run,'private.keychain-db'),python:join(layout.root,'native-python'),node:join(layout.root,'native-node')};
+    helper:join(run,'mac-keychain-fixture'),keychain:join(run,'private.keychain-db'),python:join(layout.root,'native-python'),pythonRuntime:join(layout.root,'native-python-actual-image'),node:join(layout.root,'native-node')};
   const put=(path,value)=>files.set(path,Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value))),get=path=>JSON.parse(files.get(path));
   const sources={};for(const name of SOURCES){const path=join(layout.here,name),portable=relative(layout.root,path).split('\\').join('/');put(path,Buffer.from('bound-source:'+name));sources[portable]=digest(files.get(path));}
-  put(paths.helper,Buffer.from('exact native helper'));put(paths.python,Buffer.from('python'));put(paths.node,Buffer.from('node'));
+  put(paths.helper,Buffer.from('exact native helper'));put(paths.python,Buffer.from('python'));put(paths.pythonRuntime,Buffer.from('actual Python image'));put(paths.node,Buffer.from('node'));
+  const launcher={path:paths.python,sha256:digest(files.get(paths.python))},runtime={path:paths.pythonRuntime,sha256:digest(files.get(paths.pythonRuntime))};
+  const proof=pid=>{const actor={status:'running',pid,ppid:900,pgid:900,uid:501,start:String(pid*10),executable:paths.pythonRuntime};
+    return {schemaVersion:1,kind:'M6_NATIVE_PYTHON_IDENTITY_PROBE',status:'PASS_NATIVE_PYTHON_IDENTITY_PROBE',launcher,runtime,observations:[actor,{...actor}],
+      helperSha256:digest(files.get(paths.helper)),probeSha256:sources[relative(layout.root,join(layout.here,'mac-python-identity.py')).split('\\').join('/')],
+      platform:'darwin',machine:'x86_64',expectedLauncher:pid===700?null:paths.python,keychainAccessed:false};};
+  const pythonIdentity={schemaVersion:1,kind:'M6_PYTHON_LAUNCHER_RUNTIME_BINDING',launcher,runtime,probes:[proof(700),proof(701)]};
   const body={schemaVersion:1,context,runDirectory:run,projectRoot:layout.root,keychainPath:paths.keychain,output:paths.fixture,
-    uid:501,nodeExecutable:paths.node,pythonExecutable:paths.python,sourceSha256:sources,helperSha256:digest(files.get(paths.helper))};
+    uid:501,nodeExecutable:paths.node,pythonExecutable:paths.python,pythonIdentity,sourceSha256:sources,helperSha256:digest(files.get(paths.helper))};
   const config={...body,configSha256ForHooks:digest(stable(body))};put(paths.config,config);
   const environment={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',status:'PASS_NATIVE_IDENTITY',...context,
-    runDirectory:run,sourceSha256:sources,configSha256:config.configSha256ForHooks,
+    runDirectory:run,sourceSha256:sources,configSha256:config.configSha256ForHooks,pythonIdentity,
     helper:{binary:paths.helper,binarySha256:config.helperSha256,sourceSha256:sources[relative(layout.root,join(layout.here,'mac-keychain-fixture.c')).split('\\').join('/')]}};
   put(paths.environment,environment);
   const original={userDefault:{path:'/login.keychain-db'},effectiveDefault:{path:'/login.keychain-db'},user:[{path:'/login.keychain-db'}],effective:[{path:'/login.keychain-db'}],common:[],system:[],dynamic:[]};
-  const owner={pid:500,start:'1000',uid:501,executable:paths.python},guardian={pid:550,start:'1500',uid:501,executable:paths.python},actor={pid:600,start:'2000',uid:501,executable:paths.node};
+  const owner={pid:500,start:'1000',uid:501,executable:paths.pythonRuntime},guardian={pid:550,start:'1500',uid:501,executable:paths.pythonRuntime},actor={pid:600,start:'2000',uid:501,executable:paths.node};
   put(paths.original,original);put(paths.journal,{owner,guardian,original,actors:{'600:2000':actor},ownedGroups:[600]});
   const cleanup={restoreVerified:true,privateKeychainDeletionVerified:true,allOwnedActorsStopped:true,restoredConfiguration:original};
   put(paths.fixture,{status:'FAIL',originalFailure:'must remain unchanged'});put(paths.keychain,Buffer.from('inert private file'));
@@ -109,6 +116,42 @@ test('source checks and the fixed recovery command share the absolute 300 second
   const timedOut=harness(),run=timedOut.io.execute;
   timedOut.io.execute=async(command,args,options)=>{if(command===timedOut.paths.python){assert.ok(options.timeout<=RECOVERY_TIMEOUT_MS);throw Error('COMMAND_TIMEOUT');}return run(command,args,options);};
   await assert.rejects(recoverFixture(timedOut.context,timedOut.io),/COMMAND_TIMEOUT/);assert.equal(timedOut.get(timedOut.paths.recovery).status,'FAIL_CLEANUP_UNKNOWN');
+});
+
+test('read-only Python discovery repeats the exact launcher and binds a distinct observed runtime image',async()=>{
+  const h=harness(),calls=[],helper=h.environment.helper;
+  const binding=await discoverPythonIdentity('configured-python',helper,h.context,{...h.io,pid:()=>900,
+    execute:async(command,args,options)=>{calls.push({command,args,options});return {code:0,stdout:JSON.stringify(h.config.pythonIdentity.probes[calls.length-1])};}});
+  assert.notEqual(binding.launcher.path,binding.runtime.path);assert.deepEqual(binding,h.config.pythonIdentity);
+  assert.equal(calls.length,2);assert.equal(calls[0].command,'configured-python');assert.equal(calls[1].command,h.paths.python);
+  assert.deepEqual(calls[0].args,['-B',join(h.layout.here,'mac-python-identity.py'),helper.binary,helper.binarySha256]);
+  assert.deepEqual(calls[1].args,[...calls[0].args,h.paths.python]);assert.ok(calls.every(row=>row.options.timeout===15000&&row.options.max===65536));
+  assert.ok(binding.probes.every(row=>row.keychainAccessed===false));
+});
+test('unobserved Python prefix aliases, changed PID/start/UID/helper/source and a missing exact relaunch are rejected',()=>{
+  const h=harness(),proof=h.config.pythonIdentity,expected={uid:501,parentPid:900,helperSha256:h.config.helperSha256,
+    probeSha256:proof.probes[0].probeSha256,arch:'x64'};
+  for(const mutate of [x=>x.probes[1].observations[1].start='999',x=>x.probes[0].observations[0].uid=502,
+    x=>x.probes[0].observations[0].executable+='/python',x=>x.probes[1].helperSha256='0'.repeat(64),
+    x=>x.probes[0].probeSha256='0'.repeat(64),x=>x.probes[1].expectedLauncher=null,
+    x=>x.probes[1].runtime={...x.runtime,sha256:'0'.repeat(64)},x=>x.probes[1]=structuredClone(x.probes[0])]) {
+    const bad=structuredClone(proof);mutate(bad);assert.throws(()=>validatePythonBinding(bad,expected));
+  }
+});
+test('both Python images and actual owner/guardian paths are mandatory before recovery',async()=>{
+  for(const mutate of [h=>h.put(h.paths.python,Buffer.from('replaced entry')),h=>h.put(h.paths.pythonRuntime,Buffer.from('replaced runtime')),
+    h=>{const j=h.get(h.paths.journal);j.owner.executable=h.paths.python;h.put(h.paths.journal,j);},
+    h=>{const j=h.get(h.paths.journal);j.guardian.executable=h.paths.pythonRuntime+'-other';h.put(h.paths.journal,j);},
+    h=>{const e=h.get(h.paths.environment);delete e.pythonIdentity;h.put(h.paths.environment,e);}]) {
+    const h=harness(),old=h.files.get(h.paths.fixture);mutate(h);await assert.rejects(recoverFixture(h.context,h.io));
+    assert.equal(h.pythonCalls(),0);assert.equal(h.get(h.paths.recovery).status,'FAIL_CLEANUP_UNKNOWN');assert.deepEqual(h.files.get(h.paths.fixture),old);
+  }
+});
+test('changing the runtime image during recovery prevents a false restored PASS',async()=>{
+  const h=harness(),execute=h.io.execute;
+  h.io.execute=async(command,...args)=>{const result=await execute(command,...args);if(command===h.paths.python)h.put(h.paths.pythonRuntime,Buffer.from('changed during recovery'));return result;};
+  await assert.rejects(recoverFixture(h.context,h.io),/RECOVERY_PYTHON_IMAGE_CHANGED_DURING_RECOVERY/);
+  assert.equal(h.get(h.paths.recovery).status,'FAIL_CLEANUP_UNKNOWN');assert.equal(h.get(h.paths.fixture).status,'FAIL');
 });
 
 function inventoryProof() {

@@ -128,7 +128,7 @@ export async function main(mode) {
   const ctx=await context();await mkdir(evidenceRoot,{recursive:true});await noLinks(evidenceRoot);
   if(mode==='gate')return gate(ctx);if(mode==='collect')return collect(ctx);await frozen(ctx);
   if(mode==='test')return command('pure-tests','--test',[join(base,'source-variant.test.mjs'),join(base,'runtime-contract.test.mjs'),join(base,'ciphertext-source.test.mjs'),join(base,'ci.test.mjs')],180000);
-  if(mode==='prepare')return command('prepare-disabled',join(base,'prepare-windows.mjs'),['--output',preparation],25*60*1000);
+  if(mode==='prepare')return command('prepare-disabled',join(base,'prepare-windows.mjs'),['--output',preparation],35*60*1000);
   if(mode==='run')return command('run-disabled-roundtrip',join(base,'run-windows.mjs'),['--preparation',preparation,'--candidate',candidate,'--output',runtime],15*60*1000);
   throw new Error('Expected test, prepare, run, gate or collect');
 }

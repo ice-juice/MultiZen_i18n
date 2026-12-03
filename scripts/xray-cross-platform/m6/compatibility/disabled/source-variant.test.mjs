@@ -80,7 +80,9 @@ function contractFixture() {
   const source={kind:'M6_DECLARED_DISABLED_SOURCE',status:'PASS_DECLARED_DISABLED_SOURCE',target:TARGET,baseCommit:'b',disabledCommit:'d',soleParent:'b',
     baseTree:'bt',disabledTree:'dt',policy:{path:POLICY_PATH,disabledPlatforms:[TARGET],beforeSha256:'before',afterSha256:'after'}};
   const basePackage={manifestSchemaVersion:2,manifestSourceCommit:'b',version:'0.4.6',productName:'MultiZen',coreSha256:'core',runtimeVersion:'26.11.9',entryProtocol:'socks5',hostProtocolVersion:1,mainSha256:'b-main'};
-  return {source,basePackage,disabledPackage:{...basePackage,manifestSourceCommit:'d',mainSha256:'d-main',hostSha256:'independently-compiled',packagedSqliteSha256:'sqlite'},
+  const configuration={status:'PASS_PACKAGED_UPDATER_CONFIGURATION',sha256:'a'.repeat(64),bytes:100,automaticUpdateExecuted:false,
+    configuration:{provider:'github',owner:'ice-juice',repo:'MultiZen_i18n',updaterCacheDirName:'@multizendesktop-updater'}};
+  return {source,basePackage,updater:{B:configuration,D:structuredClone(configuration)},disabledPackage:{...basePackage,manifestSourceCommit:'d',mainSha256:'d-main',hostSha256:'independently-compiled',packagedSqliteSha256:'sqlite'},
     identity:{appId:'com.multizen.desktop',productName:'MultiZen',version:'0.4.6',configUnchanged:true,hostSourceBlobUnchanged:true,coreManifestBlobUnchanged:true},
     entry:{status:'PASS_PACKAGE_ENTRY',target:TARGET,publish:'never',nativeRebuild:'native-rebuild.json',workspaceNativeGuard:'workspace-native-guard.json',isolatedApp:'stage/app',workspaceNativeFilesCompared:0},
     packaging:{status:'VERIFIED_PACKAGE_RESOURCES',platformKey:TARGET,sourceCommit:'d',runtime:{sourceCommit:'d'}},
@@ -96,6 +98,7 @@ test('D cannot impersonate pristine B or use damaged assets, fake versions, ungu
   const changes=[v=>v.disabledPackage.manifestSourceCommit='b',v=>v.packaging.sourceCommit='b',v=>v.disabledPackage.coreSha256='damaged',
     v=>v.disabledPackage.version='999.0.0',v=>v.identity.appId='different',v=>v.guard.changed.push('native'),v=>v.entry.publish='always',
     v=>v.native.nativeFiles=[],v=>v.privateSourceVerified=false,v=>v.source.policy.disabledPlatforms=['darwin-arm64'],
-    v=>v.native.nativeFiles[0].sha256='replaced',v=>v.native.projectRootPath='outside',v=>v.guard.afterCount=1];
+    v=>v.native.nativeFiles[0].sha256='replaced',v=>v.native.projectRootPath='outside',v=>v.guard.afterCount=1,
+    v=>delete v.updater,v=>v.updater.D.sha256='b'.repeat(64)];
   for(const change of changes){const value=contractFixture();change(value);assert.throws(()=>validatePreparation(value));}
 });

@@ -55,15 +55,28 @@ def exact_file(root, relative):
 def choose_artifacts(root, target, context, candidate, installation):
     if candidate['sourceCommit'] != context['sourceCommit'] or candidate['platformKey'] != target:
         raise ValueError('CANDIDATE_IDENTITY_MISMATCH')
-    if target == 'win32-x64':
-        path = exact_file(root, installation['producer']['installer'])
-        if digest(path) != installation['installed']['installerSha256']:
-            raise ValueError('INSTALLED_NSIS_BYTES_CHANGED')
-        return {'nsis': path}
     package_root = root / f"apps/desktop/release/xray-product-ci/product-ci-{context['runId']}-{context['runAttempt']}/{target}"
     executable = exact_file(root, candidate['executable'])
     if not executable.is_relative_to(package_root) or package_root.resolve(strict=True) != package_root:
         raise ValueError('SAME_JOB_NORMAL_PACKAGE_REQUIRED')
+    if target == 'win32-x64':
+        original, produced = candidate['nsisInstaller'], installation['producer']
+        if produced['mode'] != 'normal-package-existing-installer' or original['path'] != produced['installer']:
+            raise ValueError('ORIGINAL_NORMAL_NSIS_REQUIRED')
+        if original['publish'] != 'never' or produced['publish'] != 'never':
+            raise ValueError('NSIS_PUBLISH_MODE_CHANGED')
+        path = exact_file(root, original['path'])
+        if path.parent != package_root or len(list(package_root.glob('*.exe'))) != 1:
+            raise ValueError('ONE_SAME_JOB_NORMAL_NSIS_REQUIRED')
+        if (digest(path) != installation['installed']['installerSha256'] or digest(path) != original['sha256']
+                or digest(path) != produced['installerSha256'] or path.stat().st_size != original['bytes']):
+            raise ValueError('INSTALLED_NSIS_BYTES_CHANGED')
+        config_file = exact_file(root, original['config'])
+        config = read(config_file)
+        if (digest(config_file) != original['configSha256'] or digest(config_file) != produced['configSha256']
+                or 'publish' in config or Path(config['extends']) != root / 'apps/desktop/packaging/windows/x64.json'):
+            raise ValueError('NORMAL_NSIS_CONFIGURATION_CHANGED')
+        return {'nsis': path}
     hashes = {'appimage': installation['artifactSha256']} if target.startswith('linux-') else installation['artifactSha256']
     suffixes = {'appimage': '.AppImage', 'dmg': '.dmg', 'zip': '.zip'}
     selected = {}
@@ -97,13 +110,16 @@ def main(output, environment):
     roundtrip = (reports / 'm6-roundtrip' if target.startswith('linux-') else
                  HERE / ('compatibility/evidence/windows-roundtrip' if target == 'win32-x64' else f'compatibility/posix/evidence/roundtrip/{target}'))
     disabled = (HERE / 'compatibility/disabled/evidence/windows' if target == 'win32-x64'
-                else HERE / f'compatibility/disabled-macos/evidence/{target}' if target.startswith('darwin-') else None)
+                else HERE / f'compatibility/disabled-macos/evidence/{target}' if target.startswith('darwin-') else reports / 'm6-disabled')
+    disabled_preparation = HERE / f'compatibility/disabled-linux/evidence/ci/{target}/preparation.json' if target.startswith('linux-') else None
+    installer_roundtrip = HERE / 'installer-compatibility/evidence/windows' if target == 'win32-x64' else None
     command = [sys.executable, '-B', str(HERE / 'release/produce.py'), '--source-repository', str(ROOT),
                '--reports', str(reports), '--target', target, '--output', str(output)]
     for role, path in artifacts.items():
         command += ['--artifact', role + '=' + str(path)]
     for flag, path in [('--run-record', context_root / 'run.json'), ('--job-record', context_root / 'job.json'),
-                       ('--roundtrip', roundtrip), ('--disabled', disabled)]:
+                       ('--roundtrip', roundtrip), ('--disabled', disabled), ('--disabled-preparation', disabled_preparation),
+                       ('--installer-roundtrip', installer_roundtrip)]:
         if path is not None and path.exists():
             command += [flag, str(path)]
     return subprocess.run(command, check=False, timeout=600, env=dict(environment)).returncode

@@ -47,11 +47,13 @@ def worker_harness():
     instance.journal_path = instance.run / 'journal.json'
     instance.env = {}
     instance.config = {'pythonExecutable': os.path.realpath(sys.executable), 'nodeExecutable': os.path.realpath('node'),
+                       'pythonIdentity': {'runtime': {'path': os.path.realpath('actual-python-image')}},
                        'uid': 501, 'projectRoot': '/owned/project', 'runDirectory': str(instance.run),
                        'roundtripOutput': '/owned/roundtrip.json', 'disabledOutput': '/owned/disabled.json'}
     actor = {'pid': 1234, 'start': '123456789', 'uid': 501, 'ppid': os.getpid(), 'pgid': 1234,
-             'executable': instance.config['pythonExecutable'], 'status': 'running', 'children': []}
+             'executable': instance.config['pythonIdentity']['runtime']['path'], 'status': 'running', 'children': []}
     instance.helper_call = Mock(return_value=copy.deepcopy(actor))
+    instance.verify_python_binding = Mock(return_value=instance.config['pythonIdentity']['runtime']['path'])
     events = []
     child = SimpleNamespace(pid=1234, stdin=BarrierPipe(events))
     return instance, actor, child, events
@@ -164,7 +166,7 @@ class LeaseDecisions(unittest.TestCase):
                 self.assertEqual(events, ['intent', 'intent', 'registered', 'release', 'flush'])
                 self.assertIsNone(persisted['workerLaunchPending'])
                 self.assertEqual(persisted['actors']['1234:123456789'], registered)
-                self.assertEqual(registered['allowedExecutables'], [instance.config['pythonExecutable'], instance.config['nodeExecutable']])
+                self.assertEqual(registered['allowedExecutables'], [instance.config['pythonIdentity']['runtime']['path'], instance.config['nodeExecutable']])
                 self.assertEqual(registered['pgid'], child.pid)
                 self.assertEqual(child.stdin.sent, b'1')
                 self.assertTrue(child.stdin.closed)
@@ -194,7 +196,7 @@ class LeaseDecisions(unittest.TestCase):
 
     def test_root_observer_accepts_only_fixed_python_to_node_exec_transition(self):
         instance, actor, child, events = worker_harness()
-        initial = {**actor, 'allowedExecutables': [instance.config['pythonExecutable'], instance.config['nodeExecutable']],
+        initial = {**actor, 'allowedExecutables': [instance.config['pythonIdentity']['runtime']['path'], instance.config['nodeExecutable']],
                    'finalExecutable': instance.config['nodeExecutable'], 'execTransitionComplete': False}
         node = {**actor, 'executable': instance.config['nodeExecutable']}
         journal = {'actors': {}}
@@ -203,7 +205,7 @@ class LeaseDecisions(unittest.TestCase):
             instance.observe_tree(initial, journal)
             self.assertTrue(initial['execTransitionComplete'])
             self.assertEqual(journal['actors']['1234:123456789']['allowedExecutables'], [instance.config['nodeExecutable']])
-            for changed in ({'executable': instance.config['pythonExecutable']}, {'executable': '/unbound'}, {'pgid': 9876}, {'start': 'reused'}):
+            for changed in ({'executable': instance.config['pythonExecutable']}, {'executable': instance.config['pythonIdentity']['runtime']['path']}, {'executable': '/unbound'}, {'pgid': 9876}, {'start': 'reused'}):
                 instance.helper_call.return_value = {**node, **changed}
                 with self.assertRaisesRegex(RuntimeError, 'OWNED_PROCESS_IDENTITY_CHANGED'):
                     instance.observe_tree(initial, journal)
@@ -257,6 +259,113 @@ class LeaseDecisions(unittest.TestCase):
         with self.assertRaises(OSError):
             lease.acquire_restore_lock(9, 1.0, locking, clock=lambda: now[0])
         self.assertEqual(locking.flock.call_count, 1)
+
+    def test_only_bound_launcher_to_stable_actual_python_image_is_accepted(self):
+        instance, actor, _child, _events = worker_harness()
+        entry = {**actor, 'executable': instance.config['pythonExecutable']}
+        instance.helper_call.side_effect = [entry, actor, actor]
+        with patch.object(lease.time, 'sleep'):
+            result = instance.python_barrier(actor['pid'], 'TEST_BARRIER')
+        self.assertEqual(result['executable'], instance.config['pythonIdentity']['runtime']['path'])
+        self.assertNotEqual(result['executable'], instance.config['pythonExecutable'])
+        self.assertEqual(instance.helper_call.call_count, 3)
+        self.assertTrue(all(call.kwargs['process_timeout'] <= 2 for call in instance.helper_call.call_args_list))
+
+    def test_unknown_reverse_exec_and_changed_identity_do_not_release_a_barrier(self):
+        for change in [{'executable':'/same-prefix/unbound-python'}, {'pid':1235}, {'uid':502}, {'pgid':99}, {'start':'999'}]:
+            instance, actor, _child, _events = worker_harness()
+            instance.helper_call.side_effect=[actor,{**actor,**change}]
+            with patch.object(lease.time,'sleep'), self.assertRaises(RuntimeError):
+                instance.python_barrier(actor['pid'],'TEST_BARRIER')
+        instance, actor, _child, _events = worker_harness()
+        instance.helper_call.side_effect=[actor,{**actor,'executable':instance.config['pythonExecutable']}]
+        with patch.object(lease.time,'sleep'), self.assertRaisesRegex(RuntimeError,'EXECUTABLE'):
+            instance.python_barrier(actor['pid'],'TEST_BARRIER')
+
+    def test_barrier_wait_includes_helper_time_in_one_absolute_deadline(self):
+        instance, actor, _child, _events=worker_harness()
+        with patch.object(lease.time,'monotonic',side_effect=[10,10.1,15.1]), self.assertRaisesRegex(RuntimeError,'DEADLINE_UNKNOWN'):
+            instance.python_barrier(actor['pid'],'TEST_BARRIER')
+        self.assertEqual(instance.helper_call.call_count,1)
+
+    def test_unregistered_native_helper_gets_eof_but_pending_remains_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            instance, _actor, child, events=worker_harness();instance.run=Path(tmp);instance.helper=instance.run/'helper'
+            instance.helper.write_bytes(b'inert');instance.config['helperSha256']=lease.hashlib.sha256(b'inert').hexdigest()
+            instance.config_path=instance.run/'config.json';(instance.run/'config.plist').write_bytes(b'inert plist')
+            instance.tracking={'actors':{}};instance.journal_path=instance.run/'journal.json'
+            child.communicate=Mock();instance.python_barrier=Mock(side_effect=RuntimeError('NATIVE_HELPER_BARRIER_EXECUTABLE'))
+            saved=[]
+            with (patch.object(lease,'read',return_value=instance.config),patch.object(lease.plistlib,'loads',return_value=instance.config),
+                  patch.object(lease,'durable',side_effect=lambda p,v:saved.append(copy.deepcopy(v))),patch.object(lease.subprocess,'Popen',return_value=child)):
+                with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_BARRIER_EXECUTABLE'):
+                    lease.Lease.helper_call(instance,'identities')
+            self.assertTrue(child.stdin.closed);self.assertEqual(child.stdin.sent,b'');child.communicate.assert_not_called()
+            self.assertEqual(saved[-1]['nativeHelperLaunchPending']['pid'],child.pid);self.assertEqual(saved[-1]['actors'],{})
+            with self.assertRaisesRegex(RuntimeError,'UNREGISTERED_NATIVE_IDENTITY_UNKNOWN'):
+                instance.stop_actors(saved[-1],True)
+
+    def test_guardian_done_marker_does_not_hide_unknown_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run=Path(tmp);(run/'done.json').write_text('{}')
+            instance=SimpleNamespace(run=run,journal_path=run/'journal.json',python_actor={'pid':550},
+                restore=Mock(side_effect=RuntimeError('UNREGISTERED_NATIVE_IDENTITY_UNKNOWN')))
+            saved={}
+            with (patch.object(lease,'Lease',return_value=instance),patch.object(lease,'read',return_value={'owner':{'pid':500}}),
+                  patch.object(lease,'durable',side_effect=lambda p,v:saved.__setitem__(Path(p).name,copy.deepcopy(v)))):
+                lease.guardian(run/'config.json')
+            self.assertEqual(saved['guardian.json']['status'],'FAIL_CLEANUP_UNKNOWN')
+            self.assertEqual(saved['guardian.json']['error'],'UNREGISTERED_NATIVE_IDENTITY_UNKNOWN')
+
+    def test_failure_before_identities_never_claims_preprovisioning_or_native_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run=Path(tmp);(run/'guardian-ready.json').write_text('{}');output=run/'fixture.json'
+            actor={'pid':550,'start':'100','uid':501,'executable':'/actual/python'}
+            instance=SimpleNamespace(run=run,config_path=run/'config.json',journal_path=run/'journal.json',env={},
+                config={'context':{},'sourceSha256':{},'output':str(output),'pythonExecutable':'/entry/python'},python_actor=actor,
+                helper_call=Mock(side_effect=[self.original,RuntimeError('NATIVE_HELPER_BARRIER_EXECUTABLE')]),
+                verify_python_binding=Mock(),require_python_actor=Mock(),same_actor=Mock(return_value=True),
+                restore=Mock(side_effect=RuntimeError('UNREGISTERED_NATIVE_IDENTITY_UNKNOWN')),
+                last_observation={'operation':'snapshot','result':self.original},native_failure=None,contract_failure=None,failed_probe=None)
+            guard=SimpleNamespace(pid=550,poll=lambda:None,wait=lambda timeout:None);saved={}
+            def read_mock(path):
+                return actor if Path(path).name=='guardian-ready.json' else {'status':'FAIL_CLEANUP_UNKNOWN','error':'UNREGISTERED_NATIVE_IDENTITY_UNKNOWN'}
+            locking=SimpleNamespace(LOCK_EX=2,LOCK_NB=4,flock=Mock())
+            with (patch.dict(sys.modules,{'fcntl':locking}),patch.dict(os.environ,{'HOME':str(run)}),
+                  patch.object(lease,'Lease',return_value=instance),patch.object(lease,'read',side_effect=read_mock),
+                  patch.object(lease,'durable',side_effect=lambda p,v:saved.__setitem__(Path(p).name,copy.deepcopy(v))),
+                  patch.object(lease,'private_plist'),patch.object(lease.os,'open',return_value=99),patch.object(lease.os,'close'),
+                  patch.object(lease.os,'O_NOFOLLOW',0x20000,create=True),
+                  patch.object(lease.os,'fstat',return_value=SimpleNamespace(st_mode=lease.stat.S_IFREG|0o600,st_uid=501,st_nlink=1)),
+                  patch.object(lease.os,'getuid',return_value=501,create=True),patch.object(lease.signal,'signal'),
+                  patch.object(lease.subprocess,'Popen',return_value=guard)):
+                with self.assertRaisesRegex(RuntimeError,'FIXTURE_FAILED'):lease.execute(run/'config.json','gate')
+            report=saved['fixture.json'];self.assertFalse(report['preprovisionedBeforeBusiness']);self.assertFalse(report['nativeFixtureExecuted'])
+            self.assertEqual(report['nativeGate'],{'status':'NOT_EXECUTED','probes':[]});self.assertEqual(report['status'],'FAIL')
+            self.assertEqual(report['guardianEvidence']['status'],'FAIL_CLEANUP_UNKNOWN')
+            self.assertIn('UNREGISTERED_NATIVE_IDENTITY_UNKNOWN',report['cleanupErrors']);self.assertNotIn('cleanup',report)
+
+
+class PythonIdentityProof(unittest.TestCase):
+    def test_two_kernel_observations_bind_distinct_launcher_and_runtime_bytes(self):
+        module=lease.PYTHON_IDENTITY;entry={'path':'/fixed/bin/python','sha256':'a'*64};runtime={'path':'/fixed/Python.app/Python','sha256':'b'*64}
+        actor={'status':'running','pid':700,'ppid':600,'uid':501,'pgid':600,'start':'100','executable':runtime['path']}
+        images={entry['path']:entry,runtime['path']:runtime}
+        with (patch.object(module.sys,'platform','darwin'),patch.object(module.os,'getuid',return_value=501,create=True),
+              patch.object(module.os,'geteuid',return_value=501,create=True),patch.object(module.os.path,'realpath',return_value=entry['path']),
+              patch.object(module.platform,'machine',return_value='x86_64'),patch.object(module,'fingerprint',side_effect=lambda path:images[path]),
+              patch.object(module,'observe',return_value=actor)):
+            discovery=module.probe('/helper','c'*64);fixed=module.probe('/helper','c'*64,entry['path'])
+            fixed['observations']=[{**actor,'pid':701,'start':'101'}]*2
+            binding={'schemaVersion':1,'kind':'M6_PYTHON_LAUNCHER_RUNTIME_BINDING','launcher':entry,'runtime':runtime,'probes':[discovery,fixed]}
+            self.assertEqual(module.verify_binding(binding,entry['path'],'c'*64,501),runtime['path'])
+            self.assertFalse(discovery['keychainAccessed'])
+            for mutate in [lambda x:x['runtime'].update(sha256='d'*64),lambda x:x['probes'][1].update(expectedLauncher=None),
+                           lambda x:x['probes'][0]['observations'][0].update(uid=502),lambda x:x['probes'][1].update(helperSha256='e'*64)]:
+                changed=copy.deepcopy(binding);mutate(changed)
+                with self.assertRaises(RuntimeError):module.verify_binding(changed,entry['path'],'c'*64,501)
+            with patch.object(module,'observe',side_effect=[actor,{**actor,'start':'reused'}]),self.assertRaisesRegex(RuntimeError,'PROCESS_CHANGED'):
+                module.probe('/helper','c'*64)
 
 
 if __name__ == '__main__':

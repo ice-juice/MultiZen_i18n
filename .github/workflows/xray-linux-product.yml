@@ -51,8 +51,8 @@ concurrency:
 jobs:
   linux-product:
     name: M5 UNPACKED + APPIMAGE ${{ matrix.platform }}
-    # Add 60 min genuine-A preparation, 20 min retention, and 21 min same-session roundtrip in dual mode.
-    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 175 || 233 }}
+    # Dual: existing 233 + 50 min D preparation + 17 min same-session B-D-B.
+    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 175 || 300 }}
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +70,7 @@ jobs:
       PRODUCT_MACHINE: ${{ matrix.machine }}
       XRAY_M5_APPIMAGE_MODE: ${{ inputs.appimage_mode || 'dual-browser' }}
       XRAY_M6_LINUX_ROUNDTRIP: ${{ inputs.appimage_mode == 'smoke' && '0' || '1' }}
+      XRAY_M6_LINUX_DISABLED: ${{ inputs.appimage_mode == 'smoke' && '0' || '1' }}
       PYTHONDONTWRITEBYTECODE: '1'
       YARN_ENABLE_SCRIPTS: 'false'
       YARN_ENABLE_GLOBAL_CACHE: 'false'
@@ -170,6 +171,34 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+      - name: Verify Linux D source, package and fixed B-D-B contracts
+        if: ${{ env.XRAY_M6_LINUX_DISABLED == '1' }}
+        run: |
+          node --test scripts/xray-cross-platform/m6/compatibility/disabled-linux/*.test.mjs
+          python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/disabled-linux -p 'test_*.py'
+      - name: Prepare declared-disabled Linux D after the exact M5 private runtime
+        id: linux_d_prepare
+        if: ${{ env.XRAY_M6_LINUX_DISABLED == '1' }}
+        # The wrapper has a 3000-second work limit and 10-second close grace.
+        timeout-minutes: 51
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-linux/ci.mjs prepare
+      - name: Collect fixed bounded Linux D preparation text
+        id: linux_d_collect
+        if: ${{ !cancelled() && env.XRAY_M6_LINUX_DISABLED == '1' && steps.linux_d_prepare.outcome != 'skipped' }}
+        timeout-minutes: 3
+        run: >-
+          node scripts/xray-cross-platform/m6/compatibility/disabled-linux/ci.mjs collect
+          --source scripts/xray-cross-platform/m6/compatibility/disabled-linux/evidence/ci/${{ matrix.platform }}
+          --destination scripts/xray-cross-platform/m6/compatibility/disabled-linux/.runtime/ci-upload/${{ matrix.platform }}
+      - name: Upload Linux D preparation text without packages or application data
+        if: ${{ !cancelled() && steps.linux_d_collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-linux-disabled-preparation-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/disabled-linux/.runtime/ci-upload/${{ matrix.platform }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: Run all product phases in the same private desktop and keyring session
         id: native_product
         env:
@@ -183,6 +212,7 @@ jobs:
           path: |
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.json
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.log
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/package/app-update.yml
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/**/*.jsonl
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/matrices/**/*.png
             scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/product/*.png

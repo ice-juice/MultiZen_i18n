@@ -17,6 +17,15 @@ SHA256 = re.compile('[0-9a-f]{64}')
 MAX_JSON = 2 * 1024 * 1024
 _spec = importlib.util.spec_from_file_location('release_canonical_sources', HERE / 'canonical.py')
 CANONICAL = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(CANONICAL)
+_spec = importlib.util.spec_from_file_location('release_updater_evidence', HERE / 'updater.py')
+UPDATER = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(UPDATER)
+_spec = importlib.util.spec_from_file_location('release_installer_evidence', HERE / 'installer.py')
+INSTALLER = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(INSTALLER)
+IMPLEMENTATION_FILES = ('produce.py', 'canonical.py', 'aggregate.py', 'contract.json', 'updater.py', 'installer.py')
+
+
+def requirement_names(target):
+    return [*CONTRACT['requirements'], *CONTRACT['targets'][target].get('additionalRequirements', [])]
 
 
 def need(condition, code):
@@ -130,13 +139,14 @@ def validate_runtime_reports(root, proof, receipt):
                          and (not row.get('port') or row.get('portBindable') is True) for row in cleanup['roles']), 'OBSERVED_RUNTIME_CLEANUP_REQUIRED')
 
 
-def validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source):
+def validate_linux_session_closure(root, proof, receipt, raw, gate, source, gate_kind):
     controller = referenced(root, proof['controllerReport'])
     session = referenced(root, proof['privateSessionReport'])
     context = referenced(root, proof['sessionContextReport'])
     product = referenced(root, receipt['requirements']['product']['rawReport'])
-    need(gate.get('kind') == 'M6_LINUX_SAME_SESSION_ROUNDTRIP_GATE'
+    need(gate.get('kind') == gate_kind
          and gate.get('controllerSha256') == proof['controllerReport']['sha256'], 'LINUX_ROUNDTRIP_CONTROLLER_BINDING_REQUIRED')
+    need(gate.get('cleanupErrors') == [], 'LINUX_SESSION_GATE_CLEANUP_REQUIRED')
     for document in (raw, controller):
         need(all(document.get(key) == gate[key] for key in ('platformKey', 'sourceCommit', 'runId', 'runAttempt', 'sessionId')),
              'LINUX_ROUNDTRIP_SAME_SESSION_REQUIRED')
@@ -165,6 +175,12 @@ def validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source):
          and not controller.get('forcedHarnessCleanup') and not controller.get('forcedActorCleanup')
          and gate.get('policyCleanupConfirmed') is True and gate.get('inputsAndSourcesUnchanged') is True,
          'LINUX_ROUNDTRIP_CONTROLLER_CLEANUP_REQUIRED')
+    return controller, session, context, product
+
+
+def validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source):
+    controller, _, _, _ = validate_linux_session_closure(root, proof, receipt, raw, gate, source,
+        'M6_LINUX_SAME_SESSION_ROUNDTRIP_GATE')
     need(raw.get('dataResetBetweenStages') is False and raw.get('fixtureCleanup', {}).get('confirmed') is True
          and raw.get('taskRunId') == controller.get('taskRunId') and raw.get('taskRunId')
          and [row.get('packageRole') for row in raw.get('stages', [])] == ['baseline', 'candidate', 'baseline', 'candidate']
@@ -174,12 +190,74 @@ def validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source):
          and raw['acceptance'].get('unsupportedRouteRefusals') == 3, 'LINUX_FOUR_STAGE_ACCEPTANCE_REQUIRED')
 
 
+def validate_linux_disabled_closure(root, proof, receipt, raw, gate, source):
+    controller, _, context, product = validate_linux_session_closure(root, proof, receipt, raw, gate, source,
+        'M6_SAME_SESSION_LINUX_DISABLED_POLICY_ROUNDTRIP_GATE')
+    preparation = referenced(root, proof['preparationReport'])
+    need(product.get('sessionId') == gate['sessionId'] and product.get('m6DisabledRequested') is True
+         and product.get('m6DisabledPolicyRoundtripAcceptance') is True
+         and product.get('m6DisabledRuntimeSha256') == proof['rawReport']['sha256']
+         and product.get('m6DisabledControllerSha256') == proof['controllerReport']['sha256']
+         and product.get('m6DisabledGateSha256') == proof['gateReport']['sha256']
+         and product.get('m6DisabledPreparationSha256') == proof['preparationReport']['sha256'],
+         'LINUX_DISABLED_OUTER_ACCEPTANCE_HASH_BINDING_REQUIRED')
+    need(gate.get('preparationSha256') == proof['preparationReport']['sha256']
+         and preparation.get('m5PreparedRuntimeSha256') == product.get('preparedRuntimeSha256')
+         and preparation.get('candidateBPackage') == 'NOT_REQUIRED_BEFORE_M5_SESSION'
+         and preparation.get('compatibilityResult') == preparation.get('runtimeResult') == 'NOT_EXECUTED'
+         and preparation.get('sessionBound') is False and preparation.get('guiApplicationLaunched') is False,
+         'LINUX_DISABLED_PRE_SESSION_PREPARATION_REQUIRED')
+    need(controller.get('kind') == 'M6_LINUX_DISABLED_CONTROLLER'
+         and gate.get('disabledCommit') == controller.get('disabledCommit') == raw.get('disabledCommit')
+         and raw.get('taskRunId') == controller.get('taskRunId') and raw.get('taskRunId')
+         and controller.get('actorOrder', {}).get('status') == 'PASS_LOGICAL_ACTOR_LEASE_ORDER'
+         and [row.get('stage') for row in controller['actorOrder'].get('completed', [])] == ['B-create', 'D-disabled', 'B-restored']
+         and controller['actorOrder'].get('current', 'MISSING') is None,
+         'LINUX_DISABLED_THREE_STAGE_CONTROLLER_REQUIRED')
+    validation = raw.get('validation', {})
+    inventories = raw.get('packageInventories', {})
+    need(isinstance(inventories.get('before'), dict) and set(inventories['before']) == {'B', 'D'}
+         and all(isinstance(value, str) and SHA256.fullmatch(value) for value in inventories['before'].values())
+         and inventories['before'] == inventories.get('after'), 'LINUX_DISABLED_COMPLETE_UNCHANGED_INVENTORIES_REQUIRED')
+    need(validation.get('status') == 'PASS_DECLARED_DISABLED_POLICY_ROUNDTRIP'
+         and validation.get('stages') == 3 and validation.get('publicRouteProbes') == 12
+         and validation.get('realAuthenticatedSuccesses') == 9 and validation.get('explicitPolicyRefusals') == 3
+         and raw.get('fixtureReclamation', {}).get('confirmed') is True
+         and raw.get('browserEnginesLaunched') is False and raw.get('installerSemverUpgradeTested') is False,
+         'LINUX_DISABLED_NATIVE_BUSINESS_RESULT_REQUIRED')
+    stages = raw.get('stages', [])
+    need([row.get('name') for row in stages] == ['B-create', 'D-disabled', 'B-restored']
+         and all(row.get('result') == 'PASS_DISABLED_POLICY_STAGE' and row.get('leaseReleaseStatus') == 'CONFIRMED'
+                 and row.get('leaseCleanup', {}).get('confirmed') is True
+                 and row.get('allApplicationActorsStopped', {}).get('confirmed') is True
+                 and row.get('runtimeCleanup', {}).get('confirmed') is True
+                 and not row.get('runtimeCleanup', {}).get('forced') for row in stages),
+         'LINUX_DISABLED_STAGE_OR_LEASE_CLEANUP_REQUIRED')
+    first = stages[0]
+    need(type(first.get('account', {}).get('uid')) is int and first['account']['uid'] > 0
+         and first['account']['uid'] == first['account'].get('euid'), 'LINUX_DISABLED_ORDINARY_ACCOUNT_REQUIRED')
+    for stage in stages:
+        need(stage.get('account') == first['account'] and stage.get('session') == first.get('session')
+             and stage['session'].get('sessionId') == context['sessionId']
+             and stage.get('storage', {}).get('platform') == 'linux' and stage['storage'].get('available') is True
+             and stage['storage'].get('backend') == first['storage'].get('backend')
+             and stage['storage']['backend'] not in ('basic_text', 'unknown', '', None)
+             and SHA256.fullmatch(stage.get('secretServiceOwnerSha256', ''))
+             and stage['secretServiceOwnerSha256'] == first['secretServiceOwnerSha256']
+             and stage.get('linuxLaunch', {}).get('status') == 'PASS_LINUX_ELECTRON_LAUNCH',
+             'LINUX_DISABLED_SAME_REAL_KEYRING_ACCOUNT_REQUIRED')
+
+
 def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, source=None):
     need(proof.get('status') == 'PASS', 'REQUIREMENT_NOT_PASSED:' + name)
     need(proof['sourceCommit'] == receipt['candidate']['sourceCommit'] and proof['run'] == receipt['run']
          and proof['subject'] == receipt['subject'] and proof['artifactSha256'] == artifact_hashes,
          'REQUIREMENT_USES_ANOTHER_BUILD:' + name)
     need(proof['cleanupConfirmed'] is True, 'REQUIREMENT_CLEANUP_UNCONFIRMED:' + name)
+    if name == 'installer-semver':
+        qualification = INSTALLER.validate(root, proof, receipt, source)
+        return {'status': 'PASS', 'rawReportSha256': proof['rawReport']['sha256'],
+                'rawResult': qualification['status'], 'qualification': qualification}
     raw = referenced(root, proof['rawReport'])
     field, expected = requirement_status(spec, name)
     accepted = spec.get('installationStatuses', [expected]) if name == 'installation' else [expected]
@@ -250,8 +328,9 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
                      and gate.get('disabledCommit') == raw['disabledCommit']
                      and raw.get('cryptoBackendChanged') is False and raw.get('keychainOrAclModified') is False, 'MAC_DISABLED_POLICY_GATE_REQUIRED')
             need(gate[key] == proof['rawReport']['sha256'] and gate['fixtureReclamation']['confirmed'] is True, 'COMPATIBILITY_RAW_HASH_OR_CLEANUP_CHANGED')
-            if receipt['platformKey'].startswith('linux-') and name == 'data-roundtrip':
-                validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source)
+            if receipt['platformKey'].startswith('linux-'):
+                validator = validate_linux_roundtrip_closure if name == 'data-roundtrip' else validate_linux_disabled_closure
+                validator(root, proof, receipt, raw, gate, source)
         else:
             need(gate == raw and raw.get('dataResetBetweenStages') is False, 'POSIX_SAME_RUN_RAW_REPORT_REQUIRED')
     return {'status': 'PASS', 'rawReportSha256': proof['rawReport']['sha256'], 'rawResult': raw[field]}
@@ -289,7 +368,7 @@ def validate_target(root, target, receipt, common, published_names, source=None)
     if source is not None:
         CANONICAL.validate_checkout(environment, source)
         implementation = receipt['producer']['sourceSha256']
-        need(set(implementation) == {'produce.py', 'canonical.py', 'aggregate.py', 'contract.json'}, 'EXACT_PRODUCER_SOURCE_REQUIRED')
+        need(set(implementation) == set(IMPLEMENTATION_FILES), 'EXACT_PRODUCER_SOURCE_REQUIRED')
         CANONICAL.validate_checkout({**environment, 'sourceSha256': {'scripts/xray-cross-platform/m6/release/' + name: value for name, value in implementation.items()}}, source)
     tools = referenced(root, receipt['toolchainEvidence'])
     for raw, pinned in [('buildNode', 'node'), ('yarn', 'yarn'), ('electronBuilder', 'electronBuilder'), ('electron', 'electron'), ('requiredElectronAbi', 'electronAbi'), ('sqlite', 'appSqlite')]:
@@ -309,14 +388,16 @@ def validate_target(root, target, receipt, common, published_names, source=None)
     trust = receipt['distributionTrust']
     need(trust['mode'] == ('adhoc' if target.startswith('darwin-') else 'unsigned')
          and trust['developerIdNotarized'] is False and trust['authenticodeTrusted'] is False, 'CURRENT_DISTRIBUTION_TRUST_SCOPE_CHANGED')
-    need(set(receipt['requirements']) == set(CONTRACT['requirements']), 'COMPLETE_ACCEPTANCE_REQUIREMENTS_REQUIRED')
+    packaged_updater = UPDATER.validate(root, receipt['packagedUpdater'], receipt, source)
+    need(set(receipt['requirements']) == set(requirement_names(target)), 'COMPLETE_ACCEPTANCE_REQUIREMENTS_REQUIRED')
     checks, failures = {}, []
-    for name in CONTRACT['requirements']:
+    for name in requirement_names(target):
         try: checks[name] = validate_requirement(root, name, receipt['requirements'][name], receipt, spec, artifact_hashes, source)
         except (ValueError, KeyError, TypeError, OSError, AttributeError, StopIteration) as error:
             checks[name] = {'status': 'BLOCKED', 'reason': str(error)}; failures.append(name)
     return {'platformKey': target, 'status': 'PASS' if not failures else 'BLOCKED', 'run': run, 'native': native,
-            'subject': subject, 'artifactSha256': artifact_hashes, 'requirements': checks, 'blockedRequirements': failures}
+            'subject': subject, 'artifactSha256': artifact_hashes, 'packagedUpdater': packaged_updater,
+            'requirements': checks, 'blockedRequirements': failures}
 
 
 def aggregate(root, manifest):
@@ -347,6 +428,7 @@ def aggregate(root, manifest):
     common = manifest.get('candidate', {}) if isinstance(manifest, dict) else {}
     return {'schemaVersion': 1, 'status': 'PASS_CURRENT_SCOPE_EVIDENCE' if ready else 'BLOCKED_RELEASE_EVIDENCE',
             'fiveTargetCandidateReady': ready, 'minimumOsValidationComplete': False, 'publicationAuthorized': False,
+            'installerSemverValidationComplete': False, 'automaticUpdateValidationComplete': False,
             'sourceCommit': common.get('sourceCommit') if isinstance(common, dict) else None, 'platforms': rows, 'fatalError': fatal,
             'inputManifestCanonicalSha256': hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest(),
             'minimumMacOS': CONTRACT['minimumMacOS'], 'contractSha256': digest(HERE / 'contract.json'),
