@@ -1,0 +1,1765 @@
+{
+  "schemaVersion": 1,
+  "runId": "f36be5ea-29c8-4df7-b0bc-8bf9b3d87339",
+  "startedAt": "2026-12-04T04:01:29.441Z",
+  "platformKey": "linux-x64",
+  "scope": "Real unpacked product, public renderer IPC, ready-phase faults and supervised process identities; no browser launch or installation",
+  "result": "PASS",
+  "cases": [
+    {
+      "name": "core-crash",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "9991ab59-6932-4cd5-819b-943123b71cd0",
+        "enabled": true,
+        "status": "ready",
+        "generation": "de912270-072f-4ab1-9d94-1fa092052f43",
+        "port": 40505,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7419,
+            "start": "25756",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7420
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7420,
+            "start": "25756",
+            "ppid": 7419,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ]
+      },
+      "healthy": {
+        "id": "22faace8-3240-443c-853d-b4554ceaa10d",
+        "enabled": true,
+        "status": "ready",
+        "generation": "daca0dd7-6985-4546-879f-cea10fd51a7c",
+        "port": 33287,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7446,
+            "start": "25777",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7447
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7447,
+            "start": "25778",
+            "ppid": 7446,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "5067ac0e8b9428c62a960e0b7af29e4e052a4d2afd84b90ea25bf7eb647f5e2a"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7283,
+            "start": "25639",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7283,
+              "start": "25639",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7292,
+            "start": "25642",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7292,
+              "start": "25642",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "9bc3f1ee9e9734c307baf1e2cf0aae149d8403ac030233ac12fba9098b30e624"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "df47dd1a88e5e71b8b5cdc72ef61c70875d5f30a4168fdd6d5c9b08d225c4609"
+        }
+      },
+      "faultAt": "2026-12-04T04:01:31.198Z",
+      "signal": {
+        "kind": "core",
+        "pid": 7420,
+        "start": "25756",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 26,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7419,
+            "start": "25756",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7420
+            ],
+            "observation": {
+              "pid": 7419,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7420,
+            "start": "25756",
+            "ppid": 7419,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7420,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 40505,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 3,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7283,
+            "start": "25639",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7283,
+              "start": "25639",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7292,
+            "start": "25642",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7292,
+              "start": "25642",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "9868b5687da17b2176f946ae6805979892e8d36118a3de30cc168dc0acf59a39"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "4d1eab2d03e846b0a4ba5f8a2b8b3995f8f03d8a09c0793a335b66a3185be6e8"
+        }
+      },
+      "failed": {
+        "status": "failed",
+        "enabled": true,
+        "errorCode": "XRAY_CRASHED",
+        "generation": null
+      },
+      "healthyAfter": {
+        "generation": "daca0dd7-6985-4546-879f-cea10fd51a7c",
+        "port": 33287,
+        "payload": {
+          "bytes": 16384,
+          "sha256": "0d541dfc048efc97d65b10cb227c5362abacf8626f318681970348631b4b7194"
+        }
+      },
+      "recovered": {
+        "id": "9991ab59-6932-4cd5-819b-943123b71cd0",
+        "enabled": true,
+        "status": "ready",
+        "generation": "0e3b998d-0f51-4e0e-8eb2-112a69476d79",
+        "port": 46627,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7510,
+            "start": "25812",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7511
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7511,
+            "start": "25812",
+            "ppid": 7510,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ],
+        "payload": {
+          "bytes": 16384,
+          "sha256": "98766fbd0d36931b4ff9c7248dfae56e96bb9e21bbe5cb0efe01d219ecf6ce93"
+        },
+        "action": "restart"
+      }
+    },
+    {
+      "name": "host-kill",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "9991ab59-6932-4cd5-819b-943123b71cd0",
+        "enabled": true,
+        "status": "ready",
+        "generation": "0e3b998d-0f51-4e0e-8eb2-112a69476d79",
+        "port": 46627,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7510,
+            "start": "25812",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7511
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7511,
+            "start": "25812",
+            "ppid": 7510,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ]
+      },
+      "healthy": {
+        "id": "22faace8-3240-443c-853d-b4554ceaa10d",
+        "enabled": true,
+        "status": "ready",
+        "generation": "daca0dd7-6985-4546-879f-cea10fd51a7c",
+        "port": 33287,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7446,
+            "start": "25777",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7447
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7447,
+            "start": "25778",
+            "ppid": 7446,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "7b44d8f9db94947004a4f4a9282f469136a7d3e30f5e8cba8b9f1b9805e1b3a1"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7283,
+            "start": "25639",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7283,
+              "start": "25639",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7292,
+            "start": "25642",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7292,
+              "start": "25642",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "8edb7070439cb0bfda05b4afca6c0e86f9758e7b048749551ef6c71905dec28e"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "c7836c8fd85d6225b9b0d5c1a64575a4ad533c392df8ac5fa3a73732bbc93aee"
+        }
+      },
+      "faultAt": "2026-12-04T04:01:31.633Z",
+      "signal": {
+        "kind": "host",
+        "pid": 7510,
+        "start": "25812",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 3,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7510,
+            "start": "25812",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7511
+            ],
+            "observation": {
+              "pid": 7510,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7511,
+            "start": "25812",
+            "ppid": 7510,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7511,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 46627,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 3,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7283,
+            "start": "25639",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7283,
+              "start": "25639",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7292,
+            "start": "25642",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7292,
+              "start": "25642",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "1c34e6087240635ca26af0c0e273753f6de89b1135abf42b79c22e2c3d9a21a7"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "2b044c38f1b9644573b475b8914d0cb63b8ba50edb1a26e971194cf8469cb0c7"
+        }
+      },
+      "failed": {
+        "status": "failed",
+        "enabled": true,
+        "errorCode": "XRAY_CRASHED",
+        "generation": "0e3b998d-0f51-4e0e-8eb2-112a69476d79"
+      },
+      "healthyAfter": {
+        "generation": "daca0dd7-6985-4546-879f-cea10fd51a7c",
+        "port": 33287,
+        "payload": {
+          "bytes": 16384,
+          "sha256": "095672d0791899e983809777bd019d6acdcab9d6790d537186a6e352b045a593"
+        }
+      },
+      "recovered": {
+        "id": "9991ab59-6932-4cd5-819b-943123b71cd0",
+        "enabled": true,
+        "status": "ready",
+        "generation": "133c1300-d740-4950-a990-7138ea3f61a3",
+        "port": 44189,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7577,
+            "start": "25849",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7578
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7578,
+            "start": "25849",
+            "ppid": 7577,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ],
+        "payload": {
+          "bytes": 16384,
+          "sha256": "7b5ff207453622a91035ec979a5d4052b16c128f59061c65ec4bbb1d88099e2e"
+        },
+        "action": "restart"
+      }
+    },
+    {
+      "name": "app-kill-restore",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "9991ab59-6932-4cd5-819b-943123b71cd0",
+        "enabled": true,
+        "status": "ready",
+        "generation": "133c1300-d740-4950-a990-7138ea3f61a3",
+        "port": 44189,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7577,
+            "start": "25849",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7578
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7578,
+            "start": "25849",
+            "ppid": 7577,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ]
+      },
+      "healthy": {
+        "id": "22faace8-3240-443c-853d-b4554ceaa10d",
+        "enabled": true,
+        "status": "ready",
+        "generation": "daca0dd7-6985-4546-879f-cea10fd51a7c",
+        "port": 33287,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7446,
+            "start": "25777",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7447
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7447,
+            "start": "25778",
+            "ppid": 7446,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": []
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "4395f42d4260e0bf4afc600cfdede107a8c7103dd04226d80ed1538c788ddb8a"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7283,
+            "start": "25639",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7283,
+              "start": "25639",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7292,
+            "start": "25642",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7292,
+              "start": "25642",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "51cfb70cb740e13ade09af16669e998e2664763856507fc7fb76dfad6d3661f0"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "4a8c11fa6e17a082b962a565696705257ab125fbe71fe9b2b41b961ba0726295"
+        }
+      },
+      "faultAt": "2026-12-04T04:01:31.958Z",
+      "signal": {
+        "kind": "product-main",
+        "pid": 7305,
+        "start": "25667",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 37,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 7305,
+            "start": "25667",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+            "children": [
+              7308,
+              7309
+            ],
+            "observation": {
+              "pid": 7305,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7577,
+            "start": "25849",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7578
+            ],
+            "observation": {
+              "pid": 7577,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7578,
+            "start": "25849",
+            "ppid": 7577,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7578,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7446,
+            "start": "25777",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7447
+            ],
+            "observation": {
+              "pid": 7446,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7447,
+            "start": "25778",
+            "ppid": 7446,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7447,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 44189,
+            "bindable": true
+          },
+          {
+            "port": 33287,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 11,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7283,
+            "start": "25639",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7283,
+              "start": "25639",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7292,
+            "start": "25642",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7292,
+              "start": "25642",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "7eecfb6743a1b5f5aef156cc76ed81ac01be7857c182d7686a9e660ec20c2e4d"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "4757c48b913a14f755a7831fc97d9c9c9c831902c95931d81ba0a54b20fb6f1d"
+        }
+      },
+      "restored": {
+        "victim": {
+          "id": "9991ab59-6932-4cd5-819b-943123b71cd0",
+          "enabled": true,
+          "status": "ready",
+          "generation": "1a145a7d-0c77-47ea-a31d-13e68e98e1a2",
+          "port": 34469,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 7762,
+              "start": "25919",
+              "ppid": 7633,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+              "children": [
+                7763
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 7763,
+              "start": "25919",
+              "ppid": 7762,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+              "children": []
+            }
+          ]
+        },
+        "healthy": {
+          "id": "22faace8-3240-443c-853d-b4554ceaa10d",
+          "enabled": true,
+          "status": "ready",
+          "generation": "4c340c93-8701-4546-a535-50d6b4f7cf11",
+          "port": 33683,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 7790,
+              "start": "25941",
+              "ppid": 7633,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+              "children": [
+                7791
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 7791,
+              "start": "25941",
+              "ppid": 7790,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+              "children": []
+            }
+          ]
+        },
+        "victimPayload": {
+          "bytes": 16384,
+          "sha256": "a009bcb3b753b4db2248da2965ab69ca762f39357da87bdbb1a944ac3ec7cef8"
+        },
+        "healthyPayload": {
+          "bytes": 16384,
+          "sha256": "ff58bf1aa4a6b6c09a7ac4f63d53d1b2052901886bb6e9c5320dcf2d87b03044"
+        }
+      }
+    },
+    {
+      "name": "normal-close",
+      "phase": "ready",
+      "result": "PASS",
+      "topologies": [
+        {
+          "id": "9991ab59-6932-4cd5-819b-943123b71cd0",
+          "enabled": true,
+          "status": "ready",
+          "generation": "1a145a7d-0c77-47ea-a31d-13e68e98e1a2",
+          "port": 34469,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 7762,
+              "start": "25919",
+              "ppid": 7633,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+              "children": [
+                7763
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 7763,
+              "start": "25919",
+              "ppid": 7762,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "22faace8-3240-443c-853d-b4554ceaa10d",
+          "enabled": true,
+          "status": "ready",
+          "generation": "4c340c93-8701-4546-a535-50d6b4f7cf11",
+          "port": 33683,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 7790,
+              "start": "25941",
+              "ppid": 7633,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+              "children": [
+                7791
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 7791,
+              "start": "25941",
+              "ppid": 7790,
+              "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 67,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 7633,
+            "start": "25864",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+            "children": [
+              7636,
+              7637
+            ],
+            "observation": {
+              "pid": 7633,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7762,
+            "start": "25919",
+            "ppid": 7633,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7763
+            ],
+            "observation": {
+              "pid": 7762,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7763,
+            "start": "25919",
+            "ppid": 7762,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7763,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7790,
+            "start": "25941",
+            "ppid": 7633,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7791
+            ],
+            "observation": {
+              "pid": 7790,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7791,
+            "start": "25941",
+            "ppid": 7790,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7791,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 34469,
+            "bindable": true
+          },
+          {
+            "port": 33683,
+            "bindable": true
+          }
+        ]
+      },
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7283,
+            "start": "25639",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7283,
+              "start": "25639",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 7292,
+            "start": "25642",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7292,
+              "start": "25642",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "b9023832febe5ce1a5675d5479219748285f1eb1fc459d3ca8d96819338ed609"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "28702e6aa7db2c9646a971492d20ced84e86726d05925dc39ee92b980a13e2a5"
+        }
+      }
+    }
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 7283,
+      "stopped": true,
+      "stdoutBytes": 370,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 24,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 1
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 7292,
+      "stopped": true,
+      "stdoutBytes": 211,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 22,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 2
+    }
+  ],
+  "pageErrors": [],
+  "expectedTeardownPageErrors": [
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:01:33.119Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:01:33.120Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:01:33.146Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:01:33.146Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "cleanupErrors": [],
+  "boundaries": [
+    "No browser engine copying or downloading",
+    "Only exact saved owned PIDs are signalled after start, parent and executable revalidation",
+    "Prepared/config-send windows are covered by M2, not this product harness",
+    "External means foreign to product process tree, owned by this test runner"
+  ],
+  "candidate": {
+    "platformKey": "linux-x64",
+    "executableSha256": "ee99780b5878638df40bf577cfcdbc3c157b0b3581ada099a13db446f1af84d8",
+    "appAsarSha256": "f15f20601aae5afd87e940264c665398091d90e0328422ae8907ea4c07d50a99",
+    "runtimeManifestSha256": "9997631f2160154d57e5f3c01f4fb388f2f5f8064a0dfbcc0473242042774da5",
+    "coreSha256": "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d",
+    "hostSha256": "0ba2da4febcdaaf4de6fd69a78a14eb74667bef190aa78349f8b3e9aeea99b3f",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "http",
+    "hostProtocolVersion": 2,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "faultHarness": "6fbfb26e0cf2ac967280aab1edbb36588b837f081bd022e631bdaeb2758ce287",
+    "processObserver": "94ba17f4fe5d205019039ecb416ad7221ae96ee7c106e318514a9e67a2054b7e",
+    "productHarnessSupport": "f0e35e5221f2e24bd5fd6cddd2cb0935294d29ef9ccfb59272ee9552511af2e6",
+    "appPeers": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "openTunnel": "b09b6a67f3553771580572edebe09c47952ca19857109bc3a9b51b6a01ee363e",
+    "networkServers": "c324a7c89207381e97c3b8699165d235fb8a6768fb573687cb4202bb5d2b2c18"
+  },
+  "nativeObserver": {
+    "compiler": "cc",
+    "compilerVersion": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+    "flags": [
+      "-std=c11",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror"
+    ],
+    "sha256": "57d938bb8218f5a59d3ed470da4aa8be643601ab802f059bceac40b4e58cc9d2"
+  },
+  "foreignSentinel": {
+    "ownerPid": 7257,
+    "port": 37063,
+    "scope": "Foreign to product, task-owned TCP echo server"
+  },
+  "applicationExecutable": "apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false,
+    "engineBootstrapSkipped": true
+  },
+  "finalReclamation": {
+    "confirmed": true,
+    "elapsedMs": 27,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 7305,
+        "start": "25667",
+        "ppid": 7257,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+        "children": [
+          7308,
+          7309
+        ],
+        "observation": {
+          "pid": 7305,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7419,
+        "start": "25756",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7420
+        ],
+        "observation": {
+          "pid": 7419,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7420,
+        "start": "25756",
+        "ppid": 7419,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7420,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7446,
+        "start": "25777",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7447
+        ],
+        "observation": {
+          "pid": 7446,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7447,
+        "start": "25778",
+        "ppid": 7446,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7447,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7510,
+        "start": "25812",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7511
+        ],
+        "observation": {
+          "pid": 7510,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7511,
+        "start": "25812",
+        "ppid": 7510,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7511,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7510,
+        "start": "25812",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7511
+        ],
+        "observation": {
+          "pid": 7510,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7511,
+        "start": "25812",
+        "ppid": 7510,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7511,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7446,
+        "start": "25777",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7447
+        ],
+        "observation": {
+          "pid": 7446,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7447,
+        "start": "25778",
+        "ppid": 7446,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7447,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7577,
+        "start": "25849",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7578
+        ],
+        "observation": {
+          "pid": 7577,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7578,
+        "start": "25849",
+        "ppid": 7577,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7578,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7577,
+        "start": "25849",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7578
+        ],
+        "observation": {
+          "pid": 7577,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7578,
+        "start": "25849",
+        "ppid": 7577,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7578,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7446,
+        "start": "25777",
+        "ppid": 7305,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7447
+        ],
+        "observation": {
+          "pid": 7446,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7447,
+        "start": "25778",
+        "ppid": 7446,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7447,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "product-main",
+        "pid": 7633,
+        "start": "25864",
+        "ppid": 7257,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+        "children": [
+          7636,
+          7637
+        ],
+        "observation": {
+          "pid": 7633,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7762,
+        "start": "25919",
+        "ppid": 7633,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7763
+        ],
+        "observation": {
+          "pid": 7762,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7763,
+        "start": "25919",
+        "ppid": 7762,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7763,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7790,
+        "start": "25941",
+        "ppid": 7633,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7791
+        ],
+        "observation": {
+          "pid": 7790,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7791,
+        "start": "25941",
+        "ppid": 7790,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7791,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7762,
+        "start": "25919",
+        "ppid": 7633,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7763
+        ],
+        "observation": {
+          "pid": 7762,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7763,
+        "start": "25919",
+        "ppid": 7762,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7763,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7790,
+        "start": "25941",
+        "ppid": 7633,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+        "children": [
+          7791
+        ],
+        "observation": {
+          "pid": 7790,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7791,
+        "start": "25941",
+        "ppid": 7790,
+        "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 7791,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ],
+    "ports": [
+      {
+        "port": 40505,
+        "bindable": true
+      },
+      {
+        "port": 33287,
+        "bindable": true
+      },
+      {
+        "port": 46627,
+        "bindable": true
+      },
+      {
+        "port": 44189,
+        "bindable": true
+      },
+      {
+        "port": 34469,
+        "bindable": true
+      },
+      {
+        "port": 33683,
+        "bindable": true
+      }
+    ]
+  },
+  "applications": [
+    {
+      "roles": [
+        {
+          "kind": "product-main",
+          "pid": 7305,
+          "start": "25667",
+          "ppid": 7257,
+          "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+          "children": [
+            7308,
+            7309
+          ]
+        }
+      ],
+      "linuxLaunch": {
+        "schemaVersion": 1,
+        "status": "PASS_LINUX_ELECTRON_LAUNCH",
+        "scope": "Original ChildProcess spawnargs and independent Electron CommandLine; no UI renderer sandbox claim",
+        "actor": {
+          "kind": "product-main",
+          "pid": 7305,
+          "start": "25667",
+          "ppid": 7257,
+          "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+          "children": [
+            7308,
+            7309
+          ]
+        },
+        "spawn": {
+          "source": "ChildProcess.spawnargs",
+          "status": "OBSERVED",
+          "pid": 7305,
+          "complete": true,
+          "args": [
+            "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+            "--inspect=0",
+            "--remote-debugging-port=0"
+          ],
+          "sha256": "30c84f6215bbaeb4d4cf9ae0fb2de305d4622def2ebf735f4098ea01b89e07f6",
+          "originalSha256": "e28c6d7f0cd45bea9f8cfc33c5e70e5489cbe8bfc3c933bd1d78c4c09b6c4536",
+          "originalBytes": 195
+        },
+        "commandLine": {
+          "source": "Electron.app.commandLine.hasSwitch",
+          "status": "OBSERVED",
+          "pid": 7305,
+          "platform": "linux",
+          "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+          "switches": {
+            "no-sandbox": false,
+            "disable-setuid-sandbox": false,
+            "disable-seccomp-filter-sandbox": false,
+            "disable-namespace-sandbox": false,
+            "disable-gpu-sandbox": false,
+            "no-zygote-sandbox": false
+          },
+          "timeoutMs": 5000
+        }
+      },
+      "cleanup": {
+        "confirmed": true,
+        "elapsedMs": 37,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 7305,
+            "start": "25667",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+            "children": [
+              7308,
+              7309
+            ],
+            "observation": {
+              "pid": 7305,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7577,
+            "start": "25849",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7578
+            ],
+            "observation": {
+              "pid": 7577,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7578,
+            "start": "25849",
+            "ppid": 7577,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7578,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7446,
+            "start": "25777",
+            "ppid": 7305,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7447
+            ],
+            "observation": {
+              "pid": 7446,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7447,
+            "start": "25778",
+            "ppid": 7446,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7447,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 44189,
+            "bindable": true
+          },
+          {
+            "port": 33287,
+            "bindable": true
+          }
+        ]
+      }
+    },
+    {
+      "roles": [
+        {
+          "kind": "product-main",
+          "pid": 7633,
+          "start": "25864",
+          "ppid": 7257,
+          "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+          "children": [
+            7636,
+            7637
+          ]
+        }
+      ],
+      "linuxLaunch": {
+        "schemaVersion": 1,
+        "status": "PASS_LINUX_ELECTRON_LAUNCH",
+        "scope": "Original ChildProcess spawnargs and independent Electron CommandLine; no UI renderer sandbox claim",
+        "actor": {
+          "kind": "product-main",
+          "pid": 7633,
+          "start": "25864",
+          "ppid": 7257,
+          "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+          "children": [
+            7636,
+            7637
+          ]
+        },
+        "spawn": {
+          "source": "ChildProcess.spawnargs",
+          "status": "OBSERVED",
+          "pid": 7633,
+          "complete": true,
+          "args": [
+            "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+            "--inspect=0",
+            "--remote-debugging-port=0"
+          ],
+          "sha256": "30c84f6215bbaeb4d4cf9ae0fb2de305d4622def2ebf735f4098ea01b89e07f6",
+          "originalSha256": "e28c6d7f0cd45bea9f8cfc33c5e70e5489cbe8bfc3c933bd1d78c4c09b6c4536",
+          "originalBytes": 195
+        },
+        "commandLine": {
+          "source": "Electron.app.commandLine.hasSwitch",
+          "status": "OBSERVED",
+          "pid": 7633,
+          "platform": "linux",
+          "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+          "switches": {
+            "no-sandbox": false,
+            "disable-setuid-sandbox": false,
+            "disable-seccomp-filter-sandbox": false,
+            "disable-namespace-sandbox": false,
+            "disable-gpu-sandbox": false,
+            "no-zygote-sandbox": false
+          },
+          "timeoutMs": 5000
+        }
+      },
+      "cleanup": {
+        "confirmed": true,
+        "elapsedMs": 67,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 7633,
+            "start": "25864",
+            "ppid": 7257,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/@multizendesktop",
+            "children": [
+              7636,
+              7637
+            ],
+            "observation": {
+              "pid": 7633,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7762,
+            "start": "25919",
+            "ppid": 7633,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7763
+            ],
+            "observation": {
+              "pid": 7762,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7763,
+            "start": "25919",
+            "ppid": 7762,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7763,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 7790,
+            "start": "25941",
+            "ppid": 7633,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray-host",
+            "children": [
+              7791
+            ],
+            "observation": {
+              "pid": 7790,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7791,
+            "start": "25941",
+            "ppid": 7790,
+            "executable": "<repo>/apps/desktop/release/xray-product-ci/product-ci-47263112342-1/linux-x64/linux-unpacked/resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 7791,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 34469,
+            "bindable": true
+          },
+          {
+            "port": 33683,
+            "bindable": true
+          }
+        ]
+      }
+    }
+  ],
+  "finishedAt": "2026-12-04T04:01:33.212Z"
+}
