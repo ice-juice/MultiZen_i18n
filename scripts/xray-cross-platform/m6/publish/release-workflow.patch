@@ -1,6 +1,6 @@
 --- a/.github/workflows/release.yml
 +++ b/.github/workflows/release.yml
-@@ -1,137 +1,121 @@
+@@ -1,137 +1,181 @@
 -name: Release
 -
 -# Triggered by pushing a tag like v0.2.1. The tag value should match the
@@ -10,7 +10,6 @@
 -# ref is a tag (i.e. re-running a release by dispatching against `vX.Y.Z`).
 -# Dispatching against a branch is a no-op, so it can't create a stray public
 -# release or an accidental tag.
-+# REVIEW COPY ONLY. This file does not activate a GitHub workflow.
 +name: Release accepted native candidate
  on:
    push:
@@ -19,6 +18,26 @@
 +    tags: ['v*']
    workflow_dispatch:
 +    inputs:
++      mac_keychain_prerequisite_run_id:
++        description: Same-source completed normal K2a run containing both Mac architectures
++        type: string
++        required: true
++      mac_keychain_kf01_run_id:
++        description: Same-source successful KF01-owner-after-seal run
++        type: string
++        required: true
++      mac_keychain_kf02_run_id:
++        description: Same-source successful KF02-worker-native-ready run
++        type: string
++        required: true
++      mac_keychain_kf03_run_id:
++        description: Same-source successful KF03-guardian-before-worker run
++        type: string
++        required: true
++      mac_keychain_kf04_run_id:
++        description: Same-source successful KF04-owner-and-guardian run
++        type: string
++        required: true
 +      authorize_draft:
 +        description: Upload the exact accepted candidate as a draft
 +        type: boolean
@@ -44,9 +63,13 @@
 -  # with HTTP 422 "already_exists", killing that platform's build. Pre-creating
 -  # the release means every build just uploads assets into an existing release.
 -  prepare-release:
+-    if: startsWith(github.ref, 'refs/tags/v')
 +  preflight:
-     if: startsWith(github.ref, 'refs/tags/v')
      runs-on: ubuntu-latest
++    outputs:
++      native_candidate: ${{ steps.selection.outputs.native_candidate }}
++      prerequisite_run_id: ${{ steps.selection.outputs.prerequisite_run_id }}
++      fault_run_ids: ${{ steps.selection.outputs.fault_run_ids }}
      steps:
 -      - name: Checkout
 -        uses: actions/checkout@v5
@@ -58,16 +81,53 @@
 +          fetch-depth: 0
 +      - name: Require exact existing tag, version, source and committed publisher
 +        run: python3 scripts/xray-cross-platform/m6/publish/publish.py preflight
++      - name: Select explicit native prerequisites; tag pushes remain preflight only
++        id: selection
++        env:
++          WORKFLOW_EVENT: ${{ github.event_name }}
++          WORKFLOW_REF: ${{ github.ref }}
++          CURRENT_RUN_ID: ${{ github.run_id }}
++          K2A_RUN_ID: ${{ inputs.mac_keychain_prerequisite_run_id || '' }}
++          KF01_RUN_ID: ${{ inputs.mac_keychain_kf01_run_id || '' }}
++          KF02_RUN_ID: ${{ inputs.mac_keychain_kf02_run_id || '' }}
++          KF03_RUN_ID: ${{ inputs.mac_keychain_kf03_run_id || '' }}
++          KF04_RUN_ID: ${{ inputs.mac_keychain_kf04_run_id || '' }}
++        run: |
++          python3 - <<'PY'
++          import os, re
++          assert re.fullmatch(r'refs/tags/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', os.environ['WORKFLOW_REF']), 'Existing stable release tag required'
++          event = os.environ['WORKFLOW_EVENT']
++          assert event in ('push', 'workflow_dispatch'), 'Unexpected release event'
++          runs = [os.environ[name] for name in ('K2A_RUN_ID', 'KF01_RUN_ID', 'KF02_RUN_ID', 'KF03_RUN_ID', 'KF04_RUN_ID')]
++          if event == 'push':
++              assert not any(runs), 'Tag pushes do not select native prerequisites'
++              outputs = {'native_candidate': 'false'}
++              print('TAG_PREFLIGHT_ONLY: native jobs are not scheduled and no release candidate is produced')
++          else:
++              assert all(re.fullmatch(r'[1-9][0-9]*', run) for run in runs), 'Five explicit positive run IDs required'
++              assert len(set(runs)) == 5, 'Five distinct prerequisite runs required'
++              assert os.environ['CURRENT_RUN_ID'] not in runs, 'Prerequisites must be earlier runs'
++              outputs = {'native_candidate': 'true', 'prerequisite_run_id': runs[0], 'fault_run_ids': ','.join(runs[1:])}
++          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
++              for name, value in outputs.items():
++                  output.write(name + '=' + value + '\n')
++          PY
  
 -      - name: Create the release if it doesn't exist yet
 +  native-desktop:
 +    needs: preflight
++    if: ${{ github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.preflight.outputs.native_candidate == 'true' }}
 +    uses: ./.github/workflows/xray-product.yml
 +    with:
 +      require_release_receipt: true
++      mac_keychain_validation: business
++      business_include_windows: true
++      mac_keychain_prerequisite_run_id: ${{ needs.preflight.outputs.prerequisite_run_id }}
++      mac_keychain_fault_run_ids: ${{ needs.preflight.outputs.fault_run_ids }}
 +
 +  native-linux:
 +    needs: preflight
++    if: ${{ github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.preflight.outputs.native_candidate == 'true' }}
 +    uses: ./.github/workflows/xray-linux-product.yml
 +    with:
 +      require_release_receipt: true
@@ -75,6 +135,7 @@
 +
 +  accepted-candidate:
 +    needs: [preflight, native-desktop, native-linux]
++    if: ${{ github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.preflight.outputs.native_candidate == 'true' && needs['native-desktop'].result == 'success' && needs['native-linux'].result == 'success' }}
 +    runs-on: ubuntu-latest
 +    timeout-minutes: 60
 +    permissions:

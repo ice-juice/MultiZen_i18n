@@ -55,6 +55,9 @@ on:
       require_release_receipt:
         type: boolean
         default: false
+      business_include_windows:
+        type: boolean
+        default: false
       mac_keychain_validation:
         type: string
         default: gate
@@ -90,9 +93,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Fault/business verification uses only the two fixed Macs; normal runs keep all three targets.
+        # Fault/business development uses two Macs. An explicit tagged release call also keeps Windows.
         # macOS 13 remains deferred for later real-machine validation.
-        include: ${{ fromJSON((inputs.mac_keychain_validation == 'fault' || inputs.mac_keychain_validation == 'business') && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
+        include: ${{ fromJSON((inputs.mac_keychain_validation == 'fault' || (inputs.mac_keychain_validation == 'business' && !inputs.business_include_windows)) && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
     defaults:
       run:
         shell: bash
@@ -106,11 +109,11 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # First validate the native fixture and restoration before enabling business mode.
-      M6_MAC_KEYCHAIN_MODE: ${{ inputs.mac_keychain_validation == 'business' && 'business' || 'gate' }}
-      M6_KEYCHAIN_VALIDATION: ${{ inputs.mac_keychain_validation || 'gate' }}
+      M6_MAC_KEYCHAIN_MODE: ${{ startsWith(matrix.platform, 'darwin-') && inputs.mac_keychain_validation == 'business' && 'business' || 'gate' }}
+      M6_KEYCHAIN_VALIDATION: ${{ inputs.business_include_windows && matrix.platform == 'win32-x64' && 'gate' || inputs.mac_keychain_validation || 'gate' }}
       M6_KEYCHAIN_FAULT_CASE: ${{ inputs.mac_keychain_fault_case || 'KF01-owner-after-seal' }}
-      M6_KEYCHAIN_PREREQUISITE_RUN_ID: ${{ inputs.mac_keychain_prerequisite_run_id || '' }}
-      M6_KEYCHAIN_FAULT_RUN_IDS: ${{ inputs.mac_keychain_fault_run_ids || '' }}
+      M6_KEYCHAIN_PREREQUISITE_RUN_ID: ${{ (matrix.platform != 'win32-x64' || !inputs.business_include_windows) && inputs.mac_keychain_prerequisite_run_id || '' }}
+      M6_KEYCHAIN_FAULT_RUN_IDS: ${{ (matrix.platform != 'win32-x64' || !inputs.business_include_windows) && inputs.mac_keychain_fault_run_ids || '' }}
     steps:
       - uses: actions/checkout@v5
         env:
@@ -125,11 +128,23 @@ jobs:
         env:
           WORKFLOW_EVENT: ${{ github.event_name }}
           WORKFLOW_REF_NAME: ${{ github.ref_name }}
+          WORKFLOW_REF: ${{ github.ref }}
           WORKFLOW_CREATED: ${{ github.event.created }}
+          REQUESTED_KEYCHAIN_VALIDATION: ${{ inputs.mac_keychain_validation || 'gate' }}
+          BUSINESS_INCLUDE_WINDOWS: ${{ inputs.business_include_windows && 'true' || 'false' }}
+          REQUIRE_RELEASE_RECEIPT: ${{ inputs.require_release_receipt && 'true' || 'false' }}
         run: |
           "$PRODUCT_PYTHON" - <<'PY'
           import os, re
           mode = os.environ['M6_KEYCHAIN_VALIDATION']
+          include_windows = os.environ['BUSINESS_INCLUDE_WINDOWS']
+          assert include_windows in ('true', 'false')
+          if include_windows == 'true':
+              assert os.environ['REQUESTED_KEYCHAIN_VALIDATION'] == 'business', 'Windows inclusion is business-only'
+              assert os.environ['REQUIRE_RELEASE_RECEIPT'] == 'true', 'Complete release receipts required'
+              assert os.environ['WORKFLOW_EVENT'] == 'workflow_dispatch', 'Windows business inclusion requires explicit release dispatch'
+              assert re.fullmatch(r'refs/tags/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', os.environ['WORKFLOW_REF']), 'Existing stable release tag required'
+              assert mode == ('gate' if os.environ['PRODUCT_PLATFORM'] == 'win32-x64' else 'business')
           assert mode in ('gate', 'fault', 'business'), 'Unknown Keychain validation mode'
           assert os.environ['M6_KEYCHAIN_FAULT_CASE'] in (
               'KF01-owner-after-seal', 'KF02-worker-native-ready',

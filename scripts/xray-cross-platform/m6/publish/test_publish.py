@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from unittest.mock import patch
 import urllib.error
 import zipfile
 import zlib
+from contextlib import redirect_stdout
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -403,6 +405,149 @@ for(const name of ['latest.yml','latest-mac.yml','latest-linux.yml','latest-linu
             value = subprocess.run([node, '-e', script, str(fixture.root / 'publish')], cwd=HERE.parents[3], capture_output=True, check=True, timeout=30)
             self.assertEqual(value.stdout.decode(), 'PASS_INSTALLED_UPDATER_CHANNEL_YAML')
         finally: fixture.doCleanups()
+
+
+class ReleaseWorkflowWiring(unittest.TestCase):
+    """Evaluate the actual fixed YAML expressions and execute its pure Python guards."""
+    repository = HERE.parents[3]
+    fields = ('mac_keychain_prerequisite_run_id', 'mac_keychain_kf01_run_id', 'mac_keychain_kf02_run_id',
+              'mac_keychain_kf03_run_id', 'mac_keychain_kf04_run_id')
+    selected = dict(zip(fields, ('100', '201', '202', '203', '204')))
+    business = {'mac_keychain_validation': 'business', 'mac_keychain_prerequisite_run_id': '100',
+                'mac_keychain_fault_run_ids': '201,202,203,204'}
+    bridge = r'''
+const fs=require('node:fs'),path=require('node:path'),{createRequire}=require('node:module');
+const yaml=createRequire(path.join(process.cwd(),'apps/desktop/package.json'))('js-yaml');
+const release=yaml.load(fs.readFileSync('.github/workflows/release.yml','utf8'));
+const product=yaml.load(fs.readFileSync('.github/workflows/xray-product.yml','utf8'));
+const request=JSON.parse(fs.readFileSync(0,'utf8'));
+const inputs=request.inputs,github={event_name:request.event,ref:request.ref,ref_name:request.ref.replace(/^refs\/(tags|heads)\//,''),
+ run_id:'999',event:{created:request.created??false}},needs=request.needs??{preflight:{result:'success',outputs:{native_candidate:'true',prerequisite_run_id:'100',fault_run_ids:'201,202,203,204'}},
+ 'native-desktop':{result:'success'},'native-linux':{result:'success'}};
+// This evaluates only the known checked-in expressions used by these two workflows.
+function evaluate(value,matrix={}){if(typeof value!=='string'||!value.startsWith('${{'))return value;
+ return Function('inputs','github','needs','matrix','fromJSON','startsWith','"use strict";return ('+value.slice(3,-2)+');')
+ (inputs,github,needs,matrix,JSON.parse,(value,prefix)=>value.startsWith(prefix));}
+const environment=(values,matrix)=>Object.fromEntries(Object.entries(values).map(([key,value])=>[key,evaluate(value,matrix)??'']));
+const job=product.jobs.product,selector=job.steps.find(step=>step.name==='Validate fixed Keychain workflow selection before native work');
+const rows=evaluate(job.strategy.matrix.include).map(matrix=>({...matrix,env:{...environment(job.env,matrix),...environment(selector.env,matrix)}}));
+const selection=release.jobs.preflight.steps.find(step=>step.id==='selection');
+const caller=release.jobs['native-desktop'];
+process.stdout.write(JSON.stringify({matrix:rows,productGuard:selector.run,releaseGuard:selection.run,releaseEnv:environment(selection.env,{}),
+ callInputs:product.on.workflow_call.inputs,dispatchInputs:product.on.workflow_dispatch.inputs,releaseInputs:release.on.workflow_dispatch.inputs,
+ desktopCalls:Object.values(release.jobs).filter(job=>job.uses==='./.github/workflows/xray-product.yml').length,
+ desktopWith:environment(caller.with,{}),linuxWith:release.jobs['native-linux'].with,
+ guards:Object.fromEntries(['native-desktop','native-linux','accepted-candidate'].map(name=>[name,evaluate(release.jobs[name].if)])),
+ writeGuards:release.jobs['accepted-candidate'].steps.filter(step=>step.run?.includes('publish.py draft')||step.run?.includes('publish.py promote'))
+ .map(step=>{let condition=step.if;return Function('inputs','github','return ('+condition+');')(inputs,github)??false;}),
+ preflightSteps:release.jobs.preflight.steps}));
+'''
+
+    def project(self, inputs=None, *, event='workflow_dispatch', ref='refs/tags/v0.4.7', created=False, needs=None):
+        node = os.environ.get('PUBLISH_TEST_NODE') or shutil.which('node')
+        self.assertIsNotNone(node, 'Installed Node is required for the actual workflow YAML checks')
+        request = {'inputs': inputs or {}, 'event': event, 'ref': ref, 'created': created}
+        if needs is not None: request['needs'] = needs
+        result = subprocess.run([node, '-e', self.bridge], input=json.dumps(request).encode(), cwd=self.repository,
+                                capture_output=True, check=True, timeout=30)
+        return json.loads(result.stdout)
+
+    def guard(self, body, environment):
+        code = body.split("<<'PY'\n", 1)[1].rsplit('\nPY', 1)[0]
+        clean = {name: 'true' if value is True else 'false' if value is False else str(value) for name, value in environment.items()}
+        with tempfile.TemporaryDirectory(prefix='release-selection-contract-') as temporary:
+            output = Path(temporary) / 'output'; clean['GITHUB_OUTPUT'] = str(output)
+            with patch.dict(os.environ, clean, clear=True), redirect_stdout(io.StringIO()):
+                exec(compile(code, '<checked-in-workflow-guard>', 'exec'), {})
+            return dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines()) if output.exists() else {}
+
+    def test_development_defaults_keep_original_matrix_and_selection(self):
+        cases = [({}, 'push', 'refs/heads/ci/xray-m0-validation', 3),
+                 ({'mac_keychain_validation': 'fault', 'mac_keychain_prerequisite_run_id': '100'},
+                  'push', 'refs/heads/ci/xray-keychain-fault/100/KF01-owner-after-seal', 2),
+                 (self.business, 'push', 'refs/heads/ci/xray-keychain-business/100/201/202/203/204', 2),
+                 (self.business, 'workflow_dispatch', 'refs/heads/development', 2)]
+        for inputs, event, ref, count in cases:
+            with self.subTest(inputs=inputs, event=event):
+                value = self.project(inputs, event=event, ref=ref, created=True)
+                self.assertEqual(len(value['matrix']), count)
+                self.assertEqual(value['callInputs']['business_include_windows'], {'type': 'boolean', 'default': False})
+                self.assertNotIn('business_include_windows', value['dispatchInputs'])
+                for row in value['matrix']: self.guard(value['productGuard'], row['env'])
+
+    def test_single_release_call_runs_mac_business_and_windows_normal_without_keychain_inputs(self):
+        value = self.project({**self.business, 'business_include_windows': True, 'require_release_receipt': True})
+        self.assertEqual(value['desktopCalls'], 1)
+        self.assertEqual(value['desktopWith'], {'require_release_receipt': True, 'mac_keychain_validation': 'business',
+            'business_include_windows': True, 'mac_keychain_prerequisite_run_id': '100', 'mac_keychain_fault_run_ids': '201,202,203,204'})
+        self.assertEqual(value['linuxWith'], {'require_release_receipt': True, 'appimage_mode': 'dual-browser'})
+        self.assertEqual({row['platform'] for row in value['matrix']}, {'win32-x64', 'darwin-arm64', 'darwin-x64'})
+        for row in value['matrix']:
+            env = row['env']; mac = row['platform'].startswith('darwin-')
+            self.assertEqual(env['M6_MAC_KEYCHAIN_MODE'], 'business' if mac else 'gate')
+            self.assertEqual(env['M6_KEYCHAIN_VALIDATION'], 'business' if mac else 'gate')
+            self.assertEqual(env['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], '100' if mac else '')
+            self.assertEqual(env['M6_KEYCHAIN_FAULT_RUN_IDS'], '201,202,203,204' if mac else '')
+            self.guard(value['productGuard'], env)
+
+    def test_windows_inclusion_rejects_wrong_mode_missing_receipt_push_and_nonstable_tag(self):
+        selected = {**self.business, 'business_include_windows': True, 'require_release_receipt': True}
+        cases = [({**selected, 'mac_keychain_validation': mode}, {}) for mode in ('gate', 'fault', 'unknown')]
+        cases += [({**selected, 'require_release_receipt': False}, {}), (selected, {'event': 'push'}),
+                  (selected, {'ref': 'refs/heads/main'}), (selected, {'ref': 'refs/tags/v0.4.7-rc.1'})]
+        for inputs, context in cases:
+            with self.subTest(inputs=inputs, context=context):
+                value = self.project(inputs, **context)
+                for row in value['matrix']:
+                    with self.assertRaises(AssertionError): self.guard(value['productGuard'], row['env'])
+
+    def test_original_gate_rejects_unexpected_inputs_even_on_windows(self):
+        for inputs in ({'mac_keychain_prerequisite_run_id': '100'}, {'mac_keychain_fault_run_ids': '201,202,203,204'},
+                       {'mac_keychain_validation': 'unknown'}):
+            value = self.project(inputs)
+            for row in value['matrix']:
+                with self.assertRaises(AssertionError): self.guard(value['productGuard'], row['env'])
+
+    def test_release_five_inputs_are_explicit_distinct_prior_ids_in_fixed_order(self):
+        value = self.project(self.selected)
+        for name in self.fields: self.assertEqual({key: value['releaseInputs'][name][key] for key in ('type', 'required')}, {'type': 'string', 'required': True})
+        self.assertEqual(self.guard(value['releaseGuard'], value['releaseEnv']),
+                         {'native_candidate': 'true', 'prerequisite_run_id': '100', 'fault_run_ids': '201,202,203,204'})
+        for field in ('K2A_RUN_ID', 'KF01_RUN_ID', 'KF02_RUN_ID', 'KF03_RUN_ID', 'KF04_RUN_ID'):
+            for bad in ('', '0', '-1', '01', '1e3', '201\n', '999'):
+                with self.subTest(field=field, bad=bad), self.assertRaises(AssertionError):
+                    self.guard(value['releaseGuard'], {**value['releaseEnv'], field: bad})
+        with self.assertRaises(AssertionError): self.guard(value['releaseGuard'], {**value['releaseEnv'], 'KF04_RUN_ID': '201'})
+
+    def test_tag_push_or_failed_selection_never_schedules_native_or_candidate(self):
+        value = self.project(event='push')
+        self.assertEqual(self.guard(value['releaseGuard'], value['releaseEnv']), {'native_candidate': 'false'})
+        self.assertFalse(any(value['guards'].values()))
+        for result, ready in [('success', 'false'), ('failure', 'true'), ('skipped', 'true')]:
+            needs = {'preflight': {'result': result, 'outputs': {'native_candidate': ready}},
+                     'native-desktop': {'result': 'success'}, 'native-linux': {'result': 'success'}}
+            value = self.project(self.selected, needs=needs); self.assertFalse(any(value['guards'].values()))
+        value = self.project(self.selected, ref='refs/heads/main')
+        with self.assertRaises(AssertionError): self.guard(value['releaseGuard'], value['releaseEnv'])
+        needs = {'preflight': {'result': 'success', 'outputs': {'native_candidate': 'true'}},
+                 'native-desktop': {'result': 'failure'}, 'native-linux': {'result': 'success'}}
+        self.assertFalse(self.project(self.selected, needs=needs)['guards']['accepted-candidate'])
+
+    def test_publication_authorization_stays_explicit_and_false_by_default(self):
+        value = self.project(self.selected)
+        for name in ('authorize_draft', 'authorize_publish'): self.assertIs(value['releaseInputs'][name]['default'], False)
+        self.assertEqual(value['writeGuards'], [False, False])
+        self.assertEqual(self.project({**self.selected, 'authorize_draft': True})['writeGuards'], [True, False])
+        self.assertEqual(self.project({**self.selected, 'authorize_publish': True})['writeGuards'], [False, True])
+
+    def test_review_copy_matches_active_wiring_and_exact_tag_preflight_remains_first(self):
+        active = (self.repository / '.github/workflows/release.yml').read_text(encoding='utf-8')
+        proposed = (HERE / 'release-workflow.proposed.yml').read_text(encoding='utf-8')
+        self.assertFalse(active.startswith('# REVIEW COPY ONLY'))
+        self.assertEqual(proposed, '# REVIEW COPY ONLY. This file does not activate a GitHub workflow.\n' + active)
+        steps = self.project()['preflightSteps']
+        self.assertEqual(steps[1]['run'], 'python3 scripts/xray-cross-platform/m6/publish/publish.py preflight')
+        self.assertEqual(steps[2]['id'], 'selection')
 
 
 if __name__ == '__main__': unittest.main()
