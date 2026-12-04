@@ -30,6 +30,21 @@ on:
       - 'scripts/xray-cross-platform/m6/test_native_retention.py'
       - 'yarn.lock'
   workflow_dispatch:
+    inputs:
+      mac_keychain_validation:
+        description: Normal gate or one fault case after exact-source two-architecture K2a
+        type: choice
+        options: [gate, fault]
+        default: gate
+      mac_keychain_fault_case:
+        description: Fixed fault case; used only in fault mode
+        type: choice
+        options: [KF01-owner-after-seal, KF02-worker-native-ready, KF03-guardian-before-worker, KF04-owner-and-guardian]
+        default: KF01-owner-after-seal
+      mac_keychain_prerequisite_run_id:
+        description: Completed same-source run containing both original normal K2a artifacts
+        type: string
+        default: ''
 
   workflow_call:
     inputs:
@@ -54,21 +69,14 @@ jobs:
     # Each target adds 20 minutes for bounded receipt/API/retention work.
     # Mac adds 25+15 minutes for independent D preparation/runtime and 10 minutes for its admission/gates.
     # The separate preprovisioned Keychain gate adds up to 55 minutes on Mac.
-    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 195 || 250 }}
+    # Explicit fault dispatches add 35 minutes for intake, execution and independent recovery.
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 195 || (inputs.mac_keychain_validation == 'fault' && 285 || 250) }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Keep the native product baseline explicit; macOS 13 remains deferred.
-          - os: macos-15
-            platform: darwin-arm64
-            machine: arm64
-          - os: macos-15-intel
-            platform: darwin-x64
-            machine: x86_64
-          - os: windows-latest
-            platform: win32-x64
-            machine: AMD64
+        # Fault dispatches use only the two fixed Macs; normal runs keep all three targets.
+        # macOS 13 remains deferred for later real-machine validation.
+        include: ${{ fromJSON(inputs.mac_keychain_validation == 'fault' && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
     defaults:
       run:
         shell: bash
@@ -83,6 +91,9 @@ jobs:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # First validate the native fixture and restoration before enabling business mode.
       M6_MAC_KEYCHAIN_MODE: gate
+      M6_KEYCHAIN_VALIDATION: ${{ inputs.mac_keychain_validation || 'gate' }}
+      M6_KEYCHAIN_FAULT_CASE: ${{ inputs.mac_keychain_fault_case || 'KF01-owner-after-seal' }}
+      M6_KEYCHAIN_PREREQUISITE_RUN_ID: ${{ inputs.mac_keychain_prerequisite_run_id || '' }}
     steps:
       - uses: actions/checkout@v5
         env:
@@ -93,6 +104,24 @@ jobs:
         with:
           node-version: '22.23.5'
           package-manager-cache: false
+      - name: Validate fixed Keychain workflow selection before native work
+        env:
+          WORKFLOW_EVENT: ${{ github.event_name }}
+        run: |
+          "$PRODUCT_PYTHON" - <<'PY'
+          import os, re
+          mode = os.environ['M6_KEYCHAIN_VALIDATION']
+          assert mode in ('gate', 'fault'), 'Unknown Keychain validation mode'
+          assert os.environ['M6_KEYCHAIN_FAULT_CASE'] in (
+              'KF01-owner-after-seal', 'KF02-worker-native-ready',
+              'KF03-guardian-before-worker', 'KF04-owner-and-guardian'), 'Unknown fault case'
+          if mode == 'fault':
+              assert os.environ['WORKFLOW_EVENT'] == 'workflow_dispatch'
+              assert os.environ['PRODUCT_PLATFORM'] in ('darwin-arm64', 'darwin-x64')
+              assert re.fullmatch(r'[1-9][0-9]*', os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID']), 'Prerequisite run required'
+          else:
+              assert not os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], 'Prerequisite input is only valid in fault mode'
+          PY
       - name: Record source and native toolchain before dependency install
         run: |
           "$PRODUCT_PYTHON" scripts/xray-cross-platform/m4/run-product-ci.py record
@@ -121,6 +150,13 @@ jobs:
           retention-days: 14
       - name: Install locked build tools without changing native ABIs
         run: corepack yarn install --immutable --mode=skip-build
+      - name: Admit authenticated two-architecture normal K2a originals for this exact source
+        id: mac_keychain_fault_intake
+        if: ${{ env.M6_KEYCHAIN_VALIDATION == 'fault' }}
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs intake
       - name: Check original packaged updater configuration boundaries
         run: node --test scripts/xray-cross-platform/m4/installation/windows/updater-config.test.mjs
       - name: Check owned Windows installer transitions
@@ -344,6 +380,7 @@ jobs:
         timeout-minutes: 3
         run: |
           node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-hooks.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-gate.test.mjs
+          node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-*.test.mjs
           "$PRODUCT_PYTHON" -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/posix -p 'test_keychain*.py'
       - name: Validate real native Keychain access and restoration for exact A B D builds
         id: mac_keychain_fixture
@@ -372,6 +409,53 @@ jobs:
           FIXTURE_OUTCOME: ${{ steps.mac_keychain_fixture.outcome }}
           RECOVERY_OUTCOME: ${{ steps.mac_keychain_recovery.outcome }}
         run: test "$FIXTURE_OUTCOME" = success && test "$RECOVERY_OUTCOME" = success
+      - name: Export exact normal K2a originals after independent restoration
+        id: mac_keychain_k2a_export
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'gate' && steps.mac_keychain_fixture.outcome == 'success' && steps.mac_keychain_recovery.outcome == 'success' }}
+        timeout-minutes: 2
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs export
+      - name: Upload bounded original normal K2a proof
+        if: ${{ !cancelled() && steps.mac_keychain_k2a_export.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-k2a-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fixture/${{ matrix.platform }}/k2a-proof/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Execute the selected fixed fault with fresh owned resources
+        id: mac_keychain_fault_run
+        if: ${{ !cancelled() && env.M6_KEYCHAIN_VALIDATION == 'fault' && steps.mac_keychain_fault_intake.outcome == 'success' && steps.mac_keychain_k2a_export.outcome == 'success' }}
+        timeout-minutes: 17
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs run --case "$M6_KEYCHAIN_FAULT_CASE"
+      - name: Independently confirm or recover only the selected fault lease
+        id: mac_keychain_fault_recovery
+        if: ${{ !cancelled() && env.M6_KEYCHAIN_VALIDATION == 'fault' && steps.mac_keychain_fault_run.outcome != 'skipped' && steps.mac_keychain_fault_run.outcome != '' }}
+        timeout-minutes: 6
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs recover --case "$M6_KEYCHAIN_FAULT_CASE"
+      - name: Independently reduce the original selected fault evidence
+        id: mac_keychain_fault_collect
+        if: ${{ !cancelled() && env.M6_KEYCHAIN_VALIDATION == 'fault' && steps.mac_keychain_fault_run.outcome != 'skipped' && steps.mac_keychain_fault_run.outcome != '' }}
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs collect --case "$M6_KEYCHAIN_FAULT_CASE"
+      - name: Upload only selected fault reports and bounded metadata originals
+        if: ${{ !cancelled() && env.M6_KEYCHAIN_VALIDATION == 'fault' && steps.mac_keychain_fault_run.outcome != 'skipped' && steps.mac_keychain_fault_run.outcome != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-fault-${{ matrix.platform }}-${{ inputs.mac_keychain_fault_case }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.mac_keychain_fault_case }}/*/*.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.mac_keychain_fault_case }}/*/originals/*.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.mac_keychain_fault_case }}/*/originals/*.plist
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.mac_keychain_fault_case }}/*/originals/intake-darwin-*.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require selected fault injection and independent restoration
+        if: ${{ !cancelled() && env.M6_KEYCHAIN_VALIDATION == 'fault' }}
+        env:
+          FAULT_RUN_OUTCOME: ${{ steps.mac_keychain_fault_run.outcome }}
+          FAULT_RECOVERY_OUTCOME: ${{ steps.mac_keychain_fault_recovery.outcome }}
+          FAULT_COLLECT_OUTCOME: ${{ steps.mac_keychain_fault_collect.outcome }}
+        run: test "$FAULT_RUN_OUTCOME" = success && test "$FAULT_RECOVERY_OUTCOME" = success && test "$FAULT_COLLECT_OUTCOME" = success
       - name: Run Mac B D B without replacing crypto or account settings
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'off' && steps.m6_mac_disabled_prepare.outcome == 'success' }}
         run: node scripts/xray-cross-platform/m6/compatibility/disabled-macos/ci.mjs run
