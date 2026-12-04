@@ -475,7 +475,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "DESCENDANT_RECHECK_IMPLEMENTED_KF02_CLEANUP_DIAGNOSTICS_AND_NATIVE_PROBE_PENDING",
+    "status": "SDK_BOTH_ACCEPTED_NEW_NORMAL_PRODUCT_AND_KEYCHAIN_VALIDATION_RUNNING",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
@@ -1271,20 +1271,57 @@
     },
     "registeredDescendantObservationFix": {
       "implementationCommit": "ee2bafe34a0bfd09a1ca1405d182e648e1c4c569",
-      "status": "LOCAL_CHECKS_PASS_NOT_PUBLISHED",
+      "status": "PASS_CONTROLLED_NATIVE_SDK_BOTH_ARCHITECTURES_FULL_PRODUCT_PENDING",
       "pythonChecksPassed": 84,
       "nodeChecksPassed": 12,
-      "nativeExecuted": false,
-      "nativeAccepted": false,
+      "nativeExecuted": true,
+      "nativeAccepted": true,
       "historicalFailureRuns": [
         47321139699,
         47321140547,
         47321140860
       ],
-      "scope": "Only prior uniquely durably registered descendant read-only reobservation under unchanged live parent; does not establish repair of uninstrumented KF02 cleanup failure"
+      "scope": "Only prior uniquely durably registered descendant read-only reobservation under unchanged live parent; does not establish repair of uninstrumented KF02 cleanup failure",
+      "sourceCommit": "3f4d71b728b68dadab50d732324c81793adfb83e4a96d9336ea1d48ce658859c",
+      "sdkRunId": 47334586924,
+      "nativeAcceptanceScope": "Controlled process-only SDK probe only; no Keychain or KF02 business qualification",
+      "review": "m6/review-47336918971.md"
+    },
+    "cleanupProcessDiagnosticsAndProbe": {
+      "implementationCommit": "93d8d84a24e1d9a202b10720ec807100f8b1e42e",
+      "sourceCommit": "3f4d71b728b68dadab50d732324c81793adfb83e4a96d9336ea1d48ce658859c",
+      "status": "PASS_CONTROLLED_NATIVE_SDK_BOTH_ARCHITECTURES_FULL_PRODUCT_PENDING",
+      "pythonChecksPassed": 89,
+      "nodeChecksPassed": 14,
+      "sdkRunId": 47334586924,
+      "nativeAccepted": true,
+      "historicalCleanupCause": "UNKNOWN_NO_ORIGINAL_PID_ERRNO_SUBPHASE",
+      "scope": "Fixed process-only failure diagnostics and controlled real detached-tree cleanup; production cleanup qualification unchanged; EOF fallback cannot grant pass",
+      "nativeExecuted": true,
+      "nativeAcceptanceScope": "Controlled process-only SDK probe only; no Keychain or KF02 business qualification",
+      "review": "m6/review-47336918971.md"
     }
   },
   "pendingValidationCandidate": {
+    "ciCommit": "3f4d71b728b68dadab50d732324c81793adfb83e4a96d9336ea1d48ce658859c",
+    "implementationSourceCommit": "93d8d84a24e1d9a202b10720ec807100f8b1e42e",
+    "implementationCommits": [
+      "ee2bafe34a0bfd09a1ca1405d182e648e1c4c569",
+      "93d8d84a24e1d9a202b10720ec807100f8b1e42e"
+    ],
+    "status": "SDK_BOTH_NATIVE_MECHANISMS_ACCEPTED_FULL_NORMAL_VALIDATION_RUNNING",
+    "scope": "Six exact reviewed paths add bounded registered-descendant reads, bounded cleanup diagnostics and real process-only probes. No inferred fix of historical opaque cleanup failure.",
+    "publicationManifest": "m6/.runtime/publication-3f4d71b.json",
+    "runs": {
+      "sdkProcessProbe": 47334586924,
+      "macWindowsProduct": 47336918971,
+      "linuxProduct": 47336918918,
+      "windowsBaseline": 47336919051
+    },
+    "faultRuns": {},
+    "normalValidationBranchSource": "3f4d71b728b68dadab50d732324c81793adfb83e4a96d9336ea1d48ce658859c"
+  },
+  "previousValidationCandidate": {
     "ciCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
     "implementationSourceCommit": "e095ffeb9253aef50d417d770bfead025772357d",
     "status": "BATCH_COMPLETE_PARTIAL_ORIGINAL_PASSES_AND_UNRESOLVED_KF02_ARM_CLEANUP_FAILURE",
@@ -1300,24 +1337,6 @@
       "KF02-worker-native-ready": 47321140547,
       "KF03-guardian-before-worker": 47321140860,
       "KF04-owner-and-guardian": 47321143342
-    }
-  },
-  "previousValidationCandidate": {
-    "ciCommit": "18a40a70170865096c4d5735cd8fc709a0aae033634449fc99e17f2dd823dbdd",
-    "implementationSourceCommit": "1c138eb00ac05d23a2334622200b14f649be084a",
-    "status": "KF02_BOTH_ORIGINAL_INJECTION_FAILED_KF04_ORIGINALS_PASS_RUN_UPLOAD_FAILED",
-    "scope": "Five reviewed files bind stop monitoring to immutable checkpoint identities and read the final live journal only after both writers stop. Strict I/O, collector, decoder and original-failure qualification remain unchanged.",
-    "publicationManifest": "m6/.runtime/publication-18a40a7.json",
-    "runs": {
-      "macWindowsProduct": 47296148974,
-      "linuxProduct": 47296149065,
-      "windowsBaseline": 47296148922
-    },
-    "faultRuns": {
-      "KF01-owner-after-seal": 47303575557,
-      "KF02-worker-native-ready": 47309426675,
-      "KF03-guardian-before-worker": 47309426811,
-      "KF04-owner-and-guardian": 47309428410
     }
   },
   "validationCandidateHistory": [
@@ -1368,6 +1387,24 @@
         "KF02-worker-native-ready": 47309426675,
         "KF03-guardian-before-worker": 47309426811,
         "KF04-owner-and-guardian": 47309428410
+      }
+    },
+    {
+      "ciCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
+      "implementationSourceCommit": "e095ffeb9253aef50d417d770bfead025772357d",
+      "status": "BATCH_COMPLETE_PARTIAL_ORIGINAL_PASSES_AND_UNRESOLVED_KF02_ARM_CLEANUP_FAILURE",
+      "scope": "Eleven reviewed source/test files prove a stable registered worker tree across independent application process groups, durably record each proved group, recheck exact actors before signal and preserve checkpoint actors/groups through recovery. Old candidate first failures remain rejected.",
+      "publicationManifest": "m6/.runtime/publication-a17515d.json",
+      "runs": {
+        "macWindowsProduct": 47315651996,
+        "linuxProduct": 47315651854,
+        "windowsBaseline": 47315651893
+      },
+      "faultRuns": {
+        "KF01-owner-after-seal": 47321139699,
+        "KF02-worker-native-ready": 47321140547,
+        "KF03-guardian-before-worker": 47321140860,
+        "KF04-owner-and-guardian": 47321143342
       }
     }
   ]

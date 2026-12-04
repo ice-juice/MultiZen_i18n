@@ -296,3 +296,5 @@ KF02 `47309426675` 最终 Failure23m43s。ARM 原件证明：真实 A 已完成�
 候选 `a17515d` 的新故障批次出现另一个独立问题：KF02、KF03 Intel 本 job 的正常 Keychain 前置查询已登记 Renderer 时得到 BSD0/ESRCH 但 kill(0) 成功，严格规则保持 UNKNOWN，未执行故障。现有直接 Popen 回收规则不适用于该后代，后续恢复成功也不能补为原注入通过。具体原生诊断见[KF03 前置失败](../scripts/xray-cross-platform/m6/review-47321140860.md)。按实测评估一个仅适用已持久化登记后代、父进程前后精确复查、原期限内单次目标重查的路径；未知/权限/身份变化继续失败，不改变 C helper 的缺失判定，也不操作任意 PID 的 waitpid 或信号。其余当前用例继续完成，修订批次在原始结果收齐后再冻结新源码。
 
 `a17515d` 故障批次已结束：KF04 双架构原故障与整轮通过；KF01/KF03 的 ARM 原故障通过，Intel 正常前置失败；KF02 Intel 正常前置失败，ARM 已确认注入但清理失败。三个 Intel 的已登记后代查询边界已以 `ee2bafe34a0bfd09a1ca1405d182e648e1c4c569` 实现受限重查，Python84/Node12 检查通过，尚未发布或原生验证。KF02 ARM 清理错误缺少 PID/errno/阶段诊断，不能断言同因，先补固定有界诊断和不涉及 Keychain 的真实自有进程清理探针，再冻结下一候选；见[KF02 本轮复审](../scripts/xray-cross-platform/m6/review-47321140547.md)。
+
+后代重查、清理诊断与真实进程探针已精确发布为候选 `3f4d71b728b68dadab50d732324c81793adfb83e4a96d9336ea1d48ce658859c`。Python89/Node14 检查及独立代码复核通过；SDK run `47334586924` 双 Mac Success40s，三个真实进程机制原件独立复核通过。该进程级结果不能证明历史 KF02 清理根因，也不授予 Keychain/业务验收。同一 SHA 已启动产品/正常 Keychain `47336918971`、Linux `47336918918` 和 Windows 基线 `47336919051`，详见[候选原生复审](../scripts/xray-cross-platform/m6/review-47336918971.md)。
