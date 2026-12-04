@@ -1,7 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256, stable, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal,validateAccessTemplate,validateMemoryAccessProbe,validateTransitionAudit } from './keychain-fixture-contract.mjs';
-import {validateProcessLifecycleProbe,validateRegisteredDescendantProbe} from './mac-keychain-compile.mjs';
+import {validateProcessLifecycleProbe,validateRegisteredDescendantProbe,validateDetachedCleanupProbe,retainProcessLifecycleExecution} from './mac-keychain-compile.mjs';
+
+function detachedCleanup(){
+  const worker={status:'running',pid:500,ppid:100,pgid:500,uid:501,start:'5000',executable:'/fixed/python',children:[600]},
+    app={...worker,pid:600,ppid:500,pgid:600,start:'6000',children:[700]},renderer={...app,pid:700,ppid:600,start:'7000',children:[]},
+    initial=[worker,app,renderer],orphan={...app,ppid:1},core=actor=>Object.fromEntries(Object.entries(actor).filter(([key])=>!['status','children'].includes(key))),
+    call=(actor,stderr='')=>{const stdout=JSON.stringify(actor)+'\n';return {operation:'process',pid:actor.pid,exitCode:0,stdout,stderr,
+      stdoutBytes:Buffer.byteLength(stdout),stderrBytes:Buffer.byteLength(stderr),stdoutSha256:sha256(stdout),stderrSha256:sha256(stderr)};},
+    calls=[...initial,...initial,renderer,orphan].map(actor=>call(actor)),finalActors=initial.map(actor=>({pid:actor.pid,status:'absent'})),
+    group={operation:'owned-groups',exitCode:0,stdoutBytes:12,stderrBytes:0,stdoutSha256:'a'.repeat(64),stderrSha256:sha256(''),completeListingParsed:true,matchingActors:[]};
+  for(const actor of finalActors)calls.push(call(actor,`KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=${actor.pid} bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n`));calls.push(group);
+  return {status:'PASS_NATIVE_OWNED_TREE_CLEANUP',keychainAccessed:false,productionCleanupSucceeded:true,stableWalkCount:2,initialJournalSha256:'a'.repeat(64),
+    initialActors:initial,ownedGroups:[500,600],workerExit:{pid:500,returnCode:37,observation:{pid:500,status:'absent'},control:'held-Popen-EOF'},applicationAfterWorkerExit:orphan,
+    signalLedger:[{actor:core(renderer),signal:'SIGTERM',planned:true,sent:true,parentAbsence:null,finalObservationIndex:6},
+      {actor:core(orphan),signal:'SIGTERM',planned:true,sent:true,parentAbsence:{pid:500,status:'absent'},finalObservationIndex:7}],
+    finalActors,finalGroups:group,nativeCalls:calls,cleanupProcessDiagnostics:{phase:'actors-stopped',signalAttemptCount:2},
+    fallback:{method:'private-EOF-only',productionStatusUnchanged:true,status:'EOF_DELIVERED'}};
+}
 
 function registeredDescendant(){
   const parent={status:'running',pid:300,ppid:100,pgid:300,uid:501,start:'3000',executable:'/fixed/python',children:[400]},
@@ -29,7 +46,7 @@ function processLifecycle(rechecked=true) {
     platform:'darwin',machine:'arm64',uid:501,helperSha256:'a'.repeat(64),liveIdentity:actor,
     exitEvent:{pid:200,noteExit:true,reapedBeforeFirstQuery:false},firstObservation:first,recheckExercised:rechecked,
     rechecks:rechecked?[{first:structuredClone(first),second:{attempt:2,exitCode:0,result:absent,native}}]:[],
-    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},registeredDescendant:registeredDescendant()};
+    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},registeredDescendant:registeredDescendant(),detachedTreeCleanup:detachedCleanup()};
 }
 const processProbeExpected={helperSha256:'a'.repeat(64),uid:501,arch:'arm64'};
 test('native process probe distinguishes observed recheck from a direct successful exit observation',()=>{
@@ -54,6 +71,27 @@ test('registered descendant SDK receipt requires an exercised retry, live exact 
     v=>v.rechecks[0].parentAfter.completedMonotonic=11.1,v=>v.rechecks[0].failure='UNKNOWN',
     v=>v.firstObservation.ownedPopenPolls[0].pid=400]){
     const value=registeredDescendant();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501));}
+});
+test('detached cleanup receipt rejects unproven ownership, reparenting, signals, absence and fallback-only success',()=>{
+  validateDetachedCleanupProbe(detachedCleanup(),501);
+  for(const change of [v=>v.productionCleanupSucceeded=false,v=>v.status='FAIL_NATIVE_OWNED_TREE_CLEANUP',v=>v.stableWalkCount=1,
+    v=>v.initialActors[1].ppid=999,v=>v.ownedGroups=[500],v=>v.signalLedger[1].parentAbsence=null,v=>v.signalLedger[0].sent=false,
+    v=>v.signalLedger[0].actor.start='reused',v=>v.signalLedger[1].finalObservationIndex=6,v=>v.finalActors[1].status='unknown',
+    v=>v.finalGroups.matchingActors=[{pid:600,pgid:600,uid:501}],v=>v.nativeCalls[0].stdout='{}',v=>v.fallback.status='UNKNOWN']){
+    const value=detachedCleanup();change(value);assert.throws(()=>validateDetachedCleanupProbe(value,501));}
+});
+test('compile artifact retains structured failed probe and exact output bindings before rejecting it',()=>{
+  for(const code of [0,1]){
+    const value=processLifecycle();value.status='FAIL_NATIVE_PROCESS_LIFECYCLE';value.detachedTreeCleanup.status='FAIL_NATIVE_OWNED_TREE_CLEANUP';
+    value.detachedTreeCleanup.productionCleanupSucceeded=false;value.detachedTreeCleanup.error='NATIVE_HELPER_FAILED_process_1';
+    value.detachedTreeCleanup.cleanupProcessDiagnostics={phase:'post-signal-SIGTERM-wait',actor:{pid:700},
+      processObservations:[{pid:700,native:{phase:'bsd',errno:3,killResult:0}}]};
+    const report={},stdout=JSON.stringify(value),stderr='';
+    assert.throws(()=>retainProcessLifecycleExecution(report,{code,stdout,stderr},processProbeExpected));
+    assert.equal(report.processLifecycleProbe.status,'FAIL_NATIVE_PROCESS_LIFECYCLE');
+    assert.deepEqual(report.processLifecycleProbe.detachedTreeCleanup,value.detachedTreeCleanup);
+    assert.deepEqual(report.processLifecycleExecution,{code,stdoutBytes:Buffer.byteLength(stdout),stderrBytes:0,stdoutSha256:sha256(stdout),stderrSha256:sha256(stderr)});
+  }
 });
 const identities = ['A','B','D'].map((role,i) => { const cdhash = String(i+1).repeat(40), requirementHex = 'abcd' + String(i+1).repeat(8);
   return { role, bundle: '/owned/'+role+'.app', signatureValid: true, adHoc: true, identifier: 'com.multizen.desktop', cdhash,

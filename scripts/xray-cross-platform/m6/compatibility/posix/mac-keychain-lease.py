@@ -775,7 +775,62 @@ class Lease:
             pending.extend((child, pid) for child in actor['children'])
         durable(self.journal_path, journal)
 
+    def cleanup_process_diagnostics(self):
+        """Copy bounded process fields only; never observe, poll or access Keychains."""
+        def identity(value):
+            if not isinstance(value, dict):
+                return {}
+            result = {key: value[key] for key in ('pid', 'ppid', 'pgid', 'uid') if type(value.get(key)) is int}
+            for key, limit in (('start', 32), ('executable', 512), ('status', 16)):
+                if isinstance(value.get(key), str):
+                    result[key] = value[key][:limit]
+            return result
+
+        def observation(value):
+            if not isinstance(value, dict):
+                return {}
+            result = {key: value[key] for key in ('pid', 'attempt', 'exitCode', 'stdoutBytes', 'stderrBytes') if type(value.get(key)) is int}
+            for key in ('stdoutSha256', 'stderrSha256'):
+                if isinstance(value.get(key), str) and re.fullmatch(r'[a-f0-9]{64}', value[key]):
+                    result[key] = value[key]
+            for key in ('phase', 'errorLabel'):
+                if isinstance(value.get(key), str) and re.fullmatch(r'[A-Za-z0-9_-]{1,80}', value[key]):
+                    result[key] = value[key]
+            for key in ('expected', 'result'):
+                if key in value:
+                    result[key] = identity(value[key])
+            native = value.get('native', {})
+            if isinstance(native, dict) and native.get('phase') in ('bsd', 'path', 'children'):
+                result['native'] = {'phase': native['phase'], **{key: native[key] for key in
+                    ('pid', 'bytes', 'errno', 'expected', 'killResult', 'killErrno') if type(native.get(key)) is int}}
+            return result
+
+        context = getattr(self, 'cleanup_process_context', {})
+        phase = context.get('phase')
+        allowed = ('owned-group-scan', 'pre-signal-SIGTERM', 'post-signal-SIGTERM-wait',
+                   'pre-signal-SIGKILL', 'post-signal-SIGKILL-wait', 'final-stop-verification', 'actors-stopped')
+        ledger = getattr(self, 'cleanup_signal_ledger', [])
+        rechecks = getattr(self, 'process_rechecks', [])
+        return {'schemaVersion': 1, 'phase': phase if phase in allowed else 'unknown', 'actor': identity(context.get('actor')),
+                'processObservations': [observation(value) for value in getattr(self, 'process_observations', [])[-8:]],
+                'processRechecks': [{'first': observation(value.get('first')), 'second': observation(value.get('second')),
+                                     **({'resolved': value['resolved']} if type(value.get('resolved')) is bool else {})} for value in rechecks[-8:]],
+                'ownedPopenPolls': [{key: value[key] for key in ('slot', 'pid', 'returnCode', 'errorErrno')
+                                    if key in value and (key == 'slot' and value[key] in ('guardian_process', 'active_fault_child', 'active_native_child') or
+                                                        key != 'slot' and (type(value[key]) is int or value[key] is None))}
+                                   for value in getattr(self, 'owned_popen_polls', [])[:3]],
+                'signals': [{'signal': value['signal'], 'planned': True, 'sent': value.get('sent') is True,
+                             **({'errorErrno': value['errorErrno']} if type(value.get('errorErrno')) is int else {}),
+                             'actor': identity(value.get('actor'))} for value in ledger[-8:] if value.get('signal') in ('SIGTERM', 'SIGKILL')],
+                'signalAttemptCount': getattr(self, 'cleanup_signal_count', 0),
+                'signalLedgerTruncated': getattr(self, 'cleanup_signal_count', 0) > 8}
+
+    def send_owned_signal(self, pid, sig):
+        os.kill(pid, sig)
+
     def stop_actors(self, journal, force):
+        self.cleanup_process_context = {'phase': 'owned-group-scan'}
+        self.cleanup_signal_ledger, self.cleanup_signal_count = [], 0
         self.poll_owned_children()
         demand(not journal.get('workerLaunchPending'), 'UNREGISTERED_WORKER_IDENTITY_UNKNOWN')
         demand(not journal.get('nativeHelperLaunchPending') and not journal.get('partitionLaunchPending'), 'UNREGISTERED_NATIVE_IDENTITY_UNKNOWN')
@@ -789,6 +844,7 @@ class Lease:
                 if group not in groups or uid != os.getuid():
                     continue
                 registered = [actor for actor in journal.get('actors', {}).values() if actor['pid'] == pid]
+                self.cleanup_process_context = {'phase': 'owned-group-scan', 'actor': registered[0] if len(registered) == 1 else {'pid': pid}}
                 current = self.observe_process(pid, 'stop-owned-group', registered[0] if len(registered) == 1 else None)
                 if current['status'] == 'absent':
                     continue
@@ -797,14 +853,30 @@ class Lease:
         if force:
             for sig in (signal.SIGTERM, signal.SIGKILL):
                 for actor in reversed(rows):
+                    self.cleanup_process_context = {'phase': 'pre-signal-' + sig.name, 'actor': actor}
                     if self.same_actor(actor):
-                        os.kill(actor['pid'], sig)
+                        entry = {'actor': actor, 'signal': sig.name, 'sent': False}
+                        self.cleanup_signal_count += 1
+                        self.cleanup_signal_ledger = (self.cleanup_signal_ledger + [entry])[-8:]
+                        try:
+                            self.send_owned_signal(actor['pid'], sig)
+                            entry['sent'] = True
+                        except OSError as error:
+                            entry['errorErrno'] = error.errno
+                            raise
                 deadline = time.monotonic() + 3
                 while time.monotonic() < deadline:
-                    if not any(self.same_actor(x) for x in rows):
+                    def still_running(actor):
+                        self.cleanup_process_context = {'phase': 'post-signal-' + sig.name + '-wait', 'actor': actor}
+                        return self.same_actor(actor)
+                    if not any(still_running(x) for x in rows):
                         break
                     time.sleep(0.1)
-        demand(not any(self.same_actor(x) for x in rows), 'OWNED_ACTOR_STILL_RUNNING')
+        def final_running(actor):
+            self.cleanup_process_context = {'phase': 'final-stop-verification', 'actor': actor}
+            return self.same_actor(actor)
+        demand(not any(final_running(x) for x in rows), 'OWNED_ACTOR_STILL_RUNNING')
+        self.cleanup_process_context = {'phase': 'actors-stopped'}
 
     def audit(self, name):
         value = self.helper_call('audit')
@@ -1000,6 +1072,7 @@ class Lease:
                 result['privateKeychainDeletionVerified'] = True
             except Exception as error:
                 result['error'] = str(error)[:160]
+                result['processDiagnostics'] = self.cleanup_process_diagnostics()
                 durable(self.run / 'cleanup.json', result)
                 raise
             durable(self.run / 'cleanup.json', result)

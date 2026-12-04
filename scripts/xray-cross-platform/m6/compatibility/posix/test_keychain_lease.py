@@ -769,6 +769,94 @@ class DescendantProbeProtocol(unittest.TestCase):
             self.assertTrue(pipe.closed);child.wait.assert_called_once_with(timeout=3)
 
 
+class CleanupProcessDiagnostics(unittest.TestCase):
+    def setUp(self):
+        NativeSettingsReadback.setUp(self)
+        self.actor = {'status': 'running', 'pid': 1234, 'ppid': 100, 'pgid': 1234, 'uid': 501,
+                      'start': '5678', 'executable': '/owned/application'}
+        self.journal = {'actors': {'1234:5678': self.actor}, 'ownedGroups': []}
+        patcher = patch.object(lease.signal, 'SIGKILL', SimpleNamespace(name='SIGKILL'), create=True)
+        patcher.start();self.addCleanup(patcher.stop)
+
+    def test_each_stop_subphase_and_actual_signal_success_or_errno_are_distinct(self):
+        failure = RuntimeError('NATIVE_HELPER_FAILED_process_1')
+        for responses, phase, sent in [([failure], 'pre-signal-SIGTERM', 0),
+            ([True, failure], 'post-signal-SIGTERM-wait', 1),
+            ([True, False, failure], 'pre-signal-SIGKILL', 1),
+            ([True, False, True, failure], 'post-signal-SIGKILL-wait', 2),
+            ([False, False, False, False, failure], 'final-stop-verification', 0)]:
+            self.instance.same_actor = Mock(side_effect=responses)
+            with patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.instance.stop_actors(self.journal, True)
+            result = self.instance.cleanup_process_diagnostics()
+            self.assertEqual(result['phase'], phase);self.assertEqual(result['actor']['pid'], 1234)
+            self.assertEqual(result['signalAttemptCount'], sent);self.assertEqual(signal.call_count, sent)
+            self.assertTrue(all(row['planned'] and row['sent'] for row in result['signals']))
+        self.instance.same_actor = Mock(return_value=True)
+        with patch.object(lease.os, 'kill', side_effect=OSError(errno.EPERM, 'denied')):
+            with self.assertRaises(OSError): self.instance.stop_actors(self.journal, True)
+        result = self.instance.cleanup_process_diagnostics()
+        self.assertEqual(result['signalAttemptCount'], 1);self.assertEqual(result['signals'][0]['errorErrno'], errno.EPERM)
+        self.assertTrue(result['signals'][0]['planned']);self.assertFalse(result['signals'][0]['sent'])
+
+    def test_owned_group_failure_is_recorded_before_any_signal(self):
+        self.command.return_value = SimpleNamespace(returncode=0, stdout=b'1234 1234 501\n', stderr=b'')
+        self.instance.observe_process = Mock(side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1'))
+        with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease.os, 'kill') as signal:
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.stop_actors({**self.journal, 'ownedGroups': [1234]}, True)
+        result = self.instance.cleanup_process_diagnostics()
+        self.assertEqual(result['phase'], 'owned-group-scan');self.assertEqual(result['actor']['pid'], 1234)
+        self.assertEqual(result['signals'], []);signal.assert_not_called()
+
+    def test_snapshot_is_bounded_process_only_and_does_not_invent_old_recheck_resolution(self):
+        observation = {'pid': 1234, 'phase': 'same-actor', 'exitCode': 0, 'expected': self.actor,
+                       'result': self.actor, 'parentChain': [{'secret': 'FORBIDDEN_CONTENT'}] * 200,
+                       'children': list(range(500)), 'keychain': 'FORBIDDEN_CONTENT'}
+        self.instance.process_observations = [observation] * 20
+        self.instance.process_rechecks = [{'first': observation, 'second': observation}, {'first': observation, 'resolved': False}]
+        self.instance.last_observation = {'keychain': 'FORBIDDEN_CONTENT'}
+        self.instance.native_failure = {'diagnostic': 'FORBIDDEN_CONTENT'}
+        with patch.object(self.instance, 'poll_owned_children', side_effect=AssertionError('no poll')):
+            result = self.instance.cleanup_process_diagnostics()
+        self.assertEqual(len(result['processObservations']), 8)
+        self.assertNotIn('FORBIDDEN_CONTENT', json.dumps(result));self.assertNotIn('resolved', result['processRechecks'][0])
+        self.assertFalse(result['processRechecks'][1]['resolved'])
+        self.actor['start'] = 'changed';self.assertEqual(result['processObservations'][0]['expected']['start'], '5678')
+        self.command.assert_not_called()
+
+    def test_first_cleanup_failure_persists_process_snapshot_and_is_not_replaced_by_later_restore(self):
+        self.instance.journal_path = self.run / 'journal.json';self.instance.journal_path.write_text(json.dumps(self.journal))
+        self.instance.cleanup_process_context = {'phase': 'post-signal-SIGTERM-wait', 'actor': self.actor}
+        self.instance.process_observations = [{'pid': 1234, 'phase': 'same-actor', 'exitCode': 1,
+            'native': {'phase': 'bsd', 'pid': 1234, 'bytes': 0, 'errno': 3, 'expected': 136, 'killResult': 0, 'killErrno': 0}}]
+        self.instance.stop_actors = Mock(side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1'))
+        with (patch.dict(sys.modules, {'fcntl': SimpleNamespace()}), patch.object(lease, 'acquire_restore_lock'),
+              patch.object(lease, 'durable', side_effect=lambda path, value: Path(path).write_text(json.dumps(value))),
+              patch.object(lease.os, 'open', return_value=99), patch.object(lease.os, 'close'),
+              patch.object(lease.os, 'O_NOFOLLOW', 0x20000, create=True)):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.restore(abnormal=True)
+            raw = (self.run / 'cleanup.json').read_bytes();value = json.loads(raw)
+            self.assertEqual(value['error'], 'NATIVE_HELPER_FAILED_process_1')
+            self.assertEqual(value['processDiagnostics']['phase'], 'post-signal-SIGTERM-wait')
+            self.assertEqual(value['processDiagnostics']['processObservations'][0]['native']['pid'], 1234)
+            self.assertFalse(value['allOwnedActorsStopped'])
+            with self.assertRaisesRegex(RuntimeError, 'EARLIER_CLEANUP_FAILED'): self.instance.restore(abnormal=True)
+            self.assertEqual((self.run / 'cleanup.json').read_bytes(), raw)
+        self.command.assert_not_called()
+
+    def test_expired_process_cleanup_probe_never_launches_or_uses_fallback_to_claim_success(self):
+        spec = importlib.util.spec_from_file_location('cleanup_probe_deadline', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
+        probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
+        with patch.object(probe.time, 'monotonic', return_value=10), patch.object(probe.subprocess, 'Popen') as spawn:
+            result = probe.cleanup_probe(self.instance.helper, lease, 9)
+        spawn.assert_not_called();self.assertEqual(result['status'], 'FAIL_NATIVE_OWNED_TREE_CLEANUP')
+        self.assertFalse(result['productionCleanupSucceeded']);self.assertEqual(result['error'], 'CLEANUP_PROBE_DEADLINE')
+        self.assertEqual(result['fallback']['status'], 'EOF_DELIVERED')
+
+
 class AccountSelectionOrder(unittest.TestCase):
     """Actual lease logic with the public API's implicit-default list behavior."""
     def setUp(self):
