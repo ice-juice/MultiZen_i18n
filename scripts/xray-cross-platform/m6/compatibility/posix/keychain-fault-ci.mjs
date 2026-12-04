@@ -48,7 +48,7 @@ export async function runFaultFramework(context,caseId,io){
     if(launched){
       try{
         // Never recover concurrently with either owner or guardian. One case deadline.
-        await io.waitStopped(config,Math.min(BUDGETS.guardianMs,caseDeadline-io.now()));
+        await io.waitStopped(config,Math.min(BUDGETS.guardianMs,caseDeadline-io.now()),{checkpointConfirmed:report.checkpointConfirmed||report.faultObserved});
         const before=await io.readPrivate(config.output),original=JSON.parse(before);report.originalFixtureStatus=original.status;
         await io.writeExclusive(join(paths.run,'fixture-before-recovery.json'),before);report.originalFixtureSha256=digest(before);
         report.recovery=await io.recover(config,Math.min(BUDGETS.recoveryMs,caseDeadline-io.now()));
