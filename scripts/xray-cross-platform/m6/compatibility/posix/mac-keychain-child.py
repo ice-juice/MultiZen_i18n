@@ -39,7 +39,7 @@ def main(argv):
         args = worker_command(config, operation, extra)
     else:
         allowed = {'snapshot', 'identities', 'create', 'audit', 'inspect-item', 'select-default', 'select-search',
-                   'restore-default', 'restore-search', 'delete', 'deny', 'settings'}
+                   'restore-default', 'restore-search', 'secure-created', 'delete', 'deny', 'settings'}
         if operation not in allowed or extra:
             return 2
         args = ['/usr/bin/security', 'show-keychain-info', config['keychainPath']] if operation == 'settings' else [

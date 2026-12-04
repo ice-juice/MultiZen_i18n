@@ -19,11 +19,17 @@ export const HISTORICAL={executableSha256:'4e0311e07df2ccbf95e4f57717f477a2bcd25
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const required=requireName=>createRequire(join(desktopRoot,'package.json'))(requireName);
 export function packagedMetadata(asarPath) {
-  const asar=required('@electron/asar'),metadata=JSON.parse(asar.extractFile(asarPath,'package.json').toString('utf8'));
-  const main=String(metadata.main??'').replace(/^\.\//,'');
-  assert.ok(main&&!main.startsWith('/')&&!main.includes('..')&&!main.includes('\\'),'Unsafe packaged main path');
-  // @electron/asar's filesystem lookup uses the native path separator.
-  return {metadata,main,mainSha256:digest(asar.extractFile(asarPath,main.split('/').join(sep)))};
+  const asar=required('@electron/asar'),archive=resolve(asarPath);
+  // NSIS replaces A/B at the same path. ASAR caches its header by path while
+  // reading payload bytes from disk, so every inspection needs a fresh header.
+  asar.uncache(archive);
+  try {
+    const metadata=JSON.parse(asar.extractFile(archive,'package.json').toString('utf8'));
+    const main=String(metadata.main??'').replace(/^\.\//,'');
+    assert.ok(main&&!main.startsWith('/')&&!main.includes('..')&&!main.includes('\\'),'Unsafe packaged main path');
+    // @electron/asar's filesystem lookup uses the native path separator.
+    return {metadata,main,mainSha256:digest(asar.extractFile(archive,main.split('/').join(sep)))};
+  } finally {asar.uncache(archive);}
 }
 export async function inspectWindowsPackage(input,stage) {
   const executable=await ordinaryFile(resolve(input)),resources=await realpath(join(dirname(executable),'resources'));

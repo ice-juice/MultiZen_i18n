@@ -1,0 +1,24 @@
+# K2 creation permissions and durable ownership
+
+The original ARM fixture from product run `47230134070`, artifact `15785773812`, archive SHA256 `a6af50f448b64781b515b52125f2380226d324d010c10069ee86ded2b3d9ff21`, passed the three initial ACL component checks and then failed `PRIVATE_KEYCHAIN_PERMISSIONS`. The old diagnostic's trailing `:0` was the assertion helper's argument; it did not record uid, mode or link count. The original mode is unknown. Its fixture remains FAIL and its recovery remains `FAIL_CLEANUP_UNKNOWN`; this change does not rewrite either artifact.
+
+Public `SecKeychainCreate` has no filesystem-mode parameter. Its `initialAccess` argument is a `SecAccessRef`, not a filesystem permissions setting. The fixture therefore verifies the file actually returned by the successful create call before making any permission change.
+
+Creation now follows this order:
+
+1. Validate the A/B/D identities and the in-memory access template, while requiring the private path to be absent.
+2. Exclusively create `keychain-create-intent.plist` as 0600; fsync the record and its directory before calling `SecKeychainCreate`. This record proves intent only.
+3. After API success, require the returned path to equal the exact configured canonical private path. Observe `lstat`, open with `O_NOFOLLOW`, and compare `fstat`, current path, uid, device, inode and single-link regular-file status.
+4. Exclusively create and fsync `created-keychain.plist` before changing permissions. It records the exact observed identity and original mode, plus `apiReturnedSuccess=true`.
+5. Revalidate the bound records and the opened file, then use `fchmod(fd, 0600)` on that exact descriptor. Recheck the identity and exact 0600 mode. Only then unlock the private Keychain, set its timeout and create its synthetic item.
+6. Preserve the original observed mode and secured mode in `creationPermissions`. When create returns successfully, persist its identity into the journal before later snapshot/postcondition checks.
+
+Both records use schema version 1 and bind `configSha256`, `helperSha256`, `keychainPath` and `uid`. The intent kind is `M6_PRIVATE_KEYCHAIN_CREATE_INTENT`; the identity kind is `M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY`. The identity object contains exactly `path`, `apiPath`, decimal-string `dev` and `ino`, integer `uid`, `nlink` and original `mode`. The native helper verifies its own exact configured executable path and file digest. The Python lease additionally verifies the normalized config digest, JSON/plist agreement and helper bytes. Marker reads reject symlinks, replacement between lstat/open, foreign uid, multiple links, non-0600 mode and oversized records.
+
+If creation fails after the identity record was saved, restoration may use that record even though Python never received the create result. After stopping owned actors and restoring the original account settings, it validates both records and the current file. The fixed `secure-created` native operation can finish the interrupted descriptor-only permission change; it accepts no path, mode or command override. The current mode must equal the original recorded mode or 0600. A subsequent fixed delete independently revalidates the same markers, opened file and Keychain identity. Ordinary audits remain read-only and reject anything other than 0600.
+
+The API-success-to-durable-identity window is not eliminated. An intent without a usable identity record cannot authorize chmod or deletion. A missing record yields `PRIVATE_CREATE_DURABILITY_GAP_UNKNOWN`, even when the path is currently absent. Invalid binding or identity also fails cleanup with deletion unverified. Directory location or file existence alone never establishes ownership. Cleanup can record that account restoration succeeded while private-file ownership remains unknown. A prior failed cleanup is still not retried or retroactively converted into PASS, and independent recovery never rewrites the original fixture result.
+
+New bounded diagnostics expose only phase, uid, mode, nlink, device and inode. Synthetic secrets and item bytes are excluded. `creationPermissions` is included in the fixture/cleanup reports already retained by the existing workflow; no Keychain file or secret-bearing runtime directory is uploaded.
+
+Local Windows verification covers 36 Python lease/decision tests, including malformed binding, uid/device/inode/link/symlink/mode drift, incomplete records, failed creation after durable identity, persistence before postcondition failure, false permission proofs, preserved FAIL reports and UNKNOWN cleanup after account restoration. Native filesystem and Security.framework calls are simulated in these tests. Both Mac SDK compilations and the complete existing K2 gate remain required. The SDK memory-only probe still creates no Keychain, and no new SDK creation mode is added.
