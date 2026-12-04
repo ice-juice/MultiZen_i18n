@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_KF02_NORMAL_PRECONDITION_FAILURE_REVIEW",
+  "status": "FAIL_NORMAL_K2A_PROCESS_QUERY_PRESERVED",
+  "sourceCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
+  "runId": "47321140547",
+  "runAttempt": "1",
+  "platformKey": "darwin-x64",
+  "requestedFaultCase": "KF02-worker-native-ready",
+  "artifact": {
+    "id": 15837082515,
+    "bytes": 69918,
+    "sha256": "c5b515e87181b4e2390c3a10c0f3e9e34f40ccfe13333a9d2f79ea39a30c235d"
+  },
+  "originals": {
+    "fixture.json": {
+      "sha256": "091207417f075c9914c383cbc8ad094bcb3e7e47e49a537020a0a32ad560c5f8",
+      "bytes": 109952
+    },
+    "environment.json": {
+      "sha256": "4889ca687e85c52cf16276322a779bab6f7cf22e6bea1504a8e570b10d724c37",
+      "bytes": 62005
+    },
+    "recovery.json": {
+      "sha256": "45401ba75f4a5fa263caeb1dada7dcb214b690ea8edd777b61a93356fdd47ee2",
+      "bytes": 63232
+    }
+  },
+  "sourceBinding": {
+    "report": "source-binding-review.json",
+    "sourceFiles": 411,
+    "diagnosticSourcesVerified": 5
+  },
+  "normalFixture": {
+    "status": "FAIL",
+    "error": "NATIVE_HELPER_FAILED_process_1",
+    "nativeFixtureExecuted": true,
+    "nativeGate": {
+      "probes": [],
+      "status": "NOT_EXECUTED"
+    },
+    "failedNativeProbe": null,
+    "processRechecks": []
+  },
+  "processEvidence": {
+    "failedQuery": {
+      "attempt": 1,
+      "errorLabel": "PROCESS_IDENTITY_UNKNOWN",
+      "exitCode": 1,
+      "native": {
+        "bytes": 0,
+        "errno": 3,
+        "expected": 136,
+        "killErrno": 0,
+        "killResult": 0,
+        "phase": "bsd",
+        "pid": 61644
+      },
+      "ownedPopenPolls": [
+        {
+          "pid": 61305,
+          "returnCode": null,
+          "slot": "guardian_process"
+        },
+        {
+          "pid": 61593,
+          "returnCode": null,
+          "slot": "active_fault_child"
+        },
+        {
+          "pid": 61588,
+          "returnCode": 0,
+          "slot": "active_native_child"
+        }
+      ],
+      "ownedPopenPollsAfterFailure": [
+        {
+          "pid": 61305,
+          "returnCode": null,
+          "slot": "guardian_process"
+        },
+        {
+          "pid": 61593,
+          "returnCode": null,
+          "slot": "active_fault_child"
+        },
+        {
+          "pid": 61588,
+          "returnCode": 0,
+          "slot": "active_native_child"
+        }
+      ],
+      "phase": "observe-tree",
+      "pid": 61644,
+      "stderrBytes": 147,
+      "stderrSha256": "f8904c1ce96ea2d4d574517f20cc0707c8e49d2ddc40a38027a272864adbc171",
+      "stdoutBytes": 0,
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "priorRendererQuery": {
+      "attempt": 1,
+      "exitCode": 0,
+      "ownedPopenPolls": [
+        {
+          "pid": 61305,
+          "returnCode": null,
+          "slot": "guardian_process"
+        },
+        {
+          "pid": 61593,
+          "returnCode": null,
+          "slot": "active_fault_child"
+        },
+        {
+          "pid": 61588,
+          "returnCode": 0,
+          "slot": "active_native_child"
+        }
+      ],
+      "phase": "observe-tree",
+      "pid": 61644,
+      "result": {
+        "executable": "/Users/runner/work/_temp/m6-mac-a-1qcK1V/source/apps/desktop/release/m6-native-a/mac/MultiZen.app/Contents/Frameworks/MultiZen Helper (Renderer).app/Contents/MacOS/MultiZen Helper (Renderer)",
+        "pgid": 61605,
+        "pid": 61644,
+        "ppid": 61605,
+        "start": "1796383721481911",
+        "status": "running",
+        "uid": 501
+      },
+      "stderrBytes": 0,
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stdoutBytes": 316,
+      "stdoutSha256": "2c1e68a4baf1ec1dbeb71c6ab77fbf302fcb30f1f933eb092c6ba0e1829ecd03"
+    },
+    "parentApplication": {
+      "executable": "/Users/runner/work/_temp/m6-mac-a-1qcK1V/source/apps/desktop/release/m6-native-a/mac/MultiZen.app/Contents/MacOS/MultiZen",
+      "pgid": 61605,
+      "pid": 61605,
+      "ppid": 61593,
+      "start": "1796383719735760",
+      "status": "running",
+      "uid": 501
+    },
+    "ancestorNodeWorker": {
+      "executable": "/Users/runner/hostedtoolcache/node/22.23.5/x64/bin/node",
+      "pgid": 61593,
+      "pid": 61593,
+      "ppid": 61301,
+      "start": "1796383719096966",
+      "status": "running",
+      "uid": 501
+    },
+    "originalFailureStderrSha256Reconstructed": true,
+    "sameRendererPidAndStartInIndependentRecovery": {
+      "pid": 61644,
+      "start": "1796383721481911",
+      "observation": {
+        "pid": 61644,
+        "status": "absent"
+      }
+    },
+    "parentChainObserved": true,
+    "rawJournalExported": false,
+    "registrationEvidenceScope": "Recovery enumerates journal actors using the bound source; exported recovery retains PID/start only. Prior complete identity comes from successful native process observation, not a separately exported raw journal."
+  },
+  "diagnosis": {
+    "phase": "normal A worker observe-tree",
+    "nativeResult": "BSD identity unavailable, kill(pid,0) returned success; no native absence proof at failure",
+    "samePidPreviouslyObserved": true,
+    "expectedActorMissingInFailedCall": true,
+    "directOwnedPopenForTargetPresent": false,
+    "newlyReapedPopenForTarget": false,
+    "oneRecheckRuleApplicable": false,
+    "causeNotEstablished": [
+      "zombie state",
+      "permission failure",
+      "PID reuse",
+      "temporary syscall race"
+    ],
+    "sourceBehavior": "observe_tree supplies expected actor only for its root, so the descendant query is made without expected identity; the existing recheck also requires a newly reaped exact directly owned Popen, which the renderer is not"
+  },
+  "independentRecovery": {
+    "status": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+    "recoveryInvoked": true,
+    "fixtureStatusModified": false,
+    "environmentConfigHelperBindingVerified": true,
+    "originalConfigurationVerified": true,
+    "privateKeychainAbsenceVerified": true,
+    "ownedActorsStoppedVerified": true,
+    "guardianStoppedVerified": true,
+    "registeredActors": 27,
+    "allRegisteredActorsAbsent": true,
+    "exactOriginalConfigurationRestored": true,
+    "ownedGroupObservation": {
+      "groups": [
+        61314,
+        61353,
+        61357,
+        61409,
+        61413,
+        61417,
+        61442,
+        61465,
+        61490,
+        61515,
+        61558,
+        61574,
+        61583,
+        61588,
+        61593,
+        61785,
+        61794,
+        61797,
+        61800,
+        61806,
+        61809,
+        61813,
+        61816
+      ],
+      "matchingActors": [],
+      "completeListingParsed": true,
+      "listingSha256": "f9200581d6484f09d1bc173eee08f8b6bad833545542cf5fb0c9869171f1b6f8"
+    },
+    "guardianStatus": "PASS_INDEPENDENT_RESTORE_OBSERVATION",
+    "scope": "Cleanup and independent confirmation after a normal precondition failure; no KF02 injection recovery claim"
+  },
+  "jobObservation": {
+    "file": "job-ui-observation.json",
+    "sha256": "6eb72e29815071f4f176b891b02da12edbebaeacabab441d594a5e82fdf39121",
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47321140547/job/145000762080",
+    "normalStepFailed": true,
+    "recoveryDuration": "11s",
+    "faultExecutionSkipped": true,
+    "faultRecoverySkipped": true,
+    "faultReductionSkipped": true
+  },
+  "qualification": {
+    "normalK2aAccepted": false,
+    "faultInjectionVerified": false,
+    "targetFaultCaseAccepted": false,
+    "entireFaultRunEligibleForK3": false,
+    "businessAcceptanceGranted": false,
+    "publicationAuthorized": false
+  },
+  "nativeActionsPerformedByReviewer": false,
+  "sourceChangedByReviewer": false,
+  "networkRequestsPerformedByReviewer": false
+}
