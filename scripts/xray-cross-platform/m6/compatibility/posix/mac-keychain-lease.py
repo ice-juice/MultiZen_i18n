@@ -82,6 +82,73 @@ def private_plist(path, value):
         os.fsync(stream.fileno())
 
 
+def read_creation_marker(path):
+    """Bounded, non-following read of a private, singly linked durable record."""
+    before = path.lstat()
+    demand(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid() and before.st_nlink == 1 and
+           stat.S_IMODE(before.st_mode) == 0o600 and 0 < before.st_size < 16384, 'CREATION_MARKER_PRIVATE_FILE')
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        opened = os.fstat(stream.fileno())
+        demand((before.st_dev, before.st_ino, before.st_uid, before.st_mode, before.st_nlink, before.st_size) ==
+               (opened.st_dev, opened.st_ino, opened.st_uid, opened.st_mode, opened.st_nlink, opened.st_size),
+               'CREATION_MARKER_CHANGED')
+        data = stream.read(16384)
+        demand(len(data) == opened.st_size, 'CREATION_MARKER_SIZE_CHANGED')
+    value = plistlib.loads(data)
+    demand(type(value) is dict, 'CREATION_MARKER_DICTIONARY')
+    return value
+
+
+def creation_record(config, run, journal_identity=None):
+    """No ownership inference from a directory, intent, or file existence alone."""
+    intent_path, created_path = run / 'keychain-create-intent.plist', run / 'created-keychain.plist'
+    intent_exists, created_exists = os.path.lexists(intent_path), os.path.lexists(created_path)
+    if not intent_exists and not created_exists:
+        return None
+    demand(intent_exists and created_exists, 'PRIVATE_CREATE_DURABILITY_GAP_UNKNOWN')
+    expected = {'schemaVersion': 1, 'keychainPath': config['keychainPath'], 'uid': config['uid'],
+                'configSha256': config['configSha256ForHooks'], 'helperSha256': config['helperSha256']}
+    for key in ('configSha256', 'helperSha256'):
+        demand(type(expected[key]) is str and re.fullmatch('[a-f0-9]{64}', expected[key]), 'CREATION_BINDING_HASH')
+    intent, created = read_creation_marker(intent_path), read_creation_marker(created_path)
+    for value, kind in ((intent, 'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'), (created, 'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY')):
+        demand(all(type(value.get(k)) is type(v) and value[k] == v for k, v in expected.items()) and
+               value.get('kind') == kind, 'CREATION_MARKER_BINDING_CHANGED')
+    demand(created.get('apiReturnedSuccess') is True, 'CREATION_API_SUCCESS_REQUIRED')
+    identity = created.get('identity')
+    demand(type(identity) is dict and set(identity) == {'path', 'apiPath', 'dev', 'ino', 'uid', 'nlink', 'mode'},
+           'CREATION_IDENTITY_FIELDS')
+    demand(identity['path'] == identity['apiPath'] == config['keychainPath'] and type(identity['uid']) is int and
+           identity['uid'] == config['uid'] and type(identity['nlink']) is int and identity['nlink'] == 1 and
+           type(identity['mode']) is int and 0 <= identity['mode'] <= 0o7777 and
+           all(type(identity[k]) is str and re.fullmatch(r'0|[1-9][0-9]*', identity[k]) for k in ('dev', 'ino')),
+           'CREATION_IDENTITY_INVALID')
+    if journal_identity is not None:
+        demand(all(journal_identity.get(k) == identity[k] for k in ('path', 'apiPath', 'dev', 'ino', 'uid')) and
+               journal_identity.get('mode') == 0o600, 'CREATION_JOURNAL_IDENTITY_CHANGED')
+    return identity
+
+
+def verify_created_file(private, identity, uid):
+    demand(identity is not None, 'PRIVATE_DELETE_IDENTITY_UNKNOWN')
+    info = private.lstat()
+    demand(stat.S_ISREG(info.st_mode) and not private.is_symlink() and private.resolve() == private and
+           str(info.st_dev) == identity['dev'] and str(info.st_ino) == identity['ino'] and
+           info.st_uid == identity['uid'] == uid and info.st_nlink == identity['nlink'] == 1,
+           'PRIVATE_DELETE_IDENTITY_UNKNOWN')
+    demand(stat.S_IMODE(info.st_mode) in (identity['mode'], 0o600), 'PRIVATE_CREATED_MODE_DRIFT')
+    return info
+
+
+def verify_creation_permissions(permissions, identity):
+    expected = {k: 0o600 if k == 'mode' else v for k, v in identity.items() if k != 'nlink'}
+    demand(permissions.get('status') == 'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS' and
+           permissions.get('createdIdentity') == identity and permissions.get('observedMode') == identity['mode'] and
+           permissions.get('securedMode') == 0o600 and permissions.get('keychain') == expected,
+           'CREATION_PERMISSIONS_PROOF_CHANGED')
+
+
 def state_paths(snapshot):
     return {k: [x['path'] for x in v] if isinstance(v, list) else v['path'] for k, v in snapshot.items()}
 
@@ -102,6 +169,9 @@ class Lease:
     def __init__(self, config_path):
         self.config_path = Path(config_path).resolve()
         self.config = read(self.config_path)
+        body = {k: v for k, v in self.config.items() if k != 'configSha256ForHooks'}
+        demand(hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest() ==
+               self.config.get('configSha256ForHooks'), 'NORMALIZED_CONFIG_CHANGED')
         demand(plistlib.loads((self.config_path.parent / 'config.plist').read_bytes()) == self.config, 'CONFIG_REPRESENTATION_CHANGED')
         self.run = Path(self.config['runDirectory'])
         demand(self.config_path == self.run / 'config.json', 'CONFIG_LOCATION')
@@ -308,16 +378,42 @@ class Lease:
             journal['allowedStates'].append(expected_paths)
         durable(self.journal_path, journal)
         result = self.helper_call(operation, secret)
+        if operation == 'create':
+            identity = creation_record(self.config, self.run, result['keychain'])
+            verify_created_file(Path(self.config['keychainPath']), identity, self.config['uid'])
+            verify_creation_permissions(result['creationPermissions'], identity)
+            # Persist returned identity before subsequent state/contract checks can fail.
+            journal['privateIdentity'] = result['keychain']
+            journal['creationPermissions'] = result['creationPermissions']
+            durable(self.journal_path, journal)
         after = result['snapshot'] if operation == 'create' else result
         owned_transition(journal['original'], after, self.config['keychainPath'], journal['allowedStates'])
         demand(state_paths(after) == expected_paths, 'MUTATION_POSTCONDITION_' + operation)
         journal['intent'] = None
         journal['lastSnapshot'] = after
         journal['completed'].append(operation)
-        if operation == 'create':
-            journal['privateIdentity'] = result['keychain']
         durable(self.journal_path, journal)
         return result
+
+    def delete_created(self, journal, restored):
+        private = Path(self.config['keychainPath'])
+        identity = creation_record(self.config, self.run, journal.get('privateIdentity'))
+        permissions = None
+        if os.path.lexists(private):
+            verify_created_file(private, identity, self.config['uid'])
+            demand(all(private.as_posix() not in json.dumps(x) for x in restored.values()), 'PRIVATE_STILL_SELECTED')
+            # Fixed native operation rechecks both markers and the opened FD. It
+            # may finish a killed create's exact chmod, never repair an audit.
+            permissions = self.helper_call('secure-created')
+            verify_creation_permissions(permissions, identity)
+            info = verify_created_file(private, identity, self.config['uid'])
+            demand(stat.S_IMODE(info.st_mode) == 0o600, 'PRIVATE_KEYCHAIN_PERMISSIONS')
+            journal['privateIdentity'] = permissions['keychain']
+            journal['creationPermissions'] = permissions
+            durable(self.journal_path, journal)
+            self.helper_call('delete')
+        demand(not os.path.lexists(private) and self.helper_call('snapshot') == journal['original'], 'DELETE_OR_FINAL_RESTORE_UNKNOWN')
+        return permissions
 
     def restore(self, abnormal=False):
         import fcntl
@@ -347,16 +443,7 @@ class Lease:
                 demand(restored == journal['original'], 'EXACT_RESTORATION_FAILED')
                 result['restoreVerified'] = True
                 result['restoredConfiguration'] = restored
-                private = Path(self.config['keychainPath'])
-                if private.exists():
-                    info = private.lstat()
-                    expected = journal.get('privateIdentity')
-                    # A killed create before a returned identity cannot be silently called deleted.
-                    demand(expected and not private.is_symlink() and str(info.st_dev) == expected['dev'] and
-                           str(info.st_ino) == expected['ino'], 'PRIVATE_DELETE_IDENTITY_UNKNOWN')
-                    demand(all(private.as_posix() not in json.dumps(x) for x in restored.values()), 'PRIVATE_STILL_SELECTED')
-                    self.helper_call('delete')
-                demand(not private.exists() and self.helper_call('snapshot') == journal['original'], 'DELETE_OR_FINAL_RESTORE_UNKNOWN')
+                result['creationPermissions'] = self.delete_created(journal, restored)
                 result['privateKeychainDeletionVerified'] = True
             except Exception as error:
                 result['error'] = str(error)[:160]
@@ -524,6 +611,7 @@ def execute(config_path, mode):
         report['nativeFixtureExecuted'] = True
         secret = None
         report['accessTemplate'] = created['accessTemplate']
+        report['creationPermissions'] = created['creationPermissions']
         durable(lease.run / 'access-template.json', report['accessTemplate'])
         lease.verify('access-template', lease.run / 'access-template.json')
         spec = importlib.util.spec_from_file_location('owned_partition_pty', HERE / 'mac-keychain-partition-pty.py')

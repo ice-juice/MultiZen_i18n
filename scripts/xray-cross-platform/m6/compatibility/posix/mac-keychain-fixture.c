@@ -8,6 +8,7 @@
 #include <Security/cssmapple.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #include <sys/proc_info.h>
 #include <libproc.h>
 #include <unistd.h>
@@ -51,7 +52,7 @@ static CFStringRef hexstr(const void *bytes,size_t size) { require(size<=65536,"
 static CFStringRef digest(const void *bytes,size_t size) { unsigned char b[CC_SHA256_DIGEST_LENGTH];CC_SHA256(bytes,(CC_LONG)size,b);return hexstr(b,sizeof(b)); }
 static CFDictionaryRef readplist(const char *path) {
   struct stat st;require(lstat(path,&st)==0&&S_ISREG(st.st_mode)&&st.st_nlink==1&&st.st_uid==getuid()&&(st.st_mode&077)==0,"PRIVATE_MANIFEST_REQUIRED");
-  require(st.st_size>0&&st.st_size<1048576,"MANIFEST_LIMIT");FILE *f=fopen(path,"rb");require(f!=NULL,"MANIFEST_OPEN");unsigned char *b=malloc((size_t)st.st_size);require(b!=NULL,"ALLOC");require(fread(b,1,(size_t)st.st_size,f)==(size_t)st.st_size,"MANIFEST_READ");fclose(f);
+  require(st.st_size>0&&st.st_size<1048576,"MANIFEST_LIMIT");int fd=open(path,O_RDONLY|O_NOFOLLOW);struct stat opened;require(fd>=0&&fstat(fd,&opened)==0&&opened.st_dev==st.st_dev&&opened.st_ino==st.st_ino&&opened.st_uid==st.st_uid&&opened.st_mode==st.st_mode&&opened.st_nlink==st.st_nlink&&opened.st_size==st.st_size,"MANIFEST_OPEN_IDENTITY");FILE *f=fdopen(fd,"rb");require(f!=NULL,"MANIFEST_OPEN");unsigned char *b=malloc((size_t)st.st_size);require(b!=NULL,"ALLOC");require(fread(b,1,(size_t)st.st_size,f)==(size_t)st.st_size&&fgetc(f)==EOF&&!ferror(f),"MANIFEST_READ");fclose(f);
   CFDataRef data=CFDataCreate(NULL,b,st.st_size);free(b);CFPropertyListRef p=CFPropertyListCreateWithData(NULL,data,kCFPropertyListImmutable,NULL,NULL);CFRelease(data);require(p&&CFGetTypeID(p)==CFDictionaryGetTypeID(),"MANIFEST_PLIST");return p;
 }
 static CFDictionaryRef fileid(const char *input) {
@@ -59,6 +60,70 @@ static CFDictionaryRef fileid(const char *input) {
   CFMutableDictionaryRef d=dict();textv(d,"path",canonical);textv(d,"apiPath",input);char n[64];snprintf(n,sizeof(n),"%llu",(unsigned long long)st.st_dev);textv(d,"dev",n);snprintf(n,sizeof(n),"%llu",(unsigned long long)st.st_ino);textv(d,"ino",n);number(d,"uid",st.st_uid);number(d,"mode",st.st_mode&0777);return d;
 }
 static CFDictionaryRef kcid(SecKeychainRef kc) { char p[PATH_MAX];UInt32 size=sizeof(p);ok(SecKeychainGetPath(kc,&size,p),"KEYCHAIN_GET_PATH");require(size<sizeof(p),"KEYCHAIN_PATH_LIMIT");p[size]=0;return fileid(p); }
+/* These records authorize only the exact file returned by this create call.
+ * The API-return -> durable-created-record interval remains UNKNOWN. */
+static void markerpath(const char *name,char *out,size_t size) { int n=snprintf(out,size,"%s/%s",root,name);require(n>0&&(size_t)n<size,"MARKER_PATH_LIMIT"); }
+static int64_t integer(CFDictionaryRef d,const char *key) { CFTypeRef v=get(d,key);int64_t n=0;require(CFGetTypeID(v)==CFNumberGetTypeID()&&CFNumberGetValue(v,kCFNumberSInt64Type,&n),"MARKER_INTEGER");return n; }
+static void identity_diagnostic(const char *phase,const struct stat *st) {
+  fprintf(stderr,"KEYCHAIN_FILE_IDENTITY:phase=%s uid=%llu mode=%04o nlink=%llu dev=%llu ino=%llu\n",phase,
+    (unsigned long long)st->st_uid,(unsigned)(st->st_mode&07777),(unsigned long long)st->st_nlink,
+    (unsigned long long)st->st_dev,(unsigned long long)st->st_ino);
+}
+static void same_file(const struct stat *a,const struct stat *b) {
+  require(S_ISREG(b->st_mode)&&b->st_uid==getuid()&&b->st_nlink==1&&a->st_dev==b->st_dev&&a->st_ino==b->st_ino&&a->st_uid==b->st_uid,"CREATED_FILE_IDENTITY_CHANGED");
+}
+static void path_matches_fd(int fd,struct stat *out) {
+  struct stat path;char canonical[PATH_MAX];require(fstat(fd,out)==0&&lstat(kcpath,&path)==0,"CREATED_FILE_STAT");same_file(out,&path);
+  require(realpath(kcpath,canonical)&&!strcmp(canonical,kcpath),"CREATED_FILE_ALIAS");
+}
+static int created_fd(struct stat *out) {
+  struct stat before;require(lstat(kcpath,&before)==0,"CREATED_FILE_LSTAT");identity_diagnostic("observed",&before);
+  require(S_ISREG(before.st_mode)&&before.st_uid==getuid()&&before.st_nlink==1,"CREATED_FILE_OWNERSHIP");
+  int fd=open(kcpath,O_RDONLY|O_NOFOLLOW);require(fd>=0,"CREATED_FILE_OPEN");path_matches_fd(fd,out);same_file(&before,out);return fd;
+}
+static CFDictionaryRef created_id(const struct stat *st) {
+  CFMutableDictionaryRef id=dict();textv(id,"path",kcpath);textv(id,"apiPath",kcpath);char n[64];
+  snprintf(n,sizeof(n),"%llu",(unsigned long long)st->st_dev);textv(id,"dev",n);snprintf(n,sizeof(n),"%llu",(unsigned long long)st->st_ino);textv(id,"ino",n);
+  number(id,"uid",st->st_uid);number(id,"mode",st->st_mode&07777);number(id,"nlink",st->st_nlink);return id;
+}
+static CFMutableDictionaryRef marker_binding(const char *kind) {
+  CFMutableDictionaryRef d=dict();number(d,"schemaVersion",1);textv(d,"kind",kind);textv(d,"keychainPath",kcpath);number(d,"uid",getuid());
+  const char *keys[]={"configSha256ForHooks","helperSha256"};const char *names[]={"configSha256","helperSha256"};
+  for(unsigned i=0;i<2;i++){char hash[65];stringbuf(get(config,keys[i]),hash,sizeof(hash));require(strlen(hash)==64&&strspn(hash,"0123456789abcdef")==64,"MARKER_BINDING_HASH");textv(d,names[i],hash);}
+  char helper[PATH_MAX],actual[PROC_PIDPATHINFO_MAXSIZE];markerpath("mac-keychain-fixture",helper,sizeof(helper));require(proc_pidpath(getpid(),actual,sizeof(actual))>0&&!strcmp(actual,helper),"CREATION_EXACT_HELPER_IMAGE");
+  int fd=open(helper,O_RDONLY|O_NOFOLLOW);struct stat st;require(fd>=0&&fstat(fd,&st)==0&&S_ISREG(st.st_mode)&&st.st_nlink==1&&st.st_uid==getuid()&&st.st_size>0&&st.st_size<67108864,"CREATION_HELPER_FILE");
+  CC_SHA256_CTX ctx;CC_SHA256_Init(&ctx);unsigned char bytes[16384],hash[CC_SHA256_DIGEST_LENGTH];ssize_t size;off_t total=0;
+  while((size=read(fd,bytes,sizeof(bytes)))>0){total+=size;require(total<=st.st_size,"CREATION_HELPER_SIZE_CHANGED");CC_SHA256_Update(&ctx,bytes,(CC_LONG)size);}
+  require(size==0&&total==st.st_size,"CREATION_HELPER_READ");close(fd);CC_SHA256_Final(hash,&ctx);CFStringRef value=hexstr(hash,sizeof(hash));require(CFEqual(value,get(d,"helperSha256")),"CREATION_HELPER_CHANGED");CFRelease(value);return d;
+}
+static void write_marker(const char *name,CFDictionaryRef value) {
+  char path[PATH_MAX];markerpath(name,path,sizeof(path));CFDataRef bytes=CFPropertyListCreateData(NULL,value,kCFPropertyListXMLFormat_v1_0,0,NULL);require(bytes&&CFDataGetLength(bytes)>0&&CFDataGetLength(bytes)<16384,"MARKER_SERIALIZATION");
+  int fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW,0600);require(fd>=0,"MARKER_EXCLUSIVE_CREATE");struct stat st;require(fstat(fd,&st)==0&&S_ISREG(st.st_mode)&&st.st_uid==getuid()&&st.st_nlink==1&&(st.st_mode&07777)==0600,"MARKER_PRIVATE_FILE");
+  CFIndex offset=0;while(offset<CFDataGetLength(bytes)){ssize_t n=write(fd,CFDataGetBytePtr(bytes)+offset,(size_t)(CFDataGetLength(bytes)-offset));if(n<0&&errno==EINTR)continue;require(n>0,"MARKER_WRITE");offset+=n;}
+  require(fsync(fd)==0,"MARKER_FSYNC");require(close(fd)==0,"MARKER_CLOSE");CFRelease(bytes);int directory=open(root,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);require(directory>=0,"MARKER_DIRECTORY_OPEN");require(fsync(directory)==0,"MARKER_DIRECTORY_FSYNC");close(directory);
+}
+static CFDictionaryRef bound_marker(const char *name,const char *kind) {
+  char path[PATH_MAX];markerpath(name,path,sizeof(path));struct stat st;require(lstat(path,&st)==0&&st.st_size>0&&st.st_size<16384&&(st.st_mode&07777)==0600,"CREATION_MARKER_PRIVATE_FILE");CFDictionaryRef marker=readplist(path);CFMutableDictionaryRef expected=marker_binding(kind);
+  const char *keys[]={"schemaVersion","kind","keychainPath","uid","configSha256","helperSha256"};for(unsigned i=0;i<6;i++)require(CFEqual(get(marker,keys[i]),get(expected,keys[i])),"CREATION_MARKER_BINDING_CHANGED");CFRelease(expected);return marker;
+}
+static void match_created_identity(CFDictionaryRef id,const struct stat *st) {
+  require(id&&CFGetTypeID(id)==CFDictionaryGetTypeID(),"CREATED_IDENTITY_REQUIRED");
+  CFDictionaryRef current=created_id(st);const char *keys[]={"path","apiPath","dev","ino","uid","nlink"};for(unsigned i=0;i<6;i++)require(CFEqual(get(id,keys[i]),get(current,keys[i])),"CREATION_MARKER_IDENTITY_CHANGED");
+  require(integer(id,"mode")>=0&&integer(id,"mode")<=07777,"CREATION_MARKER_MODE");CFRelease(current);
+}
+static CFDictionaryRef creation_record(void) {
+  CFDictionaryRef intent=bound_marker("keychain-create-intent.plist","M6_PRIVATE_KEYCHAIN_CREATE_INTENT");CFRelease(intent);
+  CFDictionaryRef marker=bound_marker("created-keychain.plist","M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY");require(CFEqual(get(marker,"apiReturnedSuccess"),kCFBooleanTrue),"CREATE_API_SUCCESS_REQUIRED");return marker;
+}
+static CFDictionaryRef secure_created(void) {
+  CFDictionaryRef marker=creation_record();
+  CFDictionaryRef id=get(marker,"identity");require(CFGetTypeID(id)==CFDictionaryGetTypeID(),"CREATED_IDENTITY_REQUIRED");struct stat before,after;int fd=created_fd(&before);match_created_identity(id,&before);
+  require((before.st_mode&07777)==0600||(int64_t)(before.st_mode&07777)==integer(id,"mode"),"PRIVATE_CREATED_MODE_DRIFT");
+  /* No path chmod, and no repair in privatekc/audit. The marker is durable first. */
+  require(fchmod(fd,0600)==0,"CREATED_FILE_CHMOD");path_matches_fd(fd,&after);same_file(&before,&after);require((after.st_mode&07777)==0600,"PRIVATE_KEYCHAIN_PERMISSIONS");require(fsync(fd)==0,"CREATED_FILE_FSYNC");identity_diagnostic("secured",&after);close(fd);
+  CFMutableDictionaryRef result=dict();textv(result,"status","PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS");set(result,"createdIdentity",id);number(result,"observedMode",integer(id,"mode"));number(result,"securedMode",after.st_mode&07777);
+  CFDictionaryRef current=fileid(kcpath);require(CFEqual(get(current,"dev"),get(id,"dev"))&&CFEqual(get(current,"ino"),get(id,"ino"))&&integer(current,"mode")==0600,"SECURED_FILE_IDENTITY_CHANGED");set(result,"keychain",current);CFRelease(current);CFRelease(marker);return result;
+}
 static CFArrayRef listid(CFArrayRef refs) { CFMutableArrayRef a=array();require(CFArrayGetCount(refs)<=64,"KEYCHAIN_LIST_LIMIT");for(CFIndex i=0;i<CFArrayGetCount(refs);i++){CFDictionaryRef d=kcid((SecKeychainRef)CFArrayGetValueAtIndex(refs,i));CFArrayAppendValue(a,d);CFRelease(d);}return a; }
 static CFDictionaryRef snapshot(void) {
   CFMutableDictionaryRef d=dict();SecKeychainRef kc=NULL;ok(SecKeychainCopyDomainDefault(kSecPreferencesDomainUser,&kc),"USER_DEFAULT");CFDictionaryRef x=kcid(kc);set(d,"userDefault",x);CFRelease(x);CFRelease(kc);
@@ -67,7 +132,7 @@ static CFDictionaryRef snapshot(void) {
   for(int i=0;i<4;i++){CFArrayRef refs=NULL;ok(SecKeychainCopyDomainSearchList(domains[i],&refs),"DOMAIN_SEARCH_LIST");CFArrayRef a=listid(refs);set(d,names[i],a);CFRelease(a);CFRelease(refs);}
   CFArrayRef refs=NULL;ok(SecKeychainCopySearchList(&refs),"EFFECTIVE_SEARCH_LIST");CFArrayRef a=listid(refs);set(d,"effective",a);CFRelease(a);CFRelease(refs);return d;
 }
-static SecKeychainRef privatekc(void) { CFDictionaryRef id=fileid(kcpath);char p[PATH_MAX];stringbuf(get(id,"path"),p,sizeof(p));require(!strcmp(p,kcpath),"PRIVATE_KEYCHAIN_ALIAS");CFRelease(id);struct stat st;require(!lstat(kcpath,&st)&&st.st_uid==getuid()&&(st.st_mode&077)==0,"PRIVATE_KEYCHAIN_PERMISSIONS");SecKeychainRef kc=NULL;ok(SecKeychainOpen(kcpath,&kc),"OPEN_PRIVATE_KEYCHAIN");return kc; }
+static SecKeychainRef privatekc(void) { CFDictionaryRef id=fileid(kcpath);char p[PATH_MAX];stringbuf(get(id,"path"),p,sizeof(p));require(!strcmp(p,kcpath),"PRIVATE_KEYCHAIN_ALIAS");CFRelease(id);struct stat st;require(!lstat(kcpath,&st),"PRIVATE_KEYCHAIN_STAT");identity_diagnostic("audit",&st);require(st.st_uid==getuid()&&(st.st_mode&07777)==0600,"PRIVATE_KEYCHAIN_PERMISSIONS");SecKeychainRef kc=NULL;ok(SecKeychainOpen(kcpath,&kc),"OPEN_PRIVATE_KEYCHAIN");return kc; }
 static CFArrayRef identities(void) {
   CFArrayRef bundles=get(config,"bundles");require(CFGetTypeID(bundles)==CFArrayGetTypeID()&&CFArrayGetCount(bundles)==3,"THREE_BUNDLES_REQUIRED");CFMutableArrayRef result=array();
   for(CFIndex i=0;i<3;i++){
@@ -215,9 +280,13 @@ static CFDictionaryRef create(void) {
   struct stat st;require(lstat(kcpath,&st)!=0&&errno==ENOENT,"KEYCHAIN_MUST_BE_NEW");unsigned char password[129]={0},key[129]={0};uint32_t plen=0,klen=0;secret(password,&plen);secret(key,&klen);require(getchar()==EOF,"SECRET_EXTRA_BYTES");require(klen==24,"SYNTHETIC_KEY_FORMAT");
   CFArrayRef ids=identities();CFArrayRef bundles=get(config,"bundles");CFMutableArrayRef trusted=array(),expected=array();for(CFIndex i=0;i<3;i++){char path[PATH_MAX];stringbuf(get(CFArrayGetValueAtIndex(bundles,i),"bundle"),path,sizeof(path));SecTrustedApplicationRef app=NULL;ok(SecTrustedApplicationCreateFromPath(path,&app),"TRUSTED_APPLICATION");CFArrayAppendValue(trusted,app);CFRelease(app);CFArrayAppendValue(expected,get(CFArrayGetValueAtIndex(ids,i),"requirementHex"));}
   CFDictionaryRef templateEvidence=NULL;SecAccessRef access=narrow_template(trusted,expected,0,&templateEvidence);CFRelease(trusted);CFRelease(expected);CFRelease(ids);
-  SecKeychainRef kc=NULL;ok(SecKeychainCreate(kcpath,plen,password,false,NULL,&kc),"CREATE_PRIVATE_KEYCHAIN");ok(SecKeychainUnlock(kc,plen,password,true),"UNLOCK_PRIVATE_KEYCHAIN");SecKeychainSettings settings={SEC_KEYCHAIN_SETTINGS_VERS1,false,false,INT_MAX};ok(SecKeychainSetSettings(kc,&settings),"PRIVATE_KEYCHAIN_TIMEOUT");
+  CFMutableDictionaryRef intent=marker_binding("M6_PRIVATE_KEYCHAIN_CREATE_INTENT");write_marker("keychain-create-intent.plist",intent);CFRelease(intent);
+  SecKeychainRef kc=NULL;ok(SecKeychainCreate(kcpath,plen,password,false,NULL,&kc),"CREATE_PRIVATE_KEYCHAIN");
+  char actual[PATH_MAX];UInt32 pathSize=sizeof(actual);ok(SecKeychainGetPath(kc,&pathSize,actual),"CREATED_API_PATH");require(pathSize<sizeof(actual),"CREATED_API_PATH_LIMIT");actual[pathSize]=0;require(!strcmp(actual,kcpath),"CREATED_API_PATH_CHANGED");
+  int fd=created_fd(&st);CFDictionaryRef id=created_id(&st);CFMutableDictionaryRef marker=marker_binding("M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY");boolean(marker,"apiReturnedSuccess",1);set(marker,"identity",id);CFRelease(id);write_marker("created-keychain.plist",marker);CFRelease(marker);close(fd);
+  CFDictionaryRef permissions=secure_created();ok(SecKeychainUnlock(kc,plen,password,true),"UNLOCK_PRIVATE_KEYCHAIN");SecKeychainSettings settings={SEC_KEYCHAIN_SETTINGS_VERS1,false,false,INT_MAX};ok(SecKeychainSetSettings(kc,&settings),"PRIVATE_KEYCHAIN_TIMEOUT");
   char service[]="MultiZen Safe Storage",account[]="MultiZen Key";SecKeychainAttribute attrs[]={{kSecServiceItemAttr,(UInt32)strlen(service),service},{kSecAccountItemAttr,(UInt32)strlen(account),account},{kSecLabelItemAttr,(UInt32)strlen(label),label}};SecKeychainAttributeList list={3,attrs};SecKeychainItemRef item=NULL;ok(SecKeychainItemCreateFromContent(kSecGenericPasswordItemClass,&list,klen,key,kc,access,&item),"CREATE_PRIVATE_ITEM");erase_secret(password,sizeof(password));erase_secret(key,sizeof(key));CFRelease(item);CFRelease(access);CFRelease(kc);
-  CFDictionaryRef audit=audit_private(0);CFMutableDictionaryRef result=CFDictionaryCreateMutableCopy(NULL,0,audit);CFRelease(audit);set(result,"accessTemplate",templateEvidence);CFRelease(templateEvidence);return result;
+  CFDictionaryRef audit=audit_private(0);CFMutableDictionaryRef result=CFDictionaryCreateMutableCopy(NULL,0,audit);CFRelease(audit);set(result,"accessTemplate",templateEvidence);CFRelease(templateEvidence);set(result,"creationPermissions",permissions);CFRelease(permissions);return result;
 }
 static void load(const char *path) {config=(CFMutableDictionaryRef)readplist(path);stringbuf(get(config,"runDirectory"),root,sizeof(root));char actual[PATH_MAX];require(realpath(root,actual)&&!strcmp(actual,root),"RUN_DIRECTORY_ALIAS");struct stat st;require(!lstat(root,&st)&&S_ISDIR(st.st_mode)&&st.st_uid==getuid()&&(st.st_mode&077)==0,"RUN_DIRECTORY_PERMISSIONS");char expected[PATH_MAX];snprintf(expected,sizeof(expected),"%s/config.plist",root);require(!strcmp(path,expected),"CONFIG_PATH");stringbuf(get(config,"keychainPath"),kcpath,sizeof(kcpath));snprintf(expected,sizeof(expected),"%s/private.keychain-db",root);require(!strcmp(kcpath,expected),"KEYCHAIN_PATH");stringbuf(get(config,"label"),label,sizeof(label));require(!strncmp(label,"m6-keychain-",12),"LABEL");int64_t uid=-1;require(CFNumberGetValue(get(config,"uid"),kCFNumberSInt64Type,&uid)&&uid==(int64_t)getuid()&&getuid()==geteuid()&&getuid()!=0,"UID_CHANGED");}
 static CFDictionaryRef original(void) {char p[PATH_MAX];snprintf(p,sizeof(p),"%s/original.plist",root);return readplist(p);}
@@ -230,13 +299,14 @@ int main(int argc,char **argv) {
   else if(!strcmp(argv[1],"identities"))result=identities();
   else if(!strcmp(argv[1],"memory-access-template"))result=memory_template();
   else if(!strcmp(argv[1],"create"))result=create();
+  else if(!strcmp(argv[1],"secure-created"))result=secure_created();
   else if(!strcmp(argv[1],"audit"))result=audit_private(1);
   else if(!strcmp(argv[1],"inspect-item"))result=audit_private(0);
   else if(!strcmp(argv[1],"select-default")){SecKeychainRef kc=privatekc();ok(SecKeychainSetDomainDefault(kSecPreferencesDomainUser,kc),"SELECT_DEFAULT");CFRelease(kc);result=snapshot();}
   else if(!strcmp(argv[1],"select-search")){SecKeychainRef kc=privatekc();const void *v[]={kc};CFArrayRef a=CFArrayCreate(NULL,v,1,&kCFTypeArrayCallBacks);ok(SecKeychainSetDomainSearchList(kSecPreferencesDomainUser,a),"SELECT_SEARCH");CFRelease(a);CFRelease(kc);result=snapshot();}
   else if(!strcmp(argv[1],"restore-default")){CFDictionaryRef saved=original();SecKeychainRef kc=fromid(get(saved,"userDefault"));ok(SecKeychainSetDomainDefault(kSecPreferencesDomainUser,kc),"RESTORE_DEFAULT");CFRelease(kc);CFRelease(saved);result=snapshot();}
   else if(!strcmp(argv[1],"restore-search")){CFDictionaryRef saved=original();CFArrayRef list=get(saved,"user");CFMutableArrayRef a=array();for(CFIndex i=0;i<CFArrayGetCount(list);i++){SecKeychainRef kc=fromid(CFArrayGetValueAtIndex(list,i));CFArrayAppendValue(a,kc);CFRelease(kc);}ok(SecKeychainSetDomainSearchList(kSecPreferencesDomainUser,a),"RESTORE_SEARCH");CFRelease(a);CFRelease(saved);result=snapshot();}
-  else if(!strcmp(argv[1],"delete")){SecKeychainRef kc=privatekc();ok(SecKeychainDelete(kc),"DELETE_PRIVATE_KEYCHAIN");CFRelease(kc);result=snapshot();}
+  else if(!strcmp(argv[1],"delete")){CFDictionaryRef marker=creation_record();struct stat st;int fd=created_fd(&st);match_created_identity(get(marker,"identity"),&st);require((st.st_mode&07777)==0600,"PRIVATE_KEYCHAIN_PERMISSIONS");SecKeychainRef kc=privatekc();CFDictionaryRef opened=kcid(kc);require(CFEqual(get(opened,"dev"),get(get(marker,"identity"),"dev"))&&CFEqual(get(opened,"ino"),get(get(marker,"identity"),"ino")),"DELETE_OPENED_IDENTITY_CHANGED");CFRelease(opened);path_matches_fd(fd,&st);match_created_identity(get(marker,"identity"),&st);ok(SecKeychainDelete(kc),"DELETE_PRIVATE_KEYCHAIN");CFRelease(kc);close(fd);CFRelease(marker);result=snapshot();}
   else if(!strcmp(argv[1],"deny")){SecKeychainRef kc=privatekc();void *data=NULL;UInt32 length=0;OSStatus status=SecKeychainFindGenericPassword(kc,21,"MultiZen Safe Storage",12,"MultiZen Key",&length,&data,NULL);CFMutableDictionaryRef d=dict();textv(d,"status",(status==errSecAuthFailed||status==errSecInteractionNotAllowed)&&!data&&!length?"PASS_UNAUTHORIZED_READ_DENIED":"FAIL_UNAUTHORIZED_READ");number(d,"osStatus",status);number(d,"returnedBytes",length);if(data)SecKeychainItemFreeContent(NULL,data);CFRelease(kc);result=d;}
   else fail("OPERATION_REFUSED",0);
   json(result,0);puts("");CFRelease(result);CFRelease(config);return 0;

@@ -347,6 +347,249 @@ class LeaseDecisions(unittest.TestCase):
             self.assertIn('UNREGISTERED_NATIVE_IDENTITY_UNKNOWN',report['cleanupErrors']);self.assertNotIn('cleanup',report)
 
 
+class CreationRecoveryDecisions(unittest.TestCase):
+    """Run real marker/cleanup decisions against inert files and simulated native I/O."""
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.run = Path(self.temp.name).resolve()
+        self.private = self.run / 'private.keychain-db'
+        self.private.write_bytes(b'inert fixture; never a real Keychain')
+        self.config = {'keychainPath': str(self.private), 'uid': 501,
+                       'configSha256ForHooks': 'a' * 64, 'helperSha256': 'b' * 64}
+        self.identity = {'path': str(self.private), 'apiPath': str(self.private), 'uid': 501,
+                         'dev': '1', 'ino': '42', 'nlink': 1, 'mode': 0o640}
+        binding = {'schemaVersion': 1, 'keychainPath': str(self.private), 'uid': 501,
+                   'configSha256': 'a' * 64, 'helperSha256': 'b' * 64}
+        self.intent = {**binding, 'kind': 'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'}
+        self.created = {**binding, 'kind': 'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY',
+                        'apiReturnedSuccess': True, 'identity': self.identity}
+        self.write_markers()
+        self.info = {'st_mode': lease.stat.S_IFREG | 0o640, 'st_uid': 501, 'st_dev': 1, 'st_ino': 42, 'st_nlink': 1}
+        self.instance = lease.Lease.__new__(lease.Lease)
+        self.instance.config, self.instance.run = self.config, self.run
+        self.instance.journal_path = self.run / 'journal.json'
+        original = {'path': '/original'}
+        self.journal = {'original': {'userDefault': original, 'effectiveDefault': original, 'user': [original],
+                                     'effective': [original], 'common': [], 'system': [], 'dynamic': []}}
+        self.saved, self.events = [], []
+        self.instance.helper_call = Mock(side_effect=self.native)
+        # These tests exercise all production validation after a bounded native
+        # filesystem read. Descriptor-bound marker reads are tested separately.
+        self.addCleanup(patch.stopall)
+        patch.object(lease, 'read_creation_marker', side_effect=lambda path: lease.plistlib.loads(path.read_bytes())).start()
+        original_lstat = Path.lstat
+        info, private = self.info, self.private
+        patch.object(Path, 'lstat', lambda path, *args, **kwargs: SimpleNamespace(**info) if path == private else original_lstat(path, *args, **kwargs)).start()
+        patch.object(lease, 'durable', side_effect=lambda _path, value: self.saved.append(copy.deepcopy(value))).start()
+
+    def write_markers(self):
+        (self.run / 'keychain-create-intent.plist').write_bytes(lease.plistlib.dumps(self.intent))
+        (self.run / 'created-keychain.plist').write_bytes(lease.plistlib.dumps(self.created))
+
+    def native(self, operation):
+        self.events.append(operation)
+        if operation == 'secure-created':
+            self.info['st_mode'] = lease.stat.S_IFREG | 0o600
+            return {'status': 'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS', 'createdIdentity': copy.deepcopy(self.identity),
+                    'observedMode': self.identity['mode'], 'securedMode': 0o600,
+                    'keychain': {k: 0o600 if k == 'mode' else v for k, v in self.identity.items() if k != 'nlink'}}
+        if operation == 'delete':
+            self.assertEqual(self.saved[-1]['privateIdentity']['ino'], '42')
+            self.assertEqual(self.saved[-1]['creationPermissions']['observedMode'], 0o640)
+            self.private.unlink()
+        return self.journal['original']
+
+    def reject_without_mutation(self, pattern):
+        with self.assertRaisesRegex(RuntimeError, pattern):
+            self.instance.delete_created(self.journal, self.journal['original'])
+        self.assertEqual(self.events, [])
+        self.assertTrue(os.path.lexists(self.private))
+
+    def test_failed_create_after_durable_identity_can_finish_exact_permissions_and_delete(self):
+        # No successful helper result or journal.privateIdentity exists.
+        self.assertNotIn('privateIdentity', self.journal)
+        failed_report = self.run / 'fixture.json'
+        failed_report.write_bytes(b'{"status":"FAIL","error":"later create failed"}\n')
+        original_failure = failed_report.read_bytes()
+        permissions = self.instance.delete_created(self.journal, self.journal['original'])
+        self.assertEqual(self.events, ['secure-created', 'delete', 'snapshot'])
+        self.assertEqual(permissions['observedMode'], 0o640)
+        self.assertEqual(permissions['securedMode'], 0o600)
+        self.assertFalse(os.path.lexists(self.private))
+        self.assertEqual(failed_report.read_bytes(), original_failure)
+
+    def test_create_return_identity_is_persisted_before_postcondition_validation(self):
+        original = self.journal['original']
+        permissions = self.native('secure-created')
+        result = {'snapshot': {**original, 'userDefault': {'path': '/unowned'}},
+                  'keychain': permissions['keychain'], 'creationPermissions': permissions}
+        self.instance.helper_call.side_effect = [original, result]
+        self.journal.update(allowedStates=[lease.state_paths(original)], completed=[])
+        with self.assertRaisesRegex(RuntimeError, 'UNOWNED_KEYCHAIN_IDENTITY_CHANGED'):
+            self.instance.mutate('create', self.journal, lease.state_paths(original))
+        self.assertEqual(self.saved[-1]['privateIdentity'], result['keychain'])
+        self.assertEqual(self.saved[-1]['creationPermissions'], permissions)
+        self.assertEqual(self.saved[-1]['intent'], 'create')
+        self.assertEqual(self.saved[-1]['completed'], [])
+
+    def test_intent_without_identity_is_unknown_even_when_no_file_remains(self):
+        (self.run / 'created-keychain.plist').unlink()
+        self.reject_without_mutation('PRIVATE_CREATE_DURABILITY_GAP_UNKNOWN')
+        self.private.unlink()
+        with self.assertRaisesRegex(RuntimeError, 'PRIVATE_CREATE_DURABILITY_GAP_UNKNOWN'):
+            self.instance.delete_created(self.journal, self.journal['original'])
+        self.assertEqual(self.events, [])
+
+    def test_created_record_without_intent_and_unmarked_existing_file_are_not_owned(self):
+        (self.run / 'keychain-create-intent.plist').unlink()
+        self.reject_without_mutation('DURABILITY_GAP_UNKNOWN')
+        (self.run / 'created-keychain.plist').unlink()
+        self.reject_without_mutation('PRIVATE_DELETE_IDENTITY_UNKNOWN')
+
+    def test_each_config_helper_uid_path_binding_and_api_success_is_required(self):
+        for which in ('intent', 'created'):
+            for key, value in [('configSha256', 'c' * 64), ('helperSha256', 'd' * 64), ('uid', 502),
+                               ('keychainPath', '/foreign'), ('schemaVersion', True), ('kind', 'foreign')]:
+                with self.subTest(which=which, key=key):
+                    marker = getattr(self, which)
+                    old = marker[key]
+                    marker[key] = value
+                    self.write_markers()
+                    self.reject_without_mutation('CREATION_MARKER_BINDING_CHANGED')
+                    marker[key] = old
+        self.created['apiReturnedSuccess'] = False
+        self.write_markers()
+        self.reject_without_mutation('CREATION_API_SUCCESS_REQUIRED')
+
+    def test_device_inode_uid_links_nonregular_and_mode_drift_reject_before_chmod(self):
+        for key, value in [('st_dev', 2), ('st_ino', 43), ('st_uid', 502), ('st_nlink', 2),
+                           ('st_mode', lease.stat.S_IFLNK | 0o640), ('st_mode', lease.stat.S_IFDIR | 0o640),
+                           ('st_mode', lease.stat.S_IFREG | 0o777), ('st_mode', lease.stat.S_IFREG | 0o4600)]:
+            with self.subTest(key=key, value=value):
+                old = self.info[key]
+                self.info[key] = value
+                self.reject_without_mutation('PRIVATE_DELETE_IDENTITY_UNKNOWN|PRIVATE_CREATED_MODE_DRIFT')
+                self.info[key] = old
+
+    def test_marker_identity_and_completed_journal_identity_cannot_disagree(self):
+        self.journal['privateIdentity'] = {**self.identity, 'mode': 0o600, 'ino': '99'}
+        self.reject_without_mutation('CREATION_JOURNAL_IDENTITY_CHANGED')
+
+    def test_current_path_must_resolve_to_exact_private_path(self):
+        with patch.object(Path, 'resolve', return_value=self.run / 'foreign'):
+            self.reject_without_mutation('PRIVATE_DELETE_IDENTITY_UNKNOWN')
+
+    def test_non_0600_secure_result_never_authorizes_delete(self):
+        def false_permissions(operation):
+            result = self.native(operation)
+            result['securedMode'] = 0o640
+            return result
+        self.instance.helper_call.side_effect = false_permissions
+        with self.assertRaisesRegex(RuntimeError, 'CREATION_PERMISSIONS_PROOF_CHANGED'):
+            self.instance.delete_created(self.journal, self.journal['original'])
+        self.assertEqual(self.events, ['secure-created'])
+        self.assertTrue(os.path.lexists(self.private))
+
+    def test_wrong_secured_keychain_identity_never_authorizes_delete(self):
+        def false_identity(operation):
+            result = self.native(operation)
+            result['keychain']['ino'] = '999'
+            return result
+        self.instance.helper_call.side_effect = false_identity
+        with self.assertRaisesRegex(RuntimeError, 'CREATION_PERMISSIONS_PROOF_CHANGED'):
+            self.instance.delete_created(self.journal, self.journal['original'])
+        self.assertEqual(self.events, ['secure-created'])
+        self.assertTrue(os.path.lexists(self.private))
+
+    def test_0600_proof_with_wrong_actual_permissions_never_authorizes_delete(self):
+        def false_actual(operation):
+            result = self.native(operation)
+            self.info['st_mode'] = lease.stat.S_IFREG | 0o640
+            return result
+        self.instance.helper_call.side_effect = false_actual
+        with self.assertRaisesRegex(RuntimeError, 'PRIVATE_KEYCHAIN_PERMISSIONS'):
+            self.instance.delete_created(self.journal, self.journal['original'])
+        self.assertEqual(self.events, ['secure-created'])
+        self.assertTrue(os.path.lexists(self.private))
+
+    def test_existing_private_selection_prevents_chmod_and_delete(self):
+        with self.assertRaisesRegex(RuntimeError, 'PRIVATE_STILL_SELECTED'):
+            self.instance.delete_created(self.journal, {'user': [self.private.as_posix()]})
+        self.assertEqual(self.events, [])
+
+    def test_cleanup_records_unknown_after_restoring_account_without_deleting(self):
+        (self.run / 'created-keychain.plist').unlink()
+        instance = self.instance
+        instance.stop_actors = Mock()
+        instance.mutate = Mock(return_value=self.journal['original'])
+        instance.helper_call = Mock(return_value=self.journal['original'])
+        locking = SimpleNamespace(LOCK_EX=2, LOCK_NB=4, flock=Mock())
+        with (patch.dict(sys.modules, {'fcntl': locking}), patch.object(lease.os, 'open', return_value=99),
+              patch.object(lease.os, 'close'), patch.object(lease.os, 'O_NOFOLLOW', 0x20000, create=True),
+              patch.object(lease, 'read', return_value={**self.journal, 'allowedStates': []}),
+              patch.object(lease, 'owned_transition')):
+            with self.assertRaisesRegex(RuntimeError, 'PRIVATE_CREATE_DURABILITY_GAP_UNKNOWN'):
+                instance.restore(abnormal=True)
+        self.assertTrue(self.saved[-1]['restoreVerified'])
+        self.assertFalse(self.saved[-1]['privateKeychainDeletionVerified'])
+        self.assertEqual(self.saved[-1]['error'], 'PRIVATE_CREATE_DURABILITY_GAP_UNKNOWN')
+        self.assertNotIn('delete', [call.args[0] for call in instance.helper_call.call_args_list])
+
+
+class CreationMarkerReads(unittest.TestCase):
+    def test_exact_private_descriptor_is_parsed_with_a_fixed_read_bound(self):
+        data = lease.plistlib.dumps({'kind': 'inert-test-record'})
+        path = Mock()
+        info = SimpleNamespace(st_mode=lease.stat.S_IFREG | 0o600, st_uid=501, st_nlink=1,
+                               st_dev=1, st_ino=42, st_size=len(data))
+        path.lstat.return_value = info
+        stream = Mock(); stream.__enter__ = Mock(return_value=stream); stream.__exit__ = Mock(return_value=False)
+        stream.read.return_value = data
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease.os, 'open', return_value=99) as opening,
+              patch.object(lease.os, 'O_NOFOLLOW', 0x20000, create=True), patch.object(lease.os, 'fdopen', return_value=stream),
+              patch.object(lease.os, 'fstat', return_value=info)):
+            self.assertEqual(lease.read_creation_marker(path), {'kind': 'inert-test-record'})
+        self.assertEqual(opening.call_args.args[1], os.O_RDONLY | 0x20000)
+        stream.read.assert_called_once_with(16384)
+
+    def test_secure_created_fixed_launcher_has_no_path_or_command_passthrough(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp).resolve()
+            (run / 'mac-keychain-fixture').write_bytes(b'inert-test-helper')
+            config = {'runDirectory': str(run), 'helperSha256': lease.hashlib.sha256(b'inert-test-helper').hexdigest()}
+            config_path = run / 'config.json'
+            config_path.write_text(json.dumps(config))
+            with patch.object(child_module.os, 'read', return_value=b'1'), patch.object(child_module.os, 'execve', create=True) as execute:
+                for extra in (['/foreign'], ['--command', 'delete'], ['--mode', '777']):
+                    self.assertEqual(child_module.main([str(config_path), 'secure-created', *extra]), 2)
+                execute.assert_not_called()
+                self.assertEqual(child_module.main([str(config_path), 'secure-created']), 127)
+                self.assertEqual(execute.call_args.args[:2], (str(run / 'mac-keychain-fixture'),
+                    [str(run / 'mac-keychain-fixture'), 'secure-created', str(run / 'config.plist')]))
+
+    def test_private_marker_read_rejects_replacement_and_unsafe_metadata(self):
+        path = Mock()
+        info = {'st_mode': lease.stat.S_IFREG | 0o600, 'st_uid': 501, 'st_nlink': 1,
+                'st_dev': 1, 'st_ino': 42, 'st_size': 100}
+        for change in ({'st_mode': lease.stat.S_IFLNK | 0o600}, {'st_mode': lease.stat.S_IFREG | 0o644},
+                       {'st_uid': 502}, {'st_nlink': 2}, {'st_size': 16384}):
+            path.lstat.return_value = SimpleNamespace(**{**info, **change})
+            with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease.os, 'open') as opening:
+                with self.assertRaisesRegex(RuntimeError, 'CREATION_MARKER_PRIVATE_FILE'):
+                    lease.read_creation_marker(path)
+                opening.assert_not_called()
+        path.lstat.return_value = SimpleNamespace(**info)
+        stream = Mock(); stream.__enter__ = Mock(return_value=stream); stream.__exit__ = Mock(return_value=False)
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease.os, 'open', return_value=99) as opening,
+              patch.object(lease.os, 'O_NOFOLLOW', 0x20000, create=True), patch.object(lease.os, 'fdopen', return_value=stream),
+              patch.object(lease.os, 'fstat', return_value=SimpleNamespace(**{**info, 'st_ino': 43}))):
+            with self.assertRaisesRegex(RuntimeError, 'CREATION_MARKER_CHANGED'):
+                lease.read_creation_marker(path)
+            self.assertEqual(opening.call_args.args[1], os.O_RDONLY | 0x20000)
+            stream.read.assert_not_called()
+
+
 class PythonIdentityProof(unittest.TestCase):
     def test_real_discovery_structure_roundtrips_in_the_complete_fixture_config(self):
         module=lease.PYTHON_IDENTITY
