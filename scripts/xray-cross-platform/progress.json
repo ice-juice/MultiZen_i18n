@@ -475,7 +475,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "NORMAL_NATIVE_SCOPES_ACCEPTED_SAME_SOURCE_FAULTS_K3_AND_FINAL_RETENTION_PENDING",
+    "status": "KF01_ORIGINAL_EXECUTION_FAILED_STOP_WITNESS_FIX_IN_PROGRESS",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
@@ -994,7 +994,7 @@
     "nativeFaultFramework": {
       "implementationCommit": "8028f066e313ad5ded178fef1d194c671b7a1503",
       "workflowCommit": "56b29a2",
-      "status": "NEW_SOURCE_KF01_RUNNING_AFTER_ACCEPTED_BOTH_NORMAL_K2A",
+      "status": "KF01_ARM_ORIGINAL_PASS_INTEL_ORIGINAL_FAIL_LATER_RECOVERY_PASS",
       "nativeExecuted": true,
       "businessEnabled": false,
       "prerequisite": "Both native Macs normal K2a on the same final complete source plus current-job A/B/D normal K2a and independent recovery",
@@ -1035,9 +1035,18 @@
         "runAttempt": 1,
         "caseId": "KF01-owner-after-seal",
         "branch": "ci/xray-keychain-fault/47282665988/KF01-owner-after-seal",
-        "status": "RUNNING",
+        "status": "FAILURE",
         "faultAccepted": false,
-        "businessPrerequisiteQualified": false
+        "businessPrerequisiteQualified": false,
+        "runConclusion": "failure",
+        "armOriginalExecution": "PASS_RECOVERY_VERIFIED",
+        "intelOriginalExecution": "FAIL_RECOVERY_UNKNOWN",
+        "intelLaterIndependentRecovery": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+        "intelLaterCollectionReduction": "PASS_RECOVERY_VERIFIED",
+        "intelDecoder": "K3_ORIGINAL_FAULT_REPORT_NOT_PASS",
+        "review": "m6/review-47286866312.md",
+        "error": "FAULT_FILE_CHANGED_WHILE_READ",
+        "specificChangedFile": "UNCONFIRMED_ORIGINAL_ERROR_HAS_NO_PATH_OR_FIELD"
       }
     },
     "latestLinuxCandidate": {
@@ -1096,7 +1105,7 @@
   "pendingValidationCandidate": {
     "ciCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
     "implementationSourceCommit": "162ab35a469a627c8fd6daef741917961b491dd9",
-    "status": "NORMAL_K2A_BOTH_PASS_WINDOWS_LINUX_RECEIPTS_PASS_KF01_RUNNING",
+    "status": "NORMAL_SCOPES_ACCEPTED_KF01_INTEL_ORIGINAL_EXECUTION_FAILED_LATER_RECOVERY_PASS",
     "scope": "Eight exact reviewed files add bounded process diagnostics, owned-child reaping and a single native recheck. The SDK and full validation branches share this exact candidate; prior source results cannot grant final acceptance.",
     "publicationManifest": "m6/.runtime/publication-7fa3e1f.json",
     "runs": {
