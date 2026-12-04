@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Source contracts for single-field space-joined process titles; actual native role observation is still required",
+  "sources": [
+    {
+      "file": "set_process_title.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/146.0.7680.177/base/process/set_process_title.cc?format=TEXT",
+      "version": "146.0.7680.177",
+      "completeSourceSha256": "0ee3b7e26195659bb33bf6a9a4321866b226d2931f872617675f3c4d3f8bb80d",
+      "completeSourceBytes": 4222,
+      "excerpts": [
+        {
+          "startLine": 49,
+          "endLine": 116,
+          "text": "void SetProcessTitleFromCommandLine(const char** main_argv) {\n  // Build a single string which consists of all the arguments separated\n  // by spaces. We can't actually keep them separate due to the way the\n  // setproctitle() function works.\n  std::string title;\n  bool have_argv0 = false;\n\n#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)\n  DCHECK_EQ(base::PlatformThread::CurrentId(),\n            base::PlatformThreadId(getpid()));\n\n  if (main_argv) {\n    setproctitle_init(main_argv);\n  }\n\n  // In Linux we sometimes exec ourselves from /proc/self/exe, but this makes us\n  // show up as \"exe\" in process listings. Read the symlink /proc/self/exe and\n  // use the path it points at for our process title. Note that this is only for\n  // display purposes and has no TOCTTOU security implications.\n  base::FilePath target;\n  base::FilePath self_exe(base::kProcSelfExe);\n  if (base::ReadSymbolicLink(self_exe, &target)) {\n    have_argv0 = true;\n    title = target.value();\n    // If the binary has since been deleted, Linux appends \" (deleted)\" to the\n    // symlink target. Remove it, since this is not really part of our name.\n    const std::string kDeletedSuffix = \" (deleted)\";\n    if (base::EndsWith(title, kDeletedSuffix, base::CompareCase::SENSITIVE)) {\n      title.resize(title.size() - kDeletedSuffix.size());\n    }\n\n    base::FilePath::StringType base_name =\n        base::FilePath(title).BaseName().value();\n    // PR_SET_NAME is available in Linux 2.6.9 and newer.\n    // When available at run time, this sets the short process name that shows\n    // when the full command line is not being displayed in most process\n    // listings.\n    prctl(PR_SET_NAME, base_name.c_str());\n\n    // This prevents program_invocation_short_name from being broken by\n    // setproctitle().\n    static base::NoDestructor<base::FilePath::StringType> base_name_storage;\n    *base_name_storage = std::move(base_name);\n    program_invocation_short_name = &(*base_name_storage)[0];\n  }\n#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)\n\n  const base::CommandLine* command_line =\n      base::CommandLine::ForCurrentProcess();\n  for (size_t i = 1; i < command_line->argv().size(); ++i) {\n    if (!title.empty()) {\n      title += \" \";\n    }\n    title += command_line->argv()[i];\n  }\n  // Disable prepending argv[0] with '-' if we prepended it ourselves above.\n  setproctitle(have_argv0 ? \"-%s\" : \"%s\", title.c_str());\n}\n\n#else\n\n// All other systems (basically Windows & Mac) have no need or way to implement\n// this function.\nvoid SetProcessTitleFromCommandLine(const char** /* main_argv */) {}\n\n#endif\n\n}  // namespace base"
+        }
+      ]
+    },
+    {
+      "file": "render_process_host_impl.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/146.0.7680.177/content/browser/renderer_host/render_process_host_impl.cc?format=TEXT",
+      "version": "146.0.7680.177",
+      "completeSourceSha256": "feba64a2f6c94f9d9e95333673dd3019bcd01f4a82501280b4003120a3d5bc3e",
+      "completeSourceBytes": 240649,
+      "excerpts": [
+        {
+          "startLine": 1926,
+          "endLine": 1937,
+          "text": "    // Build command line for renderer.  We call AppendRendererCommandLine()\n    // first so the process type argument will appear first.\n    std::unique_ptr<base::CommandLine> cmd_line =\n        std::make_unique<base::CommandLine>(renderer_path);\n    if (!renderer_prefix.empty())\n      cmd_line->PrependWrapper(renderer_prefix);\n    AppendRendererCommandLine(cmd_line.get());\n\n#if BUILDFLAG(IS_WIN)\n    std::unique_ptr<SandboxedProcessLauncherDelegate> sandbox_delegate =\n        std::make_unique<RendererSandboxedProcessLauncherDelegateWin>(\n            *cmd_line, IsPdf(), IsJitDisabled());"
+        },
+        {
+          "startLine": 3551,
+          "endLine": 3562,
+          "text": "void RenderProcessHostImpl::AppendRendererCommandLine(\n    base::CommandLine* command_line) {\n  // Pass the process type first, so it shows first in process listings.\n  command_line->AppendSwitchASCII(switches::kProcessType,\n                                  switches::kRendererProcess);\n\n  // Call this as early as possible so that --extension-process will show early\n  // in process listings. See https://crbug.com/1211558 for details.\n  GetContentClient()->browser()->AppendExtraCommandLineSwitches(\n      command_line, GetDeprecatedID());\n\n  if (IsPdf())"
+        }
+      ]
+    },
+    {
+      "file": "platform_thread_linux.cc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/146.0.7680.177/base/threading/platform_thread_linux.cc?format=TEXT",
+      "version": "146.0.7680.177",
+      "completeSourceSha256": "f1cbba5b3d7edbe2e3561d558bcf18e7af5c0ebe1cc38335e20381f5d2dd918d",
+      "completeSourceBytes": 10110,
+      "excerpts": [
+        {
+          "startLine": 210,
+          "endLine": 234,
+          "text": "void PlatformThreadBase::SetName(const std::string& name) {\n  SetNameCommon(name);\n\n  // On linux we can get the thread names to show up in the debugger by setting\n  // the process name for the LWP.  We don't want to do this for the main\n  // thread because that would rename the process, causing tools like killall\n  // to stop working.\n  if (PlatformThread::CurrentId().raw() == getpid()) {\n    return;\n  }\n\n  // http://0pointer.de/blog/projects/name-your-threads.html\n  // Set the name for the LWP (which gets truncated to 15 characters).\n  // Note that glibc also has a 'pthread_setname_np' api, but it may not be\n  // available everywhere and it's only benefit over using prctl directly is\n  // that it can set the name of threads other than the current thread.\n  int err = prctl(PR_SET_NAME, name.c_str());\n  // We expect EPERM failures in sandboxed processes, just ignore those.\n  if (err < 0 && errno != EPERM) {\n    DPLOG(ERROR) << \"prctl(PR_SET_NAME)\";\n  }\n}\n\n// static\nvoid PlatformThreadLinux::SetThreadTypeDelegate(ThreadTypeDelegate* delegate) {"
+        }
+      ]
+    },
+    {
+      "file": "ForkServer.cpp",
+      "url": "https://hg.mozilla.org/releases/mozilla-release/raw-file/FIREFOX_152_0_4_RELEASE/ipc/glue/ForkServer.cpp",
+      "version": "152.0.4",
+      "completeSourceSha256": "de16c7d591ccc810e9d6c9e8fb280bfcc26064f9300e3c5309220a0418e8691c",
+      "completeSourceBytes": 13185,
+      "excerpts": [
+        {
+          "startLine": 212,
+          "endLine": 226,
+          "text": "  // Change argc & argv of main() with the arguments passing\n  // through IPC.\n  char** argv = new char*[args.mArgs.size() + 1];\n  char** p = argv;\n  for (auto& elt : args.mArgs) {\n    *p++ = strdup(elt.c_str());\n  }\n  *p = nullptr;\n  *aArgv = argv;\n  *aArgc = args.mArgs.size();\n  mozilla::SetProcessTitle(args.mArgs);\n}\n\n/**\n * Extract parameters from the |Message| to create a"
+        }
+      ]
+    },
+    {
+      "file": "SetProcessTitle.cpp",
+      "url": "https://hg.mozilla.org/releases/mozilla-release/raw-file/FIREFOX_152_0_4_RELEASE/ipc/glue/SetProcessTitle.cpp",
+      "version": "152.0.4",
+      "completeSourceSha256": "fa9db02996b0bdc96655e9e10deed78a22accff13a595e40f556ccbe57948e71",
+      "completeSourceBytes": 1098,
+      "excerpts": [
+        {
+          "startLine": 26,
+          "endLine": 44,
+          "text": "void SetProcessTitle(const std::vector<std::string>& aNewArgv) {\n#ifdef HAVE_SETPROCTITLE\n  nsAutoCStringN<1024> buf;\n\n  bool firstArg = true;\n  for (const std::string& arg : aNewArgv) {\n    if (firstArg) {\n      firstArg = false;\n    } else {\n      buf.Append(' ');\n    }\n    buf.Append(arg.c_str());\n  }\n\n  setproctitle(\"-%s\", buf.get());\n#endif\n}\n\nvoid SetProcessTitleInit(char** aOrigArgv) {"
+        }
+      ]
+    }
+  ]
+}

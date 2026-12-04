@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_NATIVE_ADAPTER",
+  "platformKey": "darwin-arm64",
+  "coreSha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2",
+  "hostSha256": "04a43989aa1e4a1b095d3c19f3da9060214b084e38d1d1bcc881decbc2b1fc55",
+  "node": "v22.23.5",
+  "checks": [
+    {
+      "name": "version matches native target and identity inspection capability",
+      "passed": true
+    },
+    {
+      "name": "configuration runs through supervised native check and confirms cleanup",
+      "passed": true
+    },
+    {
+      "name": "serve publishes true endpoint and stop confirms actor and port cleanup",
+      "passed": true,
+      "evidence": {
+        "endpoint": {
+          "type": "http",
+          "host": "127.0.0.1",
+          "port": 50303
+        },
+        "roles": {
+          "host": {
+            "pid": 11909,
+            "start": "1796270469995424"
+          },
+          "core": {
+            "pid": 11910,
+            "start": "1796270469998160"
+          },
+          "guardian": {
+            "pid": 11911,
+            "start": "1796270469998654"
+          }
+        },
+        "completion": {
+          "generation": "4d01dff7-f6d7-4e56-b8d5-a6fd8b6dcf59",
+          "cleanupConfirmed": true,
+          "reason": "STOP_REQUESTED",
+          "exitCode": 0,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 11909,
+              "start": "1796270469995424"
+            },
+            "core": {
+              "pid": 11910,
+              "start": "1796270469998160"
+            },
+            "guardian": {
+              "pid": 11911,
+              "start": "1796270469998654"
+            }
+          },
+          "legacyLimited": false
+        }
+      }
+    },
+    {
+      "name": "host kill invalidates generation and independently confirms cleanup",
+      "passed": true,
+      "evidence": {
+        "endpoint": {
+          "type": "http",
+          "host": "127.0.0.1",
+          "port": 50305
+        },
+        "roles": {
+          "host": {
+            "pid": 11923,
+            "start": "1796270470370309"
+          },
+          "core": {
+            "pid": 11924,
+            "start": "1796270470385766"
+          },
+          "guardian": {
+            "pid": 11925,
+            "start": "1796270470387968"
+          }
+        },
+        "completion": {
+          "generation": "624ec091-7b5f-427e-a20d-9b0f6818ecf1",
+          "cleanupConfirmed": true,
+          "reason": "HOST_EXITED",
+          "exitCode": null,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 11923,
+              "start": "1796270470370309"
+            },
+            "core": {
+              "pid": 11924,
+              "start": "1796270470385766"
+            },
+            "guardian": {
+              "pid": 11925,
+              "start": "1796270470387968"
+            }
+          },
+          "legacyLimited": false
+        }
+      }
+    },
+    {
+      "name": "foreign occupied port rejects launch and remains listening",
+      "passed": true,
+      "evidence": {
+        "completion": {
+          "generation": "daa04adf-997c-4e6f-bdd2-e00d296e90bd",
+          "cleanupConfirmed": true,
+          "reason": "PORT_BIND_CONFLICT",
+          "exitCode": 9,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 11941,
+              "start": "1796270470632040"
+            },
+            "core": {
+              "pid": 11942,
+              "start": "1796270470638980"
+            },
+            "guardian": {
+              "pid": 11943,
+              "start": "1796270470639967"
+            }
+          },
+          "legacyLimited": false
+        },
+        "foreignMarkerConfirmed": true
+      }
+    },
+    {
+      "name": "host death with replaced private directory reports cleanup failure and preserves replacement",
+      "passed": true,
+      "evidence": {
+        "completion": {
+          "generation": "ac811c53-581f-41a9-8d85-32528ab4cdbe",
+          "cleanupConfirmed": false,
+          "reason": "XRAY_CLEANUP_FAILED",
+          "exitCode": null,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 11954,
+              "start": "1796270470819222"
+            },
+            "core": {
+              "pid": 11955,
+              "start": "1796270470824176"
+            },
+            "guardian": {
+              "pid": 11956,
+              "start": "1796270470824848"
+            }
+          },
+          "legacyLimited": false
+        },
+        "actors": [
+          {
+            "pid": 11954,
+            "start": null,
+            "status": "missing"
+          },
+          {
+            "pid": 11955,
+            "start": null,
+            "status": "missing"
+          },
+          {
+            "pid": 11956,
+            "start": null,
+            "status": "missing"
+          }
+        ],
+        "replacementPreserved": true
+      }
+    }
+  ],
+  "sourceSha256": {
+    "adapter": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "protocol": "102f17b4396556a8454b265bb979d971ec2476dd8efdbc511f27e41f354e6b54",
+    "harness": "66ace1fcce654811ecc0bc0b9431434700fd7ed0d9122a81b772d1b75a4d11f3"
+  },
+  "limitations": [
+    "Build Node adapter integration only, not packaged Electron/browser acceptance",
+    "No public node or real credential used",
+    "macOS signing mode in synthetic manifest is not independent signature acceptance"
+  ]
+}

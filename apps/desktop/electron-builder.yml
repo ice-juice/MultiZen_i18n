@@ -2,10 +2,16 @@ appId: com.multizen.desktop
 productName: MultiZen
 # Pinned to the version in package.json devDependencies so electron-builder
 # does not need to introspect node_modules. Bump in sync when upgrading.
-electronVersion: 33.2.0
+electronVersion: 33.4.11
 directories:
   output: release
   buildResources: ../../build
+
+# Every entry uses a unique, explicit-target Xray stage. Direct builder calls
+# without the entry wrapper's validated context fail before packaging.
+beforePack: ./scripts/xray/packaging-hooks.mjs
+afterPack: ./scripts/xray/packaging-hooks.mjs
+afterSign: ./scripts/xray/packaging-hooks.mjs
 
 files:
   - "out/**/*"
@@ -27,6 +33,8 @@ extraMetadata:
     better-sqlite3: "^11.7.0"
     chrome-remote-interface: "^0.33.3"
     extract-zip: "^2.0.1"
+    tar: "7.5.24"
+    yauzl: "3.4.0"
     framer-motion: "^12.0.0"
     https-proxy-agent: "^9.0.0"
     lucide-react: "^0.469.0"
@@ -68,13 +76,6 @@ extraResources:
     to: search-source/camoufoxSearchPatch.ts
   - from: ../../packages/types/src/search.ts
     to: search-source/search.ts
-  - from: resources/xray
-    to: xray
-    filter:
-      - "*.exe"
-      - "*.json"
-      - "LICENSE"
-      - "NOTICE.txt"
   - from: resources/tray
     to: tray
   - from: resources/companion
@@ -123,6 +124,8 @@ mac:
   gatekeeperAssess: false
   notarize: false
   identity: "-"
+  # The hook finalizes the manifest immediately before the outer app signature.
+  sign: ./scripts/xray/packaging-hooks.mjs
 
 win:
   target:
@@ -135,11 +138,16 @@ win:
 
 linux:
   target:
-    - target: AppImage
-      arch:
-        - x64
+    - AppImage
   artifactName: "${productName}-linux-${arch}.${ext}"
   icon: ../../build/icons
+
+# Builder 25 defaults an empty AppImage executableArgs list to --no-sandbox.
+# A standard end-of-options separator preserves URL arguments without that
+# global sandbox bypass or changing the application's renderer preferences.
+appImage:
+  executableArgs:
+    - "--"
 
 nsis:
   oneClick: false

@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_WINDOWS_NSIS_INSTALLATION",
+  "platformKey": "win32-x64",
+  "sourceCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
+  "candidateSha256": "a3c48647aeb7a099d0a4eeb98e6d02445c4801b4612108ce42941a4cf289c602",
+  "sourceInventorySha256": "dcfc6c1a71efae2c461e07d126f8ceb86bb1f0f3b143bed065d171ff258b181b",
+  "sourceSqliteBindings": [
+    {
+      "path": "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
+      "type": "file",
+      "bytes": 1720320,
+      "sha256": "b66a0400ccfda4cc16479381d21f7426b82b9b88e0256061935a76cdaa766c03"
+    }
+  ],
+  "registryBefore": [
+    {
+      "hive": "HKCU",
+      "view": "32",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKCU",
+      "view": "32",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKCU",
+      "view": "64",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKCU",
+      "view": "64",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "32",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "32",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "64",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "64",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    }
+  ],
+  "preflight": {
+    "checkedKnownLocations": 15,
+    "allRegistryViews": true,
+    "scope": "Hosted disposable image, product registrations and known locations; arbitrary unrelated portable copies are not enumerated"
+  },
+  "commands": [
+    {
+      "name": "existing-process-check-0",
+      "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter \"Name='MultiZen.exe'\"); if($p.Count -ne 0){exit 23}"
+      ],
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/existing-process-check-0.log",
+      "pid": 4584,
+      "exitCode": 0,
+      "timedOut": false,
+      "startedUtc": "2026-12-04T03:29:22.428665+00:00",
+      "finishedUtc": "2026-12-04T03:29:23.033284+00:00",
+      "cleanupConfirmed": true,
+      "containedProcesses": 2,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 610
+    },
+    {
+      "name": "existing-process-check-1",
+      "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "arguments": [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$ErrorActionPreference='Stop'; $p=@(Get-CimInstance Win32_Process -Filter \"Name='MultiZen.exe'\"); if($p.Count -ne 0){exit 23}"
+      ],
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/existing-process-check-1.log",
+      "pid": 7308,
+      "exitCode": 0,
+      "timedOut": false,
+      "startedUtc": "2026-12-04T03:29:24.278242+00:00",
+      "finishedUtc": "2026-12-04T03:29:24.681130+00:00",
+      "cleanupConfirmed": true,
+      "containedProcesses": 2,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 406
+    },
+    {
+      "name": "install-nsis",
+      "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47259120445-1\\win32-x64\\MultiZen-0.4.7-windows-x64-setup.exe",
+      "arguments": [
+        "/S",
+        "/currentuser",
+        "/D=<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c"
+      ],
+      "nativeCommandLine": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47259120445-1\\win32-x64\\MultiZen-0.4.7-windows-x64-setup.exe /S /currentuser /D=\"<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\"",
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/install-nsis.log",
+      "pid": 6244,
+      "exitCode": 0,
+      "timedOut": false,
+      "startedUtc": "2026-12-04T03:29:24.772135+00:00",
+      "finishedUtc": "2026-12-04T03:29:32.639807+00:00",
+      "cleanupConfirmed": true,
+      "containedProcesses": 5,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 7843
+    },
+    {
+      "name": "installed-smoke",
+      "executable": "C:\\hostedtoolcache\\windows\\node\\22.23.5\\x64\\node.EXE",
+      "arguments": [
+        "<repo>\\scripts\\xray-cross-platform\\m4\\installation\\windows\\smoke-system-path.mjs",
+        "--target",
+        "win32-x64",
+        "--executable",
+        "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\\MultiZen.exe",
+        "--output",
+        "<repo>\\scripts\\xray-cross-platform\\evidence\\m4\\product-ci\\win32-x64\\windows-installation\\smoke.json",
+        "--environment-output",
+        "<repo>\\scripts\\xray-cross-platform\\evidence\\m4\\product-ci\\win32-x64\\windows-installation\\environment.json"
+      ],
+      "log": "scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/windows-installation/installed-smoke.log",
+      "pid": 4100,
+      "exitCode": 0,
+      "timedOut": false,
+      "startedUtc": "2026-12-04T03:29:33.423771+00:00",
+      "finishedUtc": "2026-12-04T03:29:36.040831+00:00",
+      "cleanupConfirmed": true,
+      "containedProcesses": 18,
+      "ownership": "Created suspended; assigned to private kill-on-close Windows Job before resume",
+      "elapsedMs": 2610
+    }
+  ],
+  "checks": [
+    {
+      "name": "genuine_nsis_exact_payload_installation",
+      "passed": true
+    },
+    {
+      "name": "installed_cold_start_system_path",
+      "passed": true
+    }
+  ],
+  "cleanupErrors": [],
+  "installed": {
+    "executableSha256": "d65dd4fffa3c66a93bba7b8cb7004ede6ca79f2caa0b5b8263a9240c5a2a5490",
+    "appAsarSha256": "d94e4a6dfb21488a27a90eba221d40de4a108383c96ec446ad60aba1a46f963a",
+    "runtimeManifestSha256": "4d6b6f44178556d3318658a791fd327fbab98d16f04d5c97d9750586b07e10ef",
+    "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+    "hostSha256": "0f5c67bb7aa7e291d3878306cdb3853dc61f1adb81fe1023117e4fccdddddcaf",
+    "packagedSqliteSha256": "b66a0400ccfda4cc16479381d21f7426b82b9b88e0256061935a76cdaa766c03",
+    "updaterConfigSha256": "ab3fea61dcd8e6d13b5fe5b90d0aa1157d561e5eb43155f8ee3d67d3383b0ee2",
+    "platformKey": "win32-x64",
+    "sourceCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "socks5",
+    "hostProtocolVersion": 1,
+    "executable": "apps/desktop/release/xray-installation/windows/75dc4318-1fbf-4277-bfc9-2b53cfd467cd/MultiZen \u5b89\u88c5 \u526f\u672c/MultiZen.exe",
+    "resourceDirectory": "apps/desktop/release/xray-installation/windows/75dc4318-1fbf-4277-bfc9-2b53cfd467cd/MultiZen \u5b89\u88c5 \u526f\u672c/resources/xray",
+    "packageReceipt": "apps/desktop/release/xray-staging/entry-13980dcf-0bcc-4417-ab98-444a7b22a342/win32-x64/package-receipt.json",
+    "scope": "Actual fresh NSIS-installed task copy; per-user registration on disposable runner only",
+    "nsisInstaller": {
+      "path": "apps/desktop/release/xray-product-ci/product-ci-47259120445-1/win32-x64/MultiZen-0.4.7-windows-x64-setup.exe",
+      "sha256": "1bbcbc9c2e06bdd78ad7084d8a1ece7ca3ee3403754fb29e75f392410f94dada",
+      "bytes": 106878695,
+      "config": "scripts/xray-cross-platform/m4/.runtime/product-ci-47259120445-1/win32-x64/builder.json",
+      "configSha256": "a11979d391ea6d70e00e2fd0236af126b8a8939e76991dc8950e0f3532659ec6",
+      "publish": "never"
+    },
+    "inventorySha256": "e9adaf4c8ddddf57c66544fef12ec96722673d41a77ad86113ec76b2ecb974b2",
+    "installerSha256": "1bbcbc9c2e06bdd78ad7084d8a1ece7ca3ee3403754fb29e75f392410f94dada",
+    "installerAddedFiles": [
+      {
+        "path": "Uninstall MultiZen.exe",
+        "type": "file",
+        "bytes": 170636,
+        "sha256": "bbb0233deeb9b0d28c0cf412bd748868eb1c729b1d32f66737b48adf4324d93b"
+      }
+    ]
+  },
+  "scope": "Disposable hosted-runner fresh per-user NSIS install and cold startup; no user installation, upgrade, rollback, signing trust or release approval",
+  "updaterConfiguration": {
+    "status": "PASS_PACKAGED_UPDATER_CONFIGURATION",
+    "sha256": "ab3fea61dcd8e6d13b5fe5b90d0aa1157d561e5eb43155f8ee3d67d3383b0ee2",
+    "bytes": 123,
+    "configuration": {
+      "owner": "ice-juice",
+      "repo": "MultiZen_i18n",
+      "provider": "github",
+      "releaseType": "release",
+      "updaterCacheDirName": "@multizendesktop-updater"
+    },
+    "automaticUpdateExecuted": false,
+    "scope": "Original package configuration only; no download/install/update qualification"
+  },
+  "producer": {
+    "mode": "normal-package-existing-installer",
+    "publish": "never",
+    "candidateSha256": "a3c48647aeb7a099d0a4eeb98e6d02445c4801b4612108ce42941a4cf289c602",
+    "sourceCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
+    "configSha256": "a11979d391ea6d70e00e2fd0236af126b8a8939e76991dc8950e0f3532659ec6",
+    "installerSha256": "1bbcbc9c2e06bdd78ad7084d8a1ece7ca3ee3403754fb29e75f392410f94dada",
+    "installer": "apps/desktop/release/xray-product-ci/product-ci-47259120445-1/win32-x64/MultiZen-0.4.7-windows-x64-setup.exe",
+    "prepackagedInventorySha256": "dcfc6c1a71efae2c461e07d126f8ceb86bb1f0f3b143bed065d171ff258b181b",
+    "builderAddedFiles": [],
+    "builder": "25.1.8",
+    "sourceCandidateUnmodified": true
+  },
+  "registryAfter": [
+    {
+      "hive": "HKCU",
+      "view": "32",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": true,
+      "values": {
+        "InstallLocation": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c"
+      }
+    },
+    {
+      "hive": "HKCU",
+      "view": "32",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": true,
+      "values": {
+        "DisplayName": "MultiZen 0.4.7",
+        "UninstallString": "\"<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\\Uninstall MultiZen.exe\" /currentuser",
+        "QuietUninstallString": "\"<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\\Uninstall MultiZen.exe\" /currentuser /S",
+        "DisplayVersion": "0.4.7",
+        "DisplayIcon": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\\MultiZen.exe,0"
+      }
+    },
+    {
+      "hive": "HKCU",
+      "view": "64",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": true,
+      "values": {
+        "InstallLocation": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c"
+      }
+    },
+    {
+      "hive": "HKCU",
+      "view": "64",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": true,
+      "values": {
+        "DisplayName": "MultiZen 0.4.7",
+        "UninstallString": "\"<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\\Uninstall MultiZen.exe\" /currentuser",
+        "QuietUninstallString": "\"<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\\Uninstall MultiZen.exe\" /currentuser /S",
+        "DisplayVersion": "0.4.7",
+        "DisplayIcon": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c\\MultiZen.exe,0"
+      }
+    },
+    {
+      "hive": "HKLM",
+      "view": "32",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "32",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "64",
+      "key": "Software\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    },
+    {
+      "hive": "HKLM",
+      "view": "64",
+      "key": "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\68ab3620-d415-5ac1-8ab6-cf75ca0d3558",
+      "exists": false
+    }
+  ],
+  "nativeTargetDiagnostic": {
+    "requestedNativePath": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c",
+    "parameterForm": "quoted-value /D=\"...\"; last argument; CreateProcessW without shell",
+    "exactRequestedDirectory": {
+      "exists": true,
+      "directory": true,
+      "file": false,
+      "reparsePoint": false
+    },
+    "exactRequestedExecutable": {
+      "exists": true,
+      "directory": false,
+      "file": true,
+      "reparsePoint": false
+    },
+    "registeredLocations": [
+      {
+        "hive": "HKCU",
+        "view": "32",
+        "rawValue": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c",
+        "equalsRequested": true
+      },
+      {
+        "hive": "HKCU",
+        "view": "64",
+        "rawValue": "<repo>\\apps\\desktop\\release\\xray-installation\\windows\\75dc4318-1fbf-4277-bfc9-2b53cfd467cd\\MultiZen \u5b89\u88c5 \u526f\u672c",
+        "equalsRequested": true
+      }
+    ],
+    "alternativeInstallLocationsProbed": false,
+    "expectedUninstallDisplayName": "MultiZen 0.4.7"
+  },
+  "sourceAppUnchanged": true,
+  "cleanupPolicy": "No uninstaller, registry deletion, application-directory deletion, profile cleanup or process-name kill. Private jobs contain only owned processes; runner disposal removes installation side effects.",
+  "sourceSha256": {
+    "scripts/xray-cross-platform/m4/installation/windows/run-windows.py": "27bf6b398846332957c279c97a6ec72fd8e7b14ebc4c6f3c0c909c5fab58c9a6",
+    "scripts/xray-cross-platform/m4/installation/windows/smoke-system-path.mjs": "c489f710423d56daebb1979ba0e5a408a24a580743a80579094855a96492fc18",
+    "scripts/xray-cross-platform/m4/installation/windows/updater-config.mjs": "9b2a5c73f764794578ccde9cd2d88178389e6114ec96e38dd072bbfe1b6bb127",
+    "scripts/xray-cross-platform/m4/installation/windows/crash-diagnostics.py": "4507ff3ba99d35b271671742463d344a79817be52d27de0f751cb92369c67a0c",
+    "scripts/xray-cross-platform/m4/installation/windows/crash-events.ps1": "7220f2532fcb1e0d2896e15a8c8f7c87f690b6dbbb9cf253464195f3e0b6c6c1",
+    "apps/desktop/scripts/xray/tests/product-package-smoke.mjs": "44ca0014081a840a3b8c5c576d66abf580537a44ac321d8b4174f997d11a1662",
+    "scripts/xray-cross-platform/m4/product/support.mjs": "246ac3c10852985182d21505174f03da204972f7db0bd0e8e333d9aa44632e2c",
+    "apps/desktop/scripts/xray/entry.mjs": "c5a48f2babe893a6a034cf5fb81d163a7cd7c4524a8d60729b2b0e0256a9e540",
+    "apps/desktop/packaging/windows/x64.json": "1bd261e7e586519534c08217607bdcff6d5203562aaec7b5354c9cb5abdcea1f",
+    "apps/desktop/packaging/windows/x64.nsh": "a8bad1d4a5f27c9a33fa1f00c4621837cb749f6dcf5ea4bc9b90f1676bc4c223",
+    "apps/desktop/electron-builder.yml": "bff9c62cd8cc3794c35eabbad58b0c88a249f968817a9a0fe88413b26cc2f718",
+    "apps/desktop/node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js": "6718c37bf31ed80a1ff7ecf5bda243bc3c7e4df7fb667ab3a2327c7617799146",
+    "apps/desktop/node_modules/app-builder-lib/out/targets/nsis/nsisUtil.js": "2530c6a90104a9d7b3de56c0102a43b3bebda1b5c4c73b305524d4914840766c",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/installSection.nsh": "74c4dbb4163cdd90ca4850b75d304e916235c882d6af7b5cdad63bffbc977072",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/assistedInstaller.nsh": "8aa1230e9717b428664d613fcc5c6a060883410b34cb7853b517fe11b4ee0a76",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/multiUser.nsh": "afa9046492317e72e79e022cdb1f42edba4687ea605300bfc01c002f3106201c",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/include/installer.nsh": "83c821c0f5b8a9c157af000b97f06b7ee99ab852fc2c9ccf7e5ad62dd8acc87a",
+    "apps/desktop/node_modules/app-builder-lib/templates/nsis/include/installUtil.nsh": "97bd546b5cd2aaf16b77bc9e2be8a18962dd74ab5c4d23b35b163ca89bf4dd2a"
+  }
+}

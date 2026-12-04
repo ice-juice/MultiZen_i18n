@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "runId": "e49a7c08-19f2-4835-86d2-8ea28c6ef7bd",
+  "platformKey": "win32-x64",
+  "scope": "Actual unpacked product IPC/UI and owned real browser engines; installation not exercised",
+  "packaged": true,
+  "startedAt": "2026-12-03T04:44:09.349Z",
+  "result": "FAIL",
+  "checks": [
+    "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+    "real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback",
+    "real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding",
+    "two real environments share one enabled Xray port; active use blocks stop; closing one retains the instance",
+    "real CloakBrowser renders a page served only through VLESS A -> authenticated SOCKS5 B",
+    "application proxy change preserves the live browser route and separates running/saved geo results",
+    "cloakbrowser: HTTP, HTTPS, WS, WSS and loopback targets traverse the chain (isolated certificate trust/exception)",
+    "camoufox: HTTP, HTTPS, WS, WSS and loopback targets traverse the chain (isolated certificate trust/exception)",
+    "real Camoufox renders through the new route; MCP observes the result and returns credential-free proxy records",
+    "closing one browser does not interrupt the other environment proxy bridge",
+    "cloakbrowser: direct mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: profile mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: app mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "cloakbrowser: concurrent stop/relaunch leaves the new route ready and usable",
+    "cloakbrowser: xray mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: direct mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: profile mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: app mode renders HTTP, HTTPS, WS and WSS through the expected route",
+    "camoufox: concurrent stop/relaunch leaves the new route ready and usable",
+    "camoufox: xray mode renders HTTP, HTTPS, WS and WSS through the expected route"
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 70100,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 87,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 5
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 76528,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 88,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 4
+    }
+  ],
+  "cleanupErrors": [],
+  "boundaries": [
+    "Isolated user data, copied verified engine caches and local test proxies",
+    "Controlled geo responses; not public internet exit-IP or provider validation",
+    "Test CA only in Node test process and copied Firefox engine policy; Chromium certificate exception scoped to disposable CDP contexts",
+    "Actual engine launches and browser HTTP/HTTPS/WS/WSS requests; installation/uninstallation not performed",
+    "Proxy-side hostname forwarding and UDP suppression settings verified; no system-wide packet-capture or external VPN/TUN leak certification",
+    "Only receipt-verified task-owned engine files are copied; no profile/userData reuse and no shared writable junction"
+  ],
+  "candidate": {
+    "platformKey": "win32-x64",
+    "executableSha256": "4dcf858b57609de7321d54677c342dad85d3f7ee35eed6d44e750f7a229e0b6d",
+    "appAsarSha256": "de199948e56402506b88fa7b5f2df43a5bffe4fbdcd4584390b104c2f1cd888c",
+    "runtimeManifestSha256": "26cec4ee44db40522bf4a23002a2e59b0327ef39d82c88229eb2f7cfd965b442",
+    "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+    "hostSha256": "66a4cd1bdc5d2396a198d41740fe86f925b3ae38f96944ed4335439c5f35ffad",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "socks5",
+    "hostProtocolVersion": 1,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "scripts/test-network-app.mjs": "00d6d72b996aa6be13560a312760f3446ff081ddbd4c0ab8686280589f0f9c19",
+    "scripts/fixtures/xray-app-peers.mjs": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "src/main/xray/VlessRuntimeService.ts": "a3182d2fe4d58731c98fd05b3c4a03a04afc62b856b2a9df25e5d97dc208801e",
+    "src/main/xray/XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "src/main/xray/config.ts": "5ebe28a09d9a28bb9a88649c4fe9b73018dbd4ced888257023ec1f27616ff673",
+    "resources/xray/host-posix/main.c": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df",
+    "resources/xray/XrayHost.cs": "7018aeaea6ebfe2806b734d95720195b08e776e5107f0fd6f5b18cb7966ab915",
+    "src/main/AppNetwork.ts": "5656beb0e77572732e39b9fd820d177f005355ee8c7afd3d83e1305d58198954",
+    "productHarnessSupport": "71f88fb16a8b3e08b447fd78201945a7667da740526ac6d56f1d636ed9a5a1d6"
+  },
+  "engines": {
+    "sourceReceiptSha256": "3c1f01b279b8530f87f9edc0a43ca73260ca018f3d379cc35c494c74ddc6b4ea",
+    "verifiedEntries": 1183,
+    "verification": "owned-file-inventory-sha256",
+    "provenance": {
+      "verified": true,
+      "source": "copied-owned-cache",
+      "sourceReceiptSha256": "8b5f96ec29e70d23da49c71ab65e9d3decd979b6db662482868c4454cc02c55c"
+    }
+  },
+  "appVersion": "0.4.6",
+  "stage": "fail-closed",
+  "error": "The input did not match the regular expression /chrome-error|ERR_SOCKS|ERR_PROXY|neterror/. Input:\n\n'{\"content\":[{\"type\":\"text\",\"text\":\"{\\\\n  \\\\\"result\\\\\": {\\\\n    \\\\\"page_scope\\\\\": {\\\\n      \\\\\"service_generation\\\\\": \\\\\"37295854-b529-4758-8c84-b7a55beca5ae\\\\\",\\\\n      \\\\\"profile_id\\\\\": \\\\\"2580e39c-9532-4ab9-b15f-07c124b0b9cb\\\\\",\\\\n      \\\\\"launch_generation\\\\\": \\\\\"25e8dfcf-16fc-4547-a01c-48a1dbb24bcb\\\\\",\\\\n      \\\\\"tab_id\\\\\": \\\\\"1\\\\\"\\\\n    },\\\\n    \\\\\"snapshot_id\\\\\": \\\\\"ab252189-e698-470d-9c56-ee9e792d87c4\\\\\",\\\\n    \\\\\"url\\\\\": \\\\\"http://127.0.0.1:58734/must-not-bypass\\\\\",\\\\n    \\\\\"title\\\\\": \\\\\"Problem loading page\\\\\",\\\\n    \\\\\"frames\\\\\": [],\\\\n    \\\\\"elements\\\\\": [],\\\\n    \\\\\"text\\\\\": \\\\\"\\\\\",\\\\n    \\\\\"coverage\\\\\": {\\\\n      \\\\\"truncated\\\\\": false,\\\\n      \\\\\"next_cursor\\\\\": null,\\\\n      \\\\\"unsupported\\\\\": [],\\\\n      \\\\\"frames_failed\\\\\": [\\\\n        \\\\\"518f96d3-ddba-4f95-a28e-d66984b6c68c\\\\\"\\\\n      ],\\\\n      \\\\\"returned_elements\\\\\": 0,\\\\n      \\\\\"total_elements\\\\\": 0,\\\\n      \\\\\"returned_characters\\\\\": 0,\\\\n      \\\\\"returned_bytes\\\\\": 0\\\\n    },\\\\n    \\\\\"report_ref\\\\\": {\\\\n      \\\\\"tool\\\\\": \\\\\"automation_get_report\\\\\",\\\\n      \\\\\"arguments\\\\\": {\\\\n        \\\\\"operation_id\\\\\": \\\\\"3906c79f-08c6-436b-abb6-3bc4046f28e5\\\\\"\\\\n      }\\\\n    }\\\\n  }\\\\n}\"}]}'\n",
+  "launchDiagnostic": "pid=92844: Browser.close didn't exit in 4s → SIGTERM\n[multizen] Chromium pid 92844 exited code=1 signal=-\n[multizen] close() done profile=9669db1e-5593-45f2-9bc6-40c2dbafec50 pid=92844 alive=false\n[multizen] aligning fingerprint timezone Asia/Seoul → America/New_York (proxy geo)\n[chromium 102116] [102116:51604:1203/124750.981:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\r\n[102116:40068:1203/124750.981:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\n[chromium 102116] DevTools listening on ws://127.0.0.1:9228/devtools/browser/2c74f153-2b1b-487b-808b-d4bcca638475\n[chromium 102116] [102116:37492:1203/124752.130:ERROR:net\\cert\\ev_root_ca_metadata.cc:161] Failed to decode OID: 0\n[multizen] close() profile=9669db1e-5593-45f2-9bc6-40c2dbafec50 pid=102116\n[multizen] shutdown pid=102116: Browser.close didn't exit in 4s → SIGTERM\n[multizen] Chromium pid 102116 exited code=1 signal=-\n[multizen] close() done profile=9669db1e-5593-45f2-9bc6-40c2dbafec50 pid=102116 alive=false\n[multizen] aligning fingerprint timezone Asia/Dubai → America/New_York (proxy geo)\n[chromium 102644] [102644:101484:1203/124855.319:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\r\n[102644:101328:1203/124855.319:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\n[chromium 102644] DevTools listening on ws://127.0.0.1:9229/devtools/browser/288baf69-7962-453c-a16e-6b1ae4c74350\n[chromium 102644] [102644:94428:1203/124857.687:ERROR:components\\device_event_log\\device_event_log_impl.cc:202] [12:48:57.686] USB: usb_service_win.cc:104 SetupDiGetDeviceProperty({{A45C254E-DF1C-4EFD-8020-67D146A850E0}, 6}) failed: 找不到元素。 (0x490)\n[multizen] close() profile=85fc13e9-8444-460d-b48a-3cddbe0b8e19 pid=102644\n[multizen] close() done profile=85fc13e9-8444-460d-b48a-3cddbe0b8e19 pid=102644 alive=false\n",
+  "productCleanup": {
+    "confirmed": true,
+    "elapsedMs": 119,
+    "roles": [
+      {
+        "pid": 96616,
+        "start": "134407467796898737",
+        "port": 57366,
+        "generation": "22c27bda-e726-4d7c-af42-4c108881478c",
+        "observation": {
+          "pid": 96616,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 92488,
+        "start": "134407467809849240",
+        "port": 57369,
+        "generation": "2ea544a4-d80c-473a-97a8-a9a57adf1529",
+        "observation": {
+          "pid": 92488,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ]
+  },
+  "pageErrors": [
+    "Error invoking remote method 'profiles:list': Error: Application is shutting down",
+    "Error invoking remote method 'profiles:list': Error: Application is shutting down",
+    "Error invoking remote method 'profiles:list': Error: Application is shutting down",
+    "Error invoking remote method 'profiles:list': Error: Application is shutting down",
+    "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+  ],
+  "finishedAt": "2026-12-03T04:49:15.344Z"
+}

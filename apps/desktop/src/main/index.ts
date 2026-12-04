@@ -54,6 +54,8 @@ import { TrayService } from "./TrayService";
 import { StartupService } from "./StartupService";
 import { applyAppProxy, initializeAppProxy, testAppProxy, setAppProxyCatalogResolver, applicationProxyEndpoint, setAppXrayRuntime, closeAppNetwork } from "./AppNetwork";
 import { VlessRuntimeService } from "./xray/VlessRuntimeService";
+import { xrayResourceDirectory } from "./xray/XrayPlatform";
+import { getXrayCapabilities } from "./xray/XrayReleasePolicy";
 import { parseVlessUri,normalizeVless,networkInstanceId } from "@multizen/types";
 import type { VlessInput } from "@multizen/types";
 import { ProfileNetworkService } from "./ProfileNetworkService";
@@ -198,7 +200,13 @@ const lifecycle = new AppLifecycle({
     await languageService?.get();
   },
   closeBrowsers: async () => { try { await browserDriver?.closeAll(); } finally { await profileNetwork?.closeAll(); } },
-  stopTransport: async () => { await httpTransport?.stop();await closeAppNetwork();await xrayRuntime?.closeAll(); },
+  stopTransport: async () => {
+    try { await httpTransport?.stop(); }
+    finally {
+      try { await closeAppNetwork(); }
+      finally { await xrayRuntime?.closeAll(); }
+    }
+  },
   closeStore: () => { automationHost?.close(); profileManager?.close(); },
   destroyTray: () => trayService?.destroy(),
   finish: (reason) => {
@@ -366,10 +374,15 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   profileManager = new ProfileManager({ dbPath: join(dataRoot, "profiles.db"), profilesRoot: join(dataRoot, "profiles"), proxySecrets, migrationSettingsPath: defaultSettingsPath(userData),
     getDefaultSearchProvider: () => cachedSettings?.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER });
   setAppProxyCatalogResolver(id => profileManager.proxies.resolve(id));
-  xrayRuntime=new VlessRuntimeService(profileManager,app.isPackaged?join(process.resourcesPath,"xray"):join(app.getAppPath(),"resources/xray"),kind=>{sendToRenderer("xray:changed");if(kind!=="usage")sendToRenderer("network:changed");});
+  xrayRuntime=new VlessRuntimeService(profileManager,()=>xrayResourceDirectory({
+    isPackaged:app.isPackaged,
+    resourcesPath:process.resourcesPath,
+    appPath:app.getAppPath(),
+    preparedDirectory:app.isPackaged?undefined:process.env.MULTIZEN_XRAY_PREPARED_DIRECTORY,
+  }),kind=>{sendToRenderer("xray:changed");if(kind!=="usage")sendToRenderer("network:changed");});
   setAppXrayRuntime(xrayRuntime);
   profileManager.validateInstanceReady=id=>{xrayRuntime.inspect(id);};
-  profileManager.xrayInstances.externalUsage=id=>cachedSettings?.appProxyMode==="xray"&&cachedSettings.appXrayInstanceId===id;
+  profileManager.xrayInstances.externalUsage=id=>xrayRuntime.hasOwnedResources(id)||(cachedSettings?.appProxyMode==="xray"&&cachedSettings.appXrayInstanceId===id);
   profileNetwork = new ProfileNetworkService({ profiles: profileManager,xray:xrayRuntime, getApplicationRoute: () => {
     const settings = cachedSettings!;
     if(settings.appProxyMode==="xray")return {mode:"xray",instanceId:settings.appXrayInstanceId};
@@ -788,6 +801,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     settingUpdates = pending.then(() => {}, () => {});
     return pending;
   };
+  uiHandle("xray:capabilities","XRAY_CAPABILITY_UNAVAILABLE",()=>getXrayCapabilities());
   uiHandle("xray:nodes","VLESS_INVALID",()=>profileManager.proxies.vless.list());
   uiHandle("xray:parse","VLESS_INVALID",(_e,uri:unknown)=>parseVlessUri(uri));
   uiHandle("xray:saveNode","VLESS_INVALID",(_e,input:VlessInput,id?:string,revision?:number)=>catalogWrite(()=>id?profileManager.proxies.vless.update(id,revision!,input):profileManager.proxies.vless.create(input)));

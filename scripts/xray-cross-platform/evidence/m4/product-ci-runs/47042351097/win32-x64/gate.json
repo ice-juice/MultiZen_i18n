@@ -1,0 +1,68 @@
+{
+  "status": "FAIL",
+  "platformKey": "win32-x64",
+  "sourceCommit": "0e5b13593e247fe8bff05ba2728537613ac72068c72f72415e6d9b7177ad4e9f",
+  "runId": "47042351097",
+  "runAttempt": "1",
+  "checks": [
+    {
+      "name": "same frozen source and commit",
+      "passed": true
+    },
+    {
+      "name": "exact tools and private ABI inputs unchanged",
+      "passed": true
+    },
+    {
+      "name": "all bounded phases executed successfully",
+      "passed": false,
+      "errorType": "AssertionError",
+      "error": "A required phase failed or was not executed"
+    },
+    {
+      "name": "same app and resources across every product phase",
+      "passed": false,
+      "errorType": "AssertionError",
+      "error": "Product phase bindings differ"
+    },
+    {
+      "name": "real isolated build, native module guard and package receipts",
+      "passed": false,
+      "errorType": "KeyError",
+      "error": "'apps/desktop/resources/xray/XrayHost.cs'"
+    },
+    {
+      "name": "actual product startup, storage, ABI and normal exit",
+      "passed": true
+    },
+    {
+      "name": "private real Electron component and exact package Xray",
+      "passed": true
+    },
+    {
+      "name": "fresh system-route browser engines and immutable inventory",
+      "passed": false,
+      "errorType": "FileNotFoundError",
+      "error": "[Errno 2] No such file or directory: '<repo>\\\\scripts\\\\xray-cross-platform\\\\m4\\\\.runtime\\\\product-ci-47042351097-1\\\\win32-x64\\\\engines\\\\engine-cache.json'"
+    },
+    {
+      "name": "actual two-engine product routes and fail closed",
+      "passed": false,
+      "errorType": "FileNotFoundError",
+      "error": "[Errno 2] No such file or directory: '<repo>\\\\scripts\\\\xray-cross-platform\\\\evidence\\\\m4\\\\product-ci\\\\win32-x64\\\\product\\\\product.json'"
+    },
+    {
+      "name": "actual three-instance six-browser shared matrix",
+      "passed": false,
+      "errorType": "FileNotFoundError",
+      "error": "[Errno 2] No such file or directory: '<repo>\\\\scripts\\\\xray-cross-platform\\\\evidence\\\\m4\\\\product-ci\\\\win32-x64\\\\shared\\\\shared.json'"
+    }
+  ],
+  "scope": "UNPACKED_PRODUCT only; M2/M3 and packaging mechanisms retain their independent evidence",
+  "limitations": [
+    "DMG/NSIS installation, upgrade/rollback and minimum OS remain unverified",
+    "Controlled peers and task-owned engines; no user settings or profiles reused",
+    "Test certificate trust is confined to disposable fixtures; system TLS and sandbox remain enabled",
+    "Browser main identities and published control ports are inspected; renderer/GPU descendants rely on production driver lifecycle"
+  ]
+}

@@ -39,6 +39,13 @@ it("Settings follows external language events and cannot overwrite language thro
   const { container, unmount } = render(<LanguageProvider api={languageApi}><Settings onImport={vi.fn()} /></LanguageProvider>);
   const selector = await screen.findByRole("combobox", { name: resources.en.common.language.label }) as HTMLSelectElement;
   expect(selector.value).toBe("en");
+  expect(screen.queryByText(resources.en.settings.description)).toBeNull();
+  expect(screen.getAllByRole("contentinfo")).toHaveLength(1);
+  expect(screen.getByRole("contentinfo").textContent).toContain("Last update check:");
+  expect(screen.queryByText(resources.en.settings.engine.description)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: `About ${resources.en.settings.engine.title}` }));
+  expect(screen.getByRole("tooltip").textContent).toContain(resources.en.settings.engine.description);
+  fireEvent.keyDown(document, { key: "Escape" });
   await screen.findByText(resources.en.native.sandbox.reason["no-pkexec"]);
   expect(container.textContent).not.toContain("stale English diagnostic");
   expect(container.textContent).not.toContain("token=secret");

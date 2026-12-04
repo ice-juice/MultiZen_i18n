@@ -1,0 +1,94 @@
+TAP version 13
+# Subtest: official capture places the first checksummed Mac ARM64 archive at position 31
+ok 1 - official capture places the first checksummed Mac ARM64 archive at position 31
+  ---
+  duration_ms: 21.6179
+  type: 'test'
+  ...
+# Subtest: Windows finds its actual public release in page one without a second metadata request
+ok 2 - Windows finds its actual public release in page one without a second metadata request
+  ---
+  duration_ms: 0.9297
+  type: 'test'
+  ...
+# Subtest: missing-platform synthetic metadata stops after two pages without switching to licensed Pro
+ok 3 - missing-platform synthetic metadata stops after two pages without switching to licensed Pro
+  ---
+  duration_ms: 1.1776
+  type: 'test'
+  ...
+# Subtest: Mac x64 selects its own official checksum from the same historical release
+ok 4 - Mac x64 selects its own official checksum from the same historical release
+  ---
+  duration_ms: 2.0846
+  type: 'test'
+  ...
+# Subtest: draft, prerelease and Pro entries are ignored even if an archive is present
+ok 5 - draft, prerelease and Pro entries are ignored even if an archive is present
+  ---
+  duration_ms: 0.6436
+  type: 'test'
+  ...
+# Subtest: an archive without SHA256SUMS is skipped, never returned without a checksum
+ok 6 - an archive without SHA256SUMS is skipped, never returned without a checksum
+  ---
+  duration_ms: 0.506
+  type: 'test'
+  ...
+# Subtest: malformed, missing and duplicate checksum entries fail without falling back
+ok 7 - malformed, missing and duplicate checksum entries fail without falling back
+  ---
+  duration_ms: 0.9799
+  type: 'test'
+  ...
+# Subtest: metadata and checksum HTTP failures stop immediately and preserve phase/status
+ok 8 - metadata and checksum HTTP failures stop immediately and preserve phase/status
+  ---
+  duration_ms: 1.0823
+  type: 'test'
+  ...
+# Subtest: two full pages have a hard stop and arbitrary Link URLs cannot redirect pagination
+ok 9 - two full pages have a hard stop and arbitrary Link URLs cannot redirect pagination
+  ---
+  duration_ms: 1.5784
+  type: 'test'
+  ...
+# Subtest: a short or empty page stops without speculative additional pages
+ok 10 - a short or empty page stops without speculative additional pages
+  ---
+  duration_ms: 0.723
+  type: 'test'
+  ...
+# Subtest: asset and checksum URLs must be exact HTTPS downloads from the same official release
+ok 11 - asset and checksum URLs must be exact HTTPS downloads from the same official release
+  ---
+  duration_ms: 2.6434
+  type: 'test'
+  ...
+# Subtest: duplicate assets and nonuploaded assets fail rather than choosing arbitrarily
+ok 12 - duplicate assets and nonuploaded assets fail rather than choosing arbitrarily
+  ---
+  duration_ms: 0.563
+  type: 'test'
+  ...
+# Subtest: invalid API structures, invalid publication date and oversized metadata fail closed
+ok 13 - invalid API structures, invalid publication date and oversized metadata fail closed
+  ---
+  duration_ms: 3.6082
+  type: 'test'
+  ...
+# Subtest: unsupported platform names never initiate metadata requests
+ok 14 - unsupported platform names never initiate metadata requests
+  ---
+  duration_ms: 0.1782
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 228.1919

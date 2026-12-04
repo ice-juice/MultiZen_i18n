@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_NATIVE_RUNTIME",
+  "platformKey": "win32-x64",
+  "node": "v22.23.5",
+  "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+  "hostSha256": "621eaf0b38a8ccacd989701417a1472137b1744e1e80b3aa232a4cf01cef0ae6",
+  "checks": [
+    {
+      "name": "real asset preflight returns the canonical platform with fixture storage",
+      "passed": true,
+      "durationMs": 197.54729999999995,
+      "evidence": {
+        "version": "26.11.9",
+        "platform": "win32-x64",
+        "integrity": true,
+        "loopback": true,
+        "storage": true
+      }
+    },
+    {
+      "name": "supervised native enable publishes the actual endpoint and independent consumers share it",
+      "passed": true,
+      "durationMs": 3586.3006,
+      "evidence": {
+        "state": {
+          "id": "native-shared",
+          "name": "Native fixture",
+          "proxyId": "node",
+          "enabled": true,
+          "revision": 1,
+          "status": "ready",
+          "generation": "6f5389ea-7206-469f-b081-fc46ed278aee",
+          "port": 49772,
+          "pid": 96084,
+          "nodeRevision": 1,
+          "nodeName": "Synthetic TLS",
+          "pending": false,
+          "consumers": []
+        },
+        "endpoint": {
+          "type": "socks5",
+          "host": "127.0.0.1",
+          "port": 49772
+        }
+      }
+    },
+    {
+      "name": "node revision remains pending until a new owned generation is started",
+      "passed": true,
+      "durationMs": 1394.3745000000008,
+      "evidence": {
+        "id": "native-shared",
+        "name": "Native fixture",
+        "proxyId": "node",
+        "enabled": true,
+        "revision": 1,
+        "status": "ready",
+        "generation": "5e4be553-9453-4512-bac3-e8e66964b8da",
+        "port": 55089,
+        "pid": 97484,
+        "nodeRevision": 2,
+        "nodeName": "Synthetic TLS",
+        "pending": false,
+        "consumers": []
+      }
+    },
+    {
+      "name": "draft native test leaves the independently enabled instance running",
+      "passed": true,
+      "durationMs": 1384.5392000000002
+    },
+    {
+      "name": "native host death aborts leases, reports crash and preserves enabled restore intent",
+      "passed": true,
+      "durationMs": 116.60159999999996,
+      "evidence": {
+        "id": "native-shared",
+        "name": "Native fixture",
+        "proxyId": "node",
+        "enabled": true,
+        "revision": 1,
+        "status": "failed",
+        "nodeName": "Synthetic TLS",
+        "pending": false,
+        "consumers": [],
+        "errorCode": "XRAY_CRASHED"
+      }
+    },
+    {
+      "name": "new service restores saved enabled intent and shutdown preserves it after confirmed cleanup",
+      "passed": true,
+      "durationMs": 1359.1162999999997
+    }
+  ],
+  "processTimings": [
+    {
+      "operation": "--version",
+      "pid": 88700,
+      "firstOutputMs": 37.94200000000001,
+      "exitMs": 43.809200000000146,
+      "exitCode": 0
+    },
+    {
+      "operation": "--check",
+      "pid": 101840,
+      "firstOutputMs": 2326.0915999999997,
+      "exitMs": 2479.2239,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 7588,
+      "firstOutputMs": 96.33809999999994,
+      "exitMs": 101.32369999999992,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 80392,
+      "firstOutputMs": 105.34090000000015,
+      "exitMs": 110.30909999999994,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 98512,
+      "firstOutputMs": 95.75820000000022,
+      "exitMs": 103.24720000000025,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 66788,
+      "firstOutputMs": 92.88359999999966,
+      "exitMs": 98.2784999999999,
+      "exitCode": 0
+    },
+    {
+      "operation": "--version",
+      "pid": 103180,
+      "firstOutputMs": 38.42560000000003,
+      "exitMs": 44.884000000000015,
+      "exitCode": 0
+    },
+    {
+      "operation": "--serve",
+      "pid": 100000,
+      "firstOutputMs": 161.08820000000014,
+      "exitMs": 445.5824999999995,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 73152,
+      "firstOutputMs": 87.71579999999994,
+      "exitMs": 92.83739999999943,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 76340,
+      "firstOutputMs": 86.13910000000033,
+      "exitMs": 90.92910000000029,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 103764,
+      "firstOutputMs": 107.2516999999998,
+      "exitMs": 113.52390000000014,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 97448,
+      "firstOutputMs": 104.23030000000017,
+      "exitMs": 110.1872000000003,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 96548,
+      "firstOutputMs": 95.2496999999994,
+      "exitMs": 102.33879999999954,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 103240,
+      "firstOutputMs": 92.73909999999978,
+      "exitMs": 99.38290000000052,
+      "exitCode": 0
+    },
+    {
+      "operation": "--version",
+      "pid": 92484,
+      "firstOutputMs": 38.083700000000135,
+      "exitMs": 45.7512999999999,
+      "exitCode": 0
+    },
+    {
+      "operation": "--check",
+      "pid": 70992,
+      "firstOutputMs": 157.26490000000013,
+      "exitMs": 302.1791000000003,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 86168,
+      "firstOutputMs": 114.52280000000064,
+      "exitMs": 118.96240000000034,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 101540,
+      "firstOutputMs": 100.86079999999947,
+      "exitMs": 106.0658999999996,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 94500,
+      "firstOutputMs": 100.65189999999984,
+      "exitMs": 107.3158999999996,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 84712,
+      "firstOutputMs": 97.89030000000002,
+      "exitMs": 104.60030000000006,
+      "exitCode": 0
+    },
+    {
+      "operation": "--version",
+      "pid": 40584,
+      "firstOutputMs": 35.938600000000406,
+      "exitMs": 43.35320000000047,
+      "exitCode": 0
+    },
+    {
+      "operation": "--serve",
+      "pid": 10856,
+      "firstOutputMs": 164.1860999999999,
+      "exitMs": 1824.3357999999998,
+      "exitCode": 1
+    },
+    {
+      "operation": "--inspect",
+      "pid": 4164,
+      "firstOutputMs": 89.66640000000007,
+      "exitMs": 95.16479999999956,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 93220,
+      "firstOutputMs": 87.42469999999958,
+      "exitMs": 92.78719999999976,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 99520,
+      "firstOutputMs": 131.78960000000006,
+      "exitMs": 136.3238999999994,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 85228,
+      "firstOutputMs": 130.4328999999998,
+      "exitMs": 136.52050000000054,
+      "exitCode": 0
+    },
+    {
+      "operation": "--version",
+      "pid": 86616,
+      "firstOutputMs": 39.76769999999942,
+      "exitMs": 46.65099999999984,
+      "exitCode": 0
+    },
+    {
+      "operation": "--check",
+      "pid": 96560,
+      "firstOutputMs": 166.7452000000003,
+      "exitMs": 294.5122000000001,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 44572,
+      "firstOutputMs": 86.95780000000013,
+      "exitMs": 92.28380000000016,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 80368,
+      "firstOutputMs": 83.25839999999971,
+      "exitMs": 89.19970000000012,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 90632,
+      "firstOutputMs": 113.99669999999969,
+      "exitMs": 120.77739999999994,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 98844,
+      "firstOutputMs": 110.95190000000002,
+      "exitMs": 115.57979999999952,
+      "exitCode": 0
+    },
+    {
+      "operation": "--version",
+      "pid": 101072,
+      "firstOutputMs": 38.794200000000274,
+      "exitMs": 45.98310000000038,
+      "exitCode": 0
+    },
+    {
+      "operation": "--serve",
+      "pid": 71748,
+      "firstOutputMs": 152.85509999999977,
+      "exitMs": 416.8769999999995,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 100068,
+      "firstOutputMs": 92.84839999999986,
+      "exitMs": 98.90720000000056,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 32588,
+      "firstOutputMs": 93.55959999999959,
+      "exitMs": 98.33950000000004,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 93424,
+      "firstOutputMs": 99.70600000000013,
+      "exitMs": 105.90319999999974,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 104128,
+      "firstOutputMs": 96.68379999999979,
+      "exitMs": 103.10499999999956,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 102324,
+      "firstOutputMs": 136.8801999999996,
+      "exitMs": 143.29649999999947,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 78676,
+      "firstOutputMs": 134.14260000000013,
+      "exitMs": 140.3692000000001,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 89680,
+      "firstOutputMs": 90.84849999999915,
+      "exitMs": 96.29029999999966,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 99292,
+      "firstOutputMs": 99.89720000000034,
+      "exitMs": 104.55240000000049,
+      "exitCode": 0
+    },
+    {
+      "operation": "--version",
+      "pid": 102540,
+      "firstOutputMs": 38.86459999999988,
+      "exitMs": 45.5652999999993,
+      "exitCode": 0
+    },
+    {
+      "operation": "--check",
+      "pid": 73332,
+      "firstOutputMs": 165.33089999999993,
+      "exitMs": 300.6745000000001,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 79512,
+      "firstOutputMs": 88.73519999999917,
+      "exitMs": 94.23509999999987,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 102768,
+      "firstOutputMs": 86.38720000000012,
+      "exitMs": 91.5572000000002,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 16356,
+      "firstOutputMs": 90.1903000000002,
+      "exitMs": 95.21720000000005,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 95392,
+      "firstOutputMs": 101.33459999999923,
+      "exitMs": 105.92749999999978,
+      "exitCode": 0
+    },
+    {
+      "operation": "--version",
+      "pid": 102708,
+      "firstOutputMs": 37.445300000000316,
+      "exitMs": 44.386499999999614,
+      "exitCode": 0
+    },
+    {
+      "operation": "--serve",
+      "pid": 42028,
+      "firstOutputMs": 156.86110000000008,
+      "exitMs": 431.3572000000004,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 93124,
+      "firstOutputMs": 92.90430000000015,
+      "exitMs": 97.97470000000067,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 78784,
+      "firstOutputMs": 101.04280000000108,
+      "exitMs": 105.26120000000083,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 103256,
+      "firstOutputMs": 89.12930000000051,
+      "exitMs": 95.30290000000059,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 81316,
+      "firstOutputMs": 87.0627000000004,
+      "exitMs": 92.83979999999974,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 80468,
+      "firstOutputMs": 100.10299999999916,
+      "exitMs": 106.02999999999884,
+      "exitCode": 0
+    },
+    {
+      "operation": "--inspect",
+      "pid": 95468,
+      "firstOutputMs": 97.39229999999952,
+      "exitMs": 103.67200000000048,
+      "exitCode": 0
+    }
+  ],
+  "sourceSha256": {
+    "VlessRuntimeService.ts": "a3182d2fe4d58731c98fd05b3c4a03a04afc62b856b2a9df25e5d97dc208801e",
+    "config.ts": "5ebe28a09d9a28bb9a88649c4fe9b73018dbd4ced888257023ec1f27616ff673",
+    "XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "XrayAssetVerifier.ts": "1f8986405681628624ad0c366c54b023a2d15ce7f96ecf7237777189c0d968d4",
+    "XrayPlatform.ts": "240e693db348b33a92b4be0323e91547bf2795b2db26779f9b89a6984a040ca0",
+    "XrayReleasePolicy.ts": "54ca3bc3f7283b57a8ad4ea95278591256e2b39fa73f9101d8e412ba82490c46"
+  },
+  "harnessSha256": "18643302f7ac3853308c8ab88f66800db006317fd5538fb7c3c26453911d9c2a",
+  "limitations": [
+    "Build Node integration, not packaged Electron/browser acceptance",
+    "Catalog and encryption provider are fixtures, not SQLite or system key-store acceptance",
+    "Native readiness and lifecycle only; synthetic VLESS destination receives no application traffic",
+    "Synthetic macOS manifest signing mode is not signature acceptance"
+  ]
+}

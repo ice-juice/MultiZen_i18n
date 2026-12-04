@@ -1,0 +1,78 @@
+{
+  "status": "FAIL",
+  "platform": "darwin",
+  "hostSha256": "e0a221142f0244fa2b1d6f60c3d88329e496342529f017bcd051b7687ee3312c",
+  "coreSha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2",
+  "sourceSha256": "b11adeffa6376c9706de9e99f1c4ae707bb63ef9bf3749cfbe6a2c75d56af34b",
+  "scriptSha256": "a58e0787eab938151fe7086be159789f0fe30ded29e887afdc136abf432b198c",
+  "cases": [
+    {
+      "scenario": "ipv4_authority",
+      "passed": true,
+      "authority": "127.0.0.1:49660",
+      "uploadBytes": 515303,
+      "responseBytes": 515335,
+      "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+      "headerAndPayloadSingleWrite": true,
+      "firstResponseBytesPreserved": true
+    },
+    {
+      "scenario": "ipv6_authority",
+      "passed": true,
+      "authority": "[::1]:49664",
+      "uploadBytes": 515303,
+      "responseBytes": 515335,
+      "sha256": "360b0b20d97015cf5e56a61d48c3008d1580078cbb1e5795051efc50a88197d8",
+      "headerAndPayloadSingleWrite": true,
+      "firstResponseBytesPreserved": true
+    },
+    {
+      "scenario": "domain_authority",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "EXPECTED_ready:{'protocolVersion': 2, 'type': 'terminated', 'mode': 'serve', 'generation': '686347a8-d46c-4d41-997c-41c19ca1967b', 'reason': 'PRIVATE_PEER_MISMATCH', 'exitCode': 7, 'retryable': False, 'cleanupConfirmed': True}"
+    },
+    {
+      "scenario": "concurrent_instances_isolated",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "EXPECTED_ready:{'protocolVersion': 2, 'type': 'terminated', 'mode': 'serve', 'generation': '9d9d28ca-5029-4f22-9469-3698e792f0c1', 'reason': 'PRIVATE_PEER_MISMATCH', 'exitCode': 7, 'retryable': False, 'cleanupConfirmed': True}"
+    },
+    {
+      "scenario": "repeated_connections_fd_stable",
+      "passed": false,
+      "errorType": "RuntimeError",
+      "error": "EXPECTED_ready:{'protocolVersion': 2, 'type': 'terminated', 'mode': 'serve', 'generation': '5028de90-a85f-4af9-a7a1-267315d2ad9e', 'reason': 'PRIVATE_PEER_MISMATCH', 'exitCode': 7, 'retryable': False, 'cleanupConfirmed': True}"
+    },
+    {
+      "scenario": "foreign_addr_first",
+      "passed": true,
+      "foreignPreserved": true,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "58c74eb3-15ac-45ec-814b-e40b800f333b",
+        "reason": "PORT_BIND_CONFLICT",
+        "exitCode": 9,
+        "retryable": false,
+        "cleanupConfirmed": true
+      }
+    },
+    {
+      "scenario": "foreign_addr_reuseport_first",
+      "passed": true,
+      "foreignPreserved": true,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "d81de1f6-5416-46c6-8032-18dec818818f",
+        "reason": "PORT_BIND_CONFLICT",
+        "exitCode": 9,
+        "retryable": false,
+        "cleanupConfirmed": true
+      }
+    }
+  ]
+}

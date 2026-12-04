@@ -1,0 +1,49 @@
+# Merge these steps immediately after the existing complete M4 validate step in
+# .github/workflows/xray-product.yml. Do not create a second product workflow.
+# Required surrounding edits (owned by the integrator):
+#   on.push.paths: add scripts/xray-cross-platform/m6/compatibility/posix/**
+#   jobs.product.timeout-minutes: 90 for Mac; preserve the Windows budget
+#   jobs.product.env.PRODUCT_PHASE: m4
+# Existing contents:read and checkout persist-credentials:false remain required.
+# Leave the existing M4 evidence upload intact.
+- name: Record same-job Mac A preparation after complete M4 acceptance
+  id: mac_a_record
+  if: ${{ startsWith(matrix.platform, 'darwin-') }}
+  timeout-minutes: 3
+  run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs record
+- name: Check Mac A source, signing and CI boundaries
+  id: mac_a_test
+  if: ${{ startsWith(matrix.platform, 'darwin-') }}
+  timeout-minutes: 4
+  run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs test
+- name: Fetch only the genuine old Mac A object without changing refs
+  id: mac_a_fetch
+  if: ${{ startsWith(matrix.platform, 'darwin-') }}
+  timeout-minutes: 5
+  env:
+    GH_TOKEN: ${{ github.token }}
+  run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs fetch
+- name: Build and ad-hoc sign genuine native Mac A without opening the app
+  id: mac_a_prepare
+  if: ${{ startsWith(matrix.platform, 'darwin-') }}
+  timeout-minutes: 55
+  run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs prepare
+- name: Verify Mac A preparation evidence without granting roundtrip acceptance
+  id: mac_a_gate
+  if: ${{ !cancelled() && startsWith(matrix.platform, 'darwin-') && steps.mac_a_record.outcome == 'success' }}
+  timeout-minutes: 6
+  run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs gate
+- name: Collect bounded Mac A preparation reports only
+  id: mac_a_collect
+  if: ${{ !cancelled() && startsWith(matrix.platform, 'darwin-') && steps.mac_a_record.outcome == 'success' }}
+  timeout-minutes: 3
+  run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-baseline-ci.mjs collect
+- name: Upload Mac A preparation evidence without application or user data
+  if: ${{ !cancelled() && startsWith(matrix.platform, 'darwin-') && steps.mac_a_collect.outcome == 'success' }}
+  uses: actions/upload-artifact@v4
+  with:
+    name: xray-m6-mac-baseline-${{ matrix.platform }}-${{ github.run_attempt }}
+    path: scripts/xray-cross-platform/m6/compatibility/posix/.runtime/ci-upload/${{ matrix.platform }}/
+    include-hidden-files: true
+    if-no-files-found: error
+    retention-days: 14

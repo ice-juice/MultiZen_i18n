@@ -1,4 +1,5 @@
 import { formatUiError } from "../../i18n/errors";
+import { HelpTip } from "../atoms/HelpTip";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState, type Dispatch, type JSX, type SetStateAction } from "react";
 import { LayoutGrid, Library, Loader2, Plus, Trash2 } from "lucide-react";
@@ -111,6 +112,7 @@ function LiveExtensions({ profileId }: { profileId: string }): JSX.Element {
       )}
 
       <AddRow
+        help={tr("extensions:storeHelp")}
         url={url}
         onUrl={setUrl}
         busy={busy}
@@ -134,9 +136,6 @@ function LiveExtensions({ profileId }: { profileId: string }): JSX.Element {
         />
       )}
 
-      <div className="text-[11px] text-slate-600 leading-relaxed">
-        {tr("extensions:storeHelp")}
-      </div>
 
       {error != null && <ErrorBox message={error} />}
     </div>
@@ -229,6 +228,7 @@ function StagingExtensions({
       )}
 
       <AddRow
+        help={tr("extensions:stagingHelp")}
         url={url}
         onUrl={setUrl}
         busy={busy}
@@ -294,9 +294,6 @@ function StagingExtensions({
         </div>
       )}
 
-      <div className="text-[11px] text-slate-600 leading-relaxed">
-        {tr("extensions:stagingHelp")}
-      </div>
 
       {error != null && <ErrorBox message={error} />}
     </div>
@@ -349,6 +346,7 @@ function ExtRow({
 }
 
 function AddRow({
+  help,
   url,
   onUrl,
   busy,
@@ -359,6 +357,7 @@ function AddRow({
   url: string;
   onUrl: (v: string) => void;
   busy: boolean;
+  help: string;
   onAddWebStore: () => void;
   onAddFile: () => void;
   onAddFolder: () => void;
@@ -402,6 +401,7 @@ function AddRow({
         >
           {tr("extensions:addFolder")}
         </button>
+        <HelpTip label={tr("profiles:section.extensions")}>{help}</HelpTip>
       </div>
     </>
   );

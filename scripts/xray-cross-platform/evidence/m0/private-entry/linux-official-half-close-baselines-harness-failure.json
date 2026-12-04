@@ -1,0 +1,702 @@
+{
+  "status": "FAIL_UNCLASSIFIED",
+  "endToEndHalfCloseSupported": false,
+  "expectedObservations": 25,
+  "observations": [
+    {
+      "scenario": "http_uds_direct_client_first_eof",
+      "iteration": 1,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1000.949,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:33.345712 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:33.346527 [Debug] app/log: Logger started\n2026/12/03 00:51:33.346544 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:51:33.347333 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:51:33.347464 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:51:33.365499 [Info] [3094754118] proxy/http: request to Method [CONNECT] Host [127.0.0.1:35349] with URL [//127.0.0.1:35349]\n2026/12/03 00:51:33.365532 [Info] [3094754118] app/dispatcher: default route for tcp:127.0.0.1:35349\n2026/12/03 00:51:33.365537 [Info] [3094754118] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:35349\n2026/12/03 00:51:33.365540 [Debug] [3094754118] transport/internet: dialing to tcp:127.0.0.1:35349\n2026/12/03 00:51:33.365546 from 0.0.0.0:0 accepted //127.0.0.1:35349\n2026/12/03 00:51:33.365937 [Info] [3094754118] proxy/freedom: connection opened to tcp:127.0.0.1:35349, local endpoint 127.0.0.1:57412, remote endpoint 127.0.0.1:35349\n2026/12/03 00:51:33.365951 [Debug] [3094754118] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_tcp_direct_client_first_eof",
+      "iteration": 1,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:34.589909 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:34.590947 [Debug] app/log: Logger started\n2026/12/03 00:51:34.590966 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:45847\n2026/12/03 00:51:34.591251 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:45847\n2026/12/03 00:51:34.591908 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "socks_tcp_direct_client_first_eof",
+      "iteration": 1,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "socks",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:39.602060 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:39.602974 [Debug] app/log: Logger started\n2026/12/03 00:51:39.602991 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:52919\n2026/12/03 00:51:39.603718 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:52919\n2026/12/03 00:51:39.603857 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_via_relay_client_first_eof",
+      "iteration": 1,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1001.848,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:44.643184 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:44.644948 [Debug] app/log: Logger started\n2026/12/03 00:51:44.645024 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:51:44.646726 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:51:44.646885 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:51:44.684272 [Info] [1473113603] proxy/http: request to Method [CONNECT] Host [127.0.0.1:45905] with URL [//127.0.0.1:45905]\n2026/12/03 00:51:44.684331 [Info] [1473113603] app/dispatcher: default route for tcp:127.0.0.1:45905\n2026/12/03 00:51:44.684338 [Info] [1473113603] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:45905\n2026/12/03 00:51:44.684345 [Debug] [1473113603] transport/internet: dialing to tcp:127.0.0.1:45905\n2026/12/03 00:51:44.684561 from 0.0.0.0:0 accepted //127.0.0.1:45905\n2026/12/03 00:51:44.684868 [Info] [1473113603] proxy/freedom: connection opened to tcp:127.0.0.1:45905, local endpoint 127.0.0.1:33932, remote endpoint 127.0.0.1:45905\n2026/12/03 00:51:44.684892 [Debug] [1473113603] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_policy_2s_client_first_eof",
+      "iteration": 1,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": 2,
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 2001.182,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:45.922227 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:45.923159 [Debug] app/log: Logger started\n2026/12/03 00:51:45.923171 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:51:45.923461 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:51:45.923810 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:51:45.934879 [Info] [4175610056] proxy/http: request to Method [CONNECT] Host [127.0.0.1:34263] with URL [//127.0.0.1:34263]\n2026/12/03 00:51:45.934908 [Info] [4175610056] app/dispatcher: default route for tcp:127.0.0.1:34263\n2026/12/03 00:51:45.934913 [Info] [4175610056] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:34263\n2026/12/03 00:51:45.934917 [Debug] [4175610056] transport/internet: dialing to tcp:127.0.0.1:34263\n2026/12/03 00:51:45.934925 from 0.0.0.0:0 accepted //127.0.0.1:34263\n2026/12/03 00:51:45.935214 [Info] [4175610056] proxy/freedom: connection opened to tcp:127.0.0.1:34263, local endpoint 127.0.0.1:54262, remote endpoint 127.0.0.1:34263\n2026/12/03 00:51:45.935228 [Debug] [4175610056] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_direct_client_first_eof",
+      "iteration": 2,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1000.72,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1336,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:47.960017 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:47.960928 [Debug] app/log: Logger started\n2026/12/03 00:51:47.960971 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:51:47.961487 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:51:47.961508 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:51:47.964926 [Info] [442049302] proxy/http: request to Method [CONNECT] Host [127.0.0.1:39425] with URL [//127.0.0.1:39425]\n2026/12/03 00:51:47.964947 [Info] [442049302] app/dispatcher: default route for tcp:127.0.0.1:39425\n2026/12/03 00:51:47.964951 [Info] [442049302] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:39425\n2026/12/03 00:51:47.964954 [Debug] [442049302] transport/internet: dialing to tcp:127.0.0.1:39425\n2026/12/03 00:51:47.965036 from 0.0.0.0:0 accepted //127.0.0.1:39425\n2026/12/03 00:51:47.965255 [Info] [442049302] proxy/freedom: connection opened to tcp:127.0.0.1:39425, local endpoint 127.0.0.1:52592, remote endpoint 127.0.0.1:39425\n2026/12/03 00:51:47.965266 [Debug] [442049302] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_tcp_direct_client_first_eof",
+      "iteration": 2,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:49.189362 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:49.190287 [Debug] app/log: Logger started\n2026/12/03 00:51:49.190310 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:58575\n2026/12/03 00:51:49.190950 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:58575\n2026/12/03 00:51:49.191023 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "socks_tcp_direct_client_first_eof",
+      "iteration": 2,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "socks",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:54.211890 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:54.212791 [Debug] app/log: Logger started\n2026/12/03 00:51:54.212807 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:57157\n2026/12/03 00:51:54.212977 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:57157\n2026/12/03 00:51:54.213305 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_via_relay_client_first_eof",
+      "iteration": 2,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1002.238,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:51:59.236836 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:51:59.237474 [Debug] app/log: Logger started\n2026/12/03 00:51:59.237511 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:51:59.238435 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:51:59.238516 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:51:59.255348 [Info] [2241326703] proxy/http: request to Method [CONNECT] Host [127.0.0.1:45575] with URL [//127.0.0.1:45575]\n2026/12/03 00:51:59.255405 [Info] [2241326703] app/dispatcher: default route for tcp:127.0.0.1:45575\n2026/12/03 00:51:59.255411 [Info] [2241326703] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:45575\n2026/12/03 00:51:59.255416 [Debug] [2241326703] transport/internet: dialing to tcp:127.0.0.1:45575\n2026/12/03 00:51:59.255426 [Info] [2241326703] proxy/freedom: connection opened to tcp:127.0.0.1:45575, local endpoint 127.0.0.1:46284, remote endpoint 127.0.0.1:45575\n2026/12/03 00:51:59.255475 from 0.0.0.0:0 accepted //127.0.0.1:45575\n2026/12/03 00:51:59.255724 [Debug] [2241326703] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_policy_2s_client_first_eof",
+      "iteration": 2,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": 2,
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 2001.876,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:00.486757 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:00.487870 [Debug] app/log: Logger started\n2026/12/03 00:52:00.487891 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:00.488923 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:00.489000 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:00.503792 [Info] [3558150472] proxy/http: request to Method [CONNECT] Host [127.0.0.1:38183] with URL [//127.0.0.1:38183]\n2026/12/03 00:52:00.503819 [Info] [3558150472] app/dispatcher: default route for tcp:127.0.0.1:38183\n2026/12/03 00:52:00.503824 [Info] [3558150472] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:38183\n2026/12/03 00:52:00.503831 [Debug] [3558150472] transport/internet: dialing to tcp:127.0.0.1:38183\n2026/12/03 00:52:00.503800 from 0.0.0.0:0 accepted //127.0.0.1:38183\n2026/12/03 00:52:00.503914 [Info] [3558150472] proxy/freedom: connection opened to tcp:127.0.0.1:38183, local endpoint 127.0.0.1:55474, remote endpoint 127.0.0.1:38183\n2026/12/03 00:52:00.503955 [Debug] [3558150472] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_direct_client_first_eof",
+      "iteration": 3,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1001.357,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:02.531204 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:02.532020 [Debug] app/log: Logger started\n2026/12/03 00:52:02.532204 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:02.532395 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:02.532913 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:02.553867 [Info] [3301533541] proxy/http: request to Method [CONNECT] Host [127.0.0.1:33483] with URL [//127.0.0.1:33483]\n2026/12/03 00:52:02.553895 [Info] [3301533541] app/dispatcher: default route for tcp:127.0.0.1:33483\n2026/12/03 00:52:02.553899 [Info] [3301533541] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:33483\n2026/12/03 00:52:02.553903 [Debug] [3301533541] transport/internet: dialing to tcp:127.0.0.1:33483\n2026/12/03 00:52:02.554054 from 0.0.0.0:0 accepted //127.0.0.1:33483\n2026/12/03 00:52:02.554353 [Info] [3301533541] proxy/freedom: connection opened to tcp:127.0.0.1:33483, local endpoint 127.0.0.1:49146, remote endpoint 127.0.0.1:33483\n2026/12/03 00:52:02.554364 [Debug] [3301533541] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_tcp_direct_client_first_eof",
+      "iteration": 3,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:03.797963 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:03.798869 [Debug] app/log: Logger started\n2026/12/03 00:52:03.798891 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:42377\n2026/12/03 00:52:03.799781 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:42377\n2026/12/03 00:52:03.799848 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "socks_tcp_direct_client_first_eof",
+      "iteration": 3,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "socks",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:08.797590 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:08.798645 [Debug] app/log: Logger started\n2026/12/03 00:52:08.798660 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:52385\n2026/12/03 00:52:08.799603 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:52385\n2026/12/03 00:52:08.799892 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_via_relay_client_first_eof",
+      "iteration": 3,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1001.37,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:13.817928 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:13.819187 [Debug] app/log: Logger started\n2026/12/03 00:52:13.819210 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:13.820099 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:13.820230 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:13.830742 [Info] [4208793950] proxy/http: request to Method [CONNECT] Host [127.0.0.1:36509] with URL [//127.0.0.1:36509]\n2026/12/03 00:52:13.830776 [Info] [4208793950] app/dispatcher: default route for tcp:127.0.0.1:36509\n2026/12/03 00:52:13.830780 [Info] [4208793950] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:36509\n2026/12/03 00:52:13.830784 [Debug] [4208793950] transport/internet: dialing to tcp:127.0.0.1:36509\n2026/12/03 00:52:13.830798 from 0.0.0.0:0 accepted //127.0.0.1:36509\n2026/12/03 00:52:13.831065 [Info] [4208793950] proxy/freedom: connection opened to tcp:127.0.0.1:36509, local endpoint 127.0.0.1:36880, remote endpoint 127.0.0.1:36509\n2026/12/03 00:52:13.831084 [Debug] [4208793950] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_policy_2s_client_first_eof",
+      "iteration": 3,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": 2,
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 2002.703,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1336,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:15.060779 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:15.061924 [Debug] app/log: Logger started\n2026/12/03 00:52:15.061955 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:15.062530 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:15.062581 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:15.080395 [Info] [571036955] proxy/http: request to Method [CONNECT] Host [127.0.0.1:41891] with URL [//127.0.0.1:41891]\n2026/12/03 00:52:15.080420 [Info] [571036955] app/dispatcher: default route for tcp:127.0.0.1:41891\n2026/12/03 00:52:15.080424 [Info] [571036955] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:41891\n2026/12/03 00:52:15.080427 [Debug] [571036955] transport/internet: dialing to tcp:127.0.0.1:41891\n2026/12/03 00:52:15.080467 from 0.0.0.0:0 accepted //127.0.0.1:41891\n2026/12/03 00:52:15.080784 [Info] [571036955] proxy/freedom: connection opened to tcp:127.0.0.1:41891, local endpoint 127.0.0.1:54786, remote endpoint 127.0.0.1:41891\n2026/12/03 00:52:15.080800 [Debug] [571036955] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_direct_client_first_eof",
+      "iteration": 4,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1001.557,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:17.318127 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:17.319204 [Debug] app/log: Logger started\n2026/12/03 00:52:17.319240 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:17.319870 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:17.319923 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:17.334501 [Info] [2100287142] proxy/http: request to Method [CONNECT] Host [127.0.0.1:40261] with URL [//127.0.0.1:40261]\n2026/12/03 00:52:17.334553 [Info] [2100287142] app/dispatcher: default route for tcp:127.0.0.1:40261\n2026/12/03 00:52:17.334561 [Info] [2100287142] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:40261\n2026/12/03 00:52:17.334568 [Debug] [2100287142] transport/internet: dialing to tcp:127.0.0.1:40261\n2026/12/03 00:52:17.334665 from 0.0.0.0:0 accepted //127.0.0.1:40261\n2026/12/03 00:52:17.335389 [Info] [2100287142] proxy/freedom: connection opened to tcp:127.0.0.1:40261, local endpoint 127.0.0.1:51124, remote endpoint 127.0.0.1:40261\n2026/12/03 00:52:17.335426 [Debug] [2100287142] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_tcp_direct_client_first_eof",
+      "iteration": 4,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:18.557316 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:18.558078 [Debug] app/log: Logger started\n2026/12/03 00:52:18.558101 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:43477\n2026/12/03 00:52:18.558258 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43477\n2026/12/03 00:52:18.558837 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "socks_tcp_direct_client_first_eof",
+      "iteration": 4,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "socks",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:23.578051 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:23.578960 [Debug] app/log: Logger started\n2026/12/03 00:52:23.578970 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:36875\n2026/12/03 00:52:23.579559 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:36875\n2026/12/03 00:52:23.579622 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_via_relay_client_first_eof",
+      "iteration": 4,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1001.413,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1336,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:28.588965 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:28.589864 [Debug] app/log: Logger started\n2026/12/03 00:52:28.589894 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:28.590385 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:28.590429 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:28.612182 [Info] [198283257] proxy/http: request to Method [CONNECT] Host [127.0.0.1:35173] with URL [//127.0.0.1:35173]\n2026/12/03 00:52:28.612219 [Info] [198283257] app/dispatcher: default route for tcp:127.0.0.1:35173\n2026/12/03 00:52:28.612223 [Info] [198283257] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:35173\n2026/12/03 00:52:28.612226 [Debug] [198283257] transport/internet: dialing to tcp:127.0.0.1:35173\n2026/12/03 00:52:28.612253 from 0.0.0.0:0 accepted //127.0.0.1:35173\n2026/12/03 00:52:28.612505 [Info] [198283257] proxy/freedom: connection opened to tcp:127.0.0.1:35173, local endpoint 127.0.0.1:41890, remote endpoint 127.0.0.1:35173\n2026/12/03 00:52:28.612517 [Debug] [198283257] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_policy_2s_client_first_eof",
+      "iteration": 4,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": 2,
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 2001.298,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1336,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:29.836926 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:29.838313 [Debug] app/log: Logger started\n2026/12/03 00:52:29.838332 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:29.838437 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:29.838859 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:29.840754 [Info] [581422455] proxy/http: request to Method [CONNECT] Host [127.0.0.1:43683] with URL [//127.0.0.1:43683]\n2026/12/03 00:52:29.840791 [Info] [581422455] app/dispatcher: default route for tcp:127.0.0.1:43683\n2026/12/03 00:52:29.840796 [Info] [581422455] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:43683\n2026/12/03 00:52:29.840800 [Debug] [581422455] transport/internet: dialing to tcp:127.0.0.1:43683\n2026/12/03 00:52:29.840904 from 0.0.0.0:0 accepted //127.0.0.1:43683\n2026/12/03 00:52:29.841150 [Info] [581422455] proxy/freedom: connection opened to tcp:127.0.0.1:43683, local endpoint 127.0.0.1:54868, remote endpoint 127.0.0.1:43683\n2026/12/03 00:52:29.841551 [Debug] [581422455] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_direct_client_first_eof",
+      "iteration": 5,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1000.812,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:31.868679 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:31.869601 [Debug] app/log: Logger started\n2026/12/03 00:52:31.869634 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:31.869649 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:31.870194 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:31.891298 [Info] [3061609645] proxy/http: request to Method [CONNECT] Host [127.0.0.1:39301] with URL [//127.0.0.1:39301]\n2026/12/03 00:52:31.891312 from 0.0.0.0:0 accepted //127.0.0.1:39301\n2026/12/03 00:52:31.891328 [Info] [3061609645] app/dispatcher: default route for tcp:127.0.0.1:39301\n2026/12/03 00:52:31.891346 [Info] [3061609645] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:39301\n2026/12/03 00:52:31.891349 [Debug] [3061609645] transport/internet: dialing to tcp:127.0.0.1:39301\n2026/12/03 00:52:31.891355 [Info] [3061609645] proxy/freedom: connection opened to tcp:127.0.0.1:39301, local endpoint 127.0.0.1:41338, remote endpoint 127.0.0.1:39301\n2026/12/03 00:52:31.891359 [Debug] [3061609645] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_tcp_direct_client_first_eof",
+      "iteration": 5,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:33.123878 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:33.125182 [Debug] app/log: Logger started\n2026/12/03 00:52:33.125219 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:54497\n2026/12/03 00:52:33.125246 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:54497\n2026/12/03 00:52:33.125386 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "socks_tcp_direct_client_first_eof",
+      "iteration": 5,
+      "endToEndHalfCloseSupported": false,
+      "status": "FAIL_UNCLASSIFIED",
+      "cleanupVerified": true,
+      "protocol": "socks",
+      "transport": "tcp",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "BASELINE_CORE_NOT_LISTENING",
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 524,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:38.150091 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:38.151169 [Debug] app/log: Logger started\n2026/12/03 00:52:38.151197 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:46951\n2026/12/03 00:52:38.151800 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:46951\n2026/12/03 00:52:38.151938 [Warning] core: Xray 26.11.9 started\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_via_relay_client_first_eof",
+      "iteration": 5,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": "upstream-default-1",
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 1002.072,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:43.169919 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:43.170774 [Debug] app/log: Logger started\n2026/12/03 00:52:43.170795 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:43.171394 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:43.171448 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:43.194439 [Info] [3946156687] proxy/http: request to Method [CONNECT] Host [127.0.0.1:38709] with URL [//127.0.0.1:38709]\n2026/12/03 00:52:43.194483 [Info] [3946156687] app/dispatcher: default route for tcp:127.0.0.1:38709\n2026/12/03 00:52:43.194487 [Info] [3946156687] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:38709\n2026/12/03 00:52:43.194490 [Debug] [3946156687] transport/internet: dialing to tcp:127.0.0.1:38709\n2026/12/03 00:52:43.194549 from 0.0.0.0:0 accepted //127.0.0.1:38709\n2026/12/03 00:52:43.194590 [Info] [3946156687] proxy/freedom: connection opened to tcp:127.0.0.1:38709, local endpoint 127.0.0.1:38168, remote endpoint 127.0.0.1:38709\n2026/12/03 00:52:43.194595 [Debug] [3946156687] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    },
+    {
+      "scenario": "http_uds_policy_2s_client_first_eof",
+      "iteration": 5,
+      "endToEndHalfCloseSupported": false,
+      "status": "KNOWN_UPSTREAM_LIMITATION",
+      "cleanupVerified": true,
+      "protocol": "http",
+      "transport": "uds",
+      "configuredDownlinkOnlySeconds": 2,
+      "reason": "EARLY_STREAM_EOF",
+      "observation": {
+        "endToEndPostFinResponse": false,
+        "protocol": "http",
+        "targetReceivedBytes": 70144,
+        "expectedRequestBytes": 70144,
+        "targetReceivedPayloadMatches": true,
+        "targetSawEof": true,
+        "targetEofDelayMs": 2002.189,
+        "targetResponseWriteAttempted": true,
+        "targetResponseWriteCompleted": true,
+        "targetError": "OSError:[Errno 107] Socket not connected"
+      },
+      "diagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 1342,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 00:52:44.425064 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 00:52:44.426165 [Debug] app/log: Logger started\n2026/12/03 00:52:44.426191 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 00:52:44.426778 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 00:52:44.426913 [Warning] core: Xray 26.11.9 started\n2026/12/03 00:52:44.443372 [Info] [2576751049] proxy/http: request to Method [CONNECT] Host [127.0.0.1:44643] with URL [//127.0.0.1:44643]\n2026/12/03 00:52:44.443401 [Info] [2576751049] app/dispatcher: default route for tcp:127.0.0.1:44643\n2026/12/03 00:52:44.443405 [Info] [2576751049] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:44643\n2026/12/03 00:52:44.443408 [Debug] [2576751049] transport/internet: dialing to tcp:127.0.0.1:44643\n2026/12/03 00:52:44.443470 from 0.0.0.0:0 accepted //127.0.0.1:44643\n2026/12/03 00:52:44.443727 [Info] [2576751049] proxy/freedom: connection opened to tcp:127.0.0.1:44643, local endpoint 127.0.0.1:47878, remote endpoint 127.0.0.1:44643\n2026/12/03 00:52:44.443746 [Debug] [2576751049] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "cleanupErrors": []
+    }
+  ],
+  "comparisons": [
+    {
+      "iteration": 1,
+      "sameOutcomeAcrossOfficialEntriesAndRelay": false,
+      "defaultDelayMs": 1000.949,
+      "extendedPolicyDelayMs": 2001.182,
+      "policyOnlyDelaysClose": true
+    },
+    {
+      "iteration": 2,
+      "sameOutcomeAcrossOfficialEntriesAndRelay": false,
+      "defaultDelayMs": 1000.72,
+      "extendedPolicyDelayMs": 2001.876,
+      "policyOnlyDelaysClose": true
+    },
+    {
+      "iteration": 3,
+      "sameOutcomeAcrossOfficialEntriesAndRelay": false,
+      "defaultDelayMs": 1001.357,
+      "extendedPolicyDelayMs": 2002.703,
+      "policyOnlyDelaysClose": true
+    },
+    {
+      "iteration": 4,
+      "sameOutcomeAcrossOfficialEntriesAndRelay": false,
+      "defaultDelayMs": 1001.557,
+      "extendedPolicyDelayMs": 2001.298,
+      "policyOnlyDelaysClose": true
+    },
+    {
+      "iteration": 5,
+      "sameOutcomeAcrossOfficialEntriesAndRelay": false,
+      "defaultDelayMs": 1000.812,
+      "extendedPolicyDelayMs": 2002.189,
+      "policyOnlyDelaysClose": true
+    }
+  ],
+  "interpretation": "Official freedom does not forward request EOF as target TCP CloseWrite; the timeout closes the connection instead. This is a measured baseline limitation, not support.",
+  "coreSha256": "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d",
+  "sourceSha256": "f7c067b027b8b388925bb5be6eceabdac14bd13e543fa139f41b620ec0f00842"
+}

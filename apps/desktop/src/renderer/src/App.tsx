@@ -18,7 +18,7 @@ import { CommandPalette, type CommandAction } from "./components/palette/Command
 import { FirstRun } from "./components/onboarding/FirstRun";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { EngineDownloadBanner } from "./components/EngineDownloadBanner";
-import { Modal, ConfirmHost, confirm } from "./components/atoms";
+import { Modal, ConfirmHost, confirm, HelpTip } from "./components/atoms";
 import { readPersisted, usePersistedState, writePersisted } from "./lib/persisted";
 import type { ActivityEvent, ProfileSummary, SystemInfo } from "./types";
 
@@ -365,8 +365,7 @@ export function App(): JSX.Element {
             <>
               <Modal
                 open={showSheet}
-                title={t("newTitle")}
-                subtitle={t("newSubtitle")}
+                title={<span className="inline-flex items-center gap-1.5">{t("newTitle")}<HelpTip label={t("newTitle")}>{t("newSubtitle")}</HelpTip></span>}
                 width={720}
                 onClose={() => {
                   setShowSheet(false);
@@ -437,7 +436,6 @@ export function App(): JSX.Element {
       <Modal
         open={editingProfile !== null}
         title={editingProfile ? t("editNamed", { name: editingProfile.name }) : t("editTitle")}
-        subtitle={t("editSubtitle")}
         width={720}
         onClose={() => {
           setEditingProfile(null);

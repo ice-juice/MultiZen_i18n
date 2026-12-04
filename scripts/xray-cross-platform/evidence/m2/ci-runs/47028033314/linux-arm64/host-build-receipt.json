@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "status": "FAIL",
+  "scope": "Native POSIX host build and version smoke only",
+  "startedAtUtc": "2026-12-03T03:29:52.339Z",
+  "attempts": [
+    {
+      "linkage": "static",
+      "argv": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-static",
+        "<project>/apps/desktop/resources/xray/host-posix/main.c",
+        "-o",
+        "<project>/apps/desktop/release/xray-staging/m2-ci-47028033314-1/linux-arm64/host-build/xray-host.d9ac9574-2e51-4dbd-a5c0-b3f77ca3c028.building"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "closeConfirmed": true,
+      "diagnostics": "<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'observe':\n<project>/apps/desktop/resources/xray/host-posix/main.c:97:5: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n   97 |     if(!numeric(field,&result.start)) result.start=0; break;\n      |     ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:97:55: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n   97 |     if(!numeric(field,&result.start)) result.start=0; break;\n      |                                                       ^~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'actors_prepare':\n<project>/apps/desktop/resources/xray/host-posix/main.c:358:5: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  358 |     if(dup2(config[0],STDIN_FILENO)<0)_exit(6);if(config[0]!=STDIN_FILENO)close(config[0]);\n      |     ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:358:48: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  358 |     if(dup2(config[0],STDIN_FILENO)<0)_exit(6);if(config[0]!=STDIN_FILENO)close(config[0]);\n      |                                                ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'read_config':\n<project>/apps/desktop/resources/xray/host-posix/main.c:423:7: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  423 |       if(*length==MAX_CONFIG)return 8;bytes[(*length)++]=next;continue;\n      |       ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:423:39: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  423 |       if(*length==MAX_CONFIG)return 8;bytes[(*length)++]=next;continue;\n      |                                       ^~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'send_config':\n<project>/apps/desktop/resources/xray/host-posix/main.c:434:3: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  434 |   if(write(h->gate_fd,\"G\",1)!=1)return 6;close_fd(&h->gate_fd);\n      |   ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:434:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  434 |   if(write(h->gate_fd,\"G\",1)!=1)return 6;close_fd(&h->gate_fd);\n      |                                          ^~~~~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'local_ready':\n<project>/apps/desktop/resources/xray/host-posix/main.c:459:5: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  459 |     if(count<0&&errno==EINTR)continue;if(count<0){close_fd(&fd);return 7;}if(count==0)continue;\n      |     ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:459:39: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  459 |     if(count<0&&errno==EINTR)continue;if(count<0){close_fd(&fd);return 7;}if(count==0)continue;\n      |                                       ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'actors_prepare':\n<project>/apps/desktop/resources/xray/host-posix/main.c:366:11: error: ignoring return value of 'write' declared with attribute 'warn_unused_result' [-Werror=unused-result]\n  366 |     (void)write(armed[1],\"E\",1);_exit(6);\n      |           ^~~~~~~~~~~~~~~~~~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'cleanup':\n<project>/apps/desktop/resources/xray/host-posix/main.c:298:38: error: ignoring return value of 'write' declared with attribute 'warn_unused_result' [-Werror=unused-result]\n  298 |   if(h->guardian_control>=0) { (void)write(h->guardian_control,\"D\",1);close_fd(&h->guardian_control); }\n      |                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\ncc1: all warnings being treated as errors\n"
+    },
+    {
+      "linkage": "dynamic",
+      "argv": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "<project>/apps/desktop/resources/xray/host-posix/main.c",
+        "-o",
+        "<project>/apps/desktop/release/xray-staging/m2-ci-47028033314-1/linux-arm64/host-build/xray-host.d9ac9574-2e51-4dbd-a5c0-b3f77ca3c028.building"
+      ],
+      "exitCode": 1,
+      "timedOut": false,
+      "closeConfirmed": true,
+      "diagnostics": "<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'observe':\n<project>/apps/desktop/resources/xray/host-posix/main.c:97:5: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n   97 |     if(!numeric(field,&result.start)) result.start=0; break;\n      |     ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:97:55: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n   97 |     if(!numeric(field,&result.start)) result.start=0; break;\n      |                                                       ^~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'actors_prepare':\n<project>/apps/desktop/resources/xray/host-posix/main.c:358:5: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  358 |     if(dup2(config[0],STDIN_FILENO)<0)_exit(6);if(config[0]!=STDIN_FILENO)close(config[0]);\n      |     ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:358:48: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  358 |     if(dup2(config[0],STDIN_FILENO)<0)_exit(6);if(config[0]!=STDIN_FILENO)close(config[0]);\n      |                                                ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'read_config':\n<project>/apps/desktop/resources/xray/host-posix/main.c:423:7: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  423 |       if(*length==MAX_CONFIG)return 8;bytes[(*length)++]=next;continue;\n      |       ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:423:39: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  423 |       if(*length==MAX_CONFIG)return 8;bytes[(*length)++]=next;continue;\n      |                                       ^~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'send_config':\n<project>/apps/desktop/resources/xray/host-posix/main.c:434:3: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  434 |   if(write(h->gate_fd,\"G\",1)!=1)return 6;close_fd(&h->gate_fd);\n      |   ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:434:42: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  434 |   if(write(h->gate_fd,\"G\",1)!=1)return 6;close_fd(&h->gate_fd);\n      |                                          ^~~~~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'local_ready':\n<project>/apps/desktop/resources/xray/host-posix/main.c:459:5: error: this 'if' clause does not guard... [-Werror=misleading-indentation]\n  459 |     if(count<0&&errno==EINTR)continue;if(count<0){close_fd(&fd);return 7;}if(count==0)continue;\n      |     ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c:459:39: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the 'if'\n  459 |     if(count<0&&errno==EINTR)continue;if(count<0){close_fd(&fd);return 7;}if(count==0)continue;\n      |                                       ^~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'actors_prepare':\n<project>/apps/desktop/resources/xray/host-posix/main.c:366:11: error: ignoring return value of 'write' declared with attribute 'warn_unused_result' [-Werror=unused-result]\n  366 |     (void)write(armed[1],\"E\",1);_exit(6);\n      |           ^~~~~~~~~~~~~~~~~~~~~\n<project>/apps/desktop/resources/xray/host-posix/main.c: In function 'cleanup':\n<project>/apps/desktop/resources/xray/host-posix/main.c:298:38: error: ignoring return value of 'write' declared with attribute 'warn_unused_result' [-Werror=unused-result]\n  298 |   if(h->guardian_control>=0) { (void)write(h->guardian_control,\"D\",1);close_fd(&h->guardian_control); }\n      |                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\ncc1: all warnings being treated as errors\n"
+    }
+  ],
+  "sourceFiles": {
+    "main.c": "b11adeffa6376c9706de9e99f1c4ae707bb63ef9bf3749cfbe6a2c75d56af34b"
+  },
+  "target": "linux-arm64",
+  "buildNode": "22.23.5",
+  "os": {
+    "platform": "linux",
+    "release": "7.0.0-1020-azure",
+    "arch": "arm64"
+  },
+  "compiler": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "sdk": null,
+  "minimumMacOS": null,
+  "environmentKeys": [
+    "PATH",
+    "TMPDIR"
+  ],
+  "errorCode": "XRAY_HOST_BUILD_FAILED",
+  "errorType": "Error",
+  "finishedAtUtc": "2026-12-03T03:29:53.602Z"
+}

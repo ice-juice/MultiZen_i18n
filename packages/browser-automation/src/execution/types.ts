@@ -55,9 +55,13 @@ export interface SnapshotOptions {
 }
 export interface PageSnapshot {
   pageScope: PageScope; snapshotId: string; url: string; title: string;
+  /** Read-only main-document identity; unavailable is never an empty successful read. */
+  document?: { status: "available"; uri: string; location: string; readyState: "loading" | "interactive" | "complete" }
+    | { status: "unavailable"; reason: "READ_FAILED" | "READ_TIMEOUT" | "INVALID_METADATA" };
   frames: Array<{ frameId: string; documentGeneration: string; url: string }>;
   elements: SnapshotElement[]; text: string;
   coverage: { truncated: boolean; nextCursor: string | null; unsupported: string[]; framesFailed: string[];
+    readFailures?: Array<{ frameId?: string; phase: "document_handle" | "dom_collection" | "dom_metadata" | "element_handle" | "title"; reason: "READ_TIMEOUT" | "READ_FAILED" }>;
     returnedElements: number; totalElements: number; returnedCharacters: number; returnedBytes: number };
 }
 export type PageAssertion = { kind: "url" | "title"; equals?: string; contains?: string } |

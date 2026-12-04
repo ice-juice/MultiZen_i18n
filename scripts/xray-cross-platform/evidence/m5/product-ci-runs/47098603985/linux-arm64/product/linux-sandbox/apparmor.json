@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "status": "FAIL",
+  "mode": "apply",
+  "globalUsernsPolicyChanged": false,
+  "productionCodeChanged": false,
+  "m5RunnerEnabled": false,
+  "scope": "Future per-copy canonical AppArmor checkpoint; no product or AppImage acceptance",
+  "attachPath": "<repo>/apps/desktop/release/network-acceptance/runs/62aff404-e7bf-45e4-9d01-f91667caf024/userData/chromium/cloakbrowser/**/chrome",
+  "copiedEngine": {
+    "role": "copied-chromium",
+    "version": "146.0.7680.177.4",
+    "platformKey": "linux-arm64",
+    "executable": "apps/desktop/release/network-acceptance/runs/62aff404-e7bf-45e4-9d01-f91667caf024/userData/chromium/cloakbrowser/146.0.7680.177.4/chrome",
+    "executableSha256": "3cf5231598c4fd44be1ed10c58cab4a1d59cd18b05a4800c73b946e0bfc4d34f",
+    "helper": null,
+    "helperContract": {
+      "kind": "not-distributed",
+      "expectedRelative": "chromium/cloakbrowser/146.0.7680.177.4/chrome-sandbox",
+      "inventorySha256": "f9f819db219ffd66705a068ea56b8dbee724a22cc41c612b5c037b58d3617b49",
+      "inventoryEntries": 672
+    },
+    "proofs": {
+      "sourceEngineReceiptSha256": "2ce9a0414e3fdac49bd8f890fdd943a27ed1b2907364ded7ec77aa52c4334289",
+      "copiedEngineReceiptSha256": "29c6ce27f3ee2d14a5c5108844fbcfbe1857ee698547682a0c408e0b29469dab",
+      "sourceChromiumInventory": {
+        "sha256": "f9f819db219ffd66705a068ea56b8dbee724a22cc41c612b5c037b58d3617b49",
+        "entries": 672,
+        "complete": true
+      },
+      "copiedChromiumInventory": {
+        "sha256": "f9f819db219ffd66705a068ea56b8dbee724a22cc41c612b5c037b58d3617b49",
+        "entries": 672,
+        "complete": true
+      },
+      "sourceHelperSha256": null,
+      "helperContract": {
+        "kind": "not-distributed",
+        "expectedRelative": "chromium/cloakbrowser/146.0.7680.177.4/chrome-sandbox",
+        "inventorySha256": "f9f819db219ffd66705a068ea56b8dbee724a22cc41c612b5c037b58d3617b49",
+        "inventoryEntries": 672
+      }
+    },
+    "publicArchiveSha256": "8b71ce53b4fd131327331a31fba3835d71882d19bfaabde78dd0f5390bd16f45",
+    "usernsPreflight": {
+      "path": "scripts/xray-cross-platform/evidence/m5/product-ci/linux-arm64/sandbox-preflight.json",
+      "sha256": "2d76722bf03136997f2b2726c901b234951e57c35eba0ee4af844c8694650b93",
+      "strategy": "scoped-apparmor",
+      "sourceCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+      "runId": "47098603985",
+      "runAttempt": "1"
+    },
+    "sandboxRuntimeVerified": false,
+    "scope": "Original sealed Chromium assets without a distributed SUID helper; userns route remains subject to live browser sandbox evidence"
+  },
+  "productionInstallerSha256": "ede2fcd041818063c3f6eef95bf2646576fb3a1115ea85541f196cc67de942e7",
+  "sourceCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+  "runId": "47098603985",
+  "runAttempt": "1",
+  "executedGuardSha256": "188aa3ebe668dd7f0658c93401ee8b4596c967dd45d9bffe717ef770cd5cfa9f",
+  "controllerError": "NATIVE_APPARMOR_CHECKPOINT_NOT_READY",
+  "workerExitCode": 2,
+  "workerPid": 5810,
+  "workerDiagnostic": "",
+  "worker": {
+    "event": "finished",
+    "schemaVersion": 1,
+    "status": "FAIL",
+    "sourceCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+    "runId": "47098603985",
+    "runAttempt": "1",
+    "target": "linux-arm64",
+    "globalUsernsPolicyChanged": false,
+    "productionInstallerExecuted": false,
+    "observations": [],
+    "scope": "One task-owned canonical AppArmor profile lifecycle",
+    "reasonCode": "KERNEL_PROFILE_ATTACHMENT_MISMATCH",
+    "cleanup": {
+      "confirmed": false,
+      "reasonCode": "LOAD_OUTCOME_OR_KERNEL_OWNERSHIP_UNKNOWN",
+      "unknownStatePreserved": true
+    }
+  },
+  "cleanup": {
+    "confirmed": false,
+    "reasonCode": "LOAD_OUTCOME_OR_KERNEL_OWNERSHIP_UNKNOWN",
+    "unknownStatePreserved": true
+  },
+  "sourceSha256": {
+    "apparmor-checkpoint.py": "50de2d71922ddee43a3bfe37f6e6c1329333711db6f1b144e902970916b2e175",
+    "apparmor-policy.py": "188aa3ebe668dd7f0658c93401ee8b4596c967dd45d9bffe717ef770cd5cfa9f",
+    "sandbox-helpers.py": "f7d898150f2831378f64228e0273441afb40be572e084ae8eda859dc90852cd6"
+  },
+  "limitations": [
+    "No sysctl change, no production installer replace/remove mode, no --no-sandbox",
+    "Only copied Chromium main attachment is observable through this checkpoint; other sandbox evidence is separate",
+    "Native Linux lifecycle, renderer/GPU confinement, Electron/Camoufox, AppImage and upgrade acceptance remain separate",
+    "Current M4 runner and desktop-session Linux blocks are unchanged; this tool does not enable M5"
+  ]
+}

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { createInstance, type i18n } from "i18next";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import type { ReactElement } from "react";
+import { resources } from "../src/shared/i18n/resources";
 import enShell from "../src/shared/i18n/locales/en/shell.json";
 import cnShell from "../src/shared/i18n/locales/zh-CN/shell.json";
 import twShell from "../src/shared/i18n/locales/zh-TW/shell.json";
@@ -37,9 +38,9 @@ beforeEach(async () => {
   await language.use(initReactI18next).init({
     lng: "en", fallbackLng: "en", defaultNS: "shell", interpolation: { escapeValue: false },
     resources: {
-      en: { shell: enShell, onboarding: enOnboarding, mcp: enMcp, updates: enUpdates },
-      "zh-CN": { shell: cnShell, onboarding: cnOnboarding, mcp: cnMcp, updates: cnUpdates },
-      "zh-TW": { shell: twShell, onboarding: twOnboarding, mcp: twMcp, updates: twUpdates },
+      en: { common: resources.en.common, shell: enShell, onboarding: enOnboarding, mcp: enMcp, updates: enUpdates },
+      "zh-CN": { common: resources["zh-CN"].common, shell: cnShell, onboarding: cnOnboarding, mcp: cnMcp, updates: cnUpdates },
+      "zh-TW": { common: resources["zh-TW"].common, shell: twShell, onboarding: twOnboarding, mcp: twMcp, updates: twUpdates },
     },
   });
   vi.clearAllMocks();
@@ -155,7 +156,7 @@ describe("shell live language switching", () => {
     const english = clipboard.mock.calls[0]![0] as string;
     await change("zh-CN");
     expect([...container.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(before);
-    fireEvent.click(screen.getByTitle(cnMcp.copyPromptHint));
+    fireEvent.click(screen.getByRole("button", { name: cnMcp.copyPrompt }));
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2));
     const chinese = clipboard.mock.calls[1]![0] as string;
     expect(chinese).not.toBe(english);

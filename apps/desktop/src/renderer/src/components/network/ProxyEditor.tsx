@@ -1,6 +1,7 @@
 import { useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { CatalogProxyInput, CatalogProxySummary } from "@multizen/types";
+import { HelpTip } from "../atoms/HelpTip";
 import { Modal } from "../atoms/Modal";
 import { formatUiError } from "../../i18n/errors";
 import type { ProxyGeoResult } from "../../types";
@@ -29,7 +30,7 @@ export function ProxyEditor({ proxy, onClose, onSaved }: { proxy?: CatalogProxyS
     } catch (reason) { if (request === revision.current) setError(reason); }
     finally { if (request === revision.current) setBusy(false); }
   }
-  return <Modal open onClose={() => { if (!busy) onClose(); }} title={t(proxy ? "manager.edit" : "manager.new")} width={580}>
+  return <Modal open onClose={() => { if (!busy) onClose(); }} title={<span className="inline-flex items-center gap-1.5">{t(proxy ? "manager.edit" : "manager.new")}<HelpTip label={t("manager.title")}>{t("manager.protocolHint")} {t("manager.changesNext")}</HelpTip></span>} width={580}>
     <form className="space-y-4 p-5" onSubmit={event => { event.preventDefault(); void run(false); }}>
       <fieldset disabled={busy} className="space-y-3">
         <label className="block text-xs text-slate-400">{t("manager.name")}<input required maxLength={120} className={networkInput} value={form.name} onChange={e => patch({ name: e.target.value })} /></label>
@@ -43,8 +44,6 @@ export function ProxyEditor({ proxy, onClose, onSaved }: { proxy?: CatalogProxyS
           <label className="text-xs text-slate-400">{t("field.password")}<input type="password" autoComplete="new-password" disabled={form.clearAuth} className={networkInput} value={form.password ?? ""} onChange={e => patch({ password: e.target.value })} /></label>
         </div>
         {proxy?.hasAuth && <><p className="text-xs text-slate-500">{t("manager.secretKeep")}</p><label className="flex gap-2 text-xs text-slate-300"><input type="checkbox" checked={!!form.clearAuth} onChange={e => patch({ clearAuth: e.target.checked, username: "", password: "" })} />{t("manager.clearAuth")}</label></>}
-        <p className="text-xs text-slate-500">{t("manager.protocolHint")}</p>
-        <p className="text-xs text-slate-500">{t("manager.changesNext")}</p>
         <div className="flex gap-2"><button type="submit" className={`${networkButton} bg-purple-500/20 text-purple-200`}>{t("manager.save")}</button><button type="button" className={networkButton} onClick={() => void run(true)}>{t("manager.test")}</button><button type="button" className={networkButton} onClick={onClose}>{t("manager.cancel")}</button></div>
       </fieldset>
       <div aria-live="polite">{busy && <p className="text-xs text-slate-400">{t("manager.busy")}</p>}{!!error && <p role="alert" className="text-sm text-red-400">{formatUiError(error, t)}</p>}{geo && <p className="text-sm text-emerald-400">{geo.ip} · {geo.countryName} · {t("manager.ms", { value: geo.latencyMs ?? 0 })}</p>}</div>

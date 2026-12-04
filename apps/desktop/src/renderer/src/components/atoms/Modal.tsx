@@ -98,6 +98,8 @@ export function Modal({
     if (!open) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== "Escape") return;
+      // Dismiss supplementary help first; the next Escape closes the dialog.
+      if (e.defaultPrevented || document.querySelector("[data-help-popover]")) return;
       // Topmost wins.
       if (modalStack[modalStack.length - 1] !== idRef.current) return;
       e.stopPropagation();
@@ -128,7 +130,7 @@ export function Modal({
       const candidate =
         panelRef.current.querySelector<HTMLElement>("[data-autofocus]") ??
         panelRef.current.querySelector<HTMLElement>(
-          "input, textarea, select, button, [tabindex]:not([tabindex='-1'])",
+          "input, textarea, select, button:not(.mz-help-trigger), [tabindex]:not([tabindex='-1'])",
         );
       candidate?.focus();
     }, 60);

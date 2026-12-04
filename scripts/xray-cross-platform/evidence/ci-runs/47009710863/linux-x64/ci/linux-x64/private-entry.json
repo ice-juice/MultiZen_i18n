@@ -1,0 +1,2145 @@
+{
+  "schemaVersion": 2,
+  "status": "PASS_PRIVATE_ENTRY_WITH_UPSTREAM_LIMITATION",
+  "startedAtUtc": "2026-12-03T01:13:16.771603+00:00",
+  "platform": "linux",
+  "machine": "x86_64",
+  "python": "3.10.12",
+  "scope": "M0 official Xray private UDS and exclusive Python relay feasibility only",
+  "protocol": "http",
+  "privateInbound": "HTTP CONNECT over Unix Domain Socket",
+  "cases": [
+    {
+      "iteration": 1,
+      "scenario": "private_uds_and_peer_identity",
+      "passed": true,
+      "directoryMode": "0o700",
+      "socketMode": "0o600",
+      "socketOwnerUid": 1001,
+      "privatePeerPid": 2123,
+      "privatePeerUid": 1001,
+      "relayOptions": {
+        "SO_REUSEADDR": 1,
+        "SO_REUSEPORT": 0
+      },
+      "directUdsHttpConnectBaseline": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "direct_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1001.772
+    },
+    {
+      "iteration": 1,
+      "scenario": "http_connect_binary_round_trip",
+      "passed": true,
+      "requestBytes": 70144,
+      "responseBytes": 70149,
+      "requestHalfCloseObserved": false,
+      "responseFinObserved": true,
+      "protocol": "http",
+      "httpConnectStatus": 200,
+      "transport": "exclusive_tcp_relay_to_uds",
+      "destination": "owned loopback-only TCP fixture",
+      "elapsedMs": 1003.082
+    },
+    {
+      "iteration": 1,
+      "scenario": "http_origin_form_400_ready",
+      "passed": true,
+      "httpStatus": 400,
+      "originForm": true,
+      "outboundTargetRequested": false,
+      "privatePeerCheckedBeforeRequest": true,
+      "elapsedMs": 0.586
+    },
+    {
+      "iteration": 1,
+      "scenario": "foreign_reuseport_listener_first",
+      "passed": true,
+      "foreignReuseAddress": 1,
+      "foreignReusePort": 1,
+      "relayBindRejected": true,
+      "bindErrno": 98,
+      "foreignListenerStillServing": true,
+      "elapsedMs": 0.227
+    },
+    {
+      "iteration": 1,
+      "scenario": "exclusive_relay_first_xray_competitor",
+      "passed": true,
+      "competitorExitCode": 255,
+      "defaultXraySocketOptionsUnchanged": true,
+      "competitorProtocol": "http",
+      "failureIsAddressInUse": true,
+      "originalRelayStillServing": true,
+      "health": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "exclusive_tcp_relay_to_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1017.921
+    },
+    {
+      "iteration": 2,
+      "scenario": "private_uds_and_peer_identity",
+      "passed": true,
+      "directoryMode": "0o700",
+      "socketMode": "0o600",
+      "socketOwnerUid": 1001,
+      "privatePeerPid": 2147,
+      "privatePeerUid": 1001,
+      "relayOptions": {
+        "SO_REUSEADDR": 1,
+        "SO_REUSEPORT": 0
+      },
+      "directUdsHttpConnectBaseline": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "direct_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1001.672
+    },
+    {
+      "iteration": 2,
+      "scenario": "http_connect_binary_round_trip",
+      "passed": true,
+      "requestBytes": 70144,
+      "responseBytes": 70149,
+      "requestHalfCloseObserved": false,
+      "responseFinObserved": true,
+      "protocol": "http",
+      "httpConnectStatus": 200,
+      "transport": "exclusive_tcp_relay_to_uds",
+      "destination": "owned loopback-only TCP fixture",
+      "elapsedMs": 1002.198
+    },
+    {
+      "iteration": 2,
+      "scenario": "http_origin_form_400_ready",
+      "passed": true,
+      "httpStatus": 400,
+      "originForm": true,
+      "outboundTargetRequested": false,
+      "privatePeerCheckedBeforeRequest": true,
+      "elapsedMs": 0.592
+    },
+    {
+      "iteration": 2,
+      "scenario": "foreign_reuseport_listener_first",
+      "passed": true,
+      "foreignReuseAddress": 1,
+      "foreignReusePort": 1,
+      "relayBindRejected": true,
+      "bindErrno": 98,
+      "foreignListenerStillServing": true,
+      "elapsedMs": 0.221
+    },
+    {
+      "iteration": 2,
+      "scenario": "exclusive_relay_first_xray_competitor",
+      "passed": true,
+      "competitorExitCode": 255,
+      "defaultXraySocketOptionsUnchanged": true,
+      "competitorProtocol": "http",
+      "failureIsAddressInUse": true,
+      "originalRelayStillServing": true,
+      "health": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "exclusive_tcp_relay_to_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1017.876
+    },
+    {
+      "iteration": 3,
+      "scenario": "private_uds_and_peer_identity",
+      "passed": true,
+      "directoryMode": "0o700",
+      "socketMode": "0o600",
+      "socketOwnerUid": 1001,
+      "privatePeerPid": 2172,
+      "privatePeerUid": 1001,
+      "relayOptions": {
+        "SO_REUSEADDR": 1,
+        "SO_REUSEPORT": 0
+      },
+      "directUdsHttpConnectBaseline": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "direct_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1001.737
+    },
+    {
+      "iteration": 3,
+      "scenario": "http_connect_binary_round_trip",
+      "passed": true,
+      "requestBytes": 70144,
+      "responseBytes": 70149,
+      "requestHalfCloseObserved": false,
+      "responseFinObserved": true,
+      "protocol": "http",
+      "httpConnectStatus": 200,
+      "transport": "exclusive_tcp_relay_to_uds",
+      "destination": "owned loopback-only TCP fixture",
+      "elapsedMs": 1002.165
+    },
+    {
+      "iteration": 3,
+      "scenario": "http_origin_form_400_ready",
+      "passed": true,
+      "httpStatus": 400,
+      "originForm": true,
+      "outboundTargetRequested": false,
+      "privatePeerCheckedBeforeRequest": true,
+      "elapsedMs": 0.567
+    },
+    {
+      "iteration": 3,
+      "scenario": "foreign_reuseport_listener_first",
+      "passed": true,
+      "foreignReuseAddress": 1,
+      "foreignReusePort": 1,
+      "relayBindRejected": true,
+      "bindErrno": 98,
+      "foreignListenerStillServing": true,
+      "elapsedMs": 0.22
+    },
+    {
+      "iteration": 3,
+      "scenario": "exclusive_relay_first_xray_competitor",
+      "passed": true,
+      "competitorExitCode": 255,
+      "defaultXraySocketOptionsUnchanged": true,
+      "competitorProtocol": "http",
+      "failureIsAddressInUse": true,
+      "originalRelayStillServing": true,
+      "health": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "exclusive_tcp_relay_to_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1019.367
+    },
+    {
+      "iteration": 4,
+      "scenario": "private_uds_and_peer_identity",
+      "passed": true,
+      "directoryMode": "0o700",
+      "socketMode": "0o600",
+      "socketOwnerUid": 1001,
+      "privatePeerPid": 2196,
+      "privatePeerUid": 1001,
+      "relayOptions": {
+        "SO_REUSEADDR": 1,
+        "SO_REUSEPORT": 0
+      },
+      "directUdsHttpConnectBaseline": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "direct_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1001.75
+    },
+    {
+      "iteration": 4,
+      "scenario": "http_connect_binary_round_trip",
+      "passed": true,
+      "requestBytes": 70144,
+      "responseBytes": 70149,
+      "requestHalfCloseObserved": false,
+      "responseFinObserved": true,
+      "protocol": "http",
+      "httpConnectStatus": 200,
+      "transport": "exclusive_tcp_relay_to_uds",
+      "destination": "owned loopback-only TCP fixture",
+      "elapsedMs": 1002.258
+    },
+    {
+      "iteration": 4,
+      "scenario": "http_origin_form_400_ready",
+      "passed": true,
+      "httpStatus": 400,
+      "originForm": true,
+      "outboundTargetRequested": false,
+      "privatePeerCheckedBeforeRequest": true,
+      "elapsedMs": 0.577
+    },
+    {
+      "iteration": 4,
+      "scenario": "foreign_reuseport_listener_first",
+      "passed": true,
+      "foreignReuseAddress": 1,
+      "foreignReusePort": 1,
+      "relayBindRejected": true,
+      "bindErrno": 98,
+      "foreignListenerStillServing": true,
+      "elapsedMs": 0.241
+    },
+    {
+      "iteration": 4,
+      "scenario": "exclusive_relay_first_xray_competitor",
+      "passed": true,
+      "competitorExitCode": 255,
+      "defaultXraySocketOptionsUnchanged": true,
+      "competitorProtocol": "http",
+      "failureIsAddressInUse": true,
+      "originalRelayStillServing": true,
+      "health": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "exclusive_tcp_relay_to_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1017.983
+    },
+    {
+      "iteration": 5,
+      "scenario": "private_uds_and_peer_identity",
+      "passed": true,
+      "directoryMode": "0o700",
+      "socketMode": "0o600",
+      "socketOwnerUid": 1001,
+      "privatePeerPid": 2222,
+      "privatePeerUid": 1001,
+      "relayOptions": {
+        "SO_REUSEADDR": 1,
+        "SO_REUSEPORT": 0
+      },
+      "directUdsHttpConnectBaseline": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "direct_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1001.57
+    },
+    {
+      "iteration": 5,
+      "scenario": "http_connect_binary_round_trip",
+      "passed": true,
+      "requestBytes": 70144,
+      "responseBytes": 70149,
+      "requestHalfCloseObserved": false,
+      "responseFinObserved": true,
+      "protocol": "http",
+      "httpConnectStatus": 200,
+      "transport": "exclusive_tcp_relay_to_uds",
+      "destination": "owned loopback-only TCP fixture",
+      "elapsedMs": 1002.03
+    },
+    {
+      "iteration": 5,
+      "scenario": "http_origin_form_400_ready",
+      "passed": true,
+      "httpStatus": 400,
+      "originForm": true,
+      "outboundTargetRequested": false,
+      "privatePeerCheckedBeforeRequest": true,
+      "elapsedMs": 0.613
+    },
+    {
+      "iteration": 5,
+      "scenario": "foreign_reuseport_listener_first",
+      "passed": true,
+      "foreignReuseAddress": 1,
+      "foreignReusePort": 1,
+      "relayBindRejected": true,
+      "bindErrno": 98,
+      "foreignListenerStillServing": true,
+      "elapsedMs": 0.22
+    },
+    {
+      "iteration": 5,
+      "scenario": "exclusive_relay_first_xray_competitor",
+      "passed": true,
+      "competitorExitCode": 255,
+      "defaultXraySocketOptionsUnchanged": true,
+      "competitorProtocol": "http",
+      "failureIsAddressInUse": true,
+      "originalRelayStillServing": true,
+      "health": {
+        "requestBytes": 70144,
+        "responseBytes": 70149,
+        "requestHalfCloseObserved": false,
+        "responseFinObserved": true,
+        "protocol": "http",
+        "httpConnectStatus": 200,
+        "transport": "exclusive_tcp_relay_to_uds",
+        "destination": "owned loopback-only TCP fixture"
+      },
+      "elapsedMs": 1017.952
+    }
+  ],
+  "cleanups": [
+    {
+      "iteration": 1,
+      "ownedCoreReaped": true,
+      "relayClosed": true,
+      "privateDirectoryRemoved": true,
+      "errors": [],
+      "peerChecks": [
+        {
+          "pid": 2123,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2123,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2123,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2123,
+          "uid": 1001,
+          "gid": 1001
+        }
+      ],
+      "allPeerChecksMatchOwnedCore": true,
+      "relayErrors": [],
+      "ownedCorePid": 2123,
+      "coreDiagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 2965,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:16.815229 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:16.815771 [Debug] app/log: Logger started\n2026/12/03 01:13:16.815886 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/c.sock,0600\n2026/12/03 01:13:16.815969 [Info] transport/internet/tcp: listening unix on <private-dir>/c.sock,0600:0\n2026/12/03 01:13:16.816191 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:16.832117 [Info] [3887465603] proxy/http: request to Method [CONNECT] Host [127.0.0.1:46381] with URL [//127.0.0.1:46381]\n2026/12/03 01:13:16.832132 [Info] [3887465603] app/dispatcher: default route for tcp:127.0.0.1:46381\n2026/12/03 01:13:16.832137 [Info] [3887465603] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:46381\n2026/12/03 01:13:16.832143 [Debug] [3887465603] transport/internet: dialing to tcp:127.0.0.1:46381\n2026/12/03 01:13:16.832225 from 0.0.0.0:0 accepted //127.0.0.1:46381\n2026/12/03 01:13:16.832365 [Info] [3887465603] proxy/freedom: connection opened to tcp:127.0.0.1:46381, local endpoint 127.0.0.1:36140, remote endpoint 127.0.0.1:46381\n2026/12/03 01:13:16.832372 [Debug] [3887465603] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:17.835223 [Info] [4017848442] proxy/http: request to Method [CONNECT] Host [127.0.0.1:41475] with URL [//127.0.0.1:41475]\n2026/12/03 01:13:17.835252 [Info] [4017848442] app/dispatcher: default route for tcp:127.0.0.1:41475\n2026/12/03 01:13:17.835257 [Info] [4017848442] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:41475\n2026/12/03 01:13:17.835262 [Debug] [4017848442] transport/internet: dialing to tcp:127.0.0.1:41475\n2026/12/03 01:13:17.835273 from 0.0.0.0:0 accepted //127.0.0.1:41475\n2026/12/03 01:13:17.835388 [Info] [4017848442] proxy/freedom: connection opened to tcp:127.0.0.1:41475, local endpoint 127.0.0.1:36172, remote endpoint 127.0.0.1:41475\n2026/12/03 01:13:17.835398 [Debug] [4017848442] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:18.836867 [Info] [2566412826] proxy/http: request to Method [GET] Host [127.0.0.1] with URL [/]\n2026/12/03 01:13:18.853780 [Info] [651681834] proxy/http: request to Method [CONNECT] Host [127.0.0.1:44555] with URL [//127.0.0.1:44555]\n2026/12/03 01:13:18.853810 [Info] [651681834] app/dispatcher: default route for tcp:127.0.0.1:44555\n2026/12/03 01:13:18.853815 [Info] [651681834] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:44555\n2026/12/03 01:13:18.853825 [Debug] [651681834] transport/internet: dialing to tcp:127.0.0.1:44555\n2026/12/03 01:13:18.853841 from 0.0.0.0:0 accepted //127.0.0.1:44555\n2026/12/03 01:13:18.853965 [Info] [651681834] proxy/freedom: connection opened to tcp:127.0.0.1:44555, local endpoint 127.0.0.1:48016, remote endpoint 127.0.0.1:44555\n2026/12/03 01:13:18.853969 [Debug] [651681834] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "privateDirectoryEntriesBeforeCleanup": [
+        {
+          "name": "c.sock.lock",
+          "mode": "0o644",
+          "kind": "other"
+        },
+        {
+          "name": "c.sock",
+          "mode": "0o600",
+          "kind": "socket"
+        }
+      ]
+    },
+    {
+      "iteration": 2,
+      "ownedCoreReaped": true,
+      "relayClosed": true,
+      "privateDirectoryRemoved": true,
+      "errors": [],
+      "peerChecks": [
+        {
+          "pid": 2147,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2147,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2147,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2147,
+          "uid": 1001,
+          "gid": 1001
+        }
+      ],
+      "allPeerChecksMatchOwnedCore": true,
+      "relayErrors": [],
+      "ownedCorePid": 2147,
+      "coreDiagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 2964,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:20.069089 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:20.069768 [Debug] app/log: Logger started\n2026/12/03 01:13:20.069782 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/c.sock,0600\n2026/12/03 01:13:20.069944 [Info] transport/internet/tcp: listening unix on <private-dir>/c.sock,0600:0\n2026/12/03 01:13:20.069997 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:20.085156 [Info] [3349543539] proxy/http: request to Method [CONNECT] Host [127.0.0.1:34869] with URL [//127.0.0.1:34869]\n2026/12/03 01:13:20.085177 [Info] [3349543539] app/dispatcher: default route for tcp:127.0.0.1:34869\n2026/12/03 01:13:20.085181 [Info] [3349543539] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:34869\n2026/12/03 01:13:20.085184 [Debug] [3349543539] transport/internet: dialing to tcp:127.0.0.1:34869\n2026/12/03 01:13:20.085236 from 0.0.0.0:0 accepted //127.0.0.1:34869\n2026/12/03 01:13:20.085403 [Info] [3349543539] proxy/freedom: connection opened to tcp:127.0.0.1:34869, local endpoint 127.0.0.1:45396, remote endpoint 127.0.0.1:34869\n2026/12/03 01:13:20.085421 [Debug] [3349543539] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:21.087162 [Info] [1971472685] proxy/http: request to Method [CONNECT] Host [127.0.0.1:34253] with URL [//127.0.0.1:34253]\n2026/12/03 01:13:21.087212 [Info] [1971472685] app/dispatcher: default route for tcp:127.0.0.1:34253\n2026/12/03 01:13:21.087218 [Info] [1971472685] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:34253\n2026/12/03 01:13:21.087223 [Debug] [1971472685] transport/internet: dialing to tcp:127.0.0.1:34253\n2026/12/03 01:13:21.087314 from 0.0.0.0:0 accepted //127.0.0.1:34253\n2026/12/03 01:13:21.087494 [Info] [1971472685] proxy/freedom: connection opened to tcp:127.0.0.1:34253, local endpoint 127.0.0.1:54978, remote endpoint 127.0.0.1:34253\n2026/12/03 01:13:21.087506 [Debug] [1971472685] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:22.088956 [Info] [290354680] proxy/http: request to Method [GET] Host [127.0.0.1] with URL [/]\n2026/12/03 01:13:22.105872 [Info] [327131960] proxy/http: request to Method [CONNECT] Host [127.0.0.1:46403] with URL [//127.0.0.1:46403]\n2026/12/03 01:13:22.105895 [Info] [327131960] app/dispatcher: default route for tcp:127.0.0.1:46403\n2026/12/03 01:13:22.105909 [Info] [327131960] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:46403\n2026/12/03 01:13:22.105914 [Debug] [327131960] transport/internet: dialing to tcp:127.0.0.1:46403\n2026/12/03 01:13:22.105963 from 0.0.0.0:0 accepted //127.0.0.1:46403\n2026/12/03 01:13:22.106100 [Info] [327131960] proxy/freedom: connection opened to tcp:127.0.0.1:46403, local endpoint 127.0.0.1:45636, remote endpoint 127.0.0.1:46403\n2026/12/03 01:13:22.106105 [Debug] [327131960] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "privateDirectoryEntriesBeforeCleanup": [
+        {
+          "name": "c.sock.lock",
+          "mode": "0o644",
+          "kind": "other"
+        },
+        {
+          "name": "c.sock",
+          "mode": "0o600",
+          "kind": "socket"
+        }
+      ]
+    },
+    {
+      "iteration": 3,
+      "ownedCoreReaped": true,
+      "relayClosed": true,
+      "privateDirectoryRemoved": true,
+      "errors": [],
+      "peerChecks": [
+        {
+          "pid": 2172,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2172,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2172,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2172,
+          "uid": 1001,
+          "gid": 1001
+        }
+      ],
+      "allPeerChecksMatchOwnedCore": true,
+      "relayErrors": [],
+      "ownedCorePid": 2172,
+      "coreDiagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 2965,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:23.321609 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:23.322103 [Debug] app/log: Logger started\n2026/12/03 01:13:23.322111 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/c.sock,0600\n2026/12/03 01:13:23.322408 [Info] transport/internet/tcp: listening unix on <private-dir>/c.sock,0600:0\n2026/12/03 01:13:23.322416 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:23.337164 [Info] [4263569309] proxy/http: request to Method [CONNECT] Host [127.0.0.1:37703] with URL [//127.0.0.1:37703]\n2026/12/03 01:13:23.337183 [Info] [4263569309] app/dispatcher: default route for tcp:127.0.0.1:37703\n2026/12/03 01:13:23.337187 [Info] [4263569309] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:37703\n2026/12/03 01:13:23.337191 [Debug] [4263569309] transport/internet: dialing to tcp:127.0.0.1:37703\n2026/12/03 01:13:23.337257 from 0.0.0.0:0 accepted //127.0.0.1:37703\n2026/12/03 01:13:23.337450 [Info] [4263569309] proxy/freedom: connection opened to tcp:127.0.0.1:37703, local endpoint 127.0.0.1:36742, remote endpoint 127.0.0.1:37703\n2026/12/03 01:13:23.337457 [Debug] [4263569309] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:24.339262 [Info] [1006031014] proxy/http: request to Method [CONNECT] Host [127.0.0.1:35933] with URL [//127.0.0.1:35933]\n2026/12/03 01:13:24.339289 [Info] [1006031014] app/dispatcher: default route for tcp:127.0.0.1:35933\n2026/12/03 01:13:24.339294 [Info] [1006031014] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:35933\n2026/12/03 01:13:24.339299 [Debug] [1006031014] transport/internet: dialing to tcp:127.0.0.1:35933\n2026/12/03 01:13:24.339310 from 0.0.0.0:0 accepted //127.0.0.1:35933\n2026/12/03 01:13:24.339428 [Info] [1006031014] proxy/freedom: connection opened to tcp:127.0.0.1:35933, local endpoint 127.0.0.1:44722, remote endpoint 127.0.0.1:35933\n2026/12/03 01:13:24.339447 [Debug] [1006031014] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:25.340932 [Info] [3385993948] proxy/http: request to Method [GET] Host [127.0.0.1] with URL [/]\n2026/12/03 01:13:25.358076 [Info] [473280384] proxy/http: request to Method [CONNECT] Host [127.0.0.1:36213] with URL [//127.0.0.1:36213]\n2026/12/03 01:13:25.358103 [Info] [473280384] app/dispatcher: default route for tcp:127.0.0.1:36213\n2026/12/03 01:13:25.358108 [Info] [473280384] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:36213\n2026/12/03 01:13:25.358113 [Debug] [473280384] transport/internet: dialing to tcp:127.0.0.1:36213\n2026/12/03 01:13:25.358157 from 0.0.0.0:0 accepted //127.0.0.1:36213\n2026/12/03 01:13:25.358295 [Info] [473280384] proxy/freedom: connection opened to tcp:127.0.0.1:36213, local endpoint 127.0.0.1:42810, remote endpoint 127.0.0.1:36213\n2026/12/03 01:13:25.358302 [Debug] [473280384] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "privateDirectoryEntriesBeforeCleanup": [
+        {
+          "name": "c.sock.lock",
+          "mode": "0o644",
+          "kind": "other"
+        },
+        {
+          "name": "c.sock",
+          "mode": "0o600",
+          "kind": "socket"
+        }
+      ]
+    },
+    {
+      "iteration": 4,
+      "ownedCoreReaped": true,
+      "relayClosed": true,
+      "privateDirectoryRemoved": true,
+      "errors": [],
+      "peerChecks": [
+        {
+          "pid": 2196,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2196,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2196,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2196,
+          "uid": 1001,
+          "gid": 1001
+        }
+      ],
+      "allPeerChecksMatchOwnedCore": true,
+      "relayErrors": [],
+      "ownedCorePid": 2196,
+      "coreDiagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 2971,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:26.573342 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:26.573929 [Debug] app/log: Logger started\n2026/12/03 01:13:26.573941 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/c.sock,0600\n2026/12/03 01:13:26.574294 [Info] transport/internet/tcp: listening unix on <private-dir>/c.sock,0600:0\n2026/12/03 01:13:26.574303 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:26.589355 [Info] [1615528598] proxy/http: request to Method [CONNECT] Host [127.0.0.1:43885] with URL [//127.0.0.1:43885]\n2026/12/03 01:13:26.589374 [Info] [1615528598] app/dispatcher: default route for tcp:127.0.0.1:43885\n2026/12/03 01:13:26.589378 [Info] [1615528598] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:43885\n2026/12/03 01:13:26.589382 [Debug] [1615528598] transport/internet: dialing to tcp:127.0.0.1:43885\n2026/12/03 01:13:26.589444 from 0.0.0.0:0 accepted //127.0.0.1:43885\n2026/12/03 01:13:26.589617 [Info] [1615528598] proxy/freedom: connection opened to tcp:127.0.0.1:43885, local endpoint 127.0.0.1:37986, remote endpoint 127.0.0.1:43885\n2026/12/03 01:13:26.589629 [Debug] [1615528598] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:27.591536 [Info] [1873029846] proxy/http: request to Method [CONNECT] Host [127.0.0.1:33283] with URL [//127.0.0.1:33283]\n2026/12/03 01:13:27.591566 [Info] [1873029846] app/dispatcher: default route for tcp:127.0.0.1:33283\n2026/12/03 01:13:27.591571 [Info] [1873029846] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:33283\n2026/12/03 01:13:27.591575 [Debug] [1873029846] transport/internet: dialing to tcp:127.0.0.1:33283\n2026/12/03 01:13:27.591657 from 0.0.0.0:0 accepted //127.0.0.1:33283\n2026/12/03 01:13:27.591730 [Info] [1873029846] proxy/freedom: connection opened to tcp:127.0.0.1:33283, local endpoint 127.0.0.1:41186, remote endpoint 127.0.0.1:33283\n2026/12/03 01:13:27.591734 [Debug] [1873029846] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:28.593301 [Info] [2076870901] proxy/http: request to Method [GET] Host [127.0.0.1] with URL [/]\n2026/12/03 01:13:28.610338 [Info] [2210577925] proxy/http: request to Method [CONNECT] Host [127.0.0.1:40173] with URL [//127.0.0.1:40173]\n2026/12/03 01:13:28.610351 [Info] [2210577925] app/dispatcher: default route for tcp:127.0.0.1:40173\n2026/12/03 01:13:28.610356 [Info] [2210577925] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:40173\n2026/12/03 01:13:28.610360 [Debug] [2210577925] transport/internet: dialing to tcp:127.0.0.1:40173\n2026/12/03 01:13:28.610369 from 0.0.0.0:0 accepted //127.0.0.1:40173\n2026/12/03 01:13:28.610493 [Info] [2210577925] proxy/freedom: connection opened to tcp:127.0.0.1:40173, local endpoint 127.0.0.1:58682, remote endpoint 127.0.0.1:40173\n2026/12/03 01:13:28.610499 [Debug] [2210577925] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "privateDirectoryEntriesBeforeCleanup": [
+        {
+          "name": "c.sock.lock",
+          "mode": "0o644",
+          "kind": "other"
+        },
+        {
+          "name": "c.sock",
+          "mode": "0o600",
+          "kind": "socket"
+        }
+      ]
+    },
+    {
+      "iteration": 5,
+      "ownedCoreReaped": true,
+      "relayClosed": true,
+      "privateDirectoryRemoved": true,
+      "errors": [],
+      "peerChecks": [
+        {
+          "pid": 2222,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2222,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2222,
+          "uid": 1001,
+          "gid": 1001
+        },
+        {
+          "pid": 2222,
+          "uid": 1001,
+          "gid": 1001
+        }
+      ],
+      "allPeerChecksMatchOwnedCore": true,
+      "relayErrors": [],
+      "ownedCorePid": 2222,
+      "coreDiagnostics": {
+        "stdinClosed": true,
+        "exitCode": null,
+        "combinedOutputBytes": 2965,
+        "combinedOutputTruncated": false,
+        "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:29.825654 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:29.826223 [Debug] app/log: Logger started\n2026/12/03 01:13:29.826236 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/c.sock,0600\n2026/12/03 01:13:29.826370 [Info] transport/internet/tcp: listening unix on <private-dir>/c.sock,0600:0\n2026/12/03 01:13:29.826521 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:29.841601 [Info] [2560456088] proxy/http: request to Method [CONNECT] Host [127.0.0.1:35875] with URL [//127.0.0.1:35875]\n2026/12/03 01:13:29.841617 [Info] [2560456088] app/dispatcher: default route for tcp:127.0.0.1:35875\n2026/12/03 01:13:29.841622 [Info] [2560456088] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:35875\n2026/12/03 01:13:29.841626 [Debug] [2560456088] transport/internet: dialing to tcp:127.0.0.1:35875\n2026/12/03 01:13:29.841676 from 0.0.0.0:0 accepted //127.0.0.1:35875\n2026/12/03 01:13:29.841907 [Info] [2560456088] proxy/freedom: connection opened to tcp:127.0.0.1:35875, local endpoint 127.0.0.1:50052, remote endpoint 127.0.0.1:35875\n2026/12/03 01:13:29.841926 [Debug] [2560456088] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:30.843527 [Info] [1205601164] proxy/http: request to Method [CONNECT] Host [127.0.0.1:42759] with URL [//127.0.0.1:42759]\n2026/12/03 01:13:30.843557 [Info] [1205601164] app/dispatcher: default route for tcp:127.0.0.1:42759\n2026/12/03 01:13:30.843563 [Info] [1205601164] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:42759\n2026/12/03 01:13:30.843567 [Debug] [1205601164] transport/internet: dialing to tcp:127.0.0.1:42759\n2026/12/03 01:13:30.843644 from 0.0.0.0:0 accepted //127.0.0.1:42759\n2026/12/03 01:13:30.843795 [Info] [1205601164] proxy/freedom: connection opened to tcp:127.0.0.1:42759, local endpoint 127.0.0.1:39138, remote endpoint 127.0.0.1:42759\n2026/12/03 01:13:30.843813 [Debug] [1205601164] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:31.845221 [Info] [1347377009] proxy/http: request to Method [GET] Host [127.0.0.1] with URL [/]\n2026/12/03 01:13:31.862194 [Info] [754454169] proxy/http: request to Method [CONNECT] Host [127.0.0.1:40017] with URL [//127.0.0.1:40017]\n2026/12/03 01:13:31.862208 [Info] [754454169] app/dispatcher: default route for tcp:127.0.0.1:40017\n2026/12/03 01:13:31.862227 from 0.0.0.0:0 accepted //127.0.0.1:40017\n2026/12/03 01:13:31.862287 [Info] [754454169] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:40017\n2026/12/03 01:13:31.862291 [Debug] [754454169] transport/internet: dialing to tcp:127.0.0.1:40017\n2026/12/03 01:13:31.862402 [Info] [754454169] proxy/freedom: connection opened to tcp:127.0.0.1:40017, local endpoint 127.0.0.1:44692, remote endpoint 127.0.0.1:40017\n2026/12/03 01:13:31.862407 [Debug] [754454169] proxy: CopyRawConn (maybe) readv\n"
+      },
+      "privateDirectoryEntriesBeforeCleanup": [
+        {
+          "name": "c.sock.lock",
+          "mode": "0o644",
+          "kind": "other"
+        },
+        {
+          "name": "c.sock",
+          "mode": "0o600",
+          "kind": "socket"
+        }
+      ]
+    }
+  ],
+  "iterations": 5,
+  "expectedCases": 25,
+  "scriptSha256": "16b8e3036699b0928270fee35b41c39b4382b59da036e784d66d5a0405739b21",
+  "sourceSha256": {
+    "run.py": "16b8e3036699b0928270fee35b41c39b4382b59da036e784d66d5a0405739b21",
+    "direct_baselines.py": "6a84862f4d96f3dc827265dcaddc69c7b0194266c0284af7d415a9766e391511",
+    "relay_half_close.py": "e185ce41601a9f92f80a02199ac42d3170ae5ef3d6ffc03475c06022fcf96389",
+    "controlled_uds.py": "7e4763c67a6d629243fe80573286e06982272fd1ab74fc060c96471d48adc510"
+  },
+  "credentialsUsed": false,
+  "externalNetworkUsed": false,
+  "coreSha256": "e87bce586acdb9136aa5b1f1d9c8db9f1ea1d145b6d86368c7f6f662f9f6a66d",
+  "coreVersion": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.",
+  "peerIdentityApi": {
+    "method": "SO_PEERCRED",
+    "level": 1,
+    "option": 17,
+    "structure": "pid:int32,uid:uint32,gid:uint32",
+    "bytes": 12
+  },
+  "upstreamLimitations": {
+    "status": "KNOWN_UPSTREAM_LIMITATION_CONFIRMED",
+    "endToEndHalfCloseSupported": false,
+    "expectedObservations": 20,
+    "observations": [
+      {
+        "scenario": "http_uds_direct_client_first_eof",
+        "iteration": 1,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "direct_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.587,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2245,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2245,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2245,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2087,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:33.078302 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:33.078886 [Debug] app/log: Logger started\n2026/12/03 01:13:33.078898 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:13:33.079180 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:13:33.079189 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:33.088500 [Info] [534444705] proxy/http: request to Method [CONNECT] Host [127.0.0.1:43879] with URL [//127.0.0.1:43879]\n2026/12/03 01:13:33.088517 [Info] [534444705] app/dispatcher: default route for tcp:127.0.0.1:43879\n2026/12/03 01:13:33.088522 [Info] [534444705] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:43879\n2026/12/03 01:13:33.088526 [Debug] [534444705] transport/internet: dialing to tcp:127.0.0.1:43879\n2026/12/03 01:13:33.088581 from 0.0.0.0:0 accepted //127.0.0.1:43879\n2026/12/03 01:13:33.088777 [Info] [534444705] proxy/freedom: connection opened to tcp:127.0.0.1:43879, local endpoint 127.0.0.1:44782, remote endpoint 127.0.0.1:43879\n2026/12/03 01:13:33.088794 [Debug] [534444705] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:34.090145 [Info] [43681655] proxy/http: request to Method [CONNECT] Host [127.0.0.1:45057] with URL [//127.0.0.1:45057]\n2026/12/03 01:13:34.090185 [Info] [43681655] app/dispatcher: default route for tcp:127.0.0.1:45057\n2026/12/03 01:13:34.090190 [Info] [43681655] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:45057\n2026/12/03 01:13:34.090194 [Debug] [43681655] transport/internet: dialing to tcp:127.0.0.1:45057\n2026/12/03 01:13:34.090221 from 0.0.0.0:0 accepted //127.0.0.1:45057\n2026/12/03 01:13:34.090416 [Info] [43681655] proxy/freedom: connection opened to tcp:127.0.0.1:45057, local endpoint 127.0.0.1:37906, remote endpoint 127.0.0.1:45057\n2026/12/03 01:13:34.090451 [Debug] [43681655] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_tcp_direct_client_first_eof",
+        "iteration": 1,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.505,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2258,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2048,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:35.305130 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:35.305762 [Debug] app/log: Logger started\n2026/12/03 01:13:35.305774 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:58555\n2026/12/03 01:13:35.306036 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:58555\n2026/12/03 01:13:35.306044 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:35.324049 [Info] [1503255132] proxy/http: request to Method [CONNECT] Host [127.0.0.1:39577] with URL [//127.0.0.1:39577]\n2026/12/03 01:13:35.324080 [Info] [1503255132] app/dispatcher: default route for tcp:127.0.0.1:39577\n2026/12/03 01:13:35.324084 [Info] [1503255132] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:39577\n2026/12/03 01:13:35.324088 [Debug] [1503255132] transport/internet: dialing to tcp:127.0.0.1:39577\n2026/12/03 01:13:35.324185 from 127.0.0.1:46170 accepted //127.0.0.1:39577\n2026/12/03 01:13:35.324339 [Info] [1503255132] proxy/freedom: connection opened to tcp:127.0.0.1:39577, local endpoint 127.0.0.1:52086, remote endpoint 127.0.0.1:39577\n2026/12/03 01:13:35.324357 [Debug] [1503255132] proxy: CopyRawConn splice\n2026/12/03 01:13:36.325997 [Info] [2447808614] proxy/http: request to Method [CONNECT] Host [127.0.0.1:45171] with URL [//127.0.0.1:45171]\n2026/12/03 01:13:36.326030 [Info] [2447808614] app/dispatcher: default route for tcp:127.0.0.1:45171\n2026/12/03 01:13:36.326036 [Info] [2447808614] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:45171\n2026/12/03 01:13:36.326046 [Debug] [2447808614] transport/internet: dialing to tcp:127.0.0.1:45171\n2026/12/03 01:13:36.326092 from 127.0.0.1:46178 accepted //127.0.0.1:45171\n2026/12/03 01:13:36.326211 [Info] [2447808614] proxy/freedom: connection opened to tcp:127.0.0.1:45171, local endpoint 127.0.0.1:42466, remote endpoint 127.0.0.1:45171\n2026/12/03 01:13:36.326220 [Debug] [2447808614] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "socks_tcp_direct_client_first_eof",
+        "iteration": 1,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "socks",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "socks",
+          "httpConnectStatus": null,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "socks",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.691,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2268,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 1982,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:37.341116 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:37.341839 [Debug] app/log: Logger started\n2026/12/03 01:13:37.341852 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:55495\n2026/12/03 01:13:37.341983 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:55495\n2026/12/03 01:13:37.342159 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:37.360160 [Info] [449071313] proxy/socks: TCP Connect request to tcp:127.0.0.1:45285\n2026/12/03 01:13:37.360188 [Info] [449071313] app/dispatcher: default route for tcp:127.0.0.1:45285\n2026/12/03 01:13:37.360194 [Info] [449071313] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:45285\n2026/12/03 01:13:37.360199 [Debug] [449071313] transport/internet: dialing to tcp:127.0.0.1:45285\n2026/12/03 01:13:37.360244 from tcp:127.0.0.1:36716 accepted tcp:127.0.0.1:45285\n2026/12/03 01:13:37.360336 [Info] [449071313] proxy/freedom: connection opened to tcp:127.0.0.1:45285, local endpoint 127.0.0.1:57612, remote endpoint 127.0.0.1:45285\n2026/12/03 01:13:37.360351 [Debug] [449071313] proxy: CopyRawConn splice\n2026/12/03 01:13:38.362038 [Info] [3018127927] proxy/socks: TCP Connect request to tcp:127.0.0.1:34389\n2026/12/03 01:13:38.362064 [Info] [3018127927] app/dispatcher: default route for tcp:127.0.0.1:34389\n2026/12/03 01:13:38.362068 [Info] [3018127927] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:34389\n2026/12/03 01:13:38.362071 [Debug] [3018127927] transport/internet: dialing to tcp:127.0.0.1:34389\n2026/12/03 01:13:38.362081 from tcp:127.0.0.1:45708 accepted tcp:127.0.0.1:34389\n2026/12/03 01:13:38.362223 [Info] [3018127927] proxy/freedom: connection opened to tcp:127.0.0.1:34389, local endpoint 127.0.0.1:57990, remote endpoint 127.0.0.1:34389\n2026/12/03 01:13:38.362247 [Debug] [3018127927] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_via_relay_client_first_eof",
+        "iteration": 1,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "exclusive_tcp_relay_to_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.555,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2280,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2280,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2280,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2105,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:39.376729 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:39.377384 [Debug] app/log: Logger started\n2026/12/03 01:13:39.377396 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:13:39.377590 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:13:39.377660 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:39.388071 [Info] [1593816594] proxy/http: request to Method [CONNECT] Host [127.0.0.1:37471] with URL [//127.0.0.1:37471]\n2026/12/03 01:13:39.388091 [Info] [1593816594] app/dispatcher: default route for tcp:127.0.0.1:37471\n2026/12/03 01:13:39.388095 [Info] [1593816594] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:37471\n2026/12/03 01:13:39.388099 [Debug] [1593816594] transport/internet: dialing to tcp:127.0.0.1:37471\n2026/12/03 01:13:39.388217 from 0.0.0.0:0 accepted //127.0.0.1:37471\n2026/12/03 01:13:39.388296 [Info] [1593816594] proxy/freedom: connection opened to tcp:127.0.0.1:37471, local endpoint 127.0.0.1:46902, remote endpoint 127.0.0.1:37471\n2026/12/03 01:13:39.388306 [Debug] [1593816594] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:40.390123 [Info] [1986618371] proxy/http: request to Method [CONNECT] Host [127.0.0.1:39705] with URL [//127.0.0.1:39705]\n2026/12/03 01:13:40.390153 [Info] [1986618371] app/dispatcher: default route for tcp:127.0.0.1:39705\n2026/12/03 01:13:40.390159 [Info] [1986618371] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:39705\n2026/12/03 01:13:40.390164 [Debug] [1986618371] transport/internet: dialing to tcp:127.0.0.1:39705\n2026/12/03 01:13:40.390234 from 0.0.0.0:0 accepted //127.0.0.1:39705\n2026/12/03 01:13:40.390358 [Info] [1986618371] proxy/freedom: connection opened to tcp:127.0.0.1:39705, local endpoint 127.0.0.1:59510, remote endpoint 127.0.0.1:39705\n2026/12/03 01:13:40.390369 [Debug] [1986618371] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_direct_client_first_eof",
+        "iteration": 2,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "direct_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.507,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2296,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2296,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2296,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2105,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:41.605375 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:41.605911 [Debug] app/log: Logger started\n2026/12/03 01:13:41.605923 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:13:41.606167 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:13:41.606174 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:41.616237 [Info] [3391883803] proxy/http: request to Method [CONNECT] Host [127.0.0.1:43497] with URL [//127.0.0.1:43497]\n2026/12/03 01:13:41.616256 [Info] [3391883803] app/dispatcher: default route for tcp:127.0.0.1:43497\n2026/12/03 01:13:41.616260 [Info] [3391883803] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:43497\n2026/12/03 01:13:41.616263 [Debug] [3391883803] transport/internet: dialing to tcp:127.0.0.1:43497\n2026/12/03 01:13:41.616324 from 0.0.0.0:0 accepted //127.0.0.1:43497\n2026/12/03 01:13:41.616502 [Info] [3391883803] proxy/freedom: connection opened to tcp:127.0.0.1:43497, local endpoint 127.0.0.1:32856, remote endpoint 127.0.0.1:43497\n2026/12/03 01:13:41.616509 [Debug] [3391883803] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:42.617856 [Info] [4053555164] proxy/http: request to Method [CONNECT] Host [127.0.0.1:42371] with URL [//127.0.0.1:42371]\n2026/12/03 01:13:42.617887 [Info] [4053555164] app/dispatcher: default route for tcp:127.0.0.1:42371\n2026/12/03 01:13:42.617892 [Info] [4053555164] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:42371\n2026/12/03 01:13:42.617896 [Debug] [4053555164] transport/internet: dialing to tcp:127.0.0.1:42371\n2026/12/03 01:13:42.617939 from 0.0.0.0:0 accepted //127.0.0.1:42371\n2026/12/03 01:13:42.618103 [Info] [4053555164] proxy/freedom: connection opened to tcp:127.0.0.1:42371, local endpoint 127.0.0.1:35012, remote endpoint 127.0.0.1:42371\n2026/12/03 01:13:42.618119 [Debug] [4053555164] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_tcp_direct_client_first_eof",
+        "iteration": 2,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.452,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2309,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2042,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:43.833696 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:43.834419 [Debug] app/log: Logger started\n2026/12/03 01:13:43.834433 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:47041\n2026/12/03 01:13:43.834558 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:47041\n2026/12/03 01:13:43.834689 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:43.852446 [Info] [267790939] proxy/http: request to Method [CONNECT] Host [127.0.0.1:45237] with URL [//127.0.0.1:45237]\n2026/12/03 01:13:43.852469 [Info] [267790939] app/dispatcher: default route for tcp:127.0.0.1:45237\n2026/12/03 01:13:43.852474 [Info] [267790939] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:45237\n2026/12/03 01:13:43.852478 [Debug] [267790939] transport/internet: dialing to tcp:127.0.0.1:45237\n2026/12/03 01:13:43.852558 from 127.0.0.1:58528 accepted //127.0.0.1:45237\n2026/12/03 01:13:43.852684 [Info] [267790939] proxy/freedom: connection opened to tcp:127.0.0.1:45237, local endpoint 127.0.0.1:37950, remote endpoint 127.0.0.1:45237\n2026/12/03 01:13:43.852696 [Debug] [267790939] proxy: CopyRawConn splice\n2026/12/03 01:13:44.854204 [Info] [3488721220] proxy/http: request to Method [CONNECT] Host [127.0.0.1:34217] with URL [//127.0.0.1:34217]\n2026/12/03 01:13:44.854229 [Info] [3488721220] app/dispatcher: default route for tcp:127.0.0.1:34217\n2026/12/03 01:13:44.854233 [Info] [3488721220] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:34217\n2026/12/03 01:13:44.854240 [Debug] [3488721220] transport/internet: dialing to tcp:127.0.0.1:34217\n2026/12/03 01:13:44.854274 from 127.0.0.1:58534 accepted //127.0.0.1:34217\n2026/12/03 01:13:44.854383 [Info] [3488721220] proxy/freedom: connection opened to tcp:127.0.0.1:34217, local endpoint 127.0.0.1:42912, remote endpoint 127.0.0.1:34217\n2026/12/03 01:13:44.854393 [Debug] [3488721220] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "socks_tcp_direct_client_first_eof",
+        "iteration": 2,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "socks",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "socks",
+          "httpConnectStatus": null,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "socks",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.708,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2321,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 1982,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:45.873406 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:45.874081 [Debug] app/log: Logger started\n2026/12/03 01:13:45.874093 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:59497\n2026/12/03 01:13:45.874193 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:59497\n2026/12/03 01:13:45.874348 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:45.892308 [Info] [2556266477] proxy/socks: TCP Connect request to tcp:127.0.0.1:40503\n2026/12/03 01:13:45.892320 [Info] [2556266477] app/dispatcher: default route for tcp:127.0.0.1:40503\n2026/12/03 01:13:45.892324 [Info] [2556266477] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:40503\n2026/12/03 01:13:45.892330 [Debug] [2556266477] transport/internet: dialing to tcp:127.0.0.1:40503\n2026/12/03 01:13:45.892369 from tcp:127.0.0.1:45348 accepted tcp:127.0.0.1:40503\n2026/12/03 01:13:45.892469 [Info] [2556266477] proxy/freedom: connection opened to tcp:127.0.0.1:40503, local endpoint 127.0.0.1:57476, remote endpoint 127.0.0.1:40503\n2026/12/03 01:13:45.892491 [Debug] [2556266477] proxy: CopyRawConn splice\n2026/12/03 01:13:46.894072 [Info] [494173176] proxy/socks: TCP Connect request to tcp:127.0.0.1:43921\n2026/12/03 01:13:46.894099 [Info] [494173176] app/dispatcher: default route for tcp:127.0.0.1:43921\n2026/12/03 01:13:46.894104 [Info] [494173176] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:43921\n2026/12/03 01:13:46.894108 [Debug] [494173176] transport/internet: dialing to tcp:127.0.0.1:43921\n2026/12/03 01:13:46.894117 from tcp:127.0.0.1:45356 accepted tcp:127.0.0.1:43921\n2026/12/03 01:13:46.894242 [Info] [494173176] proxy/freedom: connection opened to tcp:127.0.0.1:43921, local endpoint 127.0.0.1:59510, remote endpoint 127.0.0.1:43921\n2026/12/03 01:13:46.894262 [Debug] [494173176] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_via_relay_client_first_eof",
+        "iteration": 2,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "exclusive_tcp_relay_to_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.497,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2332,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2332,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2332,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2099,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:47.908856 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:47.909463 [Debug] app/log: Logger started\n2026/12/03 01:13:47.909477 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:13:47.909626 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:13:47.909722 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:47.920115 from 0.0.0.0:0 accepted //127.0.0.1:44579\n2026/12/03 01:13:47.920144 [Info] [926808437] proxy/http: request to Method [CONNECT] Host [127.0.0.1:44579] with URL [//127.0.0.1:44579]\n2026/12/03 01:13:47.920152 [Info] [926808437] app/dispatcher: default route for tcp:127.0.0.1:44579\n2026/12/03 01:13:47.920157 [Info] [926808437] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:44579\n2026/12/03 01:13:47.920161 [Debug] [926808437] transport/internet: dialing to tcp:127.0.0.1:44579\n2026/12/03 01:13:47.920240 [Info] [926808437] proxy/freedom: connection opened to tcp:127.0.0.1:44579, local endpoint 127.0.0.1:54882, remote endpoint 127.0.0.1:44579\n2026/12/03 01:13:47.920246 [Debug] [926808437] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:48.922033 [Info] [1585538986] proxy/http: request to Method [CONNECT] Host [127.0.0.1:39873] with URL [//127.0.0.1:39873]\n2026/12/03 01:13:48.922074 [Info] [1585538986] app/dispatcher: default route for tcp:127.0.0.1:39873\n2026/12/03 01:13:48.922081 [Info] [1585538986] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:39873\n2026/12/03 01:13:48.922092 [Debug] [1585538986] transport/internet: dialing to tcp:127.0.0.1:39873\n2026/12/03 01:13:48.922203 from 0.0.0.0:0 accepted //127.0.0.1:39873\n2026/12/03 01:13:48.922223 [Info] [1585538986] proxy/freedom: connection opened to tcp:127.0.0.1:39873, local endpoint 127.0.0.1:48284, remote endpoint 127.0.0.1:39873\n2026/12/03 01:13:48.922230 [Debug] [1585538986] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_direct_client_first_eof",
+        "iteration": 3,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "direct_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.567,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2348,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2348,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2348,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2105,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:50.137328 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:50.137881 [Debug] app/log: Logger started\n2026/12/03 01:13:50.137899 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:13:50.138220 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:13:50.138230 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:50.147998 [Info] [1386571935] proxy/http: request to Method [CONNECT] Host [127.0.0.1:33259] with URL [//127.0.0.1:33259]\n2026/12/03 01:13:50.148015 [Info] [1386571935] app/dispatcher: default route for tcp:127.0.0.1:33259\n2026/12/03 01:13:50.148020 [Info] [1386571935] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:33259\n2026/12/03 01:13:50.148024 [Debug] [1386571935] transport/internet: dialing to tcp:127.0.0.1:33259\n2026/12/03 01:13:50.148066 from 0.0.0.0:0 accepted //127.0.0.1:33259\n2026/12/03 01:13:50.148297 [Info] [1386571935] proxy/freedom: connection opened to tcp:127.0.0.1:33259, local endpoint 127.0.0.1:53040, remote endpoint 127.0.0.1:33259\n2026/12/03 01:13:50.148311 [Debug] [1386571935] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:51.149730 [Info] [2030851934] proxy/http: request to Method [CONNECT] Host [127.0.0.1:42637] with URL [//127.0.0.1:42637]\n2026/12/03 01:13:51.149774 [Info] [2030851934] app/dispatcher: default route for tcp:127.0.0.1:42637\n2026/12/03 01:13:51.149780 [Info] [2030851934] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:42637\n2026/12/03 01:13:51.149784 [Debug] [2030851934] transport/internet: dialing to tcp:127.0.0.1:42637\n2026/12/03 01:13:51.149794 from 0.0.0.0:0 accepted //127.0.0.1:42637\n2026/12/03 01:13:51.149881 [Info] [2030851934] proxy/freedom: connection opened to tcp:127.0.0.1:42637, local endpoint 127.0.0.1:47534, remote endpoint 127.0.0.1:42637\n2026/12/03 01:13:51.149889 [Debug] [2030851934] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_tcp_direct_client_first_eof",
+        "iteration": 3,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.478,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2360,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2048,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:52.364623 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:52.365243 [Debug] app/log: Logger started\n2026/12/03 01:13:52.365252 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:57291\n2026/12/03 01:13:52.365346 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:57291\n2026/12/03 01:13:52.365470 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:52.383429 [Info] [4045581549] proxy/http: request to Method [CONNECT] Host [127.0.0.1:37069] with URL [//127.0.0.1:37069]\n2026/12/03 01:13:52.383451 [Info] [4045581549] app/dispatcher: default route for tcp:127.0.0.1:37069\n2026/12/03 01:13:52.383456 [Info] [4045581549] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:37069\n2026/12/03 01:13:52.383460 [Debug] [4045581549] transport/internet: dialing to tcp:127.0.0.1:37069\n2026/12/03 01:13:52.383521 from 127.0.0.1:47844 accepted //127.0.0.1:37069\n2026/12/03 01:13:52.383626 [Info] [4045581549] proxy/freedom: connection opened to tcp:127.0.0.1:37069, local endpoint 127.0.0.1:52958, remote endpoint 127.0.0.1:37069\n2026/12/03 01:13:52.383631 [Debug] [4045581549] proxy: CopyRawConn splice\n2026/12/03 01:13:53.385229 [Info] [2609106589] proxy/http: request to Method [CONNECT] Host [127.0.0.1:40417] with URL [//127.0.0.1:40417]\n2026/12/03 01:13:53.385274 [Info] [2609106589] app/dispatcher: default route for tcp:127.0.0.1:40417\n2026/12/03 01:13:53.385279 [Info] [2609106589] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:40417\n2026/12/03 01:13:53.385289 [Debug] [2609106589] transport/internet: dialing to tcp:127.0.0.1:40417\n2026/12/03 01:13:53.385296 from 127.0.0.1:47848 accepted //127.0.0.1:40417\n2026/12/03 01:13:53.385392 [Info] [2609106589] proxy/freedom: connection opened to tcp:127.0.0.1:40417, local endpoint 127.0.0.1:53986, remote endpoint 127.0.0.1:40417\n2026/12/03 01:13:53.385429 [Debug] [2609106589] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "socks_tcp_direct_client_first_eof",
+        "iteration": 3,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "socks",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "socks",
+          "httpConnectStatus": null,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "socks",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.702,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2370,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 1982,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:54.400019 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:54.400553 [Debug] app/log: Logger started\n2026/12/03 01:13:54.400559 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:39503\n2026/12/03 01:13:54.400683 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:39503\n2026/12/03 01:13:54.400731 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:54.419208 [Info] [243548519] proxy/socks: TCP Connect request to tcp:127.0.0.1:37551\n2026/12/03 01:13:54.419250 [Info] [243548519] app/dispatcher: default route for tcp:127.0.0.1:37551\n2026/12/03 01:13:54.419256 [Info] [243548519] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:37551\n2026/12/03 01:13:54.419260 [Debug] [243548519] transport/internet: dialing to tcp:127.0.0.1:37551\n2026/12/03 01:13:54.419290 from tcp:127.0.0.1:53884 accepted tcp:127.0.0.1:37551\n2026/12/03 01:13:54.419395 [Info] [243548519] proxy/freedom: connection opened to tcp:127.0.0.1:37551, local endpoint 127.0.0.1:52764, remote endpoint 127.0.0.1:37551\n2026/12/03 01:13:54.419408 [Debug] [243548519] proxy: CopyRawConn splice\n2026/12/03 01:13:55.420961 [Info] [2965745447] proxy/socks: TCP Connect request to tcp:127.0.0.1:39205\n2026/12/03 01:13:55.420984 [Info] [2965745447] app/dispatcher: default route for tcp:127.0.0.1:39205\n2026/12/03 01:13:55.420989 [Info] [2965745447] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:39205\n2026/12/03 01:13:55.420992 [Debug] [2965745447] transport/internet: dialing to tcp:127.0.0.1:39205\n2026/12/03 01:13:55.421003 from tcp:127.0.0.1:53894 accepted tcp:127.0.0.1:39205\n2026/12/03 01:13:55.421148 [Info] [2965745447] proxy/freedom: connection opened to tcp:127.0.0.1:39205, local endpoint 127.0.0.1:55458, remote endpoint 127.0.0.1:39205\n2026/12/03 01:13:55.421157 [Debug] [2965745447] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_via_relay_client_first_eof",
+        "iteration": 3,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "exclusive_tcp_relay_to_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.448,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2381,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2381,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2381,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2105,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:56.435677 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:56.436205 [Debug] app/log: Logger started\n2026/12/03 01:13:56.436223 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:13:56.436448 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:13:56.436456 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:56.446826 [Info] [2646762747] proxy/http: request to Method [CONNECT] Host [127.0.0.1:44105] with URL [//127.0.0.1:44105]\n2026/12/03 01:13:56.446845 [Info] [2646762747] app/dispatcher: default route for tcp:127.0.0.1:44105\n2026/12/03 01:13:56.446869 [Info] [2646762747] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:44105\n2026/12/03 01:13:56.446873 [Debug] [2646762747] transport/internet: dialing to tcp:127.0.0.1:44105\n2026/12/03 01:13:56.446957 from 0.0.0.0:0 accepted //127.0.0.1:44105\n2026/12/03 01:13:56.447085 [Info] [2646762747] proxy/freedom: connection opened to tcp:127.0.0.1:44105, local endpoint 127.0.0.1:48538, remote endpoint 127.0.0.1:44105\n2026/12/03 01:13:56.447106 [Debug] [2646762747] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:57.448888 [Info] [2514594842] proxy/http: request to Method [CONNECT] Host [127.0.0.1:34401] with URL [//127.0.0.1:34401]\n2026/12/03 01:13:57.448925 [Info] [2514594842] app/dispatcher: default route for tcp:127.0.0.1:34401\n2026/12/03 01:13:57.448931 [Info] [2514594842] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:34401\n2026/12/03 01:13:57.448935 [Debug] [2514594842] transport/internet: dialing to tcp:127.0.0.1:34401\n2026/12/03 01:13:57.448963 from 0.0.0.0:0 accepted //127.0.0.1:34401\n2026/12/03 01:13:57.449252 [Info] [2514594842] proxy/freedom: connection opened to tcp:127.0.0.1:34401, local endpoint 127.0.0.1:38886, remote endpoint 127.0.0.1:34401\n2026/12/03 01:13:57.449277 [Debug] [2514594842] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_direct_client_first_eof",
+        "iteration": 4,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "direct_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.456,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2398,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2398,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2398,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2105,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:13:58.664044 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:13:58.664537 [Debug] app/log: Logger started\n2026/12/03 01:13:58.664547 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:13:58.664669 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:13:58.664859 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:13:58.674846 [Info] [1969011681] proxy/http: request to Method [CONNECT] Host [127.0.0.1:36301] with URL [//127.0.0.1:36301]\n2026/12/03 01:13:58.674860 [Info] [1969011681] app/dispatcher: default route for tcp:127.0.0.1:36301\n2026/12/03 01:13:58.674864 [Info] [1969011681] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:36301\n2026/12/03 01:13:58.674868 [Debug] [1969011681] transport/internet: dialing to tcp:127.0.0.1:36301\n2026/12/03 01:13:58.674945 from 0.0.0.0:0 accepted //127.0.0.1:36301\n2026/12/03 01:13:58.675110 [Info] [1969011681] proxy/freedom: connection opened to tcp:127.0.0.1:36301, local endpoint 127.0.0.1:45770, remote endpoint 127.0.0.1:36301\n2026/12/03 01:13:58.675120 [Debug] [1969011681] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:13:59.676524 [Info] [2175878807] proxy/http: request to Method [CONNECT] Host [127.0.0.1:40967] with URL [//127.0.0.1:40967]\n2026/12/03 01:13:59.676573 [Info] [2175878807] app/dispatcher: default route for tcp:127.0.0.1:40967\n2026/12/03 01:13:59.676575 from 0.0.0.0:0 accepted //127.0.0.1:40967\n2026/12/03 01:13:59.676579 [Info] [2175878807] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:40967\n2026/12/03 01:13:59.676602 [Debug] [2175878807] transport/internet: dialing to tcp:127.0.0.1:40967\n2026/12/03 01:13:59.676647 [Info] [2175878807] proxy/freedom: connection opened to tcp:127.0.0.1:40967, local endpoint 127.0.0.1:53276, remote endpoint 127.0.0.1:40967\n2026/12/03 01:13:59.676654 [Debug] [2175878807] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_tcp_direct_client_first_eof",
+        "iteration": 4,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.476,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2411,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2048,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:14:00.891835 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:14:00.892410 [Debug] app/log: Logger started\n2026/12/03 01:14:00.892417 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:46523\n2026/12/03 01:14:00.892518 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:46523\n2026/12/03 01:14:00.892601 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:14:00.910597 [Info] [2661176644] proxy/http: request to Method [CONNECT] Host [127.0.0.1:35473] with URL [//127.0.0.1:35473]\n2026/12/03 01:14:00.910616 [Info] [2661176644] app/dispatcher: default route for tcp:127.0.0.1:35473\n2026/12/03 01:14:00.910620 [Info] [2661176644] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:35473\n2026/12/03 01:14:00.910623 [Debug] [2661176644] transport/internet: dialing to tcp:127.0.0.1:35473\n2026/12/03 01:14:00.910723 from 127.0.0.1:46926 accepted //127.0.0.1:35473\n2026/12/03 01:14:00.910832 [Info] [2661176644] proxy/freedom: connection opened to tcp:127.0.0.1:35473, local endpoint 127.0.0.1:53474, remote endpoint 127.0.0.1:35473\n2026/12/03 01:14:00.910845 [Debug] [2661176644] proxy: CopyRawConn splice\n2026/12/03 01:14:01.912389 [Info] [2312228411] proxy/http: request to Method [CONNECT] Host [127.0.0.1:43641] with URL [//127.0.0.1:43641]\n2026/12/03 01:14:01.912417 [Info] [2312228411] app/dispatcher: default route for tcp:127.0.0.1:43641\n2026/12/03 01:14:01.912421 [Info] [2312228411] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:43641\n2026/12/03 01:14:01.912425 [Debug] [2312228411] transport/internet: dialing to tcp:127.0.0.1:43641\n2026/12/03 01:14:01.912451 from 127.0.0.1:46936 accepted //127.0.0.1:43641\n2026/12/03 01:14:01.912537 [Info] [2312228411] proxy/freedom: connection opened to tcp:127.0.0.1:43641, local endpoint 127.0.0.1:58374, remote endpoint 127.0.0.1:43641\n2026/12/03 01:14:01.912554 [Debug] [2312228411] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "socks_tcp_direct_client_first_eof",
+        "iteration": 4,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "socks",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "socks",
+          "httpConnectStatus": null,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "socks",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.619,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2421,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 1988,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:14:02.927090 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:14:02.927635 [Debug] app/log: Logger started\n2026/12/03 01:14:02.927643 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:59527\n2026/12/03 01:14:02.927757 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:59527\n2026/12/03 01:14:02.927829 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:14:02.946159 [Info] [3011387773] proxy/socks: TCP Connect request to tcp:127.0.0.1:43467\n2026/12/03 01:14:02.946186 [Info] [3011387773] app/dispatcher: default route for tcp:127.0.0.1:43467\n2026/12/03 01:14:02.946191 [Info] [3011387773] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:43467\n2026/12/03 01:14:02.946197 [Debug] [3011387773] transport/internet: dialing to tcp:127.0.0.1:43467\n2026/12/03 01:14:02.946240 from tcp:127.0.0.1:55328 accepted tcp:127.0.0.1:43467\n2026/12/03 01:14:02.946307 [Info] [3011387773] proxy/freedom: connection opened to tcp:127.0.0.1:43467, local endpoint 127.0.0.1:59188, remote endpoint 127.0.0.1:43467\n2026/12/03 01:14:02.946315 [Debug] [3011387773] proxy: CopyRawConn splice\n2026/12/03 01:14:03.947960 [Info] [1789945753] proxy/socks: TCP Connect request to tcp:127.0.0.1:42055\n2026/12/03 01:14:03.947985 [Info] [1789945753] app/dispatcher: default route for tcp:127.0.0.1:42055\n2026/12/03 01:14:03.947991 [Info] [1789945753] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:42055\n2026/12/03 01:14:03.947995 [Debug] [1789945753] transport/internet: dialing to tcp:127.0.0.1:42055\n2026/12/03 01:14:03.948004 from tcp:127.0.0.1:55336 accepted tcp:127.0.0.1:42055\n2026/12/03 01:14:03.948140 [Info] [1789945753] proxy/freedom: connection opened to tcp:127.0.0.1:42055, local endpoint 127.0.0.1:59736, remote endpoint 127.0.0.1:42055\n2026/12/03 01:14:03.948148 [Debug] [1789945753] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_via_relay_client_first_eof",
+        "iteration": 4,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "exclusive_tcp_relay_to_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.482,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2433,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2433,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2433,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2105,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:14:04.962559 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:14:04.963151 [Debug] app/log: Logger started\n2026/12/03 01:14:04.963169 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:14:04.963328 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:14:04.963511 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:14:04.973585 [Info] [1548092609] proxy/http: request to Method [CONNECT] Host [127.0.0.1:34459] with URL [//127.0.0.1:34459]\n2026/12/03 01:14:04.973601 [Info] [1548092609] app/dispatcher: default route for tcp:127.0.0.1:34459\n2026/12/03 01:14:04.973606 [Info] [1548092609] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:34459\n2026/12/03 01:14:04.973610 [Debug] [1548092609] transport/internet: dialing to tcp:127.0.0.1:34459\n2026/12/03 01:14:04.973688 from 0.0.0.0:0 accepted //127.0.0.1:34459\n2026/12/03 01:14:04.973838 [Info] [1548092609] proxy/freedom: connection opened to tcp:127.0.0.1:34459, local endpoint 127.0.0.1:44608, remote endpoint 127.0.0.1:34459\n2026/12/03 01:14:04.973860 [Debug] [1548092609] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:14:05.975761 [Info] [2740464967] proxy/http: request to Method [CONNECT] Host [127.0.0.1:42235] with URL [//127.0.0.1:42235]\n2026/12/03 01:14:05.975792 [Info] [2740464967] app/dispatcher: default route for tcp:127.0.0.1:42235\n2026/12/03 01:14:05.975845 from 0.0.0.0:0 accepted //127.0.0.1:42235\n2026/12/03 01:14:05.975945 [Info] [2740464967] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:42235\n2026/12/03 01:14:05.975954 [Debug] [2740464967] transport/internet: dialing to tcp:127.0.0.1:42235\n2026/12/03 01:14:05.976038 [Info] [2740464967] proxy/freedom: connection opened to tcp:127.0.0.1:42235, local endpoint 127.0.0.1:49972, remote endpoint 127.0.0.1:42235\n2026/12/03 01:14:05.976049 [Debug] [2740464967] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_direct_client_first_eof",
+        "iteration": 5,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "direct_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.652,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2449,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2449,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2449,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2105,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:14:07.190658 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:14:07.191197 [Debug] app/log: Logger started\n2026/12/03 01:14:07.191210 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:14:07.191348 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:14:07.191657 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:14:07.201764 [Info] [2097219259] proxy/http: request to Method [CONNECT] Host [127.0.0.1:42835] with URL [//127.0.0.1:42835]\n2026/12/03 01:14:07.201798 from 0.0.0.0:0 accepted //127.0.0.1:42835\n2026/12/03 01:14:07.201857 [Info] [2097219259] app/dispatcher: default route for tcp:127.0.0.1:42835\n2026/12/03 01:14:07.201862 [Info] [2097219259] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:42835\n2026/12/03 01:14:07.201869 [Debug] [2097219259] transport/internet: dialing to tcp:127.0.0.1:42835\n2026/12/03 01:14:07.201874 [Info] [2097219259] proxy/freedom: connection opened to tcp:127.0.0.1:42835, local endpoint 127.0.0.1:39102, remote endpoint 127.0.0.1:42835\n2026/12/03 01:14:07.201934 [Debug] [2097219259] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:14:08.203304 [Info] [2550233970] proxy/http: request to Method [CONNECT] Host [127.0.0.1:42911] with URL [//127.0.0.1:42911]\n2026/12/03 01:14:08.203354 [Info] [2550233970] app/dispatcher: default route for tcp:127.0.0.1:42911\n2026/12/03 01:14:08.203359 [Info] [2550233970] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:42911\n2026/12/03 01:14:08.203363 [Debug] [2550233970] transport/internet: dialing to tcp:127.0.0.1:42911\n2026/12/03 01:14:08.203333 from 0.0.0.0:0 accepted //127.0.0.1:42911\n2026/12/03 01:14:08.203543 [Info] [2550233970] proxy/freedom: connection opened to tcp:127.0.0.1:42911, local endpoint 127.0.0.1:37184, remote endpoint 127.0.0.1:42911\n2026/12/03 01:14:08.203554 [Debug] [2550233970] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_tcp_direct_client_first_eof",
+        "iteration": 5,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.45,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2461,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2048,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:14:09.418529 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:14:09.419040 [Debug] app/log: Logger started\n2026/12/03 01:14:09.419050 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:43083\n2026/12/03 01:14:09.419267 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:43083\n2026/12/03 01:14:09.419273 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:14:09.437699 [Info] [1776379363] proxy/http: request to Method [CONNECT] Host [127.0.0.1:33971] with URL [//127.0.0.1:33971]\n2026/12/03 01:14:09.437754 [Info] [1776379363] app/dispatcher: default route for tcp:127.0.0.1:33971\n2026/12/03 01:14:09.437763 [Info] [1776379363] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:33971\n2026/12/03 01:14:09.437768 [Debug] [1776379363] transport/internet: dialing to tcp:127.0.0.1:33971\n2026/12/03 01:14:09.437835 from 127.0.0.1:48808 accepted //127.0.0.1:33971\n2026/12/03 01:14:09.437999 [Info] [1776379363] proxy/freedom: connection opened to tcp:127.0.0.1:33971, local endpoint 127.0.0.1:37008, remote endpoint 127.0.0.1:33971\n2026/12/03 01:14:09.438080 [Debug] [1776379363] proxy: CopyRawConn splice\n2026/12/03 01:14:10.439594 [Info] [2483842026] proxy/http: request to Method [CONNECT] Host [127.0.0.1:46079] with URL [//127.0.0.1:46079]\n2026/12/03 01:14:10.439631 [Info] [2483842026] app/dispatcher: default route for tcp:127.0.0.1:46079\n2026/12/03 01:14:10.439636 [Info] [2483842026] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:46079\n2026/12/03 01:14:10.439638 from 127.0.0.1:48822 accepted //127.0.0.1:46079\n2026/12/03 01:14:10.439641 [Debug] [2483842026] transport/internet: dialing to tcp:127.0.0.1:46079\n2026/12/03 01:14:10.439774 [Info] [2483842026] proxy/freedom: connection opened to tcp:127.0.0.1:46079, local endpoint 127.0.0.1:50938, remote endpoint 127.0.0.1:46079\n2026/12/03 01:14:10.439814 [Debug] [2483842026] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "socks_tcp_direct_client_first_eof",
+        "iteration": 5,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "socks",
+        "transport": "tcp",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "tcpListenerOwnership": {
+          "owned": true,
+          "method": "proc_owned_pid_fd_inode_and_ipv4_listener",
+          "exclusivePortProven": false
+        },
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "socks",
+          "httpConnectStatus": null,
+          "transport": "official_core_direct_tcp",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "socks",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.749,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "ownedCorePid": 2472,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 1988,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:14:11.454659 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:14:11.455264 [Debug] app/log: Logger started\n2026/12/03 01:14:11.455276 [Debug] app/proxyman/inbound: creating stream worker on 127.0.0.1:50587\n2026/12/03 01:14:11.455509 [Info] transport/internet/tcp: listening tcp on 127.0.0.1:50587\n2026/12/03 01:14:11.455518 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:14:11.473555 [Info] [3618032238] proxy/socks: TCP Connect request to tcp:127.0.0.1:40869\n2026/12/03 01:14:11.473576 [Info] [3618032238] app/dispatcher: default route for tcp:127.0.0.1:40869\n2026/12/03 01:14:11.473583 [Info] [3618032238] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:40869\n2026/12/03 01:14:11.473588 [Debug] [3618032238] transport/internet: dialing to tcp:127.0.0.1:40869\n2026/12/03 01:14:11.473622 from tcp:127.0.0.1:60760 accepted tcp:127.0.0.1:40869\n2026/12/03 01:14:11.473753 [Info] [3618032238] proxy/freedom: connection opened to tcp:127.0.0.1:40869, local endpoint 127.0.0.1:44434, remote endpoint 127.0.0.1:40869\n2026/12/03 01:14:11.473762 [Debug] [3618032238] proxy: CopyRawConn splice\n2026/12/03 01:14:12.475261 [Info] [3483264760] proxy/socks: TCP Connect request to tcp:127.0.0.1:39079\n2026/12/03 01:14:12.475303 [Info] [3483264760] app/dispatcher: default route for tcp:127.0.0.1:39079\n2026/12/03 01:14:12.475313 [Info] [3483264760] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:39079\n2026/12/03 01:14:12.475304 from tcp:127.0.0.1:60762 accepted tcp:127.0.0.1:39079\n2026/12/03 01:14:12.475322 [Debug] [3483264760] transport/internet: dialing to tcp:127.0.0.1:39079\n2026/12/03 01:14:12.475399 [Info] [3483264760] proxy/freedom: connection opened to tcp:127.0.0.1:39079, local endpoint 127.0.0.1:35434, remote endpoint 127.0.0.1:39079\n2026/12/03 01:14:12.475407 [Debug] [3483264760] proxy: CopyRawConn splice\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      },
+      {
+        "scenario": "http_uds_via_relay_client_first_eof",
+        "iteration": 5,
+        "endToEndHalfCloseSupported": false,
+        "status": "KNOWN_UPSTREAM_LIMITATION",
+        "cleanupVerified": true,
+        "protocol": "http",
+        "transport": "uds",
+        "configuredDownlinkOnlySeconds": "upstream-default-1",
+        "ordinaryPayloadRoundTrip": {
+          "requestBytes": 70144,
+          "responseBytes": 70149,
+          "requestHalfCloseObserved": false,
+          "responseFinObserved": true,
+          "protocol": "http",
+          "httpConnectStatus": 200,
+          "transport": "exclusive_tcp_relay_to_uds",
+          "destination": "owned loopback-only TCP fixture"
+        },
+        "reason": "EARLY_STREAM_EOF",
+        "observation": {
+          "endToEndPostFinResponse": false,
+          "protocol": "http",
+          "capturedBeforeClientCleanup": true,
+          "failureStage": "response_length",
+          "proxyNegotiationCompleted": true,
+          "requestUploadCompleted": true,
+          "targetReceivedBytes": 70144,
+          "expectedRequestBytes": 70144,
+          "targetReceivedPayloadMatches": true,
+          "targetSawEof": true,
+          "targetEofDelayMs": 1000.443,
+          "targetResponseWriteAttempted": true,
+          "targetResponseWriteCompleted": true,
+          "targetError": "OSError:[Errno 107] Transport endpoint is not connected"
+        },
+        "relayPeerChecks": [
+          {
+            "pid": 2484,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2484,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "ownedCorePid": 2484,
+        "diagnostics": {
+          "stdinClosed": true,
+          "exitCode": null,
+          "combinedOutputBytes": 2093,
+          "combinedOutputTruncated": false,
+          "combinedOutputTail": "Xray 26.11.9 (Xray, Penetrates Everything.) 676eaf6 (go1.27.3 linux/amd64)\nA unified platform for anti-censorship.\n2026/12/03 01:14:13.490134 [Info] infra/conf/serial: Reading config: &{Name:stdin: Format:json}\n2026/12/03 01:14:13.490765 [Debug] app/log: Logger started\n2026/12/03 01:14:13.490783 [Debug] app/proxyman/inbound: creating unix domain socket worker on <private-dir>/core.sock,0600\n2026/12/03 01:14:13.490996 [Info] transport/internet/tcp: listening unix on <private-dir>/core.sock,0600:0\n2026/12/03 01:14:13.491076 [Warning] core: Xray 26.11.9 started\n2026/12/03 01:14:13.501048 [Info] [529289977] proxy/http: request to Method [CONNECT] Host [127.0.0.1:33973] with URL [//127.0.0.1:33973]\n2026/12/03 01:14:13.501073 [Info] [529289977] app/dispatcher: default route for tcp:127.0.0.1:33973\n2026/12/03 01:14:13.501078 [Info] [529289977] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:33973\n2026/12/03 01:14:13.501082 [Debug] [529289977] transport/internet: dialing to tcp:127.0.0.1:33973\n2026/12/03 01:14:13.501127 from 0.0.0.0:0 accepted //127.0.0.1:33973\n2026/12/03 01:14:13.501229 [Info] [529289977] proxy/freedom: connection opened to tcp:127.0.0.1:33973, local endpoint 127.0.0.1:37430, remote endpoint 127.0.0.1:33973\n2026/12/03 01:14:13.501241 [Debug] [529289977] proxy: CopyRawConn (maybe) readv\n2026/12/03 01:14:14.503238 [Info] [113208163] proxy/http: request to Method [CONNECT] Host [127.0.0.1:38011] with URL [//127.0.0.1:38011]\n2026/12/03 01:14:14.503268 [Info] [113208163] app/dispatcher: default route for tcp:127.0.0.1:38011\n2026/12/03 01:14:14.503274 [Info] [113208163] transport/internet/tcp: dialing TCP to tcp:127.0.0.1:38011\n2026/12/03 01:14:14.503278 [Debug] [113208163] transport/internet: dialing to tcp:127.0.0.1:38011\n2026/12/03 01:14:14.503307 from 0.0.0.0:0 accepted //127.0.0.1:38011\n2026/12/03 01:14:14.503476 [Info] [113208163] proxy/freedom: connection opened to tcp:127.0.0.1:38011, local endpoint 127.0.0.1:57744, remote endpoint 127.0.0.1:38011\n2026/12/03 01:14:14.503484 [Debug] [113208163] proxy: CopyRawConn (maybe) readv\n"
+        },
+        "ownedCoreReaped": true,
+        "cleanupErrors": []
+      }
+    ],
+    "comparisons": [
+      {
+        "iteration": 1,
+        "sameOutcomeAcrossOfficialEntriesAndRelay": true,
+        "defaultDelayMs": 1000.587
+      },
+      {
+        "iteration": 2,
+        "sameOutcomeAcrossOfficialEntriesAndRelay": true,
+        "defaultDelayMs": 1000.507
+      },
+      {
+        "iteration": 3,
+        "sameOutcomeAcrossOfficialEntriesAndRelay": true,
+        "defaultDelayMs": 1000.567
+      },
+      {
+        "iteration": 4,
+        "sameOutcomeAcrossOfficialEntriesAndRelay": true,
+        "defaultDelayMs": 1000.456
+      },
+      {
+        "iteration": 5,
+        "sameOutcomeAcrossOfficialEntriesAndRelay": true,
+        "defaultDelayMs": 1000.652
+      }
+    ],
+    "interpretation": "Official freedom does not forward request EOF as target TCP CloseWrite; the timeout closes the connection instead. This is a measured baseline limitation, not support."
+  },
+  "relayHalfClose": {
+    "status": "PASS_RELAY_HALF_CLOSE",
+    "fixture": "independent owned UDS child, no official Xray in this subtest",
+    "fixtureSourceSha256": "7e4763c67a6d629243fe80573286e06982272fd1ab74fc060c96471d48adc510",
+    "expectedCases": 10,
+    "exactScenarioMatrix": true,
+    "cases": [
+      {
+        "iteration": 1,
+        "scenario": "relay_client_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 0,
+        "childObservation": {
+          "mode": "C",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 1,
+        "scenario": "relay_server_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 3200,
+        "childObservation": {
+          "mode": "S",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 2,
+        "scenario": "relay_client_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 0,
+        "childObservation": {
+          "mode": "C",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 2,
+        "scenario": "relay_server_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 3200,
+        "childObservation": {
+          "mode": "S",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 3,
+        "scenario": "relay_client_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 0,
+        "childObservation": {
+          "mode": "C",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 3,
+        "scenario": "relay_server_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 3200,
+        "childObservation": {
+          "mode": "S",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 4,
+        "scenario": "relay_client_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 0,
+        "childObservation": {
+          "mode": "C",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 4,
+        "scenario": "relay_server_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 3200,
+        "childObservation": {
+          "mode": "S",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 5,
+        "scenario": "relay_client_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 0,
+        "childObservation": {
+          "mode": "C",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      },
+      {
+        "iteration": 5,
+        "scenario": "relay_server_first_fin",
+        "passed": true,
+        "clientObservedResponseFin": true,
+        "requestBytes": 76800,
+        "requestSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+        "uploadAfterResponseFinDelayMs": 3200,
+        "childObservation": {
+          "mode": "S",
+          "requestFinObserved": true,
+          "receivedBytes": 76800,
+          "receivedSha256": "f8b0585eb91f58c007a5634362c9f90d8543822c113f702523bc7b73408a9392",
+          "responseFinSent": true
+        }
+      }
+    ],
+    "cleanups": [
+      {
+        "iteration": 1,
+        "errors": [],
+        "peerChecks": [
+          {
+            "pid": 2501,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2501,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "peerChecksMatchOwnedChild": true,
+        "relayErrors": [],
+        "ownedChildReaped": true,
+        "privateDirectoryRemoved": true
+      },
+      {
+        "iteration": 2,
+        "errors": [],
+        "peerChecks": [
+          {
+            "pid": 2507,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2507,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "peerChecksMatchOwnedChild": true,
+        "relayErrors": [],
+        "ownedChildReaped": true,
+        "privateDirectoryRemoved": true
+      },
+      {
+        "iteration": 3,
+        "errors": [],
+        "peerChecks": [
+          {
+            "pid": 2513,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2513,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "peerChecksMatchOwnedChild": true,
+        "relayErrors": [],
+        "ownedChildReaped": true,
+        "privateDirectoryRemoved": true
+      },
+      {
+        "iteration": 4,
+        "errors": [],
+        "peerChecks": [
+          {
+            "pid": 2519,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2519,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "peerChecksMatchOwnedChild": true,
+        "relayErrors": [],
+        "ownedChildReaped": true,
+        "privateDirectoryRemoved": true
+      },
+      {
+        "iteration": 5,
+        "errors": [],
+        "peerChecks": [
+          {
+            "pid": 2529,
+            "uid": 1001,
+            "gid": 1001
+          },
+          {
+            "pid": 2529,
+            "uid": 1001,
+            "gid": 1001
+          }
+        ],
+        "peerChecksMatchOwnedChild": true,
+        "relayErrors": [],
+        "ownedChildReaped": true,
+        "privateDirectoryRemoved": true
+      }
+    ],
+    "cleanupVerified": true
+  },
+  "fileDescriptors": {
+    "before": 4,
+    "after": 4,
+    "noGrowth": true,
+    "verification": "VERIFIED_NO_GROWTH"
+  },
+  "sourceFilesUnchangedDuringRun": true,
+  "transportChecks": {
+    "status": "PASS_HTTP_UDS_ROUTE_FEASIBILITY",
+    "expectedCases": 25,
+    "passedCases": 25,
+    "exactScenarioMatrix": true,
+    "cleanupVerified": true
+  },
+  "officialCoreEndToEndHalfClose": {
+    "status": "KNOWN_UPSTREAM_LIMITATION_CONFIRMED",
+    "supported": false,
+    "notCountedAsPassedTransportCase": true
+  },
+  "exactScenarioMatrix": true,
+  "cleanupVerified": true,
+  "passedCases": 25,
+  "finishedAtUtc": "2026-12-03T01:14:32.966871+00:00",
+  "limitations": [
+    "Python relay proves transport feasibility only, not a native production host",
+    "No parent/guardian death, PID-reuse adversary, crash-window, TLS/VLESS, public-node or packaged-product acceptance",
+    "Slow-reader backpressure and forced-small-buffer behavior are not tested",
+    "Wrong-peer PID/UID rejection is implemented but no wrong-peer injection negative case is exercised",
+    "This Python relay has no core-exit watcher: dead-core connections are rejected, but automatic TCP listener closure is not implemented or verified",
+    "Relay FIN semantics are proved only against a controlled owned UDS child; official-core end-to-end half-close remains unsupported by the measured baseline",
+    "Fresh private directories, child handles, sockets and threads belong exclusively to this probe",
+    "M2 must close the above transport and core-death gaps when integrating the native relay, guardian and gated child lifecycle"
+  ]
+}

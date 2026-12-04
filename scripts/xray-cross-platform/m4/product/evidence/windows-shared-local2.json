@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 1,
+  "runId": "f2b6c575-caae-42e7-a2bb-83c8b7af97fd",
+  "platformKey": "win32-x64",
+  "scope": "Actual unpacked product IPC/UI and owned real browser engines; installation not exercised",
+  "packaged": true,
+  "startedAt": "2026-12-03T04:55:43.355Z",
+  "result": "FAIL",
+  "checks": [
+    "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+    "instance 1: real Chromium uses its own exit ONE",
+    "instance 1: real Camoufox uses its own exit TWO"
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 97868,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 94,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 6
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 102748,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 89,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 4
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 92180,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 89,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 5
+    }
+  ],
+  "cleanupErrors": [],
+  "teardownPageErrors": [
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:05:55.189Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:05:55.190Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:05:59.288Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:05:59.291Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:06:00.353Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:06:00.390Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:06:00.391Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:06:00.395Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:06:00.552Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:06:00.554Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "boundaries": [
+    "Isolated user data, copied verified engine caches and local test proxies",
+    "Controlled geo responses; not public internet exit-IP or provider validation",
+    "Test CA only in Node test process and copied Firefox engine policy; Chromium certificate exception scoped to disposable CDP contexts",
+    "Actual engine launches and browser HTTP/HTTPS/WS/WSS requests; installation/uninstallation not performed",
+    "Proxy-side hostname forwarding and UDP suppression settings verified; no system-wide packet-capture or external VPN/TUN leak certification",
+    "Only receipt-verified task-owned engine files are copied; no profile/userData reuse and no shared writable junction"
+  ],
+  "candidate": {
+    "platformKey": "win32-x64",
+    "executableSha256": "4dcf858b57609de7321d54677c342dad85d3f7ee35eed6d44e750f7a229e0b6d",
+    "appAsarSha256": "de199948e56402506b88fa7b5f2df43a5bffe4fbdcd4584390b104c2f1cd888c",
+    "runtimeManifestSha256": "26cec4ee44db40522bf4a23002a2e59b0327ef39d82c88229eb2f7cfd965b442",
+    "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+    "hostSha256": "66a4cd1bdc5d2396a198d41740fe86f925b3ae38f96944ed4335439c5f35ffad",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "socks5",
+    "hostProtocolVersion": 1,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "scripts/test-network-app.mjs": "aa4138647760f54b099eba64cb0841c4e09df95d6a7beeb6d0820b4bb4dfb14c",
+    "scripts/fixtures/xray-app-peers.mjs": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "src/main/xray/VlessRuntimeService.ts": "a3182d2fe4d58731c98fd05b3c4a03a04afc62b856b2a9df25e5d97dc208801e",
+    "src/main/xray/XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "src/main/xray/config.ts": "5ebe28a09d9a28bb9a88649c4fe9b73018dbd4ced888257023ec1f27616ff673",
+    "resources/xray/host-posix/main.c": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df",
+    "resources/xray/XrayHost.cs": "7018aeaea6ebfe2806b734d95720195b08e776e5107f0fd6f5b18cb7966ab915",
+    "src/main/AppNetwork.ts": "5656beb0e77572732e39b9fd820d177f005355ee8c7afd3d83e1305d58198954",
+    "productHarnessSupport": "1a02951be2f5c66b811d40470c396264fc4d336e1fb46cd790c93cba2cebb153"
+  },
+  "engines": {
+    "sourceReceiptSha256": "8b5f96ec29e70d23da49c71ab65e9d3decd979b6db662482868c4454cc02c55c",
+    "verifiedEntries": 1183,
+    "verification": "owned-file-inventory-sha256",
+    "provenance": {
+      "verified": true,
+      "source": "explicit-prior-verified-engine-caches",
+      "boundary": "Prior verified extraction plus exact release receipt and current copy hashes; no user profile or settings imported",
+      "chromium": {
+        "version": "146.0.7680.177.5",
+        "archiveSha256": "b213795cb32c3169f766c74ce1d0275fc89d3df256de39c04da7fb4c23b7fdbe",
+        "checksumUrl": "https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v146.0.7680.177.5/SHA256SUMS",
+        "binarySha256": "03f53661a5c47e7b0a661bee2bce8a0d302b7a60834c328df417561fa0636d80"
+      },
+      "camoufox": {
+        "version": "152.0.4-beta.30",
+        "priorReceiptSha256": "63973ce5228d5c6be3d012bf7123f4e1d85c432cf3a3397851ddfda79d438078",
+        "binarySha256": "02c0a72610014670aec0d82f9b10b33cf99db89758e0863db0ae283775a08e72"
+      }
+    }
+  },
+  "applicationActors": [
+    {
+      "kind": "launch-wrapper",
+      "pid": 99656,
+      "start": "134407478661330194"
+    },
+    {
+      "kind": "product-main",
+      "pid": 80588,
+      "start": "134407478661599249"
+    }
+  ],
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false
+  },
+  "appVersion": "0.4.6",
+  "stage": "three-instances-six-browsers",
+  "error": "The input did not match the regular expression /EXIT_ONE/. Input:\n\n'{\"content\":[{\"type\":\"text\",\"text\":\"{\\\\n  \\\\\"result\\\\\": {\\\\n    \\\\\"page_scope\\\\\": {\\\\n      \\\\\"service_generation\\\\\": \\\\\"24d77a24-5f43-4bca-8a3d-2ebe865195f9\\\\\",\\\\n      \\\\\"profile_id\\\\\": \\\\\"cc37eab8-32c3-4707-8f61-853603fe9eb4\\\\\",\\\\n      \\\\\"launch_generation\\\\\": \\\\\"8ee08931-e606-4325-a33a-7f82a2dae66a\\\\\",\\\\n      \\\\\"tab_id\\\\\": \\\\\"DCF300D02ED48DBB774031A65DD325A7\\\\\"\\\\n    },\\\\n    \\\\\"snapshot_id\\\\\": \\\\\"8fc9515f-7418-4972-a491-42fce72cba26\\\\\",\\\\n    \\\\\"url\\\\\": \\\\\"http://website.invalid/shared\\\\\",\\\\n    \\\\\"title\\\\\": \\\\\"ONE\\\\\",\\\\n    \\\\\"frames\\\\\": [],\\\\n    \\\\\"elements\\\\\": [],\\\\n    \\\\\"text\\\\\": \\\\\"\\\\\",\\\\n    \\\\\"coverage\\\\\": {\\\\n      \\\\\"truncated\\\\\": false,\\\\n      \\\\\"next_cursor\\\\\": null,\\\\n      \\\\\"unsupported\\\\\": [],\\\\n      \\\\\"frames_failed\\\\\": [\\\\n        \\\\\"d3b73ca1-b11e-423b-bcf5-30e16734eba5\\\\\"\\\\n      ],\\\\n      \\\\\"returned_elements\\\\\": 0,\\\\n      \\\\\"total_elements\\\\\": 0,\\\\n      \\\\\"returned_characters\\\\\": 0,\\\\n      \\\\\"returned_bytes\\\\\": 0\\\\n    },\\\\n    \\\\\"report_ref\\\\\": {\\\\n      \\\\\"tool\\\\\": \\\\\"automation_get_report\\\\\",\\\\n      \\\\\"arguments\\\\\": {\\\\n        \\\\\"operation_id\\\\\": \\\\\"880fbc59-27c4-44fe-a482-8f90726f4e54\\\\\"\\\\n      }\\\\n    }\\\\n  }\\\\n}\"}]}'\n",
+  "launchDiagnostic": "[multizen] aligning fingerprint timezone Atlantic/Reykjavik → America/New_York (proxy geo)\n[chromium 102976] DevTools listening on ws://127.0.0.1:9222/devtools/browser/fe9059d6-eb5d-49b0-9894-231a5a856e85\n[chromium 102976] [102976:67632:1203/130453.321:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\r\n[102976:67632:1203/130453.321:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\n[chromium 102976] [102976:94704:1203/130459.847:ERROR:components\\device_event_log\\device_event_log_impl.cc:202] [13:04:59.847] USB: usb_service_win.cc:104 SetupDiGetDeviceProperty({{A45C254E-DF1C-4EFD-8020-67D146A850E0}, 6}) failed: 找不到元素。 (0x490)\n[multizen] aligning fingerprint timezone Europe/Helsinki → America/New_York (proxy geo)\n[chromium 32748] DevTools listening on ws://127.0.0.1:9223/devtools/browser/ea4bb3af-6154-47c2-ae71-0a6ce8456372\n[chromium 32748] [32748:86732:1203/130542.583:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\n[chromium 32748] [32748:96612:1203/130542.649:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\n[chromium 32748] [32748:85176:1203/130548.797:ERROR:components\\device_event_log\\device_event_log_impl.cc:202] [13:05:48.797] USB: usb_service_win.cc:104 SetupDiGetDeviceProperty({{A45C254E-DF1C-4EFD-8020-67D146A850E0}, 6}) failed: 找不到元素。 (0x490)\n",
+  "applicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 131,
+    "roles": [
+      {
+        "kind": "launch-wrapper",
+        "pid": 99656,
+        "start": "134407478661330194",
+        "observation": {
+          "pid": 99656,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "product-main",
+        "pid": 80588,
+        "start": "134407478661599249",
+        "observation": {
+          "pid": 80588,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "productCleanup": {
+    "confirmed": true,
+    "elapsedMs": 138,
+    "roles": [
+      {
+        "pid": 81792,
+        "start": "134407478844711650",
+        "port": 58352,
+        "generation": "922b4dca-f450-4bee-a433-590854deb473",
+        "observation": {
+          "pid": 81792,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 100184,
+        "start": "134407478858661429",
+        "port": 53689,
+        "generation": "d68fc6bb-7c7d-4473-ab4e-448ead90f358",
+        "observation": {
+          "pid": 100184,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 92416,
+        "start": "134407478873222117",
+        "port": 50086,
+        "generation": "79612a08-e76c-477d-97d1-36b5f2831190",
+        "observation": {
+          "pid": 92416,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ]
+  },
+  "pageErrors": [],
+  "finishedAt": "2026-12-03T05:06:03.183Z"
+}

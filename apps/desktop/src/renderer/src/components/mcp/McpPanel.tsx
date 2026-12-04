@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { useMemo, useState, type JSX } from "react";
-import { Check, Copy, Plug, Sparkles, Terminal } from "lucide-react";
+import { Check, Copy, Plug, Sparkles } from "lucide-react";
 import type { ActivityEvent, ProfileSummary } from "../../types";
-import { Pill, Flag, ccFromTimezone } from "../atoms";
+import { Pill, Flag, ccFromTimezone, HelpTip } from "../atoms";
 import { formatTime } from "../../lib/relativeTime";
 
 interface Props {
@@ -27,12 +27,9 @@ export function McpPanel({ events, profiles, mcpUrl, mcpToken }: Props): JSX.Ele
   return (
     <div className="flex-1 overflow-auto" style={{ padding: "24px 32px" }}>
       <div className="max-w-[960px] mx-auto">
-        <div className="flex items-baseline gap-3 mb-1.5">
+        <div className="flex items-baseline gap-3 mb-5">
           <div className="text-lg font-bold tracking-tight text-slate-100">MCP</div>
           <div className="mono text-[11px] text-slate-600">·  {t("activity.calls", { count: events.length })}</div>
-        </div>
-        <div className="text-[13px] text-slate-500 mb-5 leading-relaxed max-w-[68ch]">
-          {t("description")}
         </div>
 
         <ConnectCard baseUrl={mcpUrl} token={mcpToken} />
@@ -54,9 +51,6 @@ export function McpPanel({ events, profiles, mcpUrl, mcpToken }: Props): JSX.Ele
             }}
           >
             <div className="text-[13px] font-semibold text-slate-100">{t("noCalls")}</div>
-            <div className="text-[12px] text-slate-500 mt-1.5 leading-relaxed max-w-[46ch] mx-auto">
-              {t("noCallsDescription")}
-            </div>
           </div>
         ) : (
           <div className="mz-card overflow-hidden">
@@ -173,7 +167,7 @@ function ConnectCard({
         >
           <Plug size={15} strokeWidth={1.75} />
         </div>
-        <div className="text-[13px] font-semibold text-slate-100">{t("connect")}</div>
+        <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-100">{t("connect")}<HelpTip label={t("connect")}><ol className="list-decimal pl-4 space-y-1"><li>{t("step.copy")}</li><li>{t("step.reload")}</li><li>{t("step.launch")}</li></ol></HelpTip></div>
         <div className="ml-auto flex items-center gap-2">
           {!off && <CopyPromptButton prompt={llmPrompt} />}
           {off ? (
@@ -192,61 +186,36 @@ function ConnectCard({
         <>
           {/* Endpoint — Streamable HTTP is the current transport */}
           <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-            {t("endpoint")}
+            {t("endpoint")} <HelpTip label={t("endpoint")}>{t("legacyEndpoint")} <code>{sseUrl}</code></HelpTip>
           </div>
-          <CopyRow value={httpUrl} mono />
-          <div className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-            {t("legacyEndpoint")}{" "}
-            <code className="mono text-slate-400">{sseUrl}</code>
-          </div>
+          <CopyRow value={httpUrl} label={t("copyAddress")} mono />
 
           {/* Auth token — every request needs it; each config below embeds it. */}
           <div className="mt-3 text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-            {t("token")}
+            {t("token")} <HelpTip label={t("token")}>{t("tokenHint")}</HelpTip>
           </div>
-          <CopyRow value={bearer} mono />
-          <div className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
-            {t("tokenHint")}
-          </div>
+          <CopyRow value={bearer} label={t("copyToken")} mono />
 
-          {/* Steps */}
-          <ol className="mt-4 space-y-2">
-            <Step n={1}>{t("step.copy")}</Step>
-            <Step n={2}>{t("step.reload")}</Step>
-            <Step n={3}>{t("step.launch")}</Step>
-          </ol>
 
           {/* Config snippets — three shapes by client type */}
           <div className="mt-4 space-y-3">
             <div>
               <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-                Codex CLI — ~/.codex/config.toml
+                Codex CLI — ~/.codex/config.toml <HelpTip label="Codex CLI">{t("codexHint")}</HelpTip>
               </div>
-              <CopyRow value={codexConfig} mono block />
-              <div className="flex items-start gap-1.5 mt-2 text-[11px] text-slate-500 leading-relaxed">
-                <Terminal size={12} className="mt-[2px] flex-shrink-0 text-slate-600" />
-                <span>
-                  {t("codexHint")}
-                </span>
-              </div>
+              <CopyRow value={codexConfig} label={t("copyConfig")} mono block />
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
                 {t("jsonClients")}
               </div>
-              <CopyRow value={jsonConfig} mono block />
+              <CopyRow value={jsonConfig} label={t("copyConfig")} mono block />
             </div>
             <div>
               <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1.5">
-                {t("stdioClients")}
+                {t("stdioClients")} <HelpTip label={t("stdioClients")}>{t("stdioHint")}</HelpTip>
               </div>
-              <CopyRow value={stdioConfig} mono block />
-              <div className="flex items-start gap-1.5 mt-2 text-[11px] text-slate-500 leading-relaxed">
-                <Terminal size={12} className="mt-[2px] flex-shrink-0 text-slate-600" />
-                <span>
-                  {t("stdioHint")}
-                </span>
-              </div>
+              <CopyRow value={stdioConfig} label={t("copyConfig")} mono block />
             </div>
           </div>
         </>
@@ -255,34 +224,14 @@ function ConnectCard({
   );
 }
 
-function Step({ n, children }: { n: number; children: React.ReactNode }): JSX.Element {
-  return (
-    <li className="flex items-start gap-2.5 text-[12px] text-slate-300 leading-relaxed">
-      <span
-        className="flex-shrink-0 flex items-center justify-center mono text-[10px] font-semibold"
-        style={{
-          width: 18,
-          height: 18,
-          borderRadius: 6,
-          marginTop: 1,
-          background: "rgba(255,255,255,0.05)",
-          boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)",
-          color: "#94a3b8",
-        }}
-      >
-        {n}
-      </span>
-      <span>{children}</span>
-    </li>
-  );
-}
-
 function CopyRow({
   value,
+  label,
   mono,
   block,
 }: {
   value: string;
+  label: string;
   mono?: boolean;
   block?: boolean;
 }): JSX.Element {
@@ -327,11 +276,13 @@ function CopyRow({
       <button
         type="button"
         onClick={copy}
-        title={t("copy")}
+        aria-label={label}
         className="flex-shrink-0 flex items-center justify-center transition-colors"
         style={{
-          width: 28,
+          padding: "0 8px",
           height: 28,
+          gap: 5,
+          fontSize: 11,
           borderRadius: 8,
           background: copied ? "rgba(16,185,129,0.14)" : "rgba(255,255,255,0.04)",
           boxShadow: copied
@@ -341,6 +292,7 @@ function CopyRow({
         }}
       >
         {copied ? <Check size={13} /> : <Copy size={13} />}
+        {copied ? t("copied") : label}
       </button>
     </div>
   );
@@ -369,7 +321,7 @@ function CopyPromptButton({ prompt }: { prompt: string }): JSX.Element {
     <button
       type="button"
       onClick={copy}
-      title={t("copyPromptHint")}
+      aria-label={t("copyPrompt")}
       className="flex items-center gap-1.5 transition-colors"
       style={{
         height: 26,

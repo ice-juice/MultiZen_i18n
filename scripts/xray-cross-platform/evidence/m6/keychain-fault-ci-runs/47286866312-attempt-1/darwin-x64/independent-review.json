@@ -1,0 +1,246 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_INDEPENDENT_KF01_TARGET_FAILURE_REVIEW",
+  "status": "FAIL_ORIGINAL_EXECUTION_WITH_LATER_RECOVERY_VERIFIED",
+  "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+  "platformKey": "darwin-x64",
+  "arch": "x64",
+  "runId": "47286866312",
+  "runAttempt": "1",
+  "caseId": "KF01-owner-after-seal",
+  "executionId": "5397c846-fde1-45d5-8ac2-c73c895a8a8b",
+  "artifact": {
+    "id": 15819253909,
+    "path": "artifact.zip",
+    "bytes": 1001467,
+    "sha256": "f93dde48d9d7030472c58c99b475b128d2f3461c1e3f9337a8e5f2ad04cf4372"
+  },
+  "originalExecution": {
+    "status": "FAIL_RECOVERY_UNKNOWN",
+    "checkpointConfirmed": true,
+    "faultObserved": true,
+    "restoreVerified": false,
+    "recoveryError": "FAULT_FILE_CHANGED_WHILE_READ\n+ actual - expected\n\n+ 12888576416\n- 12888576415\n            ^\n",
+    "reductionError": "FAULT_FILE_CHANGED_WHILE_READ\n+ actual - expected\n\n+ 12888576423\n- 12888576422\n            ^\n",
+    "originalsGraphPresent": false,
+    "recoveryResultPresent": false,
+    "independentReductionPresent": false,
+    "caseReportSha256": "a412f8b9b6a4ab2337461c31c60f60973743b409e285f1b991957f8d0fc341b0",
+    "originalBytesPreserved": true
+  },
+  "decoderContract": {
+    "module": "keychain-business-artifact.mjs",
+    "accepted": false,
+    "expectedRejection": {
+      "code": "K3_ORIGINAL_FAULT_REPORT_NOT_PASS",
+      "message": "K3_ORIGINAL_FAULT_REPORT_NOT_PASS\n+ actual - expected\n\n+ 'FAIL_RECOVERY_UNKNOWN'\n- 'PASS_RECOVERY_VERIFIED'\n"
+    }
+  },
+  "laterCollection": {
+    "status": "PASS_RECOVERY_VERIFIED",
+    "recomputedFromOriginals": true,
+    "matchesOriginalReduction": true,
+    "result": {
+      "caseId": "KF01-owner-after-seal",
+      "status": "PASS_RECOVERY_VERIFIED",
+      "restoreVerified": true,
+      "businessAcceptanceGranted": false,
+      "publicationAuthorized": false,
+      "writeIntentApiWindowsCovered": false,
+      "negativeUnknownCountsAsRestoration": false,
+      "kind": "M6_INDEPENDENT_FAULT_REDUCTION",
+      "schemaVersion": 1,
+      "context": {
+        "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+        "platformKey": "darwin-x64",
+        "runId": "47286866312",
+        "runAttempt": "1",
+        "arch": "x64"
+      },
+      "executionId": "5397c846-fde1-45d5-8ac2-c73c895a8a8b",
+      "reportStatusTrusted": false,
+      "originalsSha256": "3d319d23b9a13d6d4528352e84c48be68508eae8e5e8e07b2ab1ae145f5dcde3"
+    },
+    "collectionSha256": "9b16c73d093f9d1f5628499307c1ace65dc30fa45ee8516f55bd946486e76c3c",
+    "reductionSha256": "352c6b5398694dd8d5879c7ff7276e32e1f44527f3c74cce9410ed49bf64f551"
+  },
+  "sourceBinding": {
+    "report": "source-binding-review.json",
+    "sourceFiles": 411,
+    "localProductionModules": 39
+  },
+  "prerequisites": {
+    "report": "prerequisite-originals-review.json",
+    "runId": "47282665988",
+    "runAttempt": "1",
+    "targets": {
+      "darwin-arm64": {
+        "artifactId": 15816439234,
+        "sha256": "5bf318b8c7aecabc823213b12bc290e9a1ba0be8604115c6023afee0f2d4224e",
+        "proofSha256": "d261f6790e405c2cc2a85f2c59758eeb3bb59be91332da3c179d7bb59f793282",
+        "originalEntries": 19,
+        "matchesPreviouslyRetainedOriginal": true
+      },
+      "darwin-x64": {
+        "artifactId": 15818036572,
+        "sha256": "b79067350027523ad28ba9be3ad8902a65acf748dfca41487af5738a9fddc45f",
+        "proofSha256": "6245a65cafb97a78c9c42c822d5d9362efe9b25f0c903e992971b175578b71a3",
+        "originalEntries": 19,
+        "matchesPreviouslyRetainedOriginal": true
+      }
+    },
+    "storedApiMetadataRecomputed": true,
+    "newAuthenticationPerformed": false
+  },
+  "currentJobNormalK2a": {
+    "status": "PASS_PREPROVISIONED_NATIVE_KEYCHAIN_GATE",
+    "probeRoles": [
+      "A",
+      "B",
+      "D",
+      "A"
+    ],
+    "nativeGate": "PASS_NATIVE_FIXTURE_GATE",
+    "recovery": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY"
+  },
+  "originalFixture": {
+    "status": "RUNNING",
+    "nativeGateStatus": "NOT_EXECUTED",
+    "originalBytesPreserved": true,
+    "rawSha256": "e07b4bcdbc7ca6642149856ab693071d6ba51acda66b448a7015aad2bc0e4354"
+  },
+  "signal": {
+    "role": "owner",
+    "pid": 98689,
+    "start": "1796370058843018",
+    "uid": 501,
+    "signal": "SIGKILL",
+    "sent": true,
+    "imageSha256": "d7c315b36e6a00aa5d28dc4b71afccd45a35ad929c62d061cb9c87bf52dc89cc",
+    "beforeObservationCount": 2,
+    "observationDurationsMs": [
+      12.795431999998982,
+      13.754417999996804
+    ],
+    "finalObservationToSignalMs": 11.333159999994677,
+    "after": {
+      "pid": 98689,
+      "status": "absent"
+    }
+  },
+  "identityChain": {
+    "stages": 3,
+    "initialIdentity": {
+      "apiPath": "/Users/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/compatibility/posix/.runtime/keychain-fault/darwin-x64/KF01-owner-after-seal/5397c846-fde1-45d5-8ac2-c73c895a8a8b/private.keychain-db",
+      "dev": "16777220",
+      "ino": "12888576273",
+      "mode": 420,
+      "nlink": 1,
+      "path": "/Users/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/compatibility/posix/.runtime/keychain-fault/darwin-x64/KF01-owner-after-seal/5397c846-fde1-45d5-8ac2-c73c895a8a8b/private.keychain-db",
+      "uid": 501
+    },
+    "finalIdentity": {
+      "apiPath": "/Users/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/compatibility/posix/.runtime/keychain-fault/darwin-x64/KF01-owner-after-seal/5397c846-fde1-45d5-8ac2-c73c895a8a8b/private.keychain-db",
+      "dev": "16777220",
+      "ino": "12888576291",
+      "mode": 384,
+      "nlink": 1,
+      "path": "/Users/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/compatibility/posix/.runtime/keychain-fault/darwin-x64/KF01-owner-after-seal/5397c846-fde1-45d5-8ac2-c73c895a8a8b/private.keychain-db",
+      "uid": 501
+    },
+    "latestRecordSha256": "03c3c4abbace9833865231731144dfaaadbaa001bf79fb0ab589a0834aa1a61c",
+    "persistentReferenceSha256": "8056bbb8119833756915ecdcf6ecf2d5b6dcba28ef0b2c4c1337c62dbc166cd7",
+    "transitions": [
+      {
+        "step": 1,
+        "operation": "create-item",
+        "intentSha256": "972a924e5b89b4d3d1f2679bd5fde844ede2c24e0627f1d5f59e28fe162e785d",
+        "completionSha256": "f208012a40761af4a5f1d68b6b6b40237d3264fd41b0498fa3a038058ddacb12",
+        "device": "16777220",
+        "inode": "12888576276"
+      },
+      {
+        "step": 2,
+        "operation": "set-settings",
+        "intentSha256": "0c4f1a70a90ba2adb8b35a30fd0d88d10dbbae776c227011726becdf57fabc24",
+        "completionSha256": "4fa7ff780bd6d6f5f1f36d92377dfddb91b861fa93d0197c9817f901a98b1552",
+        "device": "16777220",
+        "inode": "12888576279"
+      },
+      {
+        "step": 3,
+        "operation": "partition",
+        "intentSha256": "31463039845c9576d9c2d5c43f8e25f59ab18c142c77141812371888a8327254",
+        "completionSha256": "03c3c4abbace9833865231731144dfaaadbaa001bf79fb0ab589a0834aa1a61c",
+        "device": "16777220",
+        "inode": "12888576291"
+      }
+    ]
+  },
+  "laterRecovery": {
+    "status": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+    "fixtureStatusModified": false,
+    "owner": {
+      "pid": 98689,
+      "status": "absent"
+    },
+    "guardian": {
+      "pid": 98693,
+      "status": "absent"
+    },
+    "registeredActorCount": 20,
+    "allRegisteredActorsAbsent": true,
+    "ownedGroupCount": 20,
+    "remainingOwnedActors": 0,
+    "originalConfigurationVerified": true,
+    "privateKeychainAbsenceVerified": true,
+    "guardianStatus": "OWNER_EXITED_RECOVERY_ONLY"
+  },
+  "failureLocalization": {
+    "proven": "privateBytes post-read identity comparison rejected a changed file before the original execution recorded originalFixtureStatus; first collection also failed before returning its originals graph",
+    "possibleReadSites": [
+      "waitStopped: repeated journal.json read",
+      "following config.output fixture read before originalFixtureStatus assignment"
+    ],
+    "exactPathOrStatFieldProven": false,
+    "reason": "The original AssertionError records neither the path nor the compared stat field; inode-sized numbers alone cannot establish either",
+    "laterZipOriginalsTimestampsAreCopyTimes": true
+  },
+  "timeline": {
+    "source": "Parent authenticated Actions UI observation",
+    "normalK2a": {
+      "outcome": "success",
+      "duration": "1m59s"
+    },
+    "normalRecovery": {
+      "outcome": "success",
+      "duration": "19s"
+    },
+    "faultRun": {
+      "outcome": "failure",
+      "duration": "1m41s"
+    },
+    "faultRecovery": {
+      "outcome": "success",
+      "duration": "1m46s"
+    },
+    "faultCollection": {
+      "outcome": "success",
+      "duration": "2s"
+    },
+    "finalGate": {
+      "outcome": "failure",
+      "reason": "Original fault run outcome was failure"
+    }
+  },
+  "qualification": {
+    "targetCaseOriginalExecutionPassed": false,
+    "laterRecoveryVerified": true,
+    "entireFaultRunEligibleForK3": false,
+    "businessAcceptanceGranted": false,
+    "publicationAuthorized": false,
+    "writeIntentApiWindowsCovered": false
+  },
+  "nativeActionsPerformedByReviewer": false,
+  "networkRequestsPerformedByReviewer": false
+}

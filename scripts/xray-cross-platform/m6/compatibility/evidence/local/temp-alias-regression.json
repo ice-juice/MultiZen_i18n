@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "kind": "LOCAL_WINDOWS_TEMP_ALIAS_PURE_TEST_REGRESSION",
+  "status": "PASS_LOCAL_ALIAS_REGRESSION",
+  "hostedCI": false,
+  "compatibilityResult": "NOT_EXECUTED",
+  "nativeFailure": {
+    "runId": "47098604013",
+    "runAttempt": "1",
+    "verificationSourceCommit": "7cd086656bd52f7a2aaf71d088c8b4a96c0d960f36ab154c34d8d2d72a5afcef",
+    "baselineSourceCommit": "6ff86bcc19811531477c9e3edd3fbfb38cb40ca69e7bfe8b93ae56d6250a06ee",
+    "pureTestsLogSha256": "f7e1e81aab650dfee3a8149a8ed00458e7cec10d4f5e8d041558eb845ef3e1ad",
+    "pureTests": {"total": 17, "passed": 12, "failed": 5},
+    "cause": "os.tmpdir uses RUNNER~1; newly created test fixture kept that 8.3 spelling and failed the deliberately strict canonical path check",
+    "baselineBuildExecuted": false
+  },
+  "localRegression": {
+    "node": "v22.23.5",
+    "realWindowsAlias": true,
+    "originalOwnedDirectoryName": "m6-ci-short-name-z7EKsj",
+    "aliasName": "M6-CI-~1",
+    "method": "Obtain the real NTFS 8.3 alias of a newly created private directory through FileSystemObject.ShortPath, prove unchanged production noLinks rejects it, then run all three pure-test suites with child TEMP and TMP set to that alias",
+    "strictProductionGuardStillRejectsAlias": true,
+    "tests": {"total": 17, "passed": 17, "failed": 0, "skipped": 0},
+    "testSourceSha256": "0d1d53e48e09d1ef6bfe64d15213766d9cd9acdb9a914063ce094522244c90ec",
+    "productionGuardSha256": "743fa655af1c024c517792f4f040e2717c641b5d8d7456ad8c591a5d4cd088dd",
+    "ownedFixtureRemoved": true
+  },
+  "remaining": "Hosted CI rerun and genuine baseline A build; this local pure regression cannot establish baseline preparation or application compatibility PASS"
+}

@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 1,
+  "runId": "08ac7847-be89-4264-ba10-5f6693c3fbdf",
+  "platformKey": "win32-x64",
+  "scope": "Actual unpacked product IPC/UI and owned real browser engines; installation not exercised",
+  "packaged": true,
+  "startedAt": "2026-12-03T05:27:09.417Z",
+  "result": "FAIL",
+  "checks": [
+    "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+    "real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback",
+    "real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding",
+    "two real environments share one enabled Xray port; active use blocks stop; closing one retains the instance",
+    "real CloakBrowser renders a page served only through VLESS A -> authenticated SOCKS5 B",
+    "application proxy change preserves the live browser route and separates running/saved geo results"
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 85968,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 726,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 5
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 79836,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 68,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 5
+    }
+  ],
+  "browserProcesses": [
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "ddeb4799-bc05-4b8b-ab10-d8c8dc964f05",
+      "pid": 89696,
+      "start": "134407508613766182",
+      "controlPort": 9222
+    },
+    {
+      "kind": "browser-main",
+      "engine": "cloakbrowser",
+      "profileId": "03866e62-d247-4d5e-8800-632a566b62db",
+      "pid": 27556,
+      "start": "134407508741580449",
+      "controlPort": 9223
+    }
+  ],
+  "domReadiness": [],
+  "cleanupErrors": [],
+  "teardownPageErrors": [
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:55:19.379Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:55:23.485Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:55:23.904Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:55:23.957Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:55:23.960Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:55:24.109Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T05:55:24.113Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "boundaries": [
+    "Isolated user data, copied verified engine caches and local test proxies",
+    "Controlled geo responses; not public internet exit-IP or provider validation",
+    "Test CA only in Node test process and copied Firefox engine policy; Chromium certificate exception scoped to disposable CDP contexts",
+    "Actual engine launches and browser HTTP/HTTPS/WS/WSS requests; installation/uninstallation not performed",
+    "Proxy-side hostname forwarding and UDP suppression settings verified; no system-wide packet-capture or external VPN/TUN leak certification",
+    "Only receipt-verified task-owned engine files are copied; no profile/userData reuse and no shared writable junction"
+  ],
+  "candidate": {
+    "platformKey": "win32-x64",
+    "executableSha256": "4dcf858b57609de7321d54677c342dad85d3f7ee35eed6d44e750f7a229e0b6d",
+    "appAsarSha256": "de199948e56402506b88fa7b5f2df43a5bffe4fbdcd4584390b104c2f1cd888c",
+    "runtimeManifestSha256": "c86b10cb634b2ec2487c1c3a917ed86fb77ae475200d61436af5fb268775a588",
+    "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+    "hostSha256": "f746dc252d6195619947b203a5b9ceb97b10360eff7095fa7e73395af7ac89af",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "socks5",
+    "hostProtocolVersion": 1,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "scripts/test-network-app.mjs": "db1ed972abbb7953363e82dfae170dbb7fab32bec1bbbc8730abed828b7f5503",
+    "scripts/fixtures/xray-app-peers.mjs": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "src/main/xray/VlessRuntimeService.ts": "a3182d2fe4d58731c98fd05b3c4a03a04afc62b856b2a9df25e5d97dc208801e",
+    "src/main/xray/XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "src/main/xray/config.ts": "5ebe28a09d9a28bb9a88649c4fe9b73018dbd4ced888257023ec1f27616ff673",
+    "resources/xray/host-posix/main.c": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df",
+    "resources/xray/XrayHost.cs": "7018aeaea6ebfe2806b734d95720195b08e776e5107f0fd6f5b18cb7966ab915",
+    "src/main/AppNetwork.ts": "5656beb0e77572732e39b9fd820d177f005355ee8c7afd3d83e1305d58198954",
+    "productHarnessSupport": "884d53be72b3032892875c87ad3218e28546a2bba1f0d24c2a0ff385a02ff4c6"
+  },
+  "engines": {
+    "sourceReceiptSha256": "8b5f96ec29e70d23da49c71ab65e9d3decd979b6db662482868c4454cc02c55c",
+    "verifiedEntries": 1183,
+    "verification": "owned-file-inventory-sha256",
+    "provenance": {
+      "verified": true,
+      "source": "explicit-prior-verified-engine-caches",
+      "boundary": "Prior verified extraction plus exact release receipt and current copy hashes; no user profile or settings imported",
+      "chromium": {
+        "version": "146.0.7680.177.5",
+        "archiveSha256": "b213795cb32c3169f766c74ce1d0275fc89d3df256de39c04da7fb4c23b7fdbe",
+        "checksumUrl": "https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v146.0.7680.177.5/SHA256SUMS",
+        "binarySha256": "03f53661a5c47e7b0a661bee2bce8a0d302b7a60834c328df417561fa0636d80"
+      },
+      "camoufox": {
+        "version": "152.0.4-beta.30",
+        "priorReceiptSha256": "63973ce5228d5c6be3d012bf7123f4e1d85c432cf3a3397851ddfda79d438078",
+        "binarySha256": "02c0a72610014670aec0d82f9b10b33cf99db89758e0863db0ae283775a08e72"
+      }
+    }
+  },
+  "applicationActors": [
+    {
+      "kind": "launch-wrapper",
+      "pid": 12860,
+      "start": "134407508394587980"
+    },
+    {
+      "kind": "product-main",
+      "pid": 102028,
+      "start": "134407508395381885"
+    }
+  ],
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false
+  },
+  "appVersion": "0.4.6",
+  "stage": "firefox",
+  "error": "The expression evaluated to a falsy value:\n\n  assert.ok(Number.isInteger(launched.pid) && launched.pid > 1)\n",
+  "launchDiagnostic": "[multizen] aligning fingerprint timezone Europe/Brussels → America/New_York (proxy geo)\n[chromium 89696] DevTools listening on ws://127.0.0.1:9222/devtools/browser/8c7ff8cf-f305-4791-99e8-fd1674b018d8\n[chromium 89696] [89696:98132:1203/135423.655:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\r\n[89696:98132:1203/135423.683:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\n[chromium 89696] [89696:79912:1203/135428.597:ERROR:components\\device_event_log\\device_event_log_impl.cc:202] [13:54:28.597] USB: usb_service_win.cc:104 SetupDiGetDeviceProperty({{A45C254E-DF1C-4EFD-8020-67D146A850E0}, 6}) failed: 找不到元素。 (0x490)\n[multizen] aligning fingerprint timezone Europe/Bratislava → America/New_York (proxy geo)\n[chromium 27556] DevTools listening on ws://127.0.0.1:9223/devtools/browser/0b07193b-3a2e-4f21-8b08-a542a0cd5066\n[chromium 27556] [27556:88524:1203/135437.227:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\r\n[27556:102528:1203/135437.227:ERROR:net\\disk_cache\\simple\\simple_index_file.cc:311] Could not create a directory to hold the index file\n[chromium 27556] [27556:102928:1203/135441.073:ERROR:components\\device_event_log\\device_event_log_impl.cc:202] [13:54:41.072] USB: usb_service_win.cc:104 SetupDiGetDeviceProperty({{A45C254E-DF1C-4EFD-8020-67D146A850E0}, 6}) failed: 找不到元素。 (0x490)\n[multizen] close() profile=03866e62-d247-4d5e-8800-632a566b62db pid=27556\n[multizen] shutdown pid=27556: Browser.close didn't exit in 4s → SIGTERM\n[multizen] close() done profile=03866e62-d247-4d5e-8800-632a566b62db pid=27556 alive=false\n[multizen] Chromium pid 27556 exited code=1 signal=-\n",
+  "applicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 134,
+    "roles": [
+      {
+        "kind": "launch-wrapper",
+        "pid": 12860,
+        "start": "134407508394587980",
+        "observation": {
+          "pid": 12860,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "product-main",
+        "pid": 102028,
+        "start": "134407508395381885",
+        "observation": {
+          "pid": 102028,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "productCleanup": {
+    "confirmed": true,
+    "elapsedMs": 123,
+    "roles": [
+      {
+        "pid": 94436,
+        "start": "134407508570771011",
+        "port": 65171,
+        "generation": "b682aaae-9d7f-4014-a75e-99ca513a28e8",
+        "observation": {
+          "pid": 94436,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 93480,
+        "start": "134407508584917253",
+        "port": 53461,
+        "generation": "0975dd89-9f5f-4e88-96ab-dc22dfc15a7d",
+        "observation": {
+          "pid": 93480,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ]
+  },
+  "browserCleanup": {
+    "confirmed": true,
+    "elapsedMs": 126,
+    "roles": [
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "ddeb4799-bc05-4b8b-ab10-d8c8dc964f05",
+        "pid": 89696,
+        "start": "134407508613766182",
+        "controlPort": 9222,
+        "port": 9222,
+        "observation": {
+          "pid": 89696,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "03866e62-d247-4d5e-8800-632a566b62db",
+        "pid": 27556,
+        "start": "134407508741580449",
+        "controlPort": 9223,
+        "port": 9223,
+        "observation": {
+          "pid": 27556,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ],
+    "scope": "Browser main identities and published control ports; descendants rely on production driver lifecycle",
+    "descendantsIndividuallyInspected": false
+  },
+  "pageErrors": [],
+  "finishedAt": "2026-12-03T05:55:27.047Z"
+}

@@ -1,0 +1,13 @@
+diff --git a/apps/desktop/src/main/xray/XrayReleasePolicy.ts b/apps/desktop/src/main/xray/XrayReleasePolicy.ts
+index f20f7e1..4f43c1a 100644
+--- a/apps/desktop/src/main/xray/XrayReleasePolicy.ts
++++ b/apps/desktop/src/main/xray/XrayReleasePolicy.ts
+@@ -2,7 +2,7 @@ import type { XrayCapabilities } from "@multizen/types";
+ import { xrayPlatformCapabilities, type XrayPlatformKey } from "./XrayPlatform";
+ 
+ /** Release-controlled exclusions; renderer input and environment variables cannot override them. */
+-export const XRAY_DISABLED_PLATFORMS: readonly XrayPlatformKey[] = Object.freeze([]);
++export const XRAY_DISABLED_PLATFORMS: readonly XrayPlatformKey[] = Object.freeze(["darwin-x64"]);
+ 
+ export function getXrayCapabilities(): XrayCapabilities {
+   return xrayPlatformCapabilities(undefined, XRAY_DISABLED_PLATFORMS);

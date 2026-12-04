@@ -1,0 +1,107 @@
+TAP version 13
+# Subtest: small native-format resources: baseline valid, every planned corruption maps to its production verifier code
+    # Subtest: manifest-missing
+    ok 1 - manifest-missing
+      ---
+      duration_ms: 34.432026
+      type: 'test'
+      ...
+    # Subtest: platform-mismatch
+    ok 2 - platform-mismatch
+      ---
+      duration_ms: 33.065041
+      type: 'test'
+      ...
+    # Subtest: manifest-hash-mismatch
+    ok 3 - manifest-hash-mismatch
+      ---
+      duration_ms: 33.898125
+      type: 'test'
+      ...
+    # Subtest: core-truncated
+    ok 4 - core-truncated
+      ---
+      duration_ms: 29.705955
+      type: 'test'
+      ...
+    # Subtest: host-not-executable
+    ok 5 - host-not-executable
+      ---
+      duration_ms: 25.090285
+      type: 'test'
+      ...
+    # Subtest: resource-symlink-escape
+    ok 6 - resource-symlink-escape
+      ---
+      duration_ms: 22.796113
+      type: 'test'
+      ...
+    1..6
+ok 1 - small native-format resources: baseline valid, every planned corruption maps to its production verifier code
+  ---
+  duration_ms: 181.64327
+  type: 'test'
+  ...
+# Subtest: mutations affect only their small owned copy, not the independent baseline
+ok 2 - mutations affect only their small owned copy, not the independent baseline
+  ---
+  duration_ms: 18.578079
+  type: 'test'
+  ...
+# Subtest: mutation guard rejects traversal and symlinked parents before changing external bytes
+ok 3 - mutation guard rejects traversal and symlinked parents before changing external bytes
+  ---
+  duration_ms: 4.87032
+  type: 'test'
+  ...
+# Subtest: runtime oracle rejects false positives: successful enable, wrong error, retained PID/port or an independent OS role
+ok 4 - runtime oracle rejects false positives: successful enable, wrong error, retained PID/port or an independent OS role
+  ---
+  duration_ms: 2.821381
+  type: 'test'
+  ...
+# Subtest: create rejection is accepted only for the exact asset error, without enable or persisted state
+ok 5 - create rejection is accepted only for the exact asset error, without enable or persisted state
+  ---
+  duration_ms: 0.484962
+  type: 'test'
+  ...
+# Subtest: public UI error parsing is structured; generic failure and malformed JSON cannot pass
+ok 6 - public UI error parsing is structured; generic failure and malformed JSON cannot pass
+  ---
+  duration_ms: 0.234229
+  type: 'test'
+  ...
+# Subtest: an invalid deep signature or launch timeout alone is not attributed to OS signature rejection
+ok 7 - an invalid deep signature or launch timeout alone is not attributed to OS signature rejection
+  ---
+  duration_ms: 0.304177
+  type: 'test'
+  ...
+# Subtest: opaque task-data copies preserve every byte, and source mutation prevents another seed
+ok 8 - opaque task-data copies preserve every byte, and source mutation prevents another seed
+  ---
+  duration_ms: 20.379206
+  type: 'test'
+  ...
+# Subtest: blocked IPC stage persists its timeout and triggers independent cleanup instead of reporting completion
+ok 9 - blocked IPC stage persists its timeout and triggers independent cleanup instead of reporting completion
+  ---
+  duration_ms: 21.80802
+  type: 'test'
+  ...
+# Subtest: seeded negative results require baseline provenance and never pretend create ran in the modified package
+ok 10 - seeded negative results require baseline provenance and never pretend create ran in the modified package
+  ---
+  duration_ms: 0.541898
+  type: 'test'
+  ...
+1..10
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 436.950977

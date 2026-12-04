@@ -2,16 +2,16 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { dirname, resolve, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { _electron } from 'playwright-core';
+import { verifyDirectory } from './xray/assets.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(await readFile(join(root, 'release/installers/manifest.json'), 'utf8'));
 const evidence = join(root, '../../docs/audit/evidence');
 const report = { startedAt: new Date().toISOString(), installers: [], boundaries: ['Payload extraction and runtime smoke, not installation/uninstallation', 'ARM64 compatibility runtime needs Windows 11 ARM hardware', '7-Zip locates the embedded 7z payload and can report the surrounding installer as trailing data'] };
-const temp = await mkdtemp(join(tmpdir(), 'multizen-installer-verify-'));
+const temp = await mkdtemp(join(root, 'release/multizen-installer-verify-'));
 let app;
 const hash = data => createHash('sha256').update(data).digest('hex');
 function machine(data) { assert.equal(data.toString('ascii', 0, 2), 'MZ'); const pe = data.readUInt32LE(0x3c); assert.equal(data.readUInt32LE(pe), 0x4550); return data.readUInt16LE(pe + 4); }
@@ -44,10 +44,8 @@ try {
     assert.equal(hash(await readFile(executable)), sourceExe);
     assert.equal(machine(await readFile(executable)), 0x8664);
     const core=join(destination,'resources/xray');
-    const pin=JSON.parse(await readFile(join(core,'manifest.json'),'utf8'));
-    const hostPin=JSON.parse(await readFile(join(core,'host-integrity.json'),'utf8'));
-    assert.equal(hash(await readFile(join(core,'xray.exe'))),pin.executableSha256);
-    assert.equal(hash(await readFile(join(core,'XrayHost.exe'))),hostPin.sha256);
+    const verified=await verifyDirectory(core,'win32-x64');
+    assert.equal(verified.manifestVersion,2);
     assert.equal(machine(await readFile(join(core,'xray.exe'))),0x8664);
     assert.equal(machine(await readFile(join(core,'XrayHost.exe'))),0x8664);
     assert.match(await readFile(join(core,'LICENSE'),'utf8'),/Mozilla Public License Version 2/);
@@ -88,6 +86,6 @@ finally {
   report.finishedAt = new Date().toISOString();
   await mkdir(evidence, { recursive: true });
   await writeFile(join(evidence, 'windows-installer-verification.json'), JSON.stringify(report, null, 2));
-  assert.ok(resolve(temp).startsWith(resolve(tmpdir()) + sep) && temp.split(sep).at(-1).startsWith('multizen-installer-verify-'));
+  assert.ok(resolve(temp).startsWith(resolve(root,'release') + sep) && temp.split(sep).at(-1).startsWith('multizen-installer-verify-'));
   await rm(temp, { recursive: true, force: true });
 }
