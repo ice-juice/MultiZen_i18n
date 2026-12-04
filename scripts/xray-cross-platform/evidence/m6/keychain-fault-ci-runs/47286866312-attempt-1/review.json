@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_INDEPENDENT_KF01_DUAL_TARGET_FAILURE_REVIEW",
+  "status": "FAIL_ORIGINAL_INTEL_EXECUTION_NOT_REPAIRED_BY_LATER_RECOVERY",
+  "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+  "runId": "47286866312",
+  "runAttempt": "1",
+  "caseId": "KF01-owner-after-seal",
+  "prerequisiteRunId": "47282665988",
+  "targets": [
+    {
+      "platformKey": "darwin-arm64",
+      "artifactId": 15819385612,
+      "artifactSha256": "e3c177a66b6786d8c7d0d5d67a154efad221d063cfe08d51b5726edb1d67d08b",
+      "review": "darwin-arm64/independent-review.json",
+      "reviewSha256": "3aa0aa82160a85159467d87d07cc64d150e606509172792e0d491e64f5ce768b",
+      "originalExecutionStatus": "PASS_RECOVERY_VERIFIED",
+      "decoderAccepted": true,
+      "laterCollectionReduction": "PASS_RECOVERY_VERIFIED",
+      "sourceFiles": 411
+    },
+    {
+      "platformKey": "darwin-x64",
+      "artifactId": 15819253909,
+      "artifactSha256": "f93dde48d9d7030472c58c99b475b128d2f3461c1e3f9337a8e5f2ad04cf4372",
+      "review": "darwin-x64/independent-review.json",
+      "reviewSha256": "0b7e025b2ca1b8a39c7d94cb8f07494c8878c5898c7dbe6557e8900fbf3de08a",
+      "originalExecutionStatus": "FAIL_RECOVERY_UNKNOWN",
+      "decoderAccepted": false,
+      "laterCollectionReduction": "PASS_RECOVERY_VERIFIED",
+      "sourceFiles": 411
+    }
+  ],
+  "finalUiObservation": {
+    "file": "final-artifact-list-metadata.json",
+    "sha256": "c23553af4ab1b736be690ee59a59a7256e0784df9773c679ea450c72c2970df1",
+    "status": "failure",
+    "duration": "35m1s",
+    "source": "Parent authenticated Actions UI observation; no new API query by reviewer"
+  },
+  "originalArchiveEntriesVerified": 192,
+  "originalIntelErrors": {
+    "recoveryError": "FAULT_FILE_CHANGED_WHILE_READ\n+ actual - expected\n\n+ 12888576416\n- 12888576415\n            ^\n",
+    "reductionError": "FAULT_FILE_CHANGED_WHILE_READ\n+ actual - expected\n\n+ 12888576423\n- 12888576422\n            ^\n"
+  },
+  "qualification": {
+    "armOriginalCasePassed": true,
+    "intelOriginalCasePassed": false,
+    "bothLaterRecoveriesIndependentlyVerified": true,
+    "entireFaultRunEligibleForK3": false,
+    "allFixedFaultPrerequisitesComplete": false,
+    "businessAcceptanceGranted": false,
+    "publicationAuthorized": false
+  },
+  "scope": "ARM original recovery case passed. Intel original execution remains FAIL_RECOVERY_UNKNOWN; later independent recovery and collection pass cannot upgrade the original execution. Both raw archives and final metadata retain exact bytes."
+}

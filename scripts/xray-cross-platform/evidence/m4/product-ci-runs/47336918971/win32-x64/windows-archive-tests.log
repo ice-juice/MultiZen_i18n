@@ -1,0 +1,153 @@
+TAP version 13
+# Subtest: actual dependency graph uses pinned maintained readers and Node20-compatible tar
+ok 1 - actual dependency graph uses pinned maintained readers and Node20-compatible tar
+  ---
+  duration_ms: 1.656
+  type: 'test'
+  ...
+# {"caseName":"zip:unicode","phase":"start"}
+# {"caseName":"zip:unicode","phase":"pass","archiveSha256BeforeAndAfter":"7dd2cba46ea9fe8ac1ab43b3e46ef9765da01e9b20ddd222683a2e562548b528","extractor":"yauzl","childSpawned":false,"commandArgs":[],"transport":"node-unicode-filesystem","inputSize":304,"inputMetadataUnchanged":true,"childExitCode":null,"cleanupConfirmed":true,"filesWritten":2,"outputStreamsClosed":2}
+# Subtest: zip: real extraction preserves internal/external Unicode and original bytes
+ok 2 - zip: real extraction preserves internal/external Unicode and original bytes
+  ---
+  duration_ms: 23.4883
+  type: 'test'
+  ...
+# {"caseName":"zip:corrupt","phase":"start"}
+# {"caseName":"zip:corrupt","phase":"pass","code":null,"error":"End of central directory record signature not found. Either not a zip file, or file is truncated.","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: zip: corrupt rejects and actually closes owned IO
+ok 3 - zip: corrupt rejects and actually closes owned IO
+  ---
+  duration_ms: 11.0036
+  type: 'test'
+  ...
+# {"caseName":"zip:missing","phase":"start"}
+# {"caseName":"zip:missing","phase":"pass","code":"ENOENT","error":"ENOENT: no such file or directory, open 'C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\multizen-node-archive-ONJ29N\\\\失败 档案.zip.partial'","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: zip: missing rejects and actually closes owned IO
+ok 4 - zip: missing rejects and actually closes owned IO
+  ---
+  duration_ms: 6.8237
+  type: 'test'
+  ...
+# {"caseName":"zip:output-conflict-64KiB","phase":"start"}
+# {"caseName":"zip:output-conflict-64KiB","phase":"pass","code":"EEXIST","error":"EEXIST: file already exists, open 'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\multizen-node-archive-YDdDhJ\\\\失败 输出\\\\occupied.txt'","cleanupConfirmed":true,"filesWritten":1,"outputStreamsClosed":1,"retryPassed":true}
+# Subtest: zip: output-conflict-64KiB rejects and actually closes owned IO
+ok 5 - zip: output-conflict-64KiB rejects and actually closes owned IO
+  ---
+  duration_ms: 16.9385
+  type: 'test'
+  ...
+# {"caseName":"zip:traversal","phase":"start"}
+# {"caseName":"zip:traversal","phase":"pass","code":null,"error":"invalid relative path: ../escape.txt","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: zip: traversal rejects and actually closes owned IO
+ok 6 - zip: traversal rejects and actually closes owned IO
+  ---
+  duration_ms: 9.6883
+  type: 'test'
+  ...
+# {"caseName":"zip:absolute","phase":"start"}
+# {"caseName":"zip:absolute","phase":"pass","code":null,"error":"absolute path: /escape.txt","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: zip: absolute rejects and actually closes owned IO
+ok 7 - zip: absolute rejects and actually closes owned IO
+  ---
+  duration_ms: 9.7788
+  type: 'test'
+  ...
+# {"caseName":"zip:ads","phase":"start"}
+# {"caseName":"zip:ads","phase":"pass","code":null,"error":"Unsafe Windows archive path: safe.txt:stream","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: zip: ads rejects and actually closes owned IO
+ok 8 - zip: ads rejects and actually closes owned IO
+  ---
+  duration_ms: 14.3318
+  type: 'test'
+  ...
+# {"caseName":"zip:symlink","phase":"start"}
+# {"caseName":"zip:symlink","phase":"pass","code":null,"error":"Windows browser ZIP contains a link or special entry","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: zip: symlink rejects and actually closes owned IO
+ok 9 - zip: symlink rejects and actually closes owned IO
+  ---
+  duration_ms: 50.5528
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:unicode","phase":"start"}
+# {"caseName":"tar.gz:unicode","phase":"pass","archiveSha256BeforeAndAfter":"09acfa91082617c269b07cac7c28ecbc761041608f85c5ed0ec74e8560a7ff80","extractor":"node-tar","childSpawned":false,"commandArgs":[],"transport":"node-unicode-filesystem","inputSize":250,"inputMetadataUnchanged":true,"childExitCode":null,"cleanupConfirmed":true,"filesWritten":2,"outputStreamsClosed":2}
+# Subtest: tar.gz: real extraction preserves internal/external Unicode and original bytes
+ok 10 - tar.gz: real extraction preserves internal/external Unicode and original bytes
+  ---
+  duration_ms: 14.7972
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:corrupt","phase":"start"}
+# {"caseName":"tar.gz:corrupt","phase":"pass","code":"TAR_BAD_ARCHIVE","error":"TAR_BAD_ARCHIVE: Unrecognized archive format","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: tar.gz: corrupt rejects and actually closes owned IO
+ok 11 - tar.gz: corrupt rejects and actually closes owned IO
+  ---
+  duration_ms: 8.6803
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:missing","phase":"start"}
+# {"caseName":"tar.gz:missing","phase":"pass","code":"ENOENT","error":"ENOENT: no such file or directory, open 'C:\\\\Users\\\\RUNNER~1\\\\AppData\\\\Local\\\\Temp\\\\multizen-node-archive-jD9h80\\\\失败 档案.tar.gz.partial'","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: tar.gz: missing rejects and actually closes owned IO
+ok 12 - tar.gz: missing rejects and actually closes owned IO
+  ---
+  duration_ms: 5.8687
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:output-conflict-64KiB","phase":"start"}
+# {"caseName":"tar.gz:output-conflict-64KiB","phase":"pass","code":"EEXIST","error":"EEXIST: file already exists, open 'C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\multizen-node-archive-yEtnHA\\\\失败 输出\\\\occupied.txt'","cleanupConfirmed":true,"filesWritten":1,"outputStreamsClosed":1,"retryPassed":true}
+# Subtest: tar.gz: output-conflict-64KiB rejects and actually closes owned IO
+ok 13 - tar.gz: output-conflict-64KiB rejects and actually closes owned IO
+  ---
+  duration_ms: 10.0446
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:traversal","phase":"start"}
+# {"caseName":"tar.gz:traversal","phase":"pass","code":"TAR_ABORT","error":"Unsafe Windows archive path: ../escape.txt","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: tar.gz: traversal rejects and actually closes owned IO
+ok 14 - tar.gz: traversal rejects and actually closes owned IO
+  ---
+  duration_ms: 8.7386
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:absolute","phase":"start"}
+# {"caseName":"tar.gz:absolute","phase":"pass","code":"TAR_ABORT","error":"Unsafe Windows archive path: /escape.txt","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: tar.gz: absolute rejects and actually closes owned IO
+ok 15 - tar.gz: absolute rejects and actually closes owned IO
+  ---
+  duration_ms: 8.3979
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:ads","phase":"start"}
+# {"caseName":"tar.gz:ads","phase":"pass","code":"TAR_ABORT","error":"Unsafe Windows archive path: safe.txt:stream","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: tar.gz: ads rejects and actually closes owned IO
+ok 16 - tar.gz: ads rejects and actually closes owned IO
+  ---
+  duration_ms: 10.5674
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:symlink","phase":"start"}
+# {"caseName":"tar.gz:symlink","phase":"pass","code":"TAR_ABORT","error":"Windows browser TAR contains a link or special entry","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: tar.gz: symlink rejects and actually closes owned IO
+ok 17 - tar.gz: symlink rejects and actually closes owned IO
+  ---
+  duration_ms: 7.7886
+  type: 'test'
+  ...
+# {"caseName":"tar.gz:hardlink","phase":"start"}
+# {"caseName":"tar.gz:hardlink","phase":"pass","code":"TAR_ABORT","error":"Windows browser TAR contains a link or special entry","cleanupConfirmed":true,"filesWritten":0,"outputStreamsClosed":0,"retryPassed":true}
+# Subtest: tar.gz: hardlink rejects and actually closes owned IO
+ok 18 - tar.gz: hardlink rejects and actually closes owned IO
+  ---
+  duration_ms: 7.5021
+  type: 'test'
+  ...
+# {"caseName":"suite","phase":"PASS_WINDOWS_ARCHIVE_EXTRACTION","cases":17,"node":"22.23.5","electron":null,"platform":"win32","arch":"x64"}
+1..18
+# tests 18
+# suites 0
+# pass 18
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 362.8262

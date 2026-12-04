@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-12-03T01:46:42.180886+00:00",
+  "phase": "M1 platform/runtime file verification",
+  "status": "WINDOWS_VERIFIER_TESTS_PASS_NATIVE_POSIX_CHECKS_PENDING",
+  "productionServiceIntegrated": false,
+  "nativePosixHostImplemented": false,
+  "buildNode": "22.23.5",
+  "localPlatform": "win32-x64",
+  "tests": {
+    "passed": 34,
+    "pending": 5,
+    "failed": 0,
+    "report": "platform-verifier-windows-tests.json",
+    "command": "<Node22.23.5> node_modules/vitest/vitest.mjs run --config vitest.network.config.ts tests/network-xray-platform.test.ts tests/network-xray-integrity.test.ts",
+    "workingDirectory": "apps/desktop"
+  },
+  "typecheck": {
+    "result": "PASS",
+    "command": "<Node22.23.5> node_modules/typescript/bin/tsc --noEmit -p apps/desktop/tsconfig.json"
+  },
+  "sources": {
+    "apps/desktop/src/main/xray/XrayPlatform.ts": "240e693db348b33a92b4be0323e91547bf2795b2db26779f9b89a6984a040ca0",
+    "apps/desktop/src/main/xray/XrayAssetVerifier.ts": "1f8986405681628624ad0c366c54b023a2d15ce7f96ecf7237777189c0d968d4",
+    "apps/desktop/src/shared/xray/asset-contract.mjs": "18a97a5b7fc727b93947c1f0bdcac0158e170882b5be481d719166898d7cd1d7",
+    "apps/desktop/src/shared/xray/asset-contract.d.mts": "9fe943add4759bd6db4e2ed484881fb2dec880f23d26b1f4a3245669c2d8235b",
+    "apps/desktop/tests/network-xray-platform.test.ts": "486c9f25f65bd81b91a91db055aea74209a3fa280dfa04d9c1379df480016ce8",
+    "apps/desktop/tests/network-xray-integrity.test.ts": "f05e833dc4068e662a135b8cedc6d8105cb875e5e40201e8eb2feb351506cfc1"
+  },
+  "boundaries": [
+    "All synthetic executable fixtures are parsed only, never executed",
+    "Five POSIX filesystem checks are skipped on Windows, requiring native CI",
+    "No claim of eliminating the verification-to-spawn race",
+    "No runtime service, IPC, UI, package metadata or workflow edited by this work package",
+    "Evidence test paths normalized from local absolute path to <project-root>"
+  ]
+}

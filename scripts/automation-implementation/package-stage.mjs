@@ -12,7 +12,7 @@ const reuseIndex = process.argv.indexOf('--reuse-stage');
 const stage = reuseIndex >= 0 ? resolve(process.argv[reuseIndex + 1]) : join(desktop, 'release/automation-staging', randomUUID());
 if (!stage.startsWith(join(desktop, 'release/automation-staging') + '\\') && !stage.startsWith(join(desktop, 'release/automation-staging') + '/')) throw Error('Stage must belong to this worktree');
 const appDir = join(stage, 'app');
-const output = join(stage, 'output');
+const output = join(stage, 'output', randomUUID());
 await mkdir(appDir, { recursive: true });
 const metadata = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'));
 metadata.dependencies = Object.fromEntries(Object.entries(metadata.dependencies).filter(([key]) => !key.startsWith('@multizen/')));
@@ -62,7 +62,7 @@ const config = {
     installerLanguages: ['en_US', 'zh_CN', 'zh_TW'], displayLanguageSelector: true,
     runAfterFinish: false, deleteAppDataOnUninstall: false } } : {}),
   extraResources: [
-    ...['xray', 'tray', 'companion', 'linux'].map(name => ({ from: join(appDir, 'resources', name), to: name === 'linux' ? 'linux-sandbox' : name })),
+    ...['tray', 'companion', 'linux'].map(name => ({ from: join(appDir, 'resources', name), to: name === 'linux' ? 'linux-sandbox' : name })),
     { from: join(repo, 'LICENSE'), to: 'LICENSE' },
   ],
 };
@@ -70,8 +70,8 @@ const configPath = join(stage, 'packager.json');
 await writeFile(configPath, JSON.stringify(config, null, 2));
 // A normal NSIS pack runs afterPack and generates app-update.yml. Wrapping a
 // --dir build with --prepackaged would skip that updater metadata step.
-await run(process.execPath, [join(desktop, 'node_modules/electron-builder/cli.js'), '--config', configPath, '--win', '--x64',
-  ...(installer ? [] : ['--dir']), '--publish', 'never'], desktop);
+await run(process.execPath, [join(desktop, 'scripts/xray/entry.mjs'), 'package', '--target', 'win32-x64', '--config', configPath,
+  '--output', output, '--skip-build', ...(installer ? [] : ['--dir']), '--publish', 'never'], desktop);
 if (createHash('sha256').update(await readFile(sourceBinding)).digest('hex') !== sourceBindingHash) throw Error('Packaging changed a workspace native binding');
 const executable = join(output, 'win-unpacked/MultiZen.exe');
 const manifest = { createdAt: new Date().toISOString(), stage, appDir, output, executable, electronVersion,

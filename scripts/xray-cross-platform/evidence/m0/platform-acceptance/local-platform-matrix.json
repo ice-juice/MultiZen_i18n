@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-12-02T22:15:36.840467+00:00",
+  "scope": "LOCAL_ENVIRONMENT_ONLY",
+  "sourceCommit": "47a84bde5b8dc83344e857e4aae5f9ca5b555e57",
+  "sourceFiles": {
+    ".nvmdrc": "95253844f192bdabc0054691995a261902a82919aca4b0ef0f5fc9be06bc5e48",
+    "apps/desktop/package.json": "5f7ea8026e9c1c2d7e227ba1473e5c66578ca78da5e82e13a15c95e8e4918287",
+    "apps/desktop/electron-builder.yml": "827cbdb6ec3cacb5d0250bfd2b59eedb96b28106d4e9fb3ca25029380a219096",
+    ".github/workflows/release.yml": "6b199399c0a5abe1e3e8c5539aa7a62ab2e73c5739784afcbae328ec77abcad9",
+    "apps/desktop/src/main/proxySecrets.ts": "42341d1ba06d5647f110a660b558831a558f9ae2bfb62456c793d68c3c139e79"
+  },
+  "host": {
+    "system": "Windows",
+    "release": "10",
+    "version": "10.0.22631",
+    "machine": "AMD64",
+    "windowsCim": {
+      "Caption": "Microsoft Windows 11 专业版",
+      "Version": "10.0.22631",
+      "BuildNumber": "22631",
+      "OSArchitecture": "64 位"
+    }
+  },
+  "buildNode": {
+    "version": "v22.23.5",
+    "platform": "win32",
+    "arch": "x64",
+    "modules": "127"
+  },
+  "sourceToolchain": {
+    "nvmdVersion": "22.23.5",
+    "ciNodeVersions": [
+      "24"
+    ],
+    "builderElectronVersion": "33.2.0",
+    "packageElectronRange": "^33.2.0",
+    "installedReferenceDependencies": {
+      "electron": "33.4.11",
+      "better-sqlite3": "11.10.0",
+      "electron-builder": "25.1.8"
+    }
+  },
+  "existingBuildScripts": {
+    "build": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --dir",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": false
+    },
+    "build:mac": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --mac",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": false
+    },
+    "build:win": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --win",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": false
+    },
+    "package:win": {
+      "command": "node scripts/package-windows.mjs all",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": true,
+      "publishesAlways": false
+    },
+    "package:win:x64": {
+      "command": "node scripts/package-windows.mjs x64",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": true,
+      "publishesAlways": false
+    },
+    "package:win:arm64-compat": {
+      "command": "node scripts/package-windows.mjs arm64-compat",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": true,
+      "publishesAlways": false
+    },
+    "build:linux": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --linux",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": false
+    },
+    "build:mac:publish": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --mac --publish always",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": true
+    },
+    "build:mac:x64:publish": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --mac --x64 --publish always",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": true
+    },
+    "build:mac:arm64:publish": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --mac --arm64 --publish always",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": true
+    },
+    "build:win:publish": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --win --publish always",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": true
+    },
+    "build:linux:publish": {
+      "command": "electron-vite build && node ./scripts/strip-workspace-symlinks.cjs && electron-builder --linux --publish always",
+      "explicitPrepare": false,
+      "delegatesWindowsWrapper": false,
+      "publishesAlways": true
+    }
+  },
+  "configuredCiRunnerLabels": [
+    "macos-15-intel",
+    "macos-14",
+    "windows-latest",
+    "ubuntu-latest"
+  ],
+  "ciNativeExecution": "PENDING_ROOT_WORKFLOW",
+  "platforms": {
+    "win32-x64": {
+      "availableLocally": true,
+      "safeStorageEvidence": "windows-storage.json"
+    },
+    "darwin-arm64": {
+      "availableLocally": false,
+      "nativeResult": "NOT_RUN",
+      "nextEvidence": "authorized native CI runner"
+    },
+    "darwin-x64": {
+      "availableLocally": false,
+      "nativeResult": "NOT_RUN",
+      "nextEvidence": "authorized native Intel CI runner"
+    },
+    "linux-x64": {
+      "availableLocally": "KERNEL_MECHANISMS_ONLY",
+      "nativeResult": "NOT_RUN",
+      "nextEvidence": "authorized glibc desktop CI runner"
+    },
+    "linux-arm64": {
+      "availableLocally": false,
+      "nativeResult": "NOT_RUN",
+      "nextEvidence": "authorized native ARM64 CI runner"
+    }
+  },
+  "boundaries": [
+    "CI labels are configuration only, not runtime or architecture evidence",
+    "Local WSL mechanism probes do not establish glibc desktop or secret-service acceptance",
+    "No claim that missing local environments permanently block authorized CI verification"
+  ],
+  "localWsl": {
+    "facts": {
+      "kernel": "Linux 6.18.58.1-microsoft-standard-WSL2",
+      "machine": "x86_64",
+      "uid": "0",
+      "distribution_id": "alpine",
+      "distribution_version": "3.24.3",
+      "tool_cc": "absent",
+      "tool_gcc": "absent",
+      "tool_clang": "absent",
+      "tool_cmake": "absent",
+      "tool_pkg-config": "absent",
+      "tool_node": "absent",
+      "tool_python3": "absent",
+      "tool_dbus-daemon": "absent",
+      "tool_dbus-send": "absent",
+      "tool_gdbus": "absent",
+      "tool_secret-tool": "absent",
+      "tool_gnome-keyring-daemon": "absent",
+      "tool_kwalletd5": "absent",
+      "tool_kwalletd6": "absent",
+      "tool_Xvfb": "absent",
+      "glibc_loader": "absent",
+      "musl_loader": "present",
+      "x11_socket": "present",
+      "system_dbus": "absent",
+      "env_DISPLAY": "present",
+      "env_WAYLAND_DISPLAY": "present",
+      "env_XDG_RUNTIME_DIR": "present",
+      "env_DBUS_SESSION_BUS_ADDRESS": "absent",
+      "session_bus_socket": "absent"
+    },
+    "productScope": "OUTSIDE_INITIAL_GLIBC_DESKTOP_MATRIX",
+    "safeStorage": {
+      "result": "NOT_RUN",
+      "reasonCode": "NO_LINUX_ELECTRON_AND_PRIVATE_SECRET_SERVICE_PREPARED"
+    }
+  }
+}

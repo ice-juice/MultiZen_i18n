@@ -1,0 +1,588 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_MAC_KEYCHAIN_FAULT_CASE",
+  "scenario": "m6-macos-keychain-recovery-faults-v1",
+  "caseId": "KF02-worker-native-ready",
+  "context": {
+    "sourceCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
+    "platformKey": "darwin-arm64",
+    "runId": "47321140547",
+    "runAttempt": "1",
+    "arch": "arm64"
+  },
+  "executionId": "468610c8-4312-42c0-9252-bd6ece6909ba",
+  "expectedOutcome": "RESTORATION_VERIFIED",
+  "status": "FAIL_RECOVERY_UNKNOWN",
+  "checkpointConfirmed": true,
+  "faultObserved": true,
+  "originalFixtureModified": false,
+  "restoreVerified": false,
+  "businessAcceptanceGranted": false,
+  "publicationAuthorized": false,
+  "writeIntentApiWindowsCovered": false,
+  "unregisteredActorSeen": false,
+  "checkpointSha256": "20aaf9876c5f60314fa487a9c8d4883e16b889b5d02917688ce2ebf29945705f",
+  "injectionSha256": "3fbf3af4bab08e2dc6a6ded0b6eb87a716e91658d6b044099de3d164057cfad4",
+  "injections": [
+    {
+      "role": "worker",
+      "actor": {
+        "children": [
+          82705
+        ],
+        "executable": "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node",
+        "pgid": 82583,
+        "pid": 82583,
+        "ppid": 82493,
+        "start": "1796385102677502",
+        "status": "running",
+        "uid": 501
+      },
+      "signal": "SIGKILL",
+      "sent": true,
+      "imageSha256": "ff9365ccf73e95b7ac69867418124973addde63043650c0db96bd6a722c53cd8",
+      "before": [
+        {
+          "actor": {
+            "status": "running",
+            "uid": 501,
+            "ppid": 82493,
+            "pgid": 82583,
+            "start": "1796385102677502",
+            "children": [
+              82705
+            ],
+            "executable": "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node",
+            "pid": 82583
+          },
+          "imageSha256": "ff9365ccf73e95b7ac69867418124973addde63043650c0db96bd6a722c53cd8",
+          "monotonicMs": 50970.629541,
+          "completedMonotonicMs": 50976.814541
+        },
+        {
+          "actor": {
+            "status": "running",
+            "uid": 501,
+            "ppid": 82493,
+            "pgid": 82583,
+            "start": "1796385102677502",
+            "children": [
+              82705
+            ],
+            "executable": "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node",
+            "pid": 82583
+          },
+          "imageSha256": "ff9365ccf73e95b7ac69867418124973addde63043650c0db96bd6a722c53cd8",
+          "monotonicMs": 51075.8735,
+          "completedMonotonicMs": 51086.579541
+        }
+      ],
+      "actionMonotonicMs": 51231.966041,
+      "finalObservation": {
+        "actor": {
+          "status": "running",
+          "uid": 501,
+          "ppid": 82493,
+          "pgid": 82583,
+          "start": "1796385102677502",
+          "children": [
+            82705
+          ],
+          "executable": "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node",
+          "pid": 82583
+        },
+        "imageSha256": "ff9365ccf73e95b7ac69867418124973addde63043650c0db96bd6a722c53cd8",
+        "monotonicMs": 51223.573833
+      },
+      "after": {
+        "pid": 82583,
+        "status": "absent"
+      }
+    }
+  ],
+  "originalFixtureStatus": "FAIL",
+  "originalFixtureSha256": "63a8bf83d481d03987d014fef53a4aa0274abf1ed102de81434ebdec5f7249b1",
+  "recoveryError": "RECOVERY_PREVIOUS_CLEANUP_FAILED",
+  "originals": {
+    "config.json": {
+      "path": "originals/config.json",
+      "sha256": "71cf78f410f2b4825364f04847e74961b820bbeebd36ce296b3ef3b057d72c8f",
+      "bytes": 62472
+    },
+    "config.plist": {
+      "path": "originals/config.plist",
+      "sha256": "be1e20b385baa8fe0914162c146de691b526e8253e757d4c8df5b61c6eadd4c6",
+      "bytes": 74407
+    },
+    "original.json": {
+      "path": "originals/original.json",
+      "sha256": "78b0f8e4053e7f137214c0c8c10fa93ccafa5b4ce38b2f212c986410ee7a2a47",
+      "bytes": 1236
+    },
+    "journal.json": {
+      "path": "originals/journal.json",
+      "sha256": "0278650b25ab2367b7e863f0ba9fc4483a925e149fe94266608460395bd96d9e",
+      "bytes": 19656
+    },
+    "sealed.json": {
+      "path": "originals/sealed.json",
+      "sha256": "a88302dc68ba94ad65186b57be09f8e5d6becfd57ae44167e70d1472f96b6e12",
+      "bytes": 7432
+    },
+    "sealed-ready.json": {
+      "path": "originals/sealed-ready.json",
+      "sha256": "f4fb98fa9fd183b1f7e1709185503685eaf2e4271bd810442ad6bf0111a90075",
+      "bytes": 770
+    },
+    "fixture-before-recovery.json": {
+      "path": "originals/fixture-before-recovery.json",
+      "sha256": "63a8bf83d481d03987d014fef53a4aa0274abf1ed102de81434ebdec5f7249b1",
+      "bytes": 83017
+    },
+    "keychain-create-intent.plist": {
+      "path": "originals/keychain-create-intent.plist",
+      "sha256": "7946990549cbd17d14766c774f82c902f13a45dd3f4642f44b97dad75ad6ad9f",
+      "bytes": 821
+    },
+    "created-keychain.plist": {
+      "path": "originals/created-keychain.plist",
+      "sha256": "ed9a668b07a45884876eb3660d6a4bf91ddace6225f41d51436d250eef3bf3d6",
+      "bytes": 1629
+    },
+    "keychain-01-create-item-intent.plist": {
+      "path": "originals/keychain-01-create-item-intent.plist",
+      "sha256": "933542e49d4a240917f08220b78bdf7b4c0286604ef5582e35510fe41e18468f",
+      "bytes": 9347
+    },
+    "keychain-01-create-item-complete.plist": {
+      "path": "originals/keychain-01-create-item-complete.plist",
+      "sha256": "6a319dbe0febb4db847505f34366f0b05d624d04ae81621d0740335214a9b3a6",
+      "bytes": 11063
+    },
+    "keychain-02-set-settings-intent.plist": {
+      "path": "originals/keychain-02-set-settings-intent.plist",
+      "sha256": "dd486a0dec9347e9cc7902a42a14932e000726dda2fe75fddd1856097cc0dd20",
+      "bytes": 10057
+    },
+    "keychain-02-set-settings-complete.plist": {
+      "path": "originals/keychain-02-set-settings-complete.plist",
+      "sha256": "5b35bd8998074be8b740961288b4f9bba65c0f7ec4413d3c90c37158c051ff76",
+      "bytes": 11176
+    },
+    "keychain-03-partition-intent.plist": {
+      "path": "originals/keychain-03-partition-intent.plist",
+      "sha256": "63e58e371daec1e03d9e0e79867af395df5494f98cf813d4ef70b200ea60d74f",
+      "bytes": 10305
+    },
+    "keychain-03-partition-complete.plist": {
+      "path": "originals/keychain-03-partition-complete.plist",
+      "sha256": "9a0438dac32118c0dbdfccbfd5130fe2c6b33972b9332c775cacc6e46ed0de9b",
+      "bytes": 11061
+    },
+    "cleanup.json": {
+      "path": "originals/cleanup.json",
+      "sha256": "dc59b550c2b1cd4d20d2571e64837409e76139a55bbd4b4f8faed9f3d623998d",
+      "bytes": 162
+    },
+    "guardian.json": {
+      "path": "originals/guardian.json",
+      "sha256": "095136be1936fefd6ebbd60624ad334400ee9403d935a867ab553436ab27b1fc",
+      "bytes": 67
+    },
+    "fault-checkpoint-ready.json": {
+      "path": "originals/fault-checkpoint-ready.json",
+      "sha256": "20aaf9876c5f60314fa487a9c8d4883e16b889b5d02917688ce2ebf29945705f",
+      "bytes": 2705
+    },
+    "fault-checkpoint-journal.json": {
+      "path": "originals/fault-checkpoint-journal.json",
+      "sha256": "0278650b25ab2367b7e863f0ba9fc4483a925e149fe94266608460395bd96d9e",
+      "bytes": 19656
+    },
+    "fault-injection.json": {
+      "path": "originals/fault-injection.json",
+      "sha256": "3fbf3af4bab08e2dc6a6ded0b6eb87a716e91658d6b044099de3d164057cfad4",
+      "bytes": 2895
+    },
+    "fault-release.json": {
+      "path": "originals/fault-release.json",
+      "sha256": "237968243ddeb66ead58152693c19c4a9867c3a348b5f04fd361363e2afb2b2f",
+      "bytes": 572
+    },
+    "fault-release-consumed.json": {
+      "path": "originals/fault-release-consumed.json",
+      "sha256": "0bf2a9c7ce4da471464f501f393c8c2032692bbfc24c1be1113fdb440a61cb96",
+      "bytes": 173
+    },
+    "fault-worker-ready.json": {
+      "path": "originals/fault-worker-ready.json",
+      "sha256": "3f5ae97789de02881f96bad0d86be181297926b76f14e22ceb7ee3ba2de4a2cb",
+      "bytes": 1455
+    },
+    "probe-0-A.json": {
+      "path": "originals/probe-0-A.json",
+      "sha256": "4e7fafaf4001e9d6028a8b76f8f5f8ca72b5c684ee97449bae118bc6f38d4263",
+      "bytes": 2912
+    },
+    "intake-admission.json": {
+      "path": "originals/intake-admission.json",
+      "sha256": "c62aeacd1b30381b53d8ad8731001255040755d0fb5196d05873cab8b9c5ea32",
+      "bytes": 36542
+    },
+    "intake-darwin-x64.zip": {
+      "path": "originals/intake-darwin-x64.zip",
+      "sha256": "c12e409786a506919fb3ae52c9a5875ec8d18036cd01465022076a9395bd0320",
+      "bytes": 133263
+    },
+    "intake-darwin-arm64.zip": {
+      "path": "originals/intake-darwin-arm64.zip",
+      "sha256": "07e1d948e45b4c68fdfbf1968e880bee47c3c834c1d6c6636b6bf96ef216f133",
+      "bytes": 132745
+    },
+    "packages-before.json": {
+      "path": "originals/packages-before.json",
+      "sha256": "535b460dbf42ae4842c9303482c2e350313971870e0ee38e6045237a4a5ac233",
+      "bytes": 10038
+    },
+    "packages-after.json": {
+      "status": "NOT_GENERATED",
+      "reason": "ABSENT_AT_COLLECTION"
+    },
+    "packages-at-checkpoint.json": {
+      "path": "originals/packages-at-checkpoint.json",
+      "sha256": "0754a0c055f6b1bf97d802c53550d324367b463a98c60fd7f770bda72436d1ec",
+      "bytes": 708
+    },
+    "sources-before.json": {
+      "path": "originals/sources-before.json",
+      "sha256": "e30a4bcd8fbedc66edf0c440a9d90923513b28382bb2e0e1132421e9366e6e4a",
+      "bytes": 53222
+    },
+    "sources-after.json": {
+      "status": "NOT_GENERATED",
+      "reason": "ABSENT_AT_COLLECTION"
+    },
+    "k2a-fixture.json": {
+      "path": "originals/k2a-fixture.json",
+      "sha256": "f245e559f7648d41ba3f32ad97e356d9d5e9d6061c4100aff101af72607d0006",
+      "bytes": 82696
+    },
+    "prerequisite-darwin-x64-fixture.json": {
+      "path": "originals/prerequisite-darwin-x64-fixture.json",
+      "sha256": "886d9ba5522e271bd17f61fccda88a37433d7b9af3c2d1ca2091c1c3ee981fe6",
+      "bytes": 84562
+    },
+    "prerequisite-darwin-arm64-fixture.json": {
+      "path": "originals/prerequisite-darwin-arm64-fixture.json",
+      "sha256": "824fe532e06dfc5b68ff938312b6076ca471583dd9c9c2deac691246cc5bf622",
+      "bytes": 82696
+    },
+    "k2a-environment.json": {
+      "path": "originals/k2a-environment.json",
+      "sha256": "764627c814ece1c5c58e6419ab60063e8714c0433c2b20c8f8efbb44ab394ff6",
+      "bytes": 62040
+    },
+    "prerequisite-darwin-x64-environment.json": {
+      "path": "originals/prerequisite-darwin-x64-environment.json",
+      "sha256": "89e0b6f9e176e025df76b542ebd2289b215d01b0c02dc8e4e6299e216e1c04b3",
+      "bytes": 62005
+    },
+    "prerequisite-darwin-arm64-environment.json": {
+      "path": "originals/prerequisite-darwin-arm64-environment.json",
+      "sha256": "4414637d750d2ab88b571b28cd873b1041eba142d771a8b4fb7ec365e4826c7a",
+      "bytes": 62040
+    },
+    "k2a-recovery.json": {
+      "path": "originals/k2a-recovery.json",
+      "sha256": "d2ad860e51bf2b65aa8bf6b111104aa879d0a52a1305f4b1bbcbd7785cb0686c",
+      "bytes": 68197
+    },
+    "prerequisite-darwin-x64-recovery.json": {
+      "path": "originals/prerequisite-darwin-x64-recovery.json",
+      "sha256": "b57a2f6167f2e62db17bc07120f76ab686a838867897bc5fa11b0f316de7fe40",
+      "bytes": 68229
+    },
+    "prerequisite-darwin-arm64-recovery.json": {
+      "path": "originals/prerequisite-darwin-arm64-recovery.json",
+      "sha256": "4a4d185c9dc5bdd23579563994cba7e5991b80310367720865d7fb764ebda57f",
+      "bytes": 68197
+    },
+    "k2a-config.json": {
+      "path": "originals/k2a-config.json",
+      "sha256": "7bdfde1c0461ad4bd6e62b430f46ca4f922c4997325862a1ab2873876a795c7a",
+      "bytes": 61598
+    },
+    "prerequisite-darwin-x64-config.json": {
+      "path": "originals/prerequisite-darwin-x64-config.json",
+      "sha256": "eb0102b9bff1791750c95e9979f22192b3b4911c69fe6729cf85daff0cbb3b11",
+      "bytes": 61512
+    },
+    "prerequisite-darwin-arm64-config.json": {
+      "path": "originals/prerequisite-darwin-arm64-config.json",
+      "sha256": "e96351c26b1dec8c1b20bc55ef4c7407de87cc3467bfeaa73c12c75f81665126",
+      "bytes": 61598
+    },
+    "k2a-config.plist": {
+      "path": "originals/k2a-config.plist",
+      "sha256": "9974c8bd1ec2a7880a1e0a6f8a9f1fa60515353a68f6adaf56ff0468b6798821",
+      "bytes": 73227
+    },
+    "prerequisite-darwin-x64-config.plist": {
+      "path": "originals/prerequisite-darwin-x64-config.plist",
+      "sha256": "41303461bf330df441d587f293202eb3ba0b4485d748bbfb14873ecedd569d67",
+      "bytes": 73141
+    },
+    "prerequisite-darwin-arm64-config.plist": {
+      "path": "originals/prerequisite-darwin-arm64-config.plist",
+      "sha256": "85f0a4bba4ca37624ad5eea01aa6dff78a8c9aec7b51826a7930a826c1e0d649",
+      "bytes": 73227
+    },
+    "k2a-sealed-ready.json": {
+      "path": "originals/k2a-sealed-ready.json",
+      "sha256": "c698b7920427e07c96b0bdfed28ff60eec5b48a1927c76fc0a3e4f066301cd25",
+      "bytes": 768
+    },
+    "prerequisite-darwin-x64-sealed-ready.json": {
+      "path": "originals/prerequisite-darwin-x64-sealed-ready.json",
+      "sha256": "25ad21a134dad1c6ae430e8e8db610642e8cc4b9776b6e6a3a961dd15839ad7f",
+      "bytes": 762
+    },
+    "prerequisite-darwin-arm64-sealed-ready.json": {
+      "path": "originals/prerequisite-darwin-arm64-sealed-ready.json",
+      "sha256": "e707063017b69588a75d7aa199751b5dd57248e217ca5ae44fc2c2f39efd66ae",
+      "bytes": 768
+    },
+    "k2a-sealed.json": {
+      "path": "originals/k2a-sealed.json",
+      "sha256": "379b69395078cb9113147275a64a527f6d025b348c6912479cda03dd97685174",
+      "bytes": 7000
+    },
+    "prerequisite-darwin-x64-sealed.json": {
+      "path": "originals/prerequisite-darwin-x64-sealed.json",
+      "sha256": "80141b018801cde4be6304d3bdfe24d81cc31afe643f4073419a3d2ec9104d72",
+      "bytes": 6996
+    },
+    "prerequisite-darwin-arm64-sealed.json": {
+      "path": "originals/prerequisite-darwin-arm64-sealed.json",
+      "sha256": "593a03d7d46a09dff6a273008bbb7160a97fa2d6685a2ee35496f4ff2e2ba59b",
+      "bytes": 7000
+    },
+    "k2a-original.json": {
+      "path": "originals/k2a-original.json",
+      "sha256": "78b0f8e4053e7f137214c0c8c10fa93ccafa5b4ce38b2f212c986410ee7a2a47",
+      "bytes": 1236
+    },
+    "prerequisite-darwin-x64-original.json": {
+      "path": "originals/prerequisite-darwin-x64-original.json",
+      "sha256": "e0f18f1693c7065797c6042b8b8cf32ae1b1b0e627bd75f5353f21de2314e5cb",
+      "bytes": 1264
+    },
+    "prerequisite-darwin-arm64-original.json": {
+      "path": "originals/prerequisite-darwin-arm64-original.json",
+      "sha256": "00da1763e9da81a24b46b4fe3754426bd738cce9c163b3c3f1add7ca0a4fe876",
+      "bytes": 1236
+    },
+    "k2a-cleanup.json": {
+      "path": "originals/k2a-cleanup.json",
+      "sha256": "aef6d72c9d09c6b8361dc47a8b1a6e7e0fdd2feb3b55151745317f3a1fdd6e01",
+      "bytes": 2408
+    },
+    "prerequisite-darwin-x64-cleanup.json": {
+      "path": "originals/prerequisite-darwin-x64-cleanup.json",
+      "sha256": "782c3719d5d8be6fa65eb2455f9352fc4fa5d6bdbb587cf269799b1bd0d618a5",
+      "bytes": 2444
+    },
+    "prerequisite-darwin-arm64-cleanup.json": {
+      "path": "originals/prerequisite-darwin-arm64-cleanup.json",
+      "sha256": "6dfaf152a190e7a9b8899b538911f70fc1549d3126162b19758ce6d658196942",
+      "bytes": 2408
+    },
+    "k2a-guardian.json": {
+      "path": "originals/k2a-guardian.json",
+      "sha256": "8869eb71ad2734a6377588164e5f54b29cc313fe5aa6cffd483aac763afc3309",
+      "bytes": 2468
+    },
+    "prerequisite-darwin-x64-guardian.json": {
+      "path": "originals/prerequisite-darwin-x64-guardian.json",
+      "sha256": "2708826cb4cd985a9209f91dc87def4e1bab617f8c2cc33a5f4d9cbda0c07f08",
+      "bytes": 2504
+    },
+    "prerequisite-darwin-arm64-guardian.json": {
+      "path": "originals/prerequisite-darwin-arm64-guardian.json",
+      "sha256": "7a8f41882fdd9935936e881f6310a22504ee660ec5ce5930bd4bb18e9675b5dd",
+      "bytes": 2468
+    },
+    "k2a-keychain-create-intent.plist": {
+      "path": "originals/k2a-keychain-create-intent.plist",
+      "sha256": "bd0ad8bc33ff52bef7cd96873057f5b839f1f7fbe4bb642ac9a2a4628faa98d7",
+      "bytes": 785
+    },
+    "prerequisite-darwin-x64-keychain-create-intent.plist": {
+      "path": "originals/prerequisite-darwin-x64-keychain-create-intent.plist",
+      "sha256": "88c2470f78fffc64c563bf1b20f5debb0c47b16f7898304f6e13c86c963410bc",
+      "bytes": 785
+    },
+    "prerequisite-darwin-arm64-keychain-create-intent.plist": {
+      "path": "originals/prerequisite-darwin-arm64-keychain-create-intent.plist",
+      "sha256": "fd93a3eb89cbeaeae8e9d373cadcd51b43e84d15f48947186caa672467574c44",
+      "bytes": 785
+    },
+    "k2a-created-keychain.plist": {
+      "path": "originals/k2a-created-keychain.plist",
+      "sha256": "4f73e249ebf28c2fc042023b4e9d59df8c3110e5be2149b62fb646dcacf9b7f3",
+      "bytes": 1521
+    },
+    "prerequisite-darwin-x64-created-keychain.plist": {
+      "path": "originals/prerequisite-darwin-x64-created-keychain.plist",
+      "sha256": "e17ceb1e04334143edf558b0776bf118317533a7b24c9b45c4751e9aa01efd87",
+      "bytes": 1525
+    },
+    "prerequisite-darwin-arm64-created-keychain.plist": {
+      "path": "originals/prerequisite-darwin-arm64-created-keychain.plist",
+      "sha256": "077d5cfb54f85ad33f2072eebe84e201e1a14f622b4125e98a275d5ecd75323b",
+      "bytes": 1521
+    },
+    "k2a-keychain-01-create-item-intent.plist": {
+      "path": "originals/k2a-keychain-01-create-item-intent.plist",
+      "sha256": "0062161cb842c1b65cb7cc1c5069853d90b7d3f296c4ed6603086d633d315caf",
+      "bytes": 9239
+    },
+    "prerequisite-darwin-x64-keychain-01-create-item-intent.plist": {
+      "path": "originals/prerequisite-darwin-x64-keychain-01-create-item-intent.plist",
+      "sha256": "9c22fa542b0480db5762e9b1417fcfe141fa064f55a1ae1f93e39f49878aaf4f",
+      "bytes": 9203
+    },
+    "prerequisite-darwin-arm64-keychain-01-create-item-intent.plist": {
+      "path": "originals/prerequisite-darwin-arm64-keychain-01-create-item-intent.plist",
+      "sha256": "6a97af741e38328752fbe52320172da7f4d82498c6e24a68e90f56e753506ca3",
+      "bytes": 9239
+    },
+    "k2a-keychain-01-create-item-complete.plist": {
+      "path": "originals/k2a-keychain-01-create-item-complete.plist",
+      "sha256": "1778e31b517048d7191466084876dda083a2c56df478bd3fe8b11a65fdc8c99c",
+      "bytes": 10883
+    },
+    "prerequisite-darwin-x64-keychain-01-create-item-complete.plist": {
+      "path": "originals/prerequisite-darwin-x64-keychain-01-create-item-complete.plist",
+      "sha256": "1ae63947f6eed1f7c9e06a099189797a46ff41e8eb02d837737fa9dc1ff7fa90",
+      "bytes": 10851
+    },
+    "prerequisite-darwin-arm64-keychain-01-create-item-complete.plist": {
+      "path": "originals/prerequisite-darwin-arm64-keychain-01-create-item-complete.plist",
+      "sha256": "41372379a1db6f17015ce012f9d3edafdc63198f02243a3245100507046b463d",
+      "bytes": 10883
+    },
+    "k2a-keychain-02-set-settings-intent.plist": {
+      "path": "originals/k2a-keychain-02-set-settings-intent.plist",
+      "sha256": "b3d1953dc6676b9cc60933d11e80292def16289c848012f4008787581b276b4f",
+      "bytes": 9949
+    },
+    "prerequisite-darwin-x64-keychain-02-set-settings-intent.plist": {
+      "path": "originals/prerequisite-darwin-x64-keychain-02-set-settings-intent.plist",
+      "sha256": "e700bf47c6e8d41741d63737d7efe20c42321218da5494290c1344e080b85033",
+      "bytes": 9913
+    },
+    "prerequisite-darwin-arm64-keychain-02-set-settings-intent.plist": {
+      "path": "originals/prerequisite-darwin-arm64-keychain-02-set-settings-intent.plist",
+      "sha256": "e11c6f59778020ecd25511f4c17481add78574ed6f5d127a356533fcde152fb8",
+      "bytes": 9949
+    },
+    "k2a-keychain-02-set-settings-complete.plist": {
+      "path": "originals/k2a-keychain-02-set-settings-complete.plist",
+      "sha256": "927b8023c19e34d983bde06711c2ce4bb249fdb91d015b31c6d21393130e85df",
+      "bytes": 10996
+    },
+    "prerequisite-darwin-x64-keychain-02-set-settings-complete.plist": {
+      "path": "originals/prerequisite-darwin-x64-keychain-02-set-settings-complete.plist",
+      "sha256": "5ca853004f6810ff422353f43379a7dd9806a29282c788fafed555c2f6162d77",
+      "bytes": 10964
+    },
+    "prerequisite-darwin-arm64-keychain-02-set-settings-complete.plist": {
+      "path": "originals/prerequisite-darwin-arm64-keychain-02-set-settings-complete.plist",
+      "sha256": "92bdbc50d5e92bfc6b48e1a75414ac4e80675a5de148fc0a55e6cd26d310128c",
+      "bytes": 10996
+    },
+    "k2a-keychain-03-partition-intent.plist": {
+      "path": "originals/k2a-keychain-03-partition-intent.plist",
+      "sha256": "0fb8ca7caf6f9b32d76b3d03a599340549109cb70b900f11d4f856e940081db2",
+      "bytes": 10197
+    },
+    "prerequisite-darwin-x64-keychain-03-partition-intent.plist": {
+      "path": "originals/prerequisite-darwin-x64-keychain-03-partition-intent.plist",
+      "sha256": "bd00c2f8aaf8d365e24a0efe4bf6ab650a914e343ea17acbf0eb46fc7584da5c",
+      "bytes": 10161
+    },
+    "prerequisite-darwin-arm64-keychain-03-partition-intent.plist": {
+      "path": "originals/prerequisite-darwin-arm64-keychain-03-partition-intent.plist",
+      "sha256": "e5d3c4045adc71f67ab8327e7ad1d58f3625461b6777e01559d2f6c1943edc9e",
+      "bytes": 10197
+    },
+    "k2a-keychain-03-partition-complete.plist": {
+      "path": "originals/k2a-keychain-03-partition-complete.plist",
+      "sha256": "0462d571d741088df7424057cd0bec263127f72af0b22a5478b54a3b738e917b",
+      "bytes": 10881
+    },
+    "prerequisite-darwin-x64-keychain-03-partition-complete.plist": {
+      "path": "originals/prerequisite-darwin-x64-keychain-03-partition-complete.plist",
+      "sha256": "fb302540c2378e33a169eb3699a8c75f157f1709032263770b9ed935a54d184c",
+      "bytes": 10849
+    },
+    "prerequisite-darwin-arm64-keychain-03-partition-complete.plist": {
+      "path": "originals/prerequisite-darwin-arm64-keychain-03-partition-complete.plist",
+      "sha256": "049dbad729ad443b32f78801f317b3cfbca163ddfb971c4e74daec976409bfe7",
+      "bytes": 10881
+    },
+    "fault-action-owner.json": {
+      "status": "NOT_GENERATED",
+      "reason": "ABSENT_AT_COLLECTION"
+    },
+    "fault-stopped-owner.json": {
+      "status": "NOT_GENERATED",
+      "reason": "ABSENT_AT_COLLECTION"
+    },
+    "fault-action-guardian.json": {
+      "status": "NOT_GENERATED",
+      "reason": "ABSENT_AT_COLLECTION"
+    },
+    "fault-stopped-guardian.json": {
+      "status": "NOT_GENERATED",
+      "reason": "ABSENT_AT_COLLECTION"
+    },
+    "fault-action-worker.json": {
+      "path": "originals/fault-action-worker.json",
+      "sha256": "bce3f386bc0b29369383373b52edfd191b92f4469b9676f83e489ec424c72c01",
+      "bytes": 1012
+    },
+    "fault-stopped-worker.json": {
+      "path": "originals/fault-stopped-worker.json",
+      "sha256": "566bb0148652c17684466f9c597d1db0f4280b71ce10a0b43665af18528f5832",
+      "bytes": 1417
+    },
+    "environment.json": {
+      "path": "originals/environment.json",
+      "sha256": "b1bf169232be699668e0792727e9f385b3887cd5345dcd0048cc28a77247737b",
+      "bytes": 62112
+    },
+    "fixture.json": {
+      "path": "originals/fixture.json",
+      "sha256": "63a8bf83d481d03987d014fef53a4aa0274abf1ed102de81434ebdec5f7249b1",
+      "bytes": 83017
+    },
+    "recovery.json": {
+      "path": "originals/recovery.json",
+      "sha256": "473079593cbd782ff32b22b31c8acc8861e747e659a0de4ea34b0b41abcd08c1",
+      "bytes": 576
+    },
+    "admission.json": {
+      "path": "originals/admission.json",
+      "sha256": "e08cfa8b57bebdd6765f5ea86371403db6a24940107af5bb0a4873997462e996",
+      "bytes": 66766
+    }
+  },
+  "totalBytes": 2206312,
+  "privateKeychainCollected": false,
+  "businessDataCollected": false,
+  "packageBytesCollected": false,
+  "rawPtyCollected": false,
+  "reductionError": "FAULT_REQUIRED_ORIGINAL_MISSING:packages-after.json"
+}

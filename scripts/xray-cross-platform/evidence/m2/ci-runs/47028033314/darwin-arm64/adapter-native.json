@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "status": "FAIL",
+  "platformKey": "darwin-arm64",
+  "coreSha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2",
+  "hostSha256": "e0a221142f0244fa2b1d6f60c3d88329e496342529f017bcd051b7687ee3312c",
+  "node": "v22.23.5",
+  "checks": [
+    {
+      "name": "version matches native target and identity inspection capability",
+      "passed": true
+    },
+    {
+      "name": "configuration runs through supervised native check and confirms cleanup",
+      "passed": true
+    },
+    {
+      "name": "serve publishes true endpoint and stop confirms actor and port cleanup",
+      "passed": false,
+      "errorCode": "XRAY_START_FAILED",
+      "completion": {
+        "generation": "248d4719-40b2-45c3-bc66-a43d847f942b",
+        "cleanupConfirmed": true,
+        "reason": "PRIVATE_PEER_MISMATCH",
+        "exitCode": 7,
+        "retryable": false,
+        "roles": {
+          "host": {
+            "pid": 8330,
+            "start": "1796268790928098"
+          },
+          "core": {
+            "pid": 8331,
+            "start": "1796268790930402"
+          },
+          "guardian": {
+            "pid": 8333,
+            "start": "1796268790930878"
+          }
+        },
+        "legacyLimited": false
+      }
+    },
+    {
+      "name": "host kill invalidates generation and independently confirms cleanup",
+      "passed": false,
+      "errorCode": "XRAY_START_FAILED",
+      "completion": {
+        "generation": "f9ad0a68-b34f-4c44-99ba-28b3bef45d79",
+        "cleanupConfirmed": true,
+        "reason": "PRIVATE_PEER_MISMATCH",
+        "exitCode": 7,
+        "retryable": false,
+        "roles": {
+          "host": {
+            "pid": 8372,
+            "start": "1796268791105937"
+          },
+          "core": {
+            "pid": 8374,
+            "start": "1796268791108138"
+          },
+          "guardian": {
+            "pid": 8375,
+            "start": "1796268791108481"
+          }
+        },
+        "legacyLimited": false
+      }
+    },
+    {
+      "name": "foreign occupied port rejects launch and remains listening",
+      "passed": true,
+      "evidence": {
+        "completion": {
+          "generation": "fce7b1a6-1724-4806-9a10-dec9a5b4daad",
+          "cleanupConfirmed": true,
+          "reason": "PORT_BIND_CONFLICT",
+          "exitCode": 9,
+          "retryable": false,
+          "roles": {
+            "host": {
+              "pid": 8423,
+              "start": "1796268791279117"
+            },
+            "core": {
+              "pid": 8425,
+              "start": "1796268791281298"
+            },
+            "guardian": {
+              "pid": 8426,
+              "start": "1796268791281642"
+            }
+          },
+          "legacyLimited": false
+        },
+        "foreignMarkerConfirmed": true
+      }
+    },
+    {
+      "name": "host death with replaced private directory reports cleanup failure and preserves replacement",
+      "passed": false,
+      "errorCode": "XRAY_START_FAILED",
+      "completion": {
+        "generation": "e33d3e64-dc60-43f8-8f8f-cca5097d79aa",
+        "cleanupConfirmed": true,
+        "reason": "PRIVATE_PEER_MISMATCH",
+        "exitCode": 7,
+        "retryable": false,
+        "roles": {
+          "host": {
+            "pid": 8457,
+            "start": "1796268791364771"
+          },
+          "core": {
+            "pid": 8459,
+            "start": "1796268791366823"
+          },
+          "guardian": {
+            "pid": 8460,
+            "start": "1796268791367142"
+          }
+        },
+        "legacyLimited": false
+      }
+    }
+  ],
+  "sourceSha256": {
+    "adapter": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "protocol": "102f17b4396556a8454b265bb979d971ec2476dd8efdbc511f27e41f354e6b54",
+    "harness": "66ace1fcce654811ecc0bc0b9431434700fd7ed0d9122a81b772d1b75a4d11f3"
+  },
+  "limitations": [
+    "Build Node adapter integration only, not packaged Electron/browser acceptance",
+    "No public node or real credential used",
+    "macOS signing mode in synthetic manifest is not independent signature acceptance"
+  ]
+}

@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_ELECTRON_XRAY_COMPONENT",
+  "scope": "Source fixture in private real Electron; not main product, installer or real browser acceptance",
+  "platformKey": "darwin-arm64",
+  "runId": "ba31cae7-907e-470f-b0d3-d6a4592d99d5",
+  "fixture": "xray-network-electron.ts",
+  "electronSha256": "d1383e07b3dd17b2783c3364a1df372403b6cc50c3372046f06bb85b92d12920",
+  "sqliteNativeSha256": "463d208825f4d2660f4ec14181563c4b2ddbfeb779584c9b3251f0d7aafb2c67",
+  "sqliteVersion": "11.10.0",
+  "sourceSha256": {
+    "wrapper": "8d96c4e4888bb2e394ecd35bc48c51716750a784559133d0c1fe9b2b3be8d9e1",
+    "fixture": "a609cef8f1f21101687ed3e099e620d906d998cc6fc747a9e351b34c342f6614",
+    "runtime": "17db58bb637ced550bcfee59139dfb16e35cde264b7398137f9e6a7e9fc8ca56",
+    "appNetwork": "8f1bee89e752bb9636abd5ca4ecd790844d5f3ca25b2a7e4b7c1f6047ea5f7eb"
+  },
+  "runtime": {
+    "manifestSha256": "1f5ffbb76b323d391f183298c9f7b37aa1c60a5595813e20d5121c225ddd52d5",
+    "coreSha256": "ad32b46bf992ec9142b089de53065c263cc3b9f9988022c02d85fea42113c5e9",
+    "hostSha256": "36d84e144406189200453be8765ed79dd8da6304fbf5159fa8fe7fd25d43c574",
+    "entryProtocol": "http",
+    "version": "26.11.9"
+  },
+  "cleanupErrors": [],
+  "exit": {
+    "code": 0,
+    "signal": null
+  },
+  "component": {
+    "schemaVersion": 1,
+    "result": "PASS",
+    "scope": "Private real Electron source fixture; not packaged product",
+    "platformKey": "darwin-arm64",
+    "electron": "33.4.11",
+    "checks": [
+      {
+        "name": "real_safe_storage_sqlite_and_schema2_runtime",
+        "passed": true
+      },
+      {
+        "name": "streamed_body_retains_original_lease_while_new_requests_switch",
+        "passed": true
+      },
+      {
+        "name": "real_chromium_download_redirect_range_and_sha256",
+        "passed": true
+      },
+      {
+        "name": "aborted_body_releases_its_lease",
+        "passed": true
+      },
+      {
+        "name": "real_updater_metadata_and_fixed_github_probe_use_xray",
+        "passed": true
+      },
+      {
+        "name": "failed_camoufox_and_file_write_release_all_body_leases",
+        "passed": true
+      },
+      {
+        "name": "stopped_selected_instance_fails_closed",
+        "passed": true
+      }
+    ],
+    "fixtureProcesses": [
+      {
+        "role": "test-peer-direct-core",
+        "pid": 8331,
+        "stopped": true,
+        "stdoutBytes": 371,
+        "stderrBytes": 0,
+        "credentialInArgvOrEnv": false,
+        "credentialInOutput": false,
+        "readyMs": 87,
+        "exitCode": 0,
+        "signal": null,
+        "cleanupMs": 3
+      },
+      {
+        "role": "test-peer-direct-core",
+        "pid": 8333,
+        "stopped": true,
+        "stdoutBytes": 371,
+        "stderrBytes": 0,
+        "credentialInArgvOrEnv": false,
+        "credentialInOutput": false,
+        "readyMs": 54,
+        "exitCode": 0,
+        "signal": null,
+        "cleanupMs": 4
+      }
+    ],
+    "productionProcesses": [
+      {
+        "generation": "fd32d2a7-9172-4796-88d3-0d986f909988",
+        "roles": {
+          "host": {
+            "pid": 8397,
+            "start": "1796316156375488"
+          },
+          "core": {
+            "pid": 8399,
+            "start": "1796316156379653"
+          },
+          "guardian": {
+            "pid": 8400,
+            "start": "1796316156382978"
+          }
+        },
+        "endpoint": {
+          "type": "http",
+          "host": "127.0.0.1",
+          "port": 49257
+        },
+        "stopped": true,
+        "cleanupConfirmed": true,
+        "reason": "STOP_REQUESTED"
+      },
+      {
+        "generation": "6f491d03-5dea-445a-a41e-d25c0ce1b84d",
+        "roles": {
+          "host": {
+            "pid": 8410,
+            "start": "1796316156419818"
+          },
+          "core": {
+            "pid": 8412,
+            "start": "1796316156424290"
+          },
+          "guardian": {
+            "pid": 8413,
+            "start": "1796316156424763"
+          }
+        },
+        "endpoint": {
+          "type": "http",
+          "host": "127.0.0.1",
+          "port": 49258
+        },
+        "stopped": true,
+        "cleanupConfirmed": true,
+        "reason": "STOP_REQUESTED"
+      }
+    ],
+    "cleanupErrors": [],
+    "phase": "completed",
+    "safeStorage": {
+      "available": true,
+      "backend": "os-protected",
+      "roundTrip": true
+    },
+    "sqlite": {
+      "nativeAbi": true,
+      "queryPassed": true,
+      "electronAbi": "130"
+    },
+    "runtime": {
+      "platformKey": "darwin-arm64",
+      "version": "26.11.9",
+      "entryProtocol": "http",
+      "coreSha256": "ad32b46bf992ec9142b089de53065c263cc3b9f9988022c02d85fea42113c5e9",
+      "hostSha256": "36d84e144406189200453be8765ed79dd8da6304fbf5159fa8fe7fd25d43c574",
+      "integrity": true
+    },
+    "updater": {
+      "mode": "metadata-only-forceDevUpdateConfig",
+      "downloadAttempted": false,
+      "installationAttempted": false
+    }
+  },
+  "ownedActorsStopped": true,
+  "durationMs": 9281,
+  "diagnosticBytes": {
+    "stdout": 213,
+    "stderr": 0
+  }
+}

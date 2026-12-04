@@ -1,0 +1,50 @@
+# Review fragments only. Root owns the real workflow and producer integration.
+# Add scripts/xray-cross-platform/m6/installer-compatibility/** to native workflow path filters.
+# Insert after the existing M4 source/toolchain record, BEFORE dependency install.
+record:
+  name: Freeze native Windows installer compatibility sources
+  if: matrix.platform == 'win32-x64'
+  run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs record
+
+# Insert after dependencies, before native builds; no product/installer is executed.
+tests:
+  name: Check packaged updater and owned installer boundaries
+  if: matrix.platform == 'win32-x64'
+  run: |
+    node --test scripts/xray-cross-platform/m4/installation/windows/updater-config.test.mjs
+    node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs test
+
+# Insert AFTER the successful existing Windows A/B/A gate AND B/D/B gate.
+# Do not use always() for these mutating steps. No GitHub token env is supplied.
+# Windows job needs up to 65 extra minutes: A normal NSIS prepare 20 + complete cycle/gate 45.
+prepare:
+  name: Prepare genuine A NSIS and freeze the exact accepted B installer
+  if: matrix.platform == 'win32-x64'
+  run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs prepare
+run:
+  name: Install and run A B A B with one account and encrypted userData
+  if: matrix.platform == 'win32-x64'
+  run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs run
+gate:
+  name: Require complete native installer cycle and exact restored B before retention
+  id: windows-installer-compatibility
+  if: matrix.platform == 'win32-x64'
+  run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs gate
+
+# Place BEFORE retention for success and also collect bounded failure diagnostics.
+collect:
+  name: Collect bounded Windows installer compatibility evidence
+  if: always() && matrix.platform == 'win32-x64'
+  run: node scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs collect
+upload:
+  uses: actions/upload-artifact@v4
+  if: always() && matrix.platform == 'win32-x64'
+  with:
+    name: xray-m6-installer-roundtrip-win32-x64-${{ github.run_attempt }}
+    path: scripts/xray-cross-platform/m6/installer-compatibility/.runtime/upload/
+    if-no-files-found: error
+    retention-days: 30
+
+# The existing Windows receipt/retention step MUST additionally require this gate's
+# success. The producer must revalidate gate/runtime/final-session bytes; workflow
+# success alone is insufficient. Other targets retain separate qualification states.

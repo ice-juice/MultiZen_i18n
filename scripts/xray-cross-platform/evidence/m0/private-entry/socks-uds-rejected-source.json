@@ -1,0 +1,14 @@
+{
+  "recordedAtUtc": "2026-12-03T00:39:38.627286+00:00",
+  "protocol": "socks",
+  "sourceSha256": "9f0ab8e225d7fbd5a64be88f1c69ea2b0a6991428168803829c6158b01f790a2",
+  "ciRunId": 47002890781,
+  "candidateCommit": "e42feaf4b9e480e3cbb2bf7c6822a7cce7c7a3197b59b0227b6004b071a116a0",
+  "outcome": "REJECTED_SOCKS_UDS_CANDIDATE",
+  "observedFailure": "All four POSIX native jobs reached UDS_READY_TIMEOUT with no usable listener",
+  "sourceCause": [
+    "proxy/socks/server.go Network() returns TCP only",
+    "app/proxyman/inbound/always.go requires Network_UNIX for nil-PortList UDS worker"
+  ],
+  "replacementScope": "Official HTTP UDS plus exclusive TCP transparent relay; no SOCKS-to-HTTP translation in host"
+}

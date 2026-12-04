@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_INDEPENDENT_DUAL_MAC_THREE_PROCESS_MECHANISM_REVIEW",
+  "status": "PASS_BOTH_SDK_ORIGINALS_ALL_THREE_NATIVE_MECHANISMS",
+  "sourceCommit": "3f4d71b728b68dadab50d732324c81793adfb83e4a96d9336ea1d48ce658859c",
+  "runId": "47334586924",
+  "runAttempt": "1",
+  "runObservation": {
+    "path": "actions-ui-final.json",
+    "bytes": 1827,
+    "sha256": "48b26a08ee693aacf14452a23a7ee901a50b24a43656cd58328e0466b55b1385",
+    "observedStatus": "Success",
+    "observedDuration": "40s",
+    "observedArtifacts": 2,
+    "provider": "Parent authenticated Actions UI observation"
+  },
+  "sourceBindingsChecked": 14,
+  "workflowGitBlobAlsoChecked": true,
+  "reviewerNodeVersion": "22.23.5",
+  "reviewScripts": [
+    {
+      "path": "review-originals.py",
+      "sha256": "31a5d9b1a0667cc9a9c8e74debd6d475c7504fe1aad8ca688ac2b7310126f5e4"
+    },
+    {
+      "path": "validate-candidate.mjs",
+      "sha256": "01be62f4f7909377875b45cb6c305532947a09b14d8c83af2197eb95b539bc75"
+    }
+  ],
+  "targets": {
+    "darwin-arm64": {
+      "status": "PASS_ALL_THREE_ACTUAL_NATIVE_PROCESS_MECHANISMS",
+      "originalCompileSha256": "61da92098c6e79c8a0be66bbc8a1356d7ea9ec3faaccdcee5022a08d104600cb",
+      "candidatePureValidators": {
+        "status": "PASS_EXACT_CANDIDATE_PURE_VALIDATORS",
+        "lifecycle": "validateProcessLifecycleProbe including validateRegisteredDescendantProbe and validateDetachedCleanupProbe",
+        "memory": "validateMemoryAccessProbe"
+      },
+      "helperSha256": "dea59f857e77d9379cbf8c047d85ef873877f325eb976052e7b44e20d18108d7",
+      "helperBinaryArchived": false,
+      "helperEvidence": "Source-bound runtime image-hash equality before and after; no offline helper binary inspection",
+      "lifecycleOutput": {
+        "code": 0,
+        "stdoutBytes": 38205,
+        "stderrBytes": 0,
+        "stdoutSha256": "3f88a3d02150ccbed6f46c2a21d3eda074cff51d5094f66478590f55859830dd",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "status": "PASS_EXACT_LENGTH_AND_SHA256_RECONSTRUCTION"
+      },
+      "directOwnedChild": {
+        "status": "PASS_NATIVE_DIRECT_CHILD_LIFECYCLE",
+        "actor": {
+          "children": [],
+          "executable": "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 1356,
+          "pid": 1356,
+          "ppid": 1355,
+          "start": "1796387328191554",
+          "status": "running",
+          "uid": 501
+        },
+        "exitEvent": {
+          "noteExit": true,
+          "pid": 1356,
+          "reapedBeforeFirstQuery": false
+        },
+        "recheckExercised": true,
+        "recheckCount": 1,
+        "firstFailurePreserved": true,
+        "heldPopenReturnCode": 37,
+        "finalTrueEsrchAbsence": true,
+        "observationBytes": [
+          {
+            "pid": 1356,
+            "phase": "native-probe-exit-between-poll-and-query",
+            "attempt": 1,
+            "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderrSha256": "f5628c3840cc49c75a1ff271aa7d8af5be981b742373d376c8b88214e68d0646",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 1356,
+            "phase": "native-probe-exit-between-poll-and-query",
+            "attempt": 2,
+            "stdoutSha256": "8ec7ac451fa6630ac22ae87be79c1e903b8b416409b1dceb72f3820a37936af2",
+            "stderrSha256": "27a2e474ac957244947b52a10f9dca3d5632ca723330229f8245e3139fc1610e",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 1356,
+            "phase": "native-probe-exit-between-poll-and-query",
+            "attempt": 3,
+            "stdoutSha256": "8ec7ac451fa6630ac22ae87be79c1e903b8b416409b1dceb72f3820a37936af2",
+            "stderrSha256": "27a2e474ac957244947b52a10f9dca3d5632ca723330229f8245e3139fc1610e",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          }
+        ]
+      },
+      "registeredDescendant": {
+        "status": "PASS_NATIVE_DESCENDANT_RECHECK",
+        "parent": {
+          "children": [
+            1362
+          ],
+          "executable": "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 1361,
+          "pid": 1361,
+          "ppid": 1355,
+          "start": "1796387328255729",
+          "status": "running",
+          "uid": 501
+        },
+        "child": {
+          "children": [],
+          "executable": "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 1361,
+          "pid": 1362,
+          "ppid": 1361,
+          "start": "1796387328297451",
+          "status": "running",
+          "uid": 501
+        },
+        "registeredBeforeExit": true,
+        "recheckCount": 1,
+        "firstFailurePreserved": true,
+        "parentReapAck": {
+          "reapedPid": 1362,
+          "returnCode": 37
+        },
+        "parentIdentityBeforeAfterUnchanged": true,
+        "parentChildrenEmptyAfterReap": true,
+        "finalTrueEsrchAbsence": true,
+        "journalSha256Reconstructed": "ec23ea53559ff8281795ed84f197cf7dc533e0b8662569c40494db02fb86b898",
+        "timing": {
+          "startedMonotonic": 52.87812125,
+          "originalDeadline": 72.873708,
+          "deadline": 53.87812125,
+          "completedMonotonic": 52.89102025
+        },
+        "elapsedSeconds": 0.01289899999999733,
+        "observationBytes": [
+          {
+            "pid": 1362,
+            "phase": "observe-tree",
+            "attempt": 1,
+            "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderrSha256": "07683705ddb2ed082a034d7f77974c47d2376bdbbb92ab3ea3fd013d1c6378a8",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 1361,
+            "phase": "parentBefore",
+            "attempt": 1,
+            "stdoutSha256": "d5ddf899d202f86a020a09d979e82fe95630efac31e2bac6a5ecc21de8ea48fd",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 1362,
+            "phase": "second",
+            "attempt": 2,
+            "stdoutSha256": "f29c727fa19b8cfb815103f0dddfbe920ef93d81b3b86d2bc748cfb2fdcd27f7",
+            "stderrSha256": "c5299a9258e118ab5802f18f1bed9616a0ffe9517170b691c7b32b889480267d",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 1361,
+            "phase": "parentAfter",
+            "attempt": 1,
+            "stdoutSha256": "d5ddf899d202f86a020a09d979e82fe95630efac31e2bac6a5ecc21de8ea48fd",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 1362,
+            "phase": "direct",
+            "attempt": 3,
+            "stdoutSha256": "f29c727fa19b8cfb815103f0dddfbe920ef93d81b3b86d2bc748cfb2fdcd27f7",
+            "stderrSha256": "c5299a9258e118ab5802f18f1bed9616a0ffe9517170b691c7b32b889480267d",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          }
+        ]
+      },
+      "detachedTreeCleanup": {
+        "status": "PASS_NATIVE_OWNED_TREE_CLEANUP",
+        "productionCleanupSucceeded": true,
+        "initialActors": [
+          {
+            "children": [
+              1374
+            ],
+            "executable": "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 1373,
+            "pid": 1373,
+            "ppid": 1355,
+            "start": "1796387328390095",
+            "status": "running",
+            "uid": 501
+          },
+          {
+            "children": [
+              1375
+            ],
+            "executable": "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 1374,
+            "pid": 1374,
+            "ppid": 1373,
+            "start": "1796387328431468",
+            "status": "running",
+            "uid": 501
+          },
+          {
+            "children": [],
+            "executable": "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 1374,
+            "pid": 1375,
+            "ppid": 1374,
+            "start": "1796387328471395",
+            "status": "running",
+            "uid": 501
+          }
+        ],
+        "ownedGroups": [
+          1373,
+          1374
+        ],
+        "stableWalkCount": 2,
+        "journalSha256Reconstructed": "841cbc60ed8187051045f28e62cd4055ad5c77d549b057cfe7e42ea042455fec",
+        "workerExit": {
+          "control": "held-Popen-EOF",
+          "observation": {
+            "pid": 1373,
+            "status": "absent"
+          },
+          "pid": 1373,
+          "returnCode": 37
+        },
+        "applicationAfterWorkerExit": {
+          "children": [
+            1375
+          ],
+          "executable": "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 1374,
+          "pid": 1374,
+          "ppid": 1,
+          "start": "1796387328431468",
+          "status": "running",
+          "uid": 501
+        },
+        "productionMethod": "Lease.stop_actors(journal, True)",
+        "signals": [
+          {
+            "pid": 1375,
+            "signal": "SIGTERM",
+            "finalObservationIndex": 13,
+            "fullIdentityBound": true,
+            "oldParentAbsenceBound": null
+          },
+          {
+            "pid": 1374,
+            "signal": "SIGTERM",
+            "finalObservationIndex": 17,
+            "fullIdentityBound": true,
+            "oldParentAbsenceBound": {
+              "pid": 1373,
+              "status": "absent"
+            }
+          }
+        ],
+        "finalActors": [
+          {
+            "pid": 1373,
+            "status": "absent"
+          },
+          {
+            "pid": 1374,
+            "status": "absent"
+          },
+          {
+            "pid": 1375,
+            "status": "absent"
+          }
+        ],
+        "processNativeCallCount": 33,
+        "allProcessRawHashesRecomputed": true,
+        "groupObservations": [
+          {
+            "completeListingParsed": true,
+            "exitCode": 0,
+            "matchingActors": [
+              {
+                "pgid": 1374,
+                "pid": 1374,
+                "uid": 501
+              },
+              {
+                "pgid": 1374,
+                "pid": 1375,
+                "uid": 501
+              }
+            ],
+            "operation": "owned-groups",
+            "stderrBytes": 0,
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdoutBytes": 7308,
+            "stdoutSha256": "2b1953f19bc716786e96b71c7622371810adca64bf8e5fbb083247cd2c6d260a",
+            "index": 8,
+            "rawStdoutAvailable": false,
+            "fullListingHashIndependentlyRecomputed": false
+          },
+          {
+            "completeListingParsed": true,
+            "exitCode": 0,
+            "matchingActors": [],
+            "operation": "owned-groups",
+            "stderrBytes": 0,
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdoutBytes": 7272,
+            "stdoutSha256": "46ce17857cdcff69b42a936a94b853ee6a3957fa75673c74d8e9d5f734c92aee",
+            "index": 34,
+            "rawStdoutAvailable": false,
+            "fullListingHashIndependentlyRecomputed": false
+          }
+        ],
+        "diagnosticPhase": "actors-stopped",
+        "productionResultEstablishedBeforeFallback": true,
+        "fallback": {
+          "actors": [
+            {
+              "pid": 1373,
+              "status": "absent"
+            },
+            {
+              "pid": 1374,
+              "status": "absent"
+            },
+            {
+              "pid": 1375,
+              "status": "absent"
+            }
+          ],
+          "method": "private-EOF-only",
+          "productionStatusUnchanged": true,
+          "status": "EOF_DELIVERED"
+        }
+      },
+      "keychainCreated": false,
+      "keychainConfigurationChanged": false,
+      "keychainItemsRead": false,
+      "memoryAccessTemplateStatus": "PASS_MEMORY_ACCESS_TEMPLATE_ONLY"
+    },
+    "darwin-x64": {
+      "status": "PASS_ALL_THREE_ACTUAL_NATIVE_PROCESS_MECHANISMS",
+      "originalCompileSha256": "01741a0faae127aab7cce4b9fb168d42f74d81fc1c388d7318eff15c8087c1d5",
+      "candidatePureValidators": {
+        "status": "PASS_EXACT_CANDIDATE_PURE_VALIDATORS",
+        "lifecycle": "validateProcessLifecycleProbe including validateRegisteredDescendantProbe and validateDetachedCleanupProbe",
+        "memory": "validateMemoryAccessProbe"
+      },
+      "helperSha256": "5f77d84da858687695bac6958b1e0370817906092f083103550bfcb0883cfe7b",
+      "helperBinaryArchived": false,
+      "helperEvidence": "Source-bound runtime image-hash equality before and after; no offline helper binary inspection",
+      "lifecycleOutput": {
+        "code": 0,
+        "stdoutBytes": 38081,
+        "stderrBytes": 0,
+        "stdoutSha256": "aa833f12ba65c31f04809f521dc1525932fa70b3724ed947451523364b0473c0",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "status": "PASS_EXACT_LENGTH_AND_SHA256_RECONSTRUCTION"
+      },
+      "directOwnedChild": {
+        "status": "PASS_NATIVE_DIRECT_CHILD_LIFECYCLE",
+        "actor": {
+          "children": [],
+          "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 2545,
+          "pid": 2545,
+          "ppid": 2544,
+          "start": "1796387349272329",
+          "status": "running",
+          "uid": 501
+        },
+        "exitEvent": {
+          "noteExit": true,
+          "pid": 2545,
+          "reapedBeforeFirstQuery": false
+        },
+        "recheckExercised": true,
+        "recheckCount": 1,
+        "firstFailurePreserved": true,
+        "heldPopenReturnCode": 37,
+        "finalTrueEsrchAbsence": true,
+        "observationBytes": [
+          {
+            "pid": 2545,
+            "phase": "native-probe-exit-between-poll-and-query",
+            "attempt": 1,
+            "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderrSha256": "cd550bd917e757aa194e0e7695f8408a4f5370966c629e4956e86a1faae3f779",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 2545,
+            "phase": "native-probe-exit-between-poll-and-query",
+            "attempt": 2,
+            "stdoutSha256": "857c39f8d883b48d35a5e5caf0c44d070890da1eb3f1808d1cf1b29c6286330e",
+            "stderrSha256": "33159d6fb3cb649555547e2543e1bfdef0ee16aa1615b8549a1b74253f8ba0b3",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 2545,
+            "phase": "native-probe-exit-between-poll-and-query",
+            "attempt": 3,
+            "stdoutSha256": "857c39f8d883b48d35a5e5caf0c44d070890da1eb3f1808d1cf1b29c6286330e",
+            "stderrSha256": "33159d6fb3cb649555547e2543e1bfdef0ee16aa1615b8549a1b74253f8ba0b3",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          }
+        ]
+      },
+      "registeredDescendant": {
+        "status": "PASS_NATIVE_DESCENDANT_RECHECK",
+        "parent": {
+          "children": [
+            2552
+          ],
+          "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 2551,
+          "pid": 2551,
+          "ppid": 2544,
+          "start": "1796387349435295",
+          "status": "running",
+          "uid": 501
+        },
+        "child": {
+          "children": [],
+          "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 2551,
+          "pid": 2552,
+          "ppid": 2551,
+          "start": "1796387349548989",
+          "status": "running",
+          "uid": 501
+        },
+        "registeredBeforeExit": true,
+        "recheckCount": 1,
+        "firstFailurePreserved": true,
+        "parentReapAck": {
+          "reapedPid": 2552,
+          "returnCode": 37
+        },
+        "parentIdentityBeforeAfterUnchanged": true,
+        "parentChildrenEmptyAfterReap": true,
+        "finalTrueEsrchAbsence": true,
+        "journalSha256Reconstructed": "8b48c45bde7b677dfa550aa202f18e7107d69bac044f475466fec350ca60d7a3",
+        "timing": {
+          "startedMonotonic": 248.737679954,
+          "originalDeadline": 268.72554749799997,
+          "deadline": 249.737679954,
+          "completedMonotonic": 248.778276514
+        },
+        "elapsedSeconds": 0.04059656000001155,
+        "observationBytes": [
+          {
+            "pid": 2552,
+            "phase": "observe-tree",
+            "attempt": 1,
+            "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stderrSha256": "ae2a0a0283afe954725ef78ef538301306743ad98fe2077641697208024f4e4a",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 2551,
+            "phase": "parentBefore",
+            "attempt": 1,
+            "stdoutSha256": "918edd06115caabe244ffd4b3c9b15d0e1bec1d55ce10fa13415ffdea6ae286e",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 2552,
+            "phase": "second",
+            "attempt": 2,
+            "stdoutSha256": "0fc5fb9472062b7016ccaa7b14f38104b62cc8c36347ef7065b8dece2902406c",
+            "stderrSha256": "7806ec735aee1fbe7eb56a63e73bac96b08c1184f948158834e8813acbdc5dac",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 2551,
+            "phase": "parentAfter",
+            "attempt": 1,
+            "stdoutSha256": "918edd06115caabe244ffd4b3c9b15d0e1bec1d55ce10fa13415ffdea6ae286e",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          },
+          {
+            "pid": 2552,
+            "phase": "direct",
+            "attempt": 3,
+            "stdoutSha256": "0fc5fb9472062b7016ccaa7b14f38104b62cc8c36347ef7065b8dece2902406c",
+            "stderrSha256": "7806ec735aee1fbe7eb56a63e73bac96b08c1184f948158834e8813acbdc5dac",
+            "status": "PASS_LENGTH_AND_SHA256_RECONSTRUCTION"
+          }
+        ]
+      },
+      "detachedTreeCleanup": {
+        "status": "PASS_NATIVE_OWNED_TREE_CLEANUP",
+        "productionCleanupSucceeded": true,
+        "initialActors": [
+          {
+            "children": [
+              2567
+            ],
+            "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 2565,
+            "pid": 2565,
+            "ppid": 2544,
+            "start": "1796387349815596",
+            "status": "running",
+            "uid": 501
+          },
+          {
+            "children": [
+              2568
+            ],
+            "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 2567,
+            "pid": 2567,
+            "ppid": 2565,
+            "start": "1796387349918155",
+            "status": "running",
+            "uid": 501
+          },
+          {
+            "children": [],
+            "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 2567,
+            "pid": 2568,
+            "ppid": 2567,
+            "start": "1796387350019936",
+            "status": "running",
+            "uid": 501
+          }
+        ],
+        "ownedGroups": [
+          2565,
+          2567
+        ],
+        "stableWalkCount": 2,
+        "journalSha256Reconstructed": "c1b41f5071390bfc37d080c45b5419318b38af45be06fdfa0ea5cfca33b7ff95",
+        "workerExit": {
+          "control": "held-Popen-EOF",
+          "observation": {
+            "pid": 2565,
+            "status": "absent"
+          },
+          "pid": 2565,
+          "returnCode": 37
+        },
+        "applicationAfterWorkerExit": {
+          "children": [
+            2568
+          ],
+          "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+          "pgid": 2567,
+          "pid": 2567,
+          "ppid": 1,
+          "start": "1796387349918155",
+          "status": "running",
+          "uid": 501
+        },
+        "productionMethod": "Lease.stop_actors(journal, True)",
+        "signals": [
+          {
+            "pid": 2568,
+            "signal": "SIGTERM",
+            "finalObservationIndex": 13,
+            "fullIdentityBound": true,
+            "oldParentAbsenceBound": null
+          },
+          {
+            "pid": 2567,
+            "signal": "SIGTERM",
+            "finalObservationIndex": 17,
+            "fullIdentityBound": true,
+            "oldParentAbsenceBound": {
+              "pid": 2565,
+              "status": "absent"
+            }
+          }
+        ],
+        "finalActors": [
+          {
+            "pid": 2565,
+            "status": "absent"
+          },
+          {
+            "pid": 2567,
+            "status": "absent"
+          },
+          {
+            "pid": 2568,
+            "status": "absent"
+          }
+        ],
+        "processNativeCallCount": 33,
+        "allProcessRawHashesRecomputed": true,
+        "groupObservations": [
+          {
+            "completeListingParsed": true,
+            "exitCode": 0,
+            "matchingActors": [
+              {
+                "pgid": 2567,
+                "pid": 2567,
+                "uid": 501
+              },
+              {
+                "pgid": 2567,
+                "pid": 2568,
+                "uid": 501
+              }
+            ],
+            "operation": "owned-groups",
+            "stderrBytes": 0,
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdoutBytes": 7866,
+            "stdoutSha256": "c67fbc9fde587e8336bd223373fba738cd94fd3762f55fc178c9b58c7718cc66",
+            "index": 8,
+            "rawStdoutAvailable": false,
+            "fullListingHashIndependentlyRecomputed": false
+          },
+          {
+            "completeListingParsed": true,
+            "exitCode": 0,
+            "matchingActors": [],
+            "operation": "owned-groups",
+            "stderrBytes": 0,
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdoutBytes": 7830,
+            "stdoutSha256": "0191fa3d1a5284e71a8be2fcbc5e596257ae572dc53572efa287245afdb6c022",
+            "index": 34,
+            "rawStdoutAvailable": false,
+            "fullListingHashIndependentlyRecomputed": false
+          }
+        ],
+        "diagnosticPhase": "actors-stopped",
+        "productionResultEstablishedBeforeFallback": true,
+        "fallback": {
+          "actors": [
+            {
+              "pid": 2565,
+              "status": "absent"
+            },
+            {
+              "pid": 2567,
+              "status": "absent"
+            },
+            {
+              "pid": 2568,
+              "status": "absent"
+            }
+          ],
+          "method": "private-EOF-only",
+          "productionStatusUnchanged": true,
+          "status": "EOF_DELIVERED"
+        }
+      },
+      "keychainCreated": false,
+      "keychainConfigurationChanged": false,
+      "keychainItemsRead": false,
+      "memoryAccessTemplateStatus": "PASS_MEMORY_ACCESS_TEMPLATE_ONLY"
+    }
+  },
+  "limitations": [
+    "SDK-only compile, memory ACL and controlled Python-process evidence; no product Keychain, normal K2a, KF02 or K3 business acceptance.",
+    "Historical Intel descendant failure and ARM cleanup failure are not diagnosed by these successful probes.",
+    "Each owned-groups call retains length, digest and parsed matching actors, but not raw ps stdout; the full listing digest cannot be independently recomputed offline.",
+    "Lifecycle stdout reconstruction matches its recorded length and digest. Journal reconstruction matches recorded digests; journal lengths and standalone journal files were not included in the ZIP.",
+    "Helper binaries are not archived. The two reports provide source-bound runtime helper image hashes, not offline binary inspection.",
+    "The SDK UI summary shows 40s total duration; full compile/probe runtime and per-step duration are not inferred.",
+    "Production cleanup success and final absence precede separate EOF fallback in exact candidate source; there is no timestamped signal ledger."
+  ],
+  "historicalFailureRootCauseProven": false,
+  "normalK2aAcceptanceGranted": false,
+  "faultAcceptanceGranted": false,
+  "businessAcceptanceGranted": false,
+  "publicationAuthorized": false,
+  "nativeActionsPerformedByReviewer": false
+}

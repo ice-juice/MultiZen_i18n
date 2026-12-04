@@ -1,0 +1,250 @@
+{
+  "kind": "ORIGINAL_CANDIDATE_0C_SMALL_ARTIFACT_REVIEW",
+  "runId": 47225546654,
+  "runAttempt": 1,
+  "sourceCommit": "0c974da70460d664865c738906b44a992d49a65837d842e265761c3aeba218cb",
+  "artifactCount": 11,
+  "rawArchiveFilesUnchanged": 344,
+  "sourceBindings": [
+    {
+      "phase": "m4-product",
+      "platformKey": "darwin-arm64",
+      "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "sourceFiles": 324
+    },
+    {
+      "phase": "m4-product",
+      "platformKey": "darwin-x64",
+      "gate": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "sourceFiles": 324
+    },
+    {
+      "phase": "m4-product",
+      "platformKey": "win32-x64",
+      "gate": "PASS_PRODUCT_AND_NSIS_INSTALLATION",
+      "sourceFiles": 324
+    },
+    {
+      "phase": "m6-disabled",
+      "platformKey": "win32-x64",
+      "gate": "FAIL",
+      "sourceFiles": 333
+    },
+    {
+      "phase": "m6-installer-semver",
+      "platformKey": "win32-x64",
+      "gate": "INCOMPLETE_MISSING_GATE",
+      "sourceFiles": 483
+    },
+    {
+      "phase": "m6-keychain-compile",
+      "platformKey": "darwin-arm64",
+      "gate": "FAIL",
+      "sourceFiles": 3
+    },
+    {
+      "phase": "m6-keychain-compile",
+      "platformKey": "darwin-x64",
+      "gate": "FAIL",
+      "sourceFiles": 3
+    },
+    {
+      "phase": "m6-mac-baseline",
+      "platformKey": "darwin-arm64",
+      "gate": "PASS_GENUINE_MAC_BASELINE_PREPARATION",
+      "sourceFiles": 335
+    },
+    {
+      "phase": "m6-mac-baseline",
+      "platformKey": "darwin-x64",
+      "gate": "PASS_GENUINE_MAC_BASELINE_PREPARATION",
+      "sourceFiles": 335
+    },
+    {
+      "phase": "m6-mac-disabled-preparation",
+      "platformKey": "darwin-arm64",
+      "gate": "PASS_DECLARED_DISABLED_PACKAGE_PREPARATION",
+      "sourceFiles": 376
+    },
+    {
+      "phase": "m6-roundtrip",
+      "platformKey": "win32-x64",
+      "gate": "FAIL",
+      "sourceFiles": 333
+    }
+  ],
+  "macs": [
+    {
+      "platformKey": "darwin-arm64",
+      "m4Status": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "aPreparationStatus": "PASS_GENUINE_MAC_BASELINE_PREPARATION",
+      "compileStatus": "FAIL",
+      "compileError": "NATIVE_KEYCHAIN_HELPER_COMPILE_FAILED:/Users/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-fixture.c:131:114: error: comparison of integers of different signs: 'CSSM_WORDID_TYPE' (aka 'int') and 'uint32' (aka 'unsigned int') [-Werror,-Wsign-compare]\n  131 |   CSSM_LIST_ELEMENT *node=list_slot(list,index);require(node->ElementType==CSSM_LIST_ELEMENT_WORDID&&node->WordID==value,\"TEMPLATE_SUBJECT_WORD\");\n      |                                                                                                      ~~~~~~~~~~~~^ ~~~~~\n1 error generated.\n\n\n1 !== 0\n",
+      "keychainCreated": false,
+      "keychainConfigurationChanged": false,
+      "keychainItemsRead": false,
+      "dPreparationStatus": "PASS_DECLARED_DISABLED_PACKAGE_PREPARATION"
+    },
+    {
+      "platformKey": "darwin-x64",
+      "m4Status": "PASS_PRODUCT_AND_DIRECTORY_INSTALLATION",
+      "aPreparationStatus": "PASS_GENUINE_MAC_BASELINE_PREPARATION",
+      "compileStatus": "FAIL",
+      "compileError": "NATIVE_KEYCHAIN_HELPER_COMPILE_FAILED:/Users/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-fixture.c:131:114: error: comparison of integers of different signs: 'CSSM_WORDID_TYPE' (aka 'int') and 'uint32' (aka 'unsigned int') [-Werror,-Wsign-compare]\n  131 |   CSSM_LIST_ELEMENT *node=list_slot(list,index);require(node->ElementType==CSSM_LIST_ELEMENT_WORDID&&node->WordID==value,\"TEMPLATE_SUBJECT_WORD\");\n      |                                                                                                      ~~~~~~~~~~~~^ ~~~~~\n1 error generated.\n\n\n1 !== 0\n",
+      "keychainCreated": false,
+      "keychainConfigurationChanged": false,
+      "keychainItemsRead": false,
+      "dPreparationStatus": "CANCELLED_INCOMPLETE_NO_ARTIFACT"
+    }
+  ],
+  "windows": {
+    "m4Status": "PASS_PRODUCT_AND_NSIS_INSTALLATION",
+    "installationStatus": "PASS_WINDOWS_NSIS_INSTALLATION",
+    "matrices": [
+      {
+        "name": "product",
+        "result": "PASS",
+        "checks": 22,
+        "installedExecutable": "apps/desktop/release/xray-installation/windows/c4d02c74-8a48-4988-a145-36463e29bb21/MultiZen 安装 副本/MultiZen.exe"
+      },
+      {
+        "name": "shared",
+        "result": "PASS",
+        "checks": 9,
+        "installedExecutable": "apps/desktop/release/xray-installation/windows/c4d02c74-8a48-4988-a145-36463e29bb21/MultiZen 安装 副本/MultiZen.exe"
+      }
+    ],
+    "installExitCode": 0,
+    "installCleanupConfirmed": true,
+    "producer": {
+      "mode": "normal-package-existing-installer",
+      "publish": "never",
+      "candidateSha256": "0e79f63d642fe8843157951930f5b606dfad6203b0e2825a27b8e42024afe358",
+      "sourceCommit": "0c974da70460d664865c738906b44a992d49a65837d842e265761c3aeba218cb",
+      "configSha256": "a11979d391ea6d70e00e2fd0236af126b8a8939e76991dc8950e0f3532659ec6",
+      "installerSha256": "60a2a671a4f99266e0a28b1e47d2c4d456ab9ab7bcd3faa07b0202d6ef65b77f",
+      "installer": "apps/desktop/release/xray-product-ci/product-ci-47225546654-1/win32-x64/MultiZen-0.4.7-windows-x64-setup.exe",
+      "prepackagedInventorySha256": "487b2681fc0006cf0c497671710aa6ef1bd9b341c38769471fc5e08c9810c9e7",
+      "builderAddedFiles": [],
+      "builder": "25.1.8",
+      "sourceCandidateUnmodified": true
+    },
+    "installedCandidateSixFieldsBound": true,
+    "admissionFailure": {
+      "source": {
+        "path": "scripts/xray-cross-platform/m6/compatibility/roundtrip-contract.mjs",
+        "sha256": "8c134bc8effd8f8dfc8ebdb43a7e7b76809e36e39fa70681682f4243b2a52eab"
+      },
+      "line": 59,
+      "expectedLegacyPrefix": "apps/desktop/release/xray-installation/windows/c4d02c74-8a48-4988-a145-36463e29bb21/producer/",
+      "actualNormalInstaller": "apps/desktop/release/xray-product-ci/product-ci-47225546654-1/win32-x64/MultiZen-0.4.7-windows-x64-setup.exe",
+      "originalStepLog": {
+        "path": "evidence/m6/windows-admission-ci-runs/47225546654/admit-step-16.log",
+        "sha256": "8149d271bdd9835474379e7caa93cfe2b4f8bf8a3caf081bec1c3eea34651397"
+      },
+      "error": "Unsafe or out-of-scope package path",
+      "stepExitCode": 1
+    },
+    "installerSemver": {
+      "gate": "INCOMPLETE_MISSING_GATE",
+      "freezeSourceFiles": 483,
+      "nodePureTestsPassed": 4,
+      "pythonTestsPassed": 8,
+      "preparationPresent": false,
+      "runtimePresent": false,
+      "gatePresent": false
+    },
+    "compatibility": {
+      "m6-roundtrip": {
+        "gate": "FAIL",
+        "failedChecks": [
+          {
+            "name": "same admitted M4 gate and actual NSIS matrix B",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, lstat 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\evidence\\windows-roundtrip\\admission.json'"
+          },
+          {
+            "name": "same-job genuine A source preparation",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, lstat 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\evidence\\windows-roundtrip\\admission.json'"
+          },
+          {
+            "name": "bound complete inputs and independently unchanged package directories",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, open 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\evidence\\windows-baseline\\baseline-input.json'"
+          },
+          {
+            "name": "A B A public state, twelve real route requests and independent cleanup",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, lstat 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\evidence\\windows-roundtrip\\roundtrip.json'"
+          },
+          {
+            "name": "bounded orchestration commands completed without credential inheritance",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, lstat 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\evidence\\windows-roundtrip\\commands.json'"
+          }
+        ],
+        "runtimePresent": false
+      },
+      "m6-disabled": {
+        "gate": "FAIL",
+        "failedChecks": [
+          {
+            "name": "declared one-policy D and unchanged original B source",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, lstat 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\disabled\\evidence\\windows\\preparation.json'"
+          },
+          {
+            "name": "exact complete B D packages and current directory inventories",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, open 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\evidence\\windows-roundtrip\\candidate-input.json'"
+          },
+          {
+            "name": "three real launches nine successes three explicit policy refusals and preserved data",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, lstat 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\disabled\\evidence\\windows\\runtime.json'"
+          },
+          {
+            "name": "independent peer identity is stopped after the complete cycle",
+            "passed": false,
+            "error": "Cannot read properties of undefined (reading 'product')"
+          },
+          {
+            "name": "bounded commands and preparation steps completed without credential inheritance",
+            "passed": false,
+            "error": "ENOENT: no such file or directory, lstat 'D:\\a\\MultiZen_i18n\\MultiZen_i18n\\scripts\\xray-cross-platform\\m6\\compatibility\\disabled\\evidence\\windows\\commands.json'"
+          }
+        ],
+        "runtimePresent": false
+      }
+    }
+  },
+  "separate040aSdkEvidenceModified": false,
+  "retainedPackagesReviewed": false,
+  "automaticUpdateValidationComplete": false,
+  "installerSemverValidationComplete": false,
+  "publicationAuthorized": false,
+  "runOutcome": {
+    "sourceCommit": "0c974da70460d664865c738906b44a992d49a65837d842e265761c3aeba218cb",
+    "runId": "47225546654",
+    "runAttempt": "1",
+    "source": "Authenticated GitHub Actions final UI state reported by parent task",
+    "url": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47225546654",
+    "reportedStatus": "Cancelled",
+    "duration": "30m26s",
+    "reportedArtifactCount": 12,
+    "reportedCompletedJobs": 3,
+    "concurrencyReplacementCandidate": "cb75f04",
+    "reviewedSmallArtifactCount": 11,
+    "retainedPackagesReviewed": false,
+    "intelDPreparation": "CANCELLED_BEFORE_COMPLETION",
+    "intelDArtifactPresent": false
+  },
+  "uncompletedArtifacts": [
+    {
+      "name": "xray-m6-mac-disabled-preparation-darwin-x64-1",
+      "status": "CANCELLED_INCOMPLETE",
+      "source": "Final UI state reported by parent task"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+name: Xray Mac Keychain SDK and memory-only contract
+
+on:
+  push:
+    branches: [ci/xray-keychain-sdk]
+    paths:
+      - '.github/workflows/xray-keychain-sdk.yml'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-fixture.c'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-keychain-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Reuse the exact native compile entry and its existing hosted context contract.
+  # This job never prepares products, creates a Keychain, or grants K2 acceptance.
+  product:
+    name: KEYCHAIN SDK ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: darwin-arm64
+          - os: macos-15-intel
+            platform: darwin-x64
+    defaults:
+      run:
+        shell: bash
+    env:
+      PRODUCT_PHASE: m4
+      PRODUCT_PLATFORM: ${{ matrix.platform }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.23.5
+          package-manager-cache: false
+      - name: Compile and validate only the in-memory native access template
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs compile
+      - name: Preserve exact compile and memory-probe results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-compile-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-compile/${{ matrix.platform }}/compile.json
+          if-no-files-found: error
+          retention-days: 14

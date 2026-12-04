@@ -89,6 +89,11 @@ export function ProxyManagement({ compact = false, initialTab = "catalog" }: { c
   </div>;
 }
 
+function programRouteKey(settings: AppSettings): string {
+  const mode = settings.appProxyMode;
+  return JSON.stringify([mode, mode === "xray" ? settings.appXrayInstanceId : mode === "catalog" ? settings.appProxyId : mode === "manual" ? settings.appProxyUrl : ""]);
+}
+
 function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
   const { t } = useTranslation("proxy");
   const [mode, setMode] = useState<AppSettings["appProxyMode"]>("system");
@@ -103,29 +108,34 @@ function ProgramNetworkPanel({ onNew }: { onNew(): void }): JSX.Element {
   const [message, setMessage] = useState<"saved" | number | null>(null);
   const [affected, setAffected] = useState(0);
   const dirtyRef = useRef(false); const generation = useRef(0);
+  const savedRoute = useRef<string | null>(null);
   useEffect(() => {
     let alive = true;
     const load = async (): Promise<void> => {
-      generation.current++;
-      // Catalog events invalidate probe results, but may arrive after our own
-      // save acknowledgement. Keep that acknowledgement until the next action.
-      setMessage(current => typeof current === "number" ? null : current);
+      const current = ++generation.current;
+      // A save emits network:changed on a separate IPC channel. Its own
+      // refresh must not erase the acknowledgement after the reply arrives.
+      setMessage(value => value === "saved" ? value : null);
       try {
         const [settings, proxies] = await Promise.all([window.multizen.settings.get(), window.multizen.network.list()]);
-        if (!alive) return;
+        if (!alive || current !== generation.current) return;
+        if (savedRoute.current !== null && savedRoute.current !== programRouteKey(settings)) {
+          savedRoute.current = null; setMessage(null);
+        }
         setCatalog(proxies);
         if (!dirtyRef.current) { setMode(settings.appProxyMode); setId(settings.appProxyId ?? "");setInstanceId(settings.appXrayInstanceId??""); setUrl(settings.appProxyUrl); }
         setLoaded(true);
-      } catch (e) { if (alive) setError(e); }
+      } catch (e) { if (alive && current === generation.current) setError(e); }
     };
     void load(); const off = window.multizen.network.onChanged(() => void load());
     return () => { alive = false; generation.current++; off(); };
   }, []);
-  function change(): void { dirtyRef.current = true; setDirty(true); generation.current++; setMessage(null); setError(null); }
+  function change(): void { dirtyRef.current = true; setDirty(true); generation.current++; savedRoute.current = null; setMessage(null); setError(null); }
   async function save(): Promise<void> {
-    setBusy(true); setError(null); setMessage(null);
+    setBusy(true); setError(null); savedRoute.current = null; setMessage(null);
     try {
-      await window.multizen.settings.update({ appProxyMode: mode, ...(mode==="xray"?{appXrayInstanceId:instanceId}:mode === "catalog" ? { appProxyId: id } : mode === "manual" ? { appProxyUrl: url } : {}) });
+      const saved = await window.multizen.settings.update({ appProxyMode: mode, ...(mode==="xray"?{appXrayInstanceId:instanceId}:mode === "catalog" ? { appProxyId: id } : mode === "manual" ? { appProxyUrl: url } : {}) });
+      generation.current++; savedRoute.current = programRouteKey(saved);
       dirtyRef.current = false; setDirty(false); setMessage("saved");
       const profiles = await window.multizen.profiles.list();
       setAffected(profiles.filter(p => p.isRunning && p.networkState?.pending && (p.network?.mode === "app" || (p.network?.mode === "chain" && p.network.upstream.source === "app"))).length);

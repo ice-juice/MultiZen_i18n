@@ -10,9 +10,23 @@ type PageState = { frames: Map<Frame, FrameState>; cleanup: () => void };
 type Entry = { frame: Frame; frameId: string; generation: string; collection: JSHandle<Collected>; index: number; state: ElementState; handle?: ElementHandle<HTMLElement | SVGElement>; ref?: string };
 type RecordSnapshot = { id: string; scope: PageScope; page: Page; created: number; entries: Entry[]; collections: JSHandle<Collected>[];
   frames: PageSnapshot["frames"]; text: string; unsupported: string[]; framesFailed: string[]; total: number; overflow: boolean; options: SnapshotOptions;
-  cursorByOffset: Map<number, string> };
+  mainFrame: Frame; mainDocumentGeneration: string; title: string; document?: PageSnapshot["document"];
+  readFailures: NonNullable<PageSnapshot["coverage"]["readFailures"]>; cursorByOffset: Map<number, string> };
 const scopeKey = (s: PageScope) => JSON.stringify([s.serviceGeneration, s.profileId, s.launchGeneration, s.tabId]);
 const sameState = (a: ElementState, b: ElementState) => JSON.stringify(a) === JSON.stringify(b);
+const releaseHandle = (handle: JSHandle) => { void handle.dispose().catch(() => {}); };
+const readReason = (error: unknown) => error instanceof AutomationExecutionError && error.code === "WAIT_TIMEOUT" ? "READ_TIMEOUT" as const : "READ_FAILED" as const;
+
+/** A timeout does not cancel a browser RPC. Dispose handles which arrive later. */
+async function readWithin<T>(work: () => Promise<T>, deadline: number, late?: (value: T) => void): Promise<T> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) throw new AutomationExecutionError("WAIT_TIMEOUT", "Snapshot read budget exhausted");
+  let timer: ReturnType<typeof setTimeout> | undefined, expired = false;
+  const read = work().then(value => { if (expired) late?.(value); return value; });
+  try { return await Promise.race([read, new Promise<T>((_, reject) => {
+    timer = setTimeout(() => { expired = true; reject(new AutomationExecutionError("WAIT_TIMEOUT", "Snapshot read budget exhausted")); }, remaining);
+  })]); } finally { clearTimeout(timer); }
+}
 
 export class SnapshotRegistry {
   private readonly pages = new Map<Page, PageState>();
@@ -35,7 +49,7 @@ export class SnapshotRegistry {
     this.pages.set(page, state); return state;
   }
   private dropPageRecords(page: Page, frame?: Frame) {
-    for (const record of this.records.values()) if (record.page === page && (!frame || record.entries.some(e => e.frame === frame))) this.drop(record);
+    for (const record of this.records.values()) if (record.page === page && (!frame || record.mainFrame === frame || record.entries.some(e => e.frame === frame))) this.drop(record);
   }
   private drop(record: RecordSnapshot) {
     this.records.delete(record.id);
@@ -50,6 +64,7 @@ export class SnapshotRegistry {
   private assertRecord(record: RecordSnapshot, lease: BorrowedAutomationPage, cursor = false) {
     lease.assertCurrent();
     if (!this.records.has(record.id) || scopeKey(record.scope) !== scopeKey(lease.scope) || record.page !== lease.page ||
+        record.mainFrame.isDetached() || this.pages.get(record.page)?.frames.get(record.mainFrame)?.generation !== record.mainDocumentGeneration ||
         record.entries.some(e => e.frame.isDetached() || this.pages.get(record.page)?.frames.get(e.frame)?.generation !== e.generation) ||
         record.frames.some(frame => ![...(this.pages.get(record.page)?.frames.values() ?? [])].some(actual => actual.id === frame.frameId && actual.generation === frame.documentGeneration)))
       throw new AutomationExecutionError(cursor ? "STALE_CURSOR" : "STALE_REF");
@@ -71,8 +86,28 @@ export class SnapshotRegistry {
     if (!frame || frame.isDetached()) throw new AutomationExecutionError("STALE_REF");
     return frame;
   }
+  private async readDocument(page: Page): Promise<NonNullable<PageSnapshot["document"]>> {
+    type Identity = NonNullable<PageSnapshot["document"]>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = page.evaluate(() => {
+      const uri = document.documentURI, location = window.location.href, readyState = document.readyState;
+      if (typeof uri !== "string" || typeof location !== "string" || !uri || !location || uri.length > 8192 || location.length > 8192) return null;
+      return { uri, location, readyState };
+    }).then((value): Identity => {
+      if (!value || typeof value.uri !== "string" || !value.uri || value.uri.length > 8192 || typeof value.location !== "string" || !value.location
+        || value.location.length > 8192 || !["loading", "interactive", "complete"].includes(value.readyState))
+        return { status: "unavailable", reason: "INVALID_METADATA" };
+      return { status: "available", uri: value.uri, location: value.location, readyState: value.readyState };
+    }).catch((): Identity => ({ status: "unavailable", reason: "READ_FAILED" }));
+    try {
+      return await Promise.race([read, new Promise<Identity>(resolve => {
+        timer = setTimeout(() => resolve({ status: "unavailable", reason: "READ_TIMEOUT" }), 250);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
   async snapshot(lease: BorrowedAutomationPage, options: SnapshotOptions = {}): Promise<PageSnapshot> {
     this.prune(); lease.assertCurrent();
+    const deadline = Date.now() + 1000;
     const maxElements = options.maxElements ?? 200, maxChars = options.maxChars ?? 24000;
     if (!Number.isInteger(maxElements) || maxElements < 1 || maxElements > 1000 || !Number.isInteger(maxChars) || maxChars < 256 || maxChars > 64000)
       throw new AutomationExecutionError("INVALID_INPUT");
@@ -81,48 +116,67 @@ export class SnapshotRegistry {
       if (!cursor) throw new AutomationExecutionError("STALE_CURSOR");
       this.assertRecord(cursor.record, lease, true);
       for (const collection of cursor.record.collections) {
-        const connected = await collection.evaluate(value => value.entries.every(entry => entry.node.isConnected)).catch(() => false);
+        const connected = await readWithin(() => collection.evaluate(value => value.entries.every(entry => entry.node.isConnected)), deadline).catch(() => false);
         if (!connected) { this.drop(cursor.record); throw new AutomationExecutionError("STALE_CURSOR"); }
       }
       for (const key of ["frameId", "query", "scope"] as const) if (options[key] !== undefined && options[key] !== cursor.record.options[key]) throw new AutomationExecutionError("STALE_CURSOR");
-      return this.render(cursor.record, cursor.offset, maxElements, maxChars, lease);
+      try { return await this.render(cursor.record, cursor.offset, maxElements, maxChars, lease, deadline); }
+      catch (error) { this.drop(cursor.record); throw error; }
     }
     const pageState = this.track(lease.page);
-    const record: RecordSnapshot = { id: randomUUID(), scope: { ...lease.scope }, page: lease.page, created: this.now(), entries: [], collections: [], frames: [], text: "", unsupported: [], framesFailed: [], total: 0, overflow: false, options: { ...options }, cursorByOffset: new Map() };
+    const mainFrame = lease.page.mainFrame(), mainState = pageState.frames.get(mainFrame);
+    if (!mainState || mainFrame.isDetached()) throw new AutomationExecutionError("ENVIRONMENT_CHANGED");
+    const record: RecordSnapshot = { id: randomUUID(), scope: { ...lease.scope }, page: lease.page, created: this.now(), entries: [], collections: [], frames: [], text: "", unsupported: [], framesFailed: [], total: 0, overflow: false, options: { ...options },
+      mainFrame, mainDocumentGeneration: mainState.generation, title: "", readFailures: [], cursorByOffset: new Map() };
     const frames = lease.page.frames().filter(f => !options.frameId || pageState.frames.get(f)?.id === options.frameId);
     if (!frames.length) throw new AutomationExecutionError("TARGET_NOT_FOUND");
+    // Start both bounded main-document reads before DOM work. A stalled frame
+    // must not hide an already readable error document or cached page URL.
+    const title = readWithin(() => lease.page.title(), Math.min(deadline, Date.now() + 250)).catch(error => {
+      record.readFailures.push({ phase: "title", reason: readReason(error) }); return "";
+    });
+    record.document = await this.readDocument(lease.page);
+    record.title = await title;
     for (const frame of frames) {
       const state = pageState.frames.get(frame); if (!state) continue;
       const generation = state.generation;
+      let doc: JSHandle<Document> | undefined, collection: JSHandle<Collected> | undefined;
+      let phase: "document_handle" | "dom_collection" | "dom_metadata" = "document_handle";
       try {
         lease.assertCurrent();
-        const doc = await frame.evaluateHandle(() => document);
-        let collection: JSHandle<Collected>;
-        try { collection = await doc.evaluateHandle(readDom, { collect: true, query: options.query, scope: options.scope, limit: 5000 }) as unknown as JSHandle<Collected>; }
-        finally { await doc.dispose(); }
-        record.collections.push(collection);
-        const metadata = await collection.evaluate(value => ({ states: value.entries.map(e => e.state), total: value.total, overflow: value.overflow, text: value.text, unsupported: value.unsupported }));
+        doc = await readWithin(() => frame.evaluateHandle(() => document), deadline, releaseHandle);
+        phase = "dom_collection";
+        collection = await readWithin(() => doc!.evaluateHandle(readDom, { collect: true, query: options.query, scope: options.scope, limit: 5000 }), deadline, releaseHandle) as unknown as JSHandle<Collected>;
+        phase = "dom_metadata";
+        const metadata = await readWithin(() => collection!.evaluate(value => ({ states: value.entries.map(e => e.state), total: value.total, overflow: value.overflow, text: value.text, unsupported: value.unsupported })), deadline);
+        lease.assertCurrent();
         if (pageState.frames.get(frame)?.generation !== generation || frame.isDetached()) throw new AutomationExecutionError("STALE_REF");
+        record.collections.push(collection);
         record.frames.push({ frameId: state.id, documentGeneration: generation, url: frame.url() });
-        metadata.states.forEach((element, index) => record.entries.push({ frame, frameId: state.id, generation, collection, index, state: element }));
+        const savedCollection = collection;
+        metadata.states.forEach((element, index) => record.entries.push({ frame, frameId: state.id, generation, collection: savedCollection, index, state: element }));
+        collection = undefined; // Ownership transferred to the snapshot record.
         record.total += metadata.total; record.overflow ||= metadata.overflow;
         record.text += (record.text ? "\n" : "") + metadata.text;
         record.unsupported.push(...metadata.unsupported);
       } catch (error) {
         if (error instanceof AutomationExecutionError && error.code === "ENVIRONMENT_CHANGED") { this.drop(record); throw error; }
         record.framesFailed.push(state.id);
-      }
+        record.readFailures.push({ frameId: state.id, phase, reason: readReason(error) });
+      } finally { if (doc) releaseHandle(doc); if (collection) releaseHandle(collection); }
     }
-    lease.assertCurrent();
-    this.records.set(record.id, record);
-    const siblings = [...this.records.values()].filter(r => scopeKey(r.scope) === scopeKey(record.scope));
-    while (siblings.length > (this.options.maxSnapshotsPerTab ?? 3)) this.drop(siblings.shift()!);
-    return this.render(record, 0, maxElements, maxChars, lease);
+    try {
+      lease.assertCurrent();
+      this.records.set(record.id, record);
+      const siblings = [...this.records.values()].filter(r => scopeKey(r.scope) === scopeKey(record.scope));
+      while (siblings.length > (this.options.maxSnapshotsPerTab ?? 3)) this.drop(siblings.shift()!);
+      return await this.render(record, 0, maxElements, maxChars, lease, deadline);
+    } catch (error) { this.drop(record); throw error; }
   }
-  private async render(record: RecordSnapshot, offset: number, maxElements: number, maxChars: number, lease: BorrowedAutomationPage): Promise<PageSnapshot> {
+  private async render(record: RecordSnapshot, offset: number, maxElements: number, maxChars: number, lease: BorrowedAutomationPage, deadline: number): Promise<PageSnapshot> {
     this.assertRecord(record, lease, true);
     const elements: SnapshotElement[] = [];
-    let bytes = 0, characters = 0, index = offset;
+    let bytes = 0, characters = 0, index = offset, readStopped = false;
     for (; index < record.entries.length && elements.length < maxElements; index++) {
       const entry = record.entries[index]!;
       const ref = entry.ref ?? randomUUID();
@@ -130,25 +184,28 @@ export class SnapshotRegistry {
       const serialized = JSON.stringify(element), size = Buffer.byteLength(serialized), chars = Array.from(serialized).length;
       if (bytes + size > 65536 || characters + chars > maxChars) break;
       if (!entry.handle) {
-        const handle = await entry.collection.evaluateHandle((value, i) => value.entries[i]!.node, entry.index);
+        let handle: JSHandle;
+        try { handle = await readWithin(() => entry.collection.evaluateHandle((value, i) => value.entries[i]!.node, entry.index), deadline, releaseHandle); }
+        catch (error) { record.readFailures.push({ frameId: entry.frameId, phase: "element_handle", reason: readReason(error) }); readStopped = true; break; }
         const node = handle.asElement();
-        if (!node) { await handle.dispose(); throw new AutomationExecutionError("STALE_REF"); }
+        if (!node) { releaseHandle(handle); throw new AutomationExecutionError("STALE_REF"); }
         entry.handle = node as ElementHandle<HTMLElement | SVGElement>;
       }
       entry.ref = ref; this.refs.set(ref, { record, entry });
       elements.push(element); bytes += size; characters += chars;
     }
     // A single oversized control must not produce an endlessly repeated cursor.
-    if (index === offset && index < record.entries.length && !elements.length) throw new AutomationExecutionError("INVALID_INPUT", "Snapshot budget cannot fit the next element; increase maxChars or narrow the query");
+    if (index === offset && index < record.entries.length && !elements.length && !readStopped) throw new AutomationExecutionError("INVALID_INPUT", "Snapshot budget cannot fit the next element; increase maxChars or narrow the query");
     let visibleText = "";
     for (const cp of record.text) { const b = Buffer.byteLength(cp); if (characters + 1 > maxChars || bytes + b > 65536) break; visibleText += cp; characters++; bytes += b; }
     const hasMore = index < record.entries.length;
     const nextCursor = hasMore ? record.cursorByOffset.get(index) ?? randomUUID() : null;
     if (nextCursor) { this.cursors.set(nextCursor, { record, offset: index }); record.cursorByOffset.set(index, nextCursor); }
     this.assertRecord(record, lease, true);
-    return { pageScope: { ...record.scope }, snapshotId: record.id, url: record.page.url(), title: await record.page.title(), frames: record.frames,
-      elements, text: visibleText, coverage: { truncated: hasMore || record.overflow || visibleText.length < record.text.length,
+    return { pageScope: { ...record.scope }, snapshotId: record.id, url: record.page.url(), title: record.title, document: record.document, frames: record.frames,
+      elements, text: visibleText, coverage: { truncated: hasMore || record.overflow || record.framesFailed.length > 0 || visibleText.length < record.text.length,
         nextCursor, unsupported: [...new Set(record.unsupported)], framesFailed: record.framesFailed,
+        readFailures: record.readFailures,
         returnedElements: elements.length, totalElements: record.total, returnedCharacters: characters, returnedBytes: bytes } };
   }
   async resolve(lease: BorrowedAutomationPage, target: ElementTarget): Promise<ResolvedElement> {

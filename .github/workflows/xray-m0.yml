@@ -1,0 +1,227 @@
+name: Xray M0 native validation
+
+on:
+  push:
+    branches:
+      - ci/xray-m0-validation
+    paths:
+      - '.github/workflows/xray-m0.yml'
+      - 'scripts/xray-cross-platform/m0/**'
+      - 'apps/desktop/resources/xray/XrayHost.cs'
+      - 'apps/desktop/scripts/test-xray-host.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xray-m0-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  posix:
+    name: M0 ${{ matrix.platform }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin-arm64
+            machine: arm64
+          - os: macos-15-intel
+            platform: darwin-x64
+            machine: x86_64
+          - os: ubuntu-22.04
+            platform: linux-x64
+            machine: x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            machine: aarch64
+    runs-on: ${{ matrix.os }}
+    env:
+      M0_PLATFORM: ${{ matrix.platform }}
+      M0_MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@v5
+        # Scope this to checkout: npm's Git dependencies may still use SHA-1.
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+
+      - name: Verify actual native environment
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, platform, subprocess
+          key = os.environ['M0_PLATFORM']
+          expected_system = 'Darwin' if key.startswith('darwin-') else 'Linux'
+          assert platform.system() == expected_system
+          assert platform.machine() == os.environ['M0_MACHINE']
+          directory = pathlib.Path('scripts/xray-cross-platform/evidence/ci') / key
+          directory.mkdir(parents=True, exist_ok=True)
+          report = {'platformKey': key, 'system': platform.system(), 'machine': platform.machine(),
+                    'osRelease': platform.release(), 'sourceCommit': os.environ['GITHUB_SHA'],
+                    'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+                    'gitVersion': subprocess.check_output(['git', '--version']).decode().strip(),
+                    'status': 'PASS_NATIVE_IDENTITY'}
+          (directory / 'environment.json').write_text(json.dumps(report, indent=2) + '\n')
+          print(json.dumps(report))
+          PY
+
+      - name: Verify official native Xray asset
+        id: assets
+        run: |
+          python3 scripts/xray-cross-platform/m0/assets-signing/verify_assets.py --locked scripts/xray-cross-platform/m0/asset-lock.json --platform "$M0_PLATFORM"
+          python3 - <<'PY'
+          import json, os, pathlib
+          key = os.environ['M0_PLATFORM']
+          frozen = json.loads(pathlib.Path('scripts/xray-cross-platform/m0/asset-lock.json').read_text())
+          fresh = json.loads(pathlib.Path('scripts/xray-cross-platform/evidence/m0/assets-signing/asset-lock-candidate.json').read_text())
+          assert fresh['version'] == frozen['version'] and fresh['source'] == frozen['source']
+          assert fresh['assets'][key] == frozen['assets'][key], 'Asset changed since the reviewed M0 candidate'
+          PY
+
+      - name: Verify exclusive entry and private core transport
+        if: ${{ !cancelled() && steps.assets.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          key = os.environ['M0_PLATFORM']
+          locked = json.loads(pathlib.Path('scripts/xray-cross-platform/m0/asset-lock.json').read_text())
+          subprocess.run([sys.executable, 'scripts/xray-cross-platform/m0/private-entry/run.py',
+                          '--core', f'.xiaojiu/xray-cross-platform/assets/{key}/xray',
+                          '--expected-sha256', locked['assets'][key]['upstreamExecutableSha256'],
+                          '--iterations', '5', '--output', f'scripts/xray-cross-platform/evidence/ci/{key}/private-entry.json'], check=True)
+          PY
+
+      - name: Verify real-core lifecycle and isolated cleanup
+        if: ${{ !cancelled() && steps.assets.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, sys
+          key = os.environ['M0_PLATFORM']
+          candidate = json.loads(pathlib.Path('scripts/xray-cross-platform/evidence/m0/assets-signing/asset-lock-candidate.json').read_text())
+          subprocess.run([sys.executable, 'scripts/xray-cross-platform/m0/process-host/run_probe.py',
+                          '--core', f'.xiaojiu/xray-cross-platform/assets/{key}/xray',
+                          '--expected-sha256', candidate['assets'][key]['upstreamExecutableSha256'],
+                          '--iterations', '20', '--output', f'scripts/xray-cross-platform/evidence/ci/{key}/process-host.json'], check=True)
+          PY
+
+      - name: Verify macOS signing order and negative cases
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.assets.outcome == 'success' }}
+        run: |
+          python3 scripts/xray-cross-platform/m0/assets-signing/macos_signing_probe.py \
+            --core ".xiaojiu/xray-cross-platform/assets/$M0_PLATFORM/xray" \
+            --output "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/signing.json"
+
+      - name: Setup exact build Node
+        id: node
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22.23.5"
+          package-manager-cache: false
+
+      - name: Prepare ephemeral Linux desktop prerequisites
+        id: linux_deps
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.node.outcome == 'success' }}
+        run: |
+          sudo apt-get update
+          . /etc/os-release
+          if [ "$VERSION_ID" = "24.04" ]; then
+            sudo apt-get install --yes build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+          else
+            sudo apt-get install --yes build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0 libnss3 libasound2 libgbm1
+          fi
+
+      - name: Prepare isolated Electron runtime and native SQLite
+        id: electron
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && (runner.os != 'Linux' || steps.linux_deps.outcome == 'success') }}
+        run: |
+          python3 scripts/xray-cross-platform/m0/platform-acceptance/prepare-ci-runtime.py --with-sqlite \
+            --output "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/electron-runtime.json"
+
+      - name: Verify macOS real system encryption
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.electron.outcome == 'success' }}
+        run: |
+          python3 scripts/xray-cross-platform/m0/platform-acceptance/run-safe-storage.py \
+            --electron scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron \
+            --sqlite-module scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/better-sqlite3 \
+            --output "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/storage.json"
+
+      - name: Configure only the pinned CI sandbox helper
+        id: sandbox
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.electron.outcome == 'success' }}
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          python3 scripts/xray-cross-platform/m0/platform-acceptance/test-sandbox-path-guards.py
+          python3 scripts/xray-cross-platform/m0/platform-acceptance/configure-linux-sandbox.py \
+            --runtime-report "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/electron-runtime.json" \
+            --output "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/sandbox-helper.json"
+
+      - name: Verify Linux real secret service
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.sandbox.outcome == 'success' }}
+        run: |
+          python3 scripts/xray-cross-platform/m0/platform-acceptance/run-linux-ci.py \
+            --electron scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/electron/dist/electron \
+            --sqlite-module scripts/xray-cross-platform/m0/platform-acceptance/.runtime/ci-electron-33.4.11/node_modules/better-sqlite3 \
+            --output "scripts/xray-cross-platform/evidence/ci/$M0_PLATFORM/storage.json"
+
+      - name: Collect only scoped textual diagnostics
+        if: ${{ !cancelled() }}
+        run: python3 scripts/xray-cross-platform/m0/collect-ci-diagnostics.py --platform "$M0_PLATFORM"
+
+      - name: Require complete native M0 evidence
+        if: ${{ !cancelled() }}
+        run: python3 scripts/xray-cross-platform/m0/check-ci-evidence.py --platform "$M0_PLATFORM"
+
+      - name: Upload scoped M0 evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m0-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/evidence/ci/${{ matrix.platform }}/
+            scripts/xray-cross-platform/evidence/m0/assets-signing/${{ matrix.platform }}.json
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: M0 win32-x64 baseline
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22.23.5"
+          package-manager-cache: false
+      - name: Verify pinned Windows asset
+        run: python scripts/xray-cross-platform/m0/assets-signing/verify_assets.py --locked scripts/xray-cross-platform/m0/asset-lock.json --platform win32-x64
+      - name: Repeat existing Job Object lifecycle baseline
+        run: |
+          python scripts/xray-cross-platform/m0/windows-baseline.py `
+            --node (Get-Command node).Source `
+            --core .xiaojiu/xray-cross-platform/assets/win32-x64/xray.exe `
+            --iterations 20 `
+            --output scripts/xray-cross-platform/evidence/ci/win32-x64/process-host.json
+      - name: Require complete Windows M0 evidence
+        if: ${{ !cancelled() }}
+        run: python scripts/xray-cross-platform/m0/check-ci-evidence.py --platform win32-x64
+      - name: Upload Windows M0 evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m0-win32-x64-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/evidence/ci/win32-x64/
+          if-no-files-found: error
+          retention-days: 14

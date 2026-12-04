@@ -1,0 +1,262 @@
+name: Xray M5 native Linux product and AppImage matrices
+
+on:
+  push:
+    branches: [ci/xray-m0-validation]
+    paths:
+      - '.github/workflows/xray-linux-product.yml'
+      - 'scripts/xray-cross-platform/m5/**'
+      - 'scripts/xray-cross-platform/m6/compatibility/**'
+      - 'scripts/xray-cross-platform/m4/run-product-ci.py'
+      - 'scripts/xray-cross-platform/m4/product/**'
+      - 'apps/desktop/scripts/test-network-app.mjs'
+      - 'apps/desktop/scripts/xray/**'
+      - 'apps/desktop/src/**'
+      - 'apps/desktop/tests/automation-snapshot-document.test.ts'
+      - 'apps/desktop/vitest.automation.config.ts'
+      - 'apps/desktop/resources/**'
+      - 'apps/desktop/package.json'
+      - 'apps/desktop/electron-builder.yml'
+      - 'packages/**'
+      - 'scripts/xray-cross-platform/m6/release/**'
+      - 'scripts/xray-cross-platform/m6/collect-actions-context.py'
+      - 'scripts/xray-cross-platform/m6/retain-native-candidate.py'
+      - 'scripts/xray-cross-platform/m6/test_actions_context.py'
+      - 'scripts/xray-cross-platform/m6/test_native_retention.py'
+      - 'yarn.lock'
+  workflow_dispatch:
+    inputs:
+      appimage_mode:
+        type: choice
+        options: [dual-browser, smoke]
+        default: dual-browser
+
+  workflow_call:
+    inputs:
+      require_release_receipt:
+        type: boolean
+        default: false
+      appimage_mode:
+        type: string
+        default: dual-browser
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: xray-linux-product-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux-product:
+    name: M5 UNPACKED + APPIMAGE ${{ matrix.platform }}
+    # Dual: existing 233 + 50 min D preparation + 17 min same-session B-D-B.
+    timeout-minutes: ${{ inputs.appimage_mode == 'smoke' && 175 || 300 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux-x64
+            machine: x86_64
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            machine: aarch64
+    runs-on: ${{ matrix.os }}
+    env:
+      PRODUCT_PHASE: m5
+      PRODUCT_PLATFORM: ${{ matrix.platform }}
+      PRODUCT_MACHINE: ${{ matrix.machine }}
+      XRAY_M5_APPIMAGE_MODE: ${{ inputs.appimage_mode || 'dual-browser' }}
+      XRAY_M6_LINUX_ROUNDTRIP: ${{ inputs.appimage_mode == 'smoke' && '0' || '1' }}
+      XRAY_M6_LINUX_DISABLED: ${{ inputs.appimage_mode == 'smoke' && '0' || '1' }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+      GIT_OPTIONAL_LOCKS: '0'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - name: Require the explicitly authorized disposable native Linux job
+        run: |
+          python3 - <<'PY'
+          import os, platform, pathlib
+          assert os.geteuid() != 0 and platform.system() == 'Linux'
+          assert os.environ['GITHUB_ACTIONS'] == 'true' and os.environ['RUNNER_ENVIRONMENT'] == 'github-hosted'
+          assert platform.machine() == os.environ['PRODUCT_MACHINE']
+          release = dict(line.split('=',1) for line in pathlib.Path('/etc/os-release').read_text().splitlines() if '=' in line)
+          assert release['ID'].strip('"') == 'ubuntu'
+          assert release['VERSION_ID'].strip('"') == ('22.04' if os.environ['PRODUCT_PLATFORM'] == 'linux-x64' else '24.04')
+          PY
+      - name: Install desktop and native build prerequisites only in this disposable job
+        timeout-minutes: 12
+        run: |
+          xray_apt_options=(-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 -o DPkg::Lock::Timeout=60)
+          sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${xray_apt_options[@]}" update
+          . /etc/os-release
+          if [ "$VERSION_ID" = "24.04" ]; then
+            sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${xray_apt_options[@]}" install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2t64 fuse3
+          else
+            sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${xray_apt_options[@]}" install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0 libnss3 libasound2 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2 fuse3
+          fi
+          test -c /dev/fuse && test -r /dev/fuse && test -w /dev/fuse
+          command -v fusermount3
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Record exact source and native toolchain
+        run: |
+          python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py record
+          corepack yarn --version | tee "scripts/xray-cross-platform/evidence/m5/product-ci/$PRODUCT_PLATFORM/yarn-version.log"
+          test "$(cat "scripts/xray-cross-platform/evidence/m5/product-ci/$PRODUCT_PLATFORM/yarn-version.log")" = '4.5.0'
+      - name: Install locked workspace tools without native rebuilds
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Verify preparation, ownership and routing contracts
+        run: |
+          python3 -B scripts/xray-cross-platform/m5/linux/test_capabilities.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_apparmor.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_helpers.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py
+          python3 -B scripts/xray-cross-platform/m5/linux/test_product.py
+          node --test scripts/xray-cross-platform/m5/linux/engine-checkpoint.test.mjs
+          node --test scripts/xray-cross-platform/m4/product/linux-launch.test.mjs
+          node --test scripts/xray-cross-platform/m4/product/fail-closed-oracle.test.mjs
+          node --test scripts/xray-cross-platform/m4/product/screenshot-diagnostics.test.mjs
+          node --test scripts/xray-cross-platform/m4/product/package-negatives.test.mjs
+          node --test scripts/xray-cross-platform/m5/installation/test_desktop.mjs
+          python3 -B scripts/xray-cross-platform/m5/installation/test_appimage.py
+          python3 -B scripts/xray-cross-platform/m5/installation/test_matrix.py
+          node --test scripts/xray-cross-platform/m5/installation/test_matrix_session.mjs
+          node --test scripts/xray-cross-platform/m5/installation/test_electron_launch.mjs
+      - name: Regress read-only document identity without unblocking writes
+        working-directory: apps/desktop
+        run: >-
+          node node_modules/vitest/vitest.mjs run --config vitest.automation.config.ts
+          tests/automation-snapshot-document.test.ts --pool=threads --maxWorkers=2
+          --reporter=json
+          --outputFile.json=../../scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/snapshot-document-tests.json
+      - name: Prove current sandbox route and prepare exact private runtime once
+        run: python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py prepare
+      - name: Check genuine Linux baseline source and exact helper boundaries
+        run: |
+          node --test scripts/xray-cross-platform/m6/compatibility/linux/contract.test.mjs
+          python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/linux -p test_helper.py
+          python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/linux -p 'test_roundtrip*.py'
+          node --test scripts/xray-cross-platform/m6/compatibility/linux/roundtrip-contract.test.mjs
+          node --test scripts/xray-cross-platform/m6/compatibility/disabled/ciphertext-source.test.mjs
+      - name: Fetch only the immutable genuine Linux A source object
+        id: linux_a_fetch
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/xray-cross-platform/m6/compatibility/linux/baseline-ci.mjs fetch
+      - name: Prepare genuine Linux A without holding the private desktop session
+        id: linux_a_prepare
+        timeout-minutes: 50
+        run: node scripts/xray-cross-platform/m6/compatibility/linux/baseline-ci.mjs prepare
+      - name: Collect bounded genuine Linux A preparation evidence
+        id: linux_a_collect
+        if: ${{ !cancelled() && steps.linux_a_fetch.outcome != 'skipped' }}
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/linux/baseline-ci.mjs collect
+      - name: Upload genuine Linux A preparation reports without application data
+        if: ${{ !cancelled() && steps.linux_a_collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-linux-baseline-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/linux/.runtime/ci-upload/${{ matrix.platform }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify Linux D source, package and fixed B-D-B contracts
+        if: ${{ env.XRAY_M6_LINUX_DISABLED == '1' }}
+        run: |
+          node --test scripts/xray-cross-platform/m6/compatibility/disabled-linux/*.test.mjs
+          python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/disabled-linux -p 'test_*.py'
+      - name: Prepare declared-disabled Linux D after the exact M5 private runtime
+        id: linux_d_prepare
+        if: ${{ env.XRAY_M6_LINUX_DISABLED == '1' }}
+        # The wrapper has a 3000-second work limit and 10-second close grace.
+        timeout-minutes: 51
+        run: node scripts/xray-cross-platform/m6/compatibility/disabled-linux/ci.mjs prepare
+      - name: Collect fixed bounded Linux D preparation text
+        id: linux_d_collect
+        if: ${{ !cancelled() && env.XRAY_M6_LINUX_DISABLED == '1' && steps.linux_d_prepare.outcome != 'skipped' }}
+        timeout-minutes: 3
+        run: >-
+          node scripts/xray-cross-platform/m6/compatibility/disabled-linux/ci.mjs collect
+          --source scripts/xray-cross-platform/m6/compatibility/disabled-linux/evidence/ci/${{ matrix.platform }}
+          --destination scripts/xray-cross-platform/m6/compatibility/disabled-linux/.runtime/ci-upload/${{ matrix.platform }}
+      - name: Upload Linux D preparation text without packages or application data
+        if: ${{ !cancelled() && steps.linux_d_collect.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-linux-disabled-preparation-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/disabled-linux/.runtime/ci-upload/${{ matrix.platform }}/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Run all product phases in the same private desktop and keyring session
+        id: native_product
+        env:
+          XRAY_ENGINE_GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/xray-cross-platform/m5/run-linux-ci.py session
+      - name: Upload bounded Linux reports including failed prerequisites
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m5-unpacked-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.json
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/**/*.log
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/package/app-update.yml
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/**/*.jsonl
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/appimage/matrices/**/*.png
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/product/*.png
+            scripts/xray-cross-platform/evidence/m5/product-ci/${{ matrix.platform }}/shared/*.png
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check native Actions identity and tested-byte selection
+        if: ${{ !cancelled() && steps.native_product.outcome == 'success' }}
+        run: |
+          python3 -B scripts/xray-cross-platform/m6/test_actions_context.py
+          python3 -B scripts/xray-cross-platform/m6/test_native_retention.py
+      - name: Collect authenticated current run and native job identity
+        id: native_api
+        if: ${{ !cancelled() && steps.native_product.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -B scripts/xray-cross-platform/m6/collect-actions-context.py
+          --output scripts/xray-cross-platform/evidence/m6/actions-context/${{ matrix.platform }}
+      - name: Retain exact tested distribution bytes and produce scoped receipt
+        id: native_receipt
+        if: ${{ !cancelled() && steps.native_product.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 12
+        run: >-
+          python3 -B scripts/xray-cross-platform/m6/retain-native-candidate.py
+          --output scripts/xray-cross-platform/evidence/m6/release-ci/${{ matrix.platform }}
+      - name: Upload candidate bytes and raw evidence even when release gates are incomplete
+        if: ${{ !cancelled() && steps.native_receipt.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-native-release-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/evidence/m6/release-ci/${{ matrix.platform }}/
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Enforce the complete receipt when invoked for a release candidate
+        if: ${{ !cancelled() && inputs.require_release_receipt == true }}
+        env:
+          RECEIPT_OUTCOME: ${{ steps.native_receipt.outcome }}
+        run: test "$RECEIPT_OUTCOME" = success

@@ -8,6 +8,8 @@ import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/pro
 import { join } from "node:path";
 import { promisify } from "node:util";
 import extract from "extract-zip";
+import { resolvePublicCloakBrowserManifest, type CloakBrowserReleaseEvidence } from "./CloakBrowserReleaseResolver";
+import { assertWindowsArchiveExtractionIdle, extractWindowsBrowserArchive } from "./WindowsArchiveExtractor";
 
 /**
  * Extract a zip or tar.gz archive preserving all attributes the OS cares
@@ -15,10 +17,16 @@ import extract from "extract-zip";
  *   - .zip on macOS: `ditto -xk` — Apple's official tool. Preserves
  *     symlinks, xattrs, resource forks, ACLs.
  *   - .tar.gz: `tar -xzf` (bundled on every Unix). Also preserves attrs.
- *   - Windows .zip: `tar -xf` (bundled with Windows 10+).
+ *   - Windows ZIP/TGZ: maintained Node readers and owned output pipelines.
  *   - Linux .zip fallback: extract-zip lib.
  */
 async function extractArchive(archivePath: string, destDir: string): Promise<void> {
+  // Windows must precede the shared tar.gz branch too: Git Bash prepends GNU
+  // tar, which interprets a drive-letter archive path as a remote-host path.
+  if (process.platform === "win32") {
+    await extractWindowsBrowserArchive(archivePath, destDir);
+    return;
+  }
   // Match .tar.gz / .tgz with optional .partial suffix from in-flight
   // downloads (CloakBrowser ships tarballs; CFT ships zip).
   const isTar = /\.(tar\.gz|tgz)(\.partial)?$/i.test(archivePath);
@@ -28,10 +36,6 @@ async function extractArchive(archivePath: string, destDir: string): Promise<voi
   }
   if (process.platform === "darwin") {
     await execFileP("ditto", ["-xk", archivePath, destDir]);
-    return;
-  }
-  if (process.platform === "win32") {
-    await execFileP("tar", ["-xf", archivePath, "-C", destDir]);
     return;
   }
   await extract(archivePath, { dir: destDir });
@@ -64,25 +68,12 @@ interface BootstrapEvents {
   status: (status: ChromiumStatus) => void;
 }
 
-// /releases (not /releases/latest) — CloakBrowser ships per-platform
-// builds at different cadences (Linux/Win on 146.x, macOS still on 145.x).
-// We walk newest → oldest looking for the first release that has an
-// asset for the current platform.
-const CLOAKBROWSER_API = "https://api.github.com/repos/CloakHQ/CloakBrowser/releases?per_page=30";
-
-interface CloakBrowserAsset {
-  name: string;
-  browser_download_url: string;
-}
-interface CloakBrowserRelease {
-  tag_name: string;
-  assets: CloakBrowserAsset[];
-}
-
 export interface BrowserDownloadManifest {
   version: string;
   url: string;
   sha256?: string;
+  /** Present for a fresh public-channel resolution; exposes historical age. */
+  release?: CloakBrowserReleaseEvidence;
 }
 
 /**
@@ -108,6 +99,7 @@ export class ChromiumBootstrap extends EventEmitter {
   private ensureInFlight: Promise<ChromiumStatus> | null = null;
   private readonly cacheDir: string;
   private readonly engine: BrowserEngine;
+  private resolvedRelease: CloakBrowserReleaseEvidence | undefined;
 
   constructor(opts: BootstrapOptions = {}) {
     super();
@@ -139,6 +131,11 @@ export class ChromiumBootstrap extends EventEmitter {
    */
   getEngine(): BrowserEngine {
     return this.engine;
+  }
+
+  /** Fresh resolution evidence; undefined when ensure() only reused a cache. */
+  getResolvedRelease(): CloakBrowserReleaseEvidence | undefined {
+    return this.resolvedRelease ? { ...this.resolvedRelease } : undefined;
   }
 
   /**
@@ -245,6 +242,7 @@ export class ChromiumBootstrap extends EventEmitter {
   }
 
   private async doEnsure(): Promise<ChromiumStatus> {
+    this.resolvedRelease = undefined;
     await mkdir(this.cacheDir, { recursive: true });
 
     // Cached version available?
@@ -328,6 +326,8 @@ export class ChromiumBootstrap extends EventEmitter {
     onStatus?: (status: ChromiumStatus) => void,
   ): Promise<{ version: string; binaryPath: string; sha256: string }> {
     const versionDir = join(this.cacheDir, manifest.version);
+    // Check before download can truncate an archive or rm can clear its output.
+    if (process.platform === "win32") assertWindowsArchiveExtractionIdle(`${versionDir}.partial`);
     // Preserve the original archive extension (zip / tar.gz) so the
     // extractor can dispatch on it. CFT ships zip; CloakBrowser ships
     // tar.gz on Mac/Linux + zip on Windows.
@@ -356,16 +356,17 @@ export class ChromiumBootstrap extends EventEmitter {
     try {
       await extractArchive(zipPath, tmpExtract);
     } catch (e) {
-      // Corrupt or truncated archive (e.g. "ZIP bad CRC"). Scrub both
-      // partial artifacts so the next launch re-downloads from scratch
-      // instead of choking on the same bad file. Re-throw with a
-      // user-actionable message.
+      // Do not delete or reuse partials while an owned extractor's exit could
+      // not be confirmed. The caller receives the explicit cleanup failure.
+      if ((e as { cleanupConfirmed?: boolean } | null)?.cleanupConfirmed === false) throw e;
+      // Extraction can fail even after a correct hash (for example an output
+      // filesystem error). Preserve that diagnostic;
+      // remove only these owned partial artifacts before a later retry.
       await rm(zipPath, { force: true });
       await rm(tmpExtract, { recursive: true, force: true });
       throw new Error(
-        `Failed to extract the browser archive — the download was likely ` +
-          `corrupted or truncated. It has been cleared; please retry. If it ` +
-          `keeps failing, add MultiZen to your antivirus exclusions. (${(e as Error).message})`,
+        `Failed to extract the browser archive. The archive and partial extraction ` +
+          `were cleared; check the extractor error before retrying. (${(e as Error).message})`,
       );
     }
     await rm(zipPath, { force: true });
@@ -689,38 +690,10 @@ export class ChromiumBootstrap extends EventEmitter {
   // ─── CloakBrowser-specific resolvers ────────────────────────────────
 
   private async fetchCloakBrowserManifest(): Promise<BrowserDownloadManifest> {
-    const res = await appFetch(CLOAKBROWSER_API, {
-      headers: { accept: "application/vnd.github+json" },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      await res.body?.cancel().catch(()=>{});
-      throw new Error(`HTTP ${res.status} fetching CloakBrowser releases`);
-    }
-    const releases = (await res.json()) as CloakBrowserRelease[];
-    if (!Array.isArray(releases) || releases.length === 0) {
-      throw new Error("CloakBrowser releases list is empty");
-    }
-    const assetName = cloakBrowserAssetName();
-    // Walk newest → oldest, return first release that has our platform's
-    // asset. Releases are listed sorted by created_at desc by GitHub.
-    for (const release of releases) {
-      const asset = release.assets.find((a) => a.name === assetName);
-      if (asset) {
-        const sums = release.assets.find((a) => a.name === "SHA256SUMS");
-        return {
-          // Tags look like "chromium-v146.0.7680.177.4" — strip prefix.
-          version: release.tag_name.replace(/^chromium-v?|^v/, ""),
-          url: asset.browser_download_url,
-          sha256: sums
-            ? await fetchCloakBrowserSha256(sums.browser_download_url, assetName)
-            : undefined,
-        };
-      }
-    }
-    throw new Error(
-      `No CloakBrowser release has asset ${assetName}. Latest tag: ${releases[0]?.tag_name ?? "?"}`,
-    );
+    this.resolvedRelease = undefined;
+    const manifest = await resolvePublicCloakBrowserManifest(appFetch, cloakBrowserAssetName());
+    this.resolvedRelease = manifest.release;
+    return manifest;
   }
 
   private async locateCloakBrowserBinary(rootDir: string): Promise<string | null> {
@@ -859,22 +832,6 @@ function cloakBrowserAssetName(): string {
   return process.arch === "arm64"
     ? "cloakbrowser-linux-arm64.tar.gz"
     : "cloakbrowser-linux-x64.tar.gz";
-}
-
-async function fetchCloakBrowserSha256(sumsUrl: string, assetName: string): Promise<string> {
-  const res = await appFetch(sumsUrl, { signal: AbortSignal.timeout(30_000) });
-  if (!res.ok) {
-    await res.body?.cancel().catch(()=>{});
-    throw new Error(`HTTP ${res.status} fetching CloakBrowser SHA256SUMS`);
-  }
-  const text = await res.text();
-  for (const line of text.split(/\r?\n/)) {
-    const [hash, name] = line.trim().split(/\s+/, 2);
-    if (hash && name?.replace(/^\*/, "") === assetName && /^[a-f0-9]{64}$/i.test(hash)) {
-      return hash.toLowerCase();
-    }
-  }
-  throw new Error(`CloakBrowser SHA256SUMS has no checksum for ${assetName}`);
 }
 
 /**

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
-import { connect, type Socket } from "node:net";
+import { connect, createServer, Socket } from "node:net";
 import { once } from "node:events";
 import { SocksClient } from "socks";
 import type { ProxyEndpoint, ProxyProtocol } from "@multizen/types";
@@ -12,6 +12,26 @@ const servers: FixtureServer[] = [];
 const sockets: Socket[] = [];
 const bridges: { close(): Promise<void> }[] = [];
 async function own<T extends FixtureServer>(value: Promise<T>): Promise<T> { const result = await value; servers.push(result); return result; }
+function pendingHandshakeClose(socket: Socket) {
+  let stopping = false;
+  const unexpected: Error[] = [];
+  const closed = new Promise<void>((resolve, reject) => {
+    const onError = (error: NodeJS.ErrnoException): void => {
+      // Destroying an unfinished handshake may produce RST on macOS. An error
+      // is not proof of closure, and only this explicitly requested stop may
+      // accept ECONNRESET; events.once(socket, "close") rejects on every error.
+      if (!stopping || error.code !== "ECONNRESET") unexpected.push(error);
+    };
+    socket.on("error", onError);
+    socket.once("close", () => {
+      socket.off("error", onError);
+      if (!stopping) reject(new Error("Pending handshake closed before bridge stop"));
+      else if (unexpected.length) reject(unexpected[0]);
+      else resolve();
+    });
+  });
+  return { closed, beginStop: () => { stopping = true; } };
+}
 afterEach(async () => {
   for (const socket of sockets.splice(0)) socket.destroy();
   await stopAllBridges();
@@ -121,9 +141,39 @@ describe("real two-hop proxy tunnels", () => {
     const upstream: ProxyEndpoint = { type: "http", host: "127.0.0.1", port: a.port };
     const [first, second] = await Promise.all([startBridgeForProfile("same", [upstream]), startBridgeForProfile("same", [upstream])]);
     expect(first).toBe(second);
-    const socket = connect({ host: "127.0.0.1", port: Number(new URL(first).port) }); sockets.push(socket);
-    await once(socket, "connect"); const closed = once(socket, "close");
-    await stopAllBridges(); await closed;
+    const port = Number(new URL(first).port);
+    const socket = connect({ host: "127.0.0.1", port }); sockets.push(socket);
+    await once(socket, "connect"); const observation = pendingHandshakeClose(socket);
+    observation.beginStop();
+    await Promise.all([stopAllBridges(), observation.closed]);
     expect(socket.destroyed).toBe(true);
+    expect(a.attempts).toHaveLength(0);
+    const probe = createServer();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        probe.once("error", reject);
+        probe.listen({ host: "127.0.0.1", port, exclusive: true }, resolve);
+      });
+    } finally {
+      if (probe.listening) await new Promise<void>((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+    }
+  });
+  it("pending-handshake close oracle accepts only stop-phase reset and still requires a close event", async () => {
+    const reset = Object.assign(new Error("controlled reset"), { code: "ECONNRESET" });
+    for (const beforeStop of [true, false]) {
+      const socket = new Socket(), observation = pendingHandshakeClose(socket);
+      const error = beforeStop ? reset : Object.assign(new Error("unexpected read failure"), { code: "EIO" });
+      if (!beforeStop) observation.beginStop();
+      socket.emit("error", error);
+      if (beforeStop) observation.beginStop();
+      const rejected = expect(observation.closed).rejects.toBe(error);
+      socket.emit("close", true); await rejected;
+    }
+    const socket = new Socket(), observation = pendingHandshakeClose(socket);
+    let completed = false;
+    const closed = observation.closed.then(() => { completed = true; });
+    observation.beginStop(); socket.emit("error", reset);
+    await Promise.resolve(); expect(completed).toBe(false);
+    socket.emit("close", true); await closed; expect(completed).toBe(true);
   });
 });

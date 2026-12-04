@@ -14,6 +14,7 @@ afterEach(cleanup);
 const a = { id: "a", revision: 1, name: "Front", type: "https", host: "a.invalid", port: 443, hasAuth: false, usage: [] };
 const b = { id: "b", revision: 2, name: "Exit", type: "socks5", host: "b.invalid", port: 1080, hasAuth: true, usage: [] };
 async function setup() {
+  window.localStorage.clear();
   const i18n = createInstance(); await i18n.init({ lng: "zh-CN", resources });
   const listeners = new Set<() => void>();
   const api = {
@@ -24,8 +25,14 @@ async function setup() {
     create: vi.fn().mockResolvedValue({ ...b, id: "new" }),
     testDraft: vi.fn(), testEndpoint: vi.fn(),
   };
-  const settings = { get: vi.fn().mockResolvedValue({ appProxyMode: "direct", appProxyUrl: "" }), update: vi.fn().mockResolvedValue({}), testProxy: vi.fn() };
-  Object.defineProperty(window, "multizen", { configurable: true, value: { network: api, settings, profiles: { list: vi.fn().mockResolvedValue([]) } } });
+  let savedSettings = { appProxyMode: "direct", appProxyUrl: "", appProxyId: "", appXrayInstanceId: "" };
+  const settings = { get: vi.fn().mockImplementation(async () => ({ ...savedSettings })),
+    update: vi.fn().mockImplementation(async patch => { savedSettings = { ...savedSettings, ...patch }; return { ...savedSettings }; }), testProxy: vi.fn() };
+  const xray = { capabilities: vi.fn().mockResolvedValue({ platformKey: "darwin-arm64", availability: "supported" }),
+    nodes: vi.fn().mockResolvedValue([]), onChanged: api.onChanged,
+    list: vi.fn().mockResolvedValue([{ id: "ready", name: "Shared ONE", nodeName: "VLESS ONE", status: "ready" },
+      { id: "other", name: "Shared TWO", nodeName: "VLESS TWO", status: "ready" }]) };
+  Object.defineProperty(window, "multizen", { configurable: true, value: { network: api, settings, xray, profiles: { list: vi.fn().mockResolvedValue([]) } } });
   return { api, settings, changed: () => listeners.forEach(cb => cb()), mount: (element: React.ReactNode) => render(<I18nextProvider i18n={i18n}>{element}</I18nextProvider>) };
 }
 function Selector() {
@@ -74,7 +81,7 @@ it("program proxy selection survives catalog notifications and can return to dir
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await waitFor(() => expect(settings.update).toHaveBeenCalledWith({ appProxyMode: "catalog", appProxyId: "a" }));
   await screen.findByText("代理已保存");
-  settings.get.mockResolvedValue({ appProxyMode: "catalog", appProxyUrl: "" });
+  settings.get.mockResolvedValue({ appProxyMode: "catalog", appProxyUrl: "", appProxyId: "a", appXrayInstanceId: "" });
   await act(async () => changed());
   expect(screen.getByText("代理已保存")).toBeTruthy();
 });
@@ -96,4 +103,83 @@ it("distinguishes an empty catalog from filtered results and restores results wi
   mount(<ProxyManagement />);
   await waitFor(() => expect(screen.getByText("暂无代理")).toBeTruthy());
   expect(screen.queryByRole("button", { name: "清除筛选" })).toBeNull();
+});
+
+it.each([["before-reply", "catalog"], ["after-reply", "catalog"], ["before-reply", "xray"], ["after-reply", "xray"]])("retains the saved route acknowledgement when its own network notification arrives %s for %s", async (order, mode) => {
+  const { settings, mount, changed } = await setup();
+  settings.update.mockImplementation(async patch => {
+    const saved = { appProxyMode: "direct", appProxyUrl: "", appProxyId: "", appXrayInstanceId: "", ...patch };
+    settings.get.mockResolvedValue(saved);
+    if (order === "before-reply") changed();
+    return saved;
+  });
+  mount(<ProxyManagement initialTab="program" />);
+  await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: mode } });
+  if (mode === "xray") await screen.findByRole("option", { name: /Shared ONE/ });
+  fireEvent.change(screen.getByLabelText(mode === "xray" ? "选择已启用的 Xray 实例" : "请选择代理", { exact: true }), { target: { value: mode === "xray" ? "ready" : "a" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
+  await screen.findByText("代理已保存", { exact: true });
+  if (order === "after-reply") await act(async () => changed());
+  expect(screen.getByText("代理已保存", { exact: true })).toBeTruthy();
+  expect(await settings.get()).toMatchObject(mode === "xray" ? { appProxyMode: mode, appXrayInstanceId: "ready" } : { appProxyMode: mode, appProxyId: "a" });
+  expect((screen.getByRole("button", { name: "保存代理" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "测试更新连接" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("clears a saved acknowledgement for a genuinely different external route and retains later dirty edits", async () => {
+  const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
+  await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
+  await screen.findByText("代理已保存", { exact: true });
+  settings.get.mockResolvedValue({ appProxyMode: "system", appProxyUrl: "", appProxyId: "", appXrayInstanceId: "" });
+  await act(async () => changed());
+  expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
+  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("system");
+  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  await act(async () => changed());
+  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("catalog");
+  expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
+  expect((screen.getByRole("button", { name: "保存代理" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
+});
+
+it("rejects a stale refresh completed after saving and keeps a failed save visible without a false acknowledgement", async () => {
+  const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
+  await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  let finish!: (value: any) => void;
+  settings.get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await act(async () => changed());
+  fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
+  await screen.findByText("代理已保存", { exact: true });
+  await act(async () => finish({ appProxyMode: "direct", appProxyUrl: "", appProxyId: "", appXrayInstanceId: "" }));
+  expect(screen.getByText("代理已保存", { exact: true })).toBeTruthy();
+  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("catalog");
+  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "system" } });
+  settings.update.mockRejectedValueOnce({ errorCode: "SETTINGS_SAVE_FAILED" });
+  fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
+  await screen.findByRole("alert");
+  await act(async () => changed());
+  expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
+  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("system");
+  expect((screen.getByRole("button", { name: "保存代理" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("invalidates the acknowledgement when an external save selects another Xray instance in the same mode", async () => {
+  const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
+  await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "xray" } });
+  await screen.findByRole("option", { name: /Shared ONE/ });
+  fireEvent.change(screen.getByLabelText("选择已启用的 Xray 实例", { exact: true }), { target: { value: "ready" } });
+  fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
+  await screen.findByText("代理已保存", { exact: true });
+  settings.get.mockResolvedValue({ appProxyMode: "xray", appXrayInstanceId: "other", appProxyId: "", appProxyUrl: "" });
+  await act(async () => changed());
+  expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
+  expect((screen.getByLabelText("选择已启用的 Xray 实例", { exact: true }) as HTMLSelectElement).value).toBe("other");
 });

@@ -1,0 +1,391 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_READ_ONLY_ENVIRONMENT_CAPABILITIES",
+  "platformKey": "linux-arm64",
+  "scope": "READ_ONLY_LINUX_ENVIRONMENT_CAPABILITIES",
+  "productAcceptance": false,
+  "m5Enabled": false,
+  "packageInstallationPerformed": false,
+  "rootLockCreated": false,
+  "profileMutationPerformed": false,
+  "sysctlMutationPerformed": false,
+  "sudoPurpose": "Only fixed-path OS/securityfs reads; no root parser execution",
+  "readOnlyWorkerSha256": "e4f60033e1b8fe02c53eb87ab5de9bede2f5b6e218ce6b67b63bd1798fc50f76",
+  "native": {
+    "platformKey": "linux-arm64",
+    "runnerLabel": "ubuntu-24.04-arm",
+    "system": "Linux",
+    "machine": "aarch64",
+    "ubuntuVersion": "24.04",
+    "kernelRelease": "7.0.0-1020-azure",
+    "kernelVersion": "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026",
+    "sourceCommit": "11b900275b93a0d8bdd7c4279d7b054ec5caf347ef0fffa79c9652c0c994924b",
+    "gitObjectFormat": "sha256",
+    "gitVersion": "git version 2.56.1",
+    "runId": "47263112342",
+    "runAttempt": "1",
+    "imageOS": "ubuntu24-arm64",
+    "imageVersion": "20261129.199.1",
+    "python": {
+      "selection": "preinstalled native runner Python; no setup-node or package installation",
+      "version": "3.12.3",
+      "executable": "/usr/bin/python3",
+      "sha256": "c86f21d0da9290ece2d7d49a3f7ed52aed59cb029abdf0ea25c79634f6cbe960"
+    }
+  },
+  "sourceSha256": {
+    ".github/workflows/xray-linux-environment.yml": "a47b769eab2cf84278b97f4e763c482ae3e00ff0e37f71485fdfa555e9679806",
+    ".github/workflows/xray-m0.yml": "b1d8e426fc6e6836285a72e52ab3446053f4175c9657183478faa8d5cf629260",
+    "scripts/xray-cross-platform/m5/linux/capabilities.py": "5dff61889d3bf2d17c195b7e57a4222e873d14944d1ddf406d2fb6553930808c",
+    "scripts/xray-cross-platform/m5/linux/test_capabilities.py": "92abf59d605a8769d36009552ba605d75c0f470e7432b712259dce611f1d02f7",
+    "scripts/xray-cross-platform/m5/linux/apparmor-policy.py": "951fac635b30bc3b389335da9ac8983ed5a249797f3a221d03f62d2593b0572f",
+    "scripts/xray-cross-platform/m5/linux/apparmor-checkpoint.py": "50de2d71922ddee43a3bfe37f6e6c1329333711db6f1b144e902970916b2e175",
+    "scripts/xray-cross-platform/m5/linux/sandbox-helpers.py": "f7d898150f2831378f64228e0273441afb40be572e084ae8eda859dc90852cd6",
+    "scripts/xray-cross-platform/m5/linux/desktop-session.py": "0b3d17d86fcef82e3c31315fd206b3ce672a020123a23fbe70e609b6282397df",
+    "apps/desktop/resources/linux/install-apparmor-profile.sh": "ede2fcd041818063c3f6eef95bf2646576fb3a1115ea85541f196cc67de942e7",
+    "apps/desktop/src/main/linuxSandbox.ts": "c8abeb964f1003de20a9bd35a97d6875cdd33d18a306dc95cbb6569968f3a931"
+  },
+  "productionInstallerSha256": "ede2fcd041818063c3f6eef95bf2646576fb3a1115ea85541f196cc67de942e7",
+  "policyValues": {
+    "unprivilegedUsernsClone": {
+      "status": "readable",
+      "value": "1"
+    },
+    "apparmorRestrictUserns": {
+      "status": "readable",
+      "value": "1"
+    },
+    "maxUserNamespaces": {
+      "status": "readable",
+      "value": "58304"
+    },
+    "apparmorEnabled": {
+      "status": "readable",
+      "value": "Y"
+    },
+    "apparmorHashPolicy": {
+      "status": "unreadable",
+      "errno": 13
+    }
+  },
+  "sudoRead": {
+    "exitCode": 0,
+    "timedOut": false,
+    "stdoutBytes": 4391,
+    "stdoutTruncated": false,
+    "stderrTruncated": false,
+    "stderr": ""
+  },
+  "rootRead": {
+    "schemaVersion": 1,
+    "readOnly": true,
+    "effectiveUid": 0,
+    "requestingUid": "1001",
+    "rootLabel": {
+      "status": "readable",
+      "value": "unconfined",
+      "sha256": "059f3fbad9298d09b1364f5cbed86919da8933eb7e12939d89196681f98a6df9"
+    },
+    "revisionBefore": {
+      "status": "readable",
+      "value": "109",
+      "sha256": "98ef8a73c127ede2e6548dabea6eeec13a2cdff5a905f8e68f194c5c2fb036a7"
+    },
+    "namespaceMask": {
+      "status": "readable",
+      "value": "userns_create",
+      "sha256": "9513df1bb68dc257a9a12db6b9ff4bd46b379113ca37438a2426577e362318d8"
+    },
+    "profileFile": {
+      "status": "absent"
+    },
+    "profileDirectory": {
+      "status": "present",
+      "type": "directory",
+      "uid": 0,
+      "gid": 0,
+      "mode": 493,
+      "device": 2049,
+      "inode": 982
+    },
+    "abi4": {
+      "status": "readable",
+      "sha256": "e510bb8f6788b45e48de2f859a6f94a7b8416cbac5a1051814cfce925fa911bd"
+    },
+    "policyValues": {
+      "apparmorHashPolicy": {
+        "status": "readable",
+        "value": "Y",
+        "sha256": "d08c5f95ebb8581ee4e5c0a2ee534d5a10d3c8e7f3a18d961adf902602bbd8a3"
+      },
+      "apparmorEnabled": {
+        "status": "readable",
+        "value": "Y",
+        "sha256": "d08c5f95ebb8581ee4e5c0a2ee534d5a10d3c8e7f3a18d961adf902602bbd8a3"
+      }
+    },
+    "profiles": {
+      "status": "readable",
+      "sha256": "28f83743652c3f35344049278a630a11ea0bd89c4c98cff623cecbee323726e9",
+      "parseComplete": true,
+      "count": 122,
+      "canonicalMatches": []
+    },
+    "policyInterface": {
+      "status": "readable",
+      "count": 114,
+      "completeSamples": 114,
+      "canonicalPolicyCount": 0,
+      "fields": {
+        "name": {
+          "readable": 114,
+          "absent": 0,
+          "unreadable": 0
+        },
+        "mode": {
+          "readable": 114,
+          "absent": 0,
+          "unreadable": 0
+        },
+        "attach": {
+          "readable": 114,
+          "absent": 0,
+          "unreadable": 0
+        },
+        "sha256": {
+          "readable": 114,
+          "absent": 0,
+          "unreadable": 0
+        }
+      },
+      "samples": [
+        {
+          "directory": "1password.0",
+          "complete": true,
+          "fields": {
+            "name": {
+              "status": "readable",
+              "sha256": "3023fc1dda31f075859928984c9bf11b92599ac38877558502439b023f5dfe61",
+              "value": "1password",
+              "valueTruncated": false
+            },
+            "mode": {
+              "status": "readable",
+              "sha256": "059f3fbad9298d09b1364f5cbed86919da8933eb7e12939d89196681f98a6df9",
+              "value": "unconfined",
+              "valueTruncated": false
+            },
+            "attach": {
+              "status": "readable",
+              "sha256": "3c8ba0d26df9326538077d60fff4786f3fda5971cd50f9753ff6000352e4fae6",
+              "value": "<unknown>",
+              "valueTruncated": false
+            },
+            "sha256": {
+              "status": "readable",
+              "sha256": "2dd04599666ad3c4ee2d87d15da51ce796f77b99caf6e92af0f31dc928c4a1a4",
+              "value": "c2bea2a2612ce3464b0d78e6a23f82c0208296d50986a0e53c7c7a2816511def",
+              "valueTruncated": false
+            }
+          }
+        },
+        {
+          "directory": "Discord.2",
+          "complete": true,
+          "fields": {
+            "name": {
+              "status": "readable",
+              "sha256": "3d5609d91b785af53ae1bb17802efb6b9dc06714f2bde0e4fed86f23d01d3424",
+              "value": "Discord",
+              "valueTruncated": false
+            },
+            "mode": {
+              "status": "readable",
+              "sha256": "059f3fbad9298d09b1364f5cbed86919da8933eb7e12939d89196681f98a6df9",
+              "value": "unconfined",
+              "valueTruncated": false
+            },
+            "attach": {
+              "status": "readable",
+              "sha256": "3c8ba0d26df9326538077d60fff4786f3fda5971cd50f9753ff6000352e4fae6",
+              "value": "<unknown>",
+              "valueTruncated": false
+            },
+            "sha256": {
+              "status": "readable",
+              "sha256": "d55580630754a2d60fb327e01a1b2d8006f33fb04958a998abf2445e78adf1ba",
+              "value": "6d3403f4f6e0a3027fac3468db06398f96c08d03094b28a27ea733d54cd644ff",
+              "valueTruncated": false
+            }
+          }
+        },
+        {
+          "directory": "MongoDB_Compass.1",
+          "complete": true,
+          "fields": {
+            "name": {
+              "status": "readable",
+              "sha256": "e1d73c2451a5c1f65c93f8041ee99ae8a343318fee9726b9f67d2fc9d3a0ae0b",
+              "value": "MongoDB Compass",
+              "valueTruncated": false
+            },
+            "mode": {
+              "status": "readable",
+              "sha256": "059f3fbad9298d09b1364f5cbed86919da8933eb7e12939d89196681f98a6df9",
+              "value": "unconfined",
+              "valueTruncated": false
+            },
+            "attach": {
+              "status": "readable",
+              "sha256": "3c8ba0d26df9326538077d60fff4786f3fda5971cd50f9753ff6000352e4fae6",
+              "value": "<unknown>",
+              "valueTruncated": false
+            },
+            "sha256": {
+              "status": "readable",
+              "sha256": "d533fd84f3881357173f5ce1887ae2700c3902b13a40f6792c743a270be83476",
+              "value": "c657c23a9129758e7361df627eb1dc923d6e81feed24c362f682ea2d6a68a747",
+              "valueTruncated": false
+            }
+          }
+        }
+      ]
+    },
+    "kernelPolicyVersions": {
+      "status": "readable",
+      "versions": {
+        "v9": {
+          "status": "readable",
+          "value": "yes",
+          "sha256": "5040625b1fb6fa4af07226683f6e6003b29e5e70b16f8cfb24be7a752393f0ee"
+        },
+        "v8": {
+          "status": "readable",
+          "value": "yes",
+          "sha256": "5040625b1fb6fa4af07226683f6e6003b29e5e70b16f8cfb24be7a752393f0ee"
+        },
+        "v7": {
+          "status": "readable",
+          "value": "yes",
+          "sha256": "5040625b1fb6fa4af07226683f6e6003b29e5e70b16f8cfb24be7a752393f0ee"
+        },
+        "v6": {
+          "status": "readable",
+          "value": "yes",
+          "sha256": "5040625b1fb6fa4af07226683f6e6003b29e5e70b16f8cfb24be7a752393f0ee"
+        },
+        "v5": {
+          "status": "readable",
+          "value": "yes",
+          "sha256": "5040625b1fb6fa4af07226683f6e6003b29e5e70b16f8cfb24be7a752393f0ee"
+        }
+      }
+    },
+    "revisionAfter": {
+      "status": "readable",
+      "value": "109",
+      "sha256": "98ef8a73c127ede2e6548dabea6eeec13a2cdff5a905f8e68f194c5c2fb036a7"
+    }
+  },
+  "parser": {
+    "status": "present",
+    "path": "/usr/sbin/apparmor_parser",
+    "sha256": "68556e4676aaf0849a33ef38ee5a6617d8686a84edf3d5b191ee73e291ecb0c8",
+    "version": {
+      "exitCode": 0,
+      "timedOut": false,
+      "stdoutBytes": 101,
+      "stdoutTruncated": false,
+      "stderrTruncated": false,
+      "stderr": "",
+      "stdout": "AppArmor parser version 4.0.1\nCopyright (C) 1999-2008 Novell Inc.\nCopyright 2009-2018 Canonical Ltd.\n"
+    },
+    "syntax": {
+      "exitCode": 0,
+      "timedOut": false,
+      "stdoutBytes": 0,
+      "stdoutTruncated": false,
+      "stderrTruncated": false,
+      "stderr": "",
+      "status": "accepted",
+      "canonicalTextSha256": "3c83abe855f8c6e2ea62d81c93ac1174cf9ffbb97c9c2c417d9cf5ced5fb0c77",
+      "profileLoaded": false,
+      "parserCacheUsed": false,
+      "pathScope": "Synthetic future UUID userData path; no directory or profile created"
+    }
+  },
+  "usernsRoute": "apparmor-restricted",
+  "canonicalCheckpoint": {
+    "status": "READY_FOR_SCOPED_PROFILE_LIFECYCLE_TEST",
+    "requiredByCurrentPolicy": true,
+    "readOnlyPreconditionsSatisfied": true
+  },
+  "checks": [
+    {
+      "name": "userns-clone-not-disabled-or-unknown",
+      "passed": true
+    },
+    {
+      "name": "positive-user-namespace-limit",
+      "passed": true
+    },
+    {
+      "name": "apparmor-enabled",
+      "passed": true
+    },
+    {
+      "name": "kernel-policy-hashing-enabled",
+      "passed": true
+    },
+    {
+      "name": "sudo-read-only-snapshot-completed",
+      "passed": true
+    },
+    {
+      "name": "root-policy-namespace-is-unconfined",
+      "passed": true
+    },
+    {
+      "name": "kernel-revision-readable-and-stable",
+      "passed": true
+    },
+    {
+      "name": "kernel-profile-fields-observed-readable",
+      "passed": true
+    },
+    {
+      "name": "live-profile-list-readable",
+      "passed": true
+    },
+    {
+      "name": "canonical-profile-preexists-neither-file-nor-kernel",
+      "passed": true
+    },
+    {
+      "name": "root-owned-profile-directory",
+      "passed": true
+    },
+    {
+      "name": "kernel-userns-create-feature-advertised",
+      "passed": true
+    },
+    {
+      "name": "abi4-file-readable",
+      "passed": true
+    },
+    {
+      "name": "trusted-parser-and-canonical-syntax-accepted",
+      "passed": true
+    }
+  ],
+  "blockers": [],
+  "interpretation": "BLOCKED_ENVIRONMENT identifies missing observed prerequisites for this canonical checkpoint, not a failed product or a Linux support decision",
+  "sourceUnchanged": true,
+  "limitations": [
+    "No package installation, profile load/unload, root lock, sysctl write or global permission change",
+    "Parser -Q -K only checks syntax; no user namespace, browser, keyring or product was launched",
+    "Kernel field readability is sampled from existing profiles; a future task profile lifecycle still needs native validation",
+    "Unrestricted sysctl policy does not prove that unprivileged user namespaces actually work",
+    "This is not M5 product, sandbox, AppImage, minimum-OS, upgrade or release acceptance"
+  ]
+}

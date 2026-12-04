@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS_PACKAGED_MULTIZEN_SMOKE",
+  "platformKey": "linux-arm64",
+  "startedAtUtc": "2026-12-03T18:55:03.408Z",
+  "checks": [
+    {
+      "name": "exact packaged schema2 resources verified",
+      "passed": true
+    },
+    {
+      "name": "actual application encrypted storage and local preflight pass",
+      "passed": true,
+      "preflight": {
+        "version": "26.11.9",
+        "platform": "linux-arm64",
+        "integrity": true,
+        "loopback": true,
+        "storage": true
+      },
+      "runtime": {
+        "packaged": true,
+        "electron": "33.4.11",
+        "abi": "130",
+        "node": "20.18.3",
+        "platformKey": "linux-arm64",
+        "userData": "<isolated task userData>"
+      }
+    },
+    {
+      "name": "normal application close exits successfully",
+      "passed": true
+    }
+  ],
+  "executableSha256": "797fb0e8e5c1d99742dd41980bde5affeeb9c652283e9504bc560bc16774164d",
+  "executable": "apps/desktop/release/xray-appimage-installation/498da54a-02e5-4790-83f4-d62e7996bab4/挂载 路径/.mount_MultiZbcpKbN/@multizendesktop",
+  "scope": "Actual packaged MultiZen startup, asset verification, system encryption/local-loopback preflight and normal exit; no installation or browser/VLESS transport acceptance",
+  "runtimeManifest": {
+    "schemaVersion": 2,
+    "platformKey": "linux-arm64",
+    "version": "26.11.9",
+    "sourceCommit": "a89a71649ef5c54d450b742bace8512efbb33a4a48d9dc2f2196a4760a02f3b0",
+    "sourceManifestSha256": "565704b547bf9141a5478de855444d35b53fc9b197b18113e0c4e396adfe3d3f",
+    "core": {
+      "file": "xray",
+      "sha256": "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a",
+      "upstreamSha256": "c2d1e66a130556d32089adcf38202fcb6f9027e41fb456cc2cda9a5fabdc093a"
+    },
+    "host": {
+      "file": "xray-host",
+      "sha256": "caeee3b326d19e0ea991f26958474978897f2d9d90e28ed780df4cd1afe10af1",
+      "protocolVersion": 2
+    },
+    "entryProtocol": "http",
+    "signing": {
+      "mode": "none"
+    }
+  },
+  "sourceSha256": {
+    "packageSmoke": "c3e6149428040be2d313aef4c6d40378af596e0982b3045dd055d5eb88e2279e",
+    "productHarnessSupport": "f0e35e5221f2e24bd5fd6cddd2cb0935294d29ef9ccfb59272ee9552511af2e6"
+  },
+  "cleanupErrors": [],
+  "applicationActors": [
+    {
+      "kind": "product-main",
+      "pid": 11290,
+      "start": "71406"
+    }
+  ],
+  "linuxLaunch": {
+    "schemaVersion": 1,
+    "status": "PASS_LINUX_ELECTRON_LAUNCH",
+    "scope": "Original ChildProcess spawnargs and independent Electron CommandLine; no UI renderer sandbox claim",
+    "actor": {
+      "kind": "product-main",
+      "pid": 11290,
+      "start": "71406"
+    },
+    "spawn": {
+      "source": "ChildProcess.spawnargs",
+      "status": "OBSERVED",
+      "pid": 11290,
+      "complete": true,
+      "args": [
+        "<repo>/apps/desktop/release/xray-appimage-installation/498da54a-02e5-4790-83f4-d62e7996bab4/挂载 路径/.mount_MultiZbcpKbN/AppRun",
+        "--inspect=0",
+        "--remote-debugging-port=0",
+        "--",
+        "https://appimage.invalid/desktop/431ab3d5-02cd-469e-ace7-6b16c370a596"
+      ],
+      "sha256": "52d42b73061e654eaa56d6a30b6bba8149439f4e144a15bd4c8d918eab5b1056",
+      "originalSha256": "bbb10f014a735653ab85703da5d4af372dbd73d990b4fe69b314fe7f0c9f0d0d",
+      "originalBytes": 294
+    },
+    "commandLine": {
+      "source": "Electron.app.commandLine.hasSwitch",
+      "status": "OBSERVED",
+      "pid": 11290,
+      "platform": "linux",
+      "executable": "<repo>/apps/desktop/release/xray-appimage-installation/498da54a-02e5-4790-83f4-d62e7996bab4/挂载 路径/.mount_MultiZbcpKbN/@multizendesktop",
+      "switches": {
+        "no-sandbox": false,
+        "disable-setuid-sandbox": false,
+        "disable-seccomp-filter-sandbox": false,
+        "disable-namespace-sandbox": false,
+        "disable-gpu-sandbox": false,
+        "no-zygote-sandbox": false
+      },
+      "timeoutMs": 5000
+    }
+  },
+  "applicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 5,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 11290,
+        "start": "71406",
+        "observation": {
+          "pid": 11290,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "finishedAtUtc": "2026-12-03T18:55:04.986Z",
+  "isolatedDataDirectory": "apps/desktop/release/xray-product-smoke/3d90d1a0-e369-4ca7-b5b4-3ac44c74e056/user-data"
+}

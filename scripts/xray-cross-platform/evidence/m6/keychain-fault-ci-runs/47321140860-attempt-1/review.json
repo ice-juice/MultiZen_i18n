@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_INDEPENDENT_KF03_PAIR_ORIGINAL_REVIEW",
+  "status": "FAIL_PAIR_INTEL_NORMAL_PRECONDITION",
+  "sourceCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
+  "runId": "47321140860",
+  "runAttempt": "1",
+  "caseId": "KF03-guardian-before-worker",
+  "prerequisiteRunId": "47315651996",
+  "prerequisiteRunAttempt": "1",
+  "observedFinalRunStatus": "Failure",
+  "observedDuration": "42m 42s",
+  "finalUi": {
+    "path": "final-artifact-list-metadata.json",
+    "sha256": "8d77e949d923156797da11f356baff73debfca1fade032337aadb7678375958f",
+    "scope": "Authenticated UI observation supplied by root; not a GitHub API response"
+  },
+  "targetCount": 2,
+  "faultTargetPassedCount": 1,
+  "faultTargetNotExecutedCount": 1,
+  "totalRetainedOriginalArchiveEntries": 99,
+  "distinctSourcePaths": 411,
+  "sourceMapsIdentical": true,
+  "frozenCandidateCode": {
+    "path": "frozen-code-binding.json",
+    "sha256": "ab88e6e9eeeaaea582a8b9c241afe89fc2e4e8441eaca8b5fef917362c5bc4e7"
+  },
+  "targets": [
+    {
+      "platformKey": "darwin-arm64",
+      "jobId": 145000716994,
+      "observedJobStatus": "Success",
+      "observedJobDuration": "15m 43s",
+      "status": "PASS_KF03_TARGET_RECOVERY_ORIGINALS",
+      "executionId": "77ebbf5a-9a1c-4735-96fc-551c1a8ddcc7",
+      "artifact": {
+        "id": 15837119591,
+        "path": "artifact.zip",
+        "bytes": 1032470,
+        "sha256": "424c4498630c1d35f191c9ba6e4dd19287c23891a16d13850607a142855d024c"
+      },
+      "originalEntryCount": 96,
+      "signal": {
+        "role": "guardian",
+        "pid": 79968,
+        "start": "1796384495250287",
+        "uid": 501,
+        "pgid": 79968,
+        "signal": "SIGKILL",
+        "sent": true,
+        "imageSha256": "77618c29f2a6a740d06603babb57ec167089c9f5f35b9f9f069a6d19a378917e",
+        "beforeObservationCount": 2,
+        "observationDurationsMs": [
+          8.87841599999956,
+          8.281499999997322
+        ],
+        "finalObservationToSignalMs": 9.15754200000083,
+        "after": {
+          "pid": 79968,
+          "status": "absent"
+        }
+      },
+      "firstExecution": {
+        "status": "PASS_RECOVERY_VERIFIED",
+        "restoreVerified": true,
+        "originalsGraphPresent": true,
+        "originalRecoveryMatchesRetainedRecovery": true,
+        "originalIndependentReductionMatches": true,
+        "initialControlErrorAbsent": true,
+        "recoveryErrorAbsent": true,
+        "reductionErrorAbsent": true,
+        "qualifiedByLaterCollection": false
+      },
+      "originalFixture": {
+        "status": "FAIL",
+        "error": "GUARDIAN_LOST_BEFORE_SIDE_EFFECT",
+        "nativeGateStatus": "NOT_EXECUTED",
+        "probeCount": 0,
+        "guardianLossBeforeNextSideEffect": true,
+        "releaseConsumed": true,
+        "workerNativeReady": false,
+        "guardianReportAbsent": true,
+        "originalBytesPreserved": true,
+        "rawSha256": "b4554700fdfb881f223fd4b014e3b7f41315e6fdddf83c65ebd192431017d6e5"
+      },
+      "recovery": {
+        "status": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+        "fixtureStatusModified": false,
+        "owner": {
+          "pid": 79965,
+          "status": "absent"
+        },
+        "guardian": {
+          "pid": 79968,
+          "status": "absent"
+        },
+        "registeredActorCount": 20,
+        "allRegisteredActorsAbsent": true,
+        "ownedGroupCount": 20,
+        "remainingOwnedActors": 0,
+        "originalConfigurationVerified": true,
+        "privateKeychainAbsenceVerified": true,
+        "guardianReportAbsent": true,
+        "guardianReportAbsenceReason": "Guardian is the sole injected SIGKILL victim; independent recovery remains required"
+      },
+      "sourceFiles": 411,
+      "executedModuleCount": 40,
+      "stepsUi": {
+        "path": "darwin-arm64/job-steps-ui.json",
+        "sha256": "164df3d9234ed3d6b17386158ede3481efdb2db6123c05555ff5c31b3ad90d00",
+        "requiredSteps": [
+          {
+            "name": "Validate real native Keychain access and restoration for exact A B D builds",
+            "successIconObserved": true,
+            "durationObserved": false
+          },
+          {
+            "name": "Execute the selected fixed fault with fresh owned resources",
+            "successIconObserved": true,
+            "durationObserved": false
+          },
+          {
+            "name": "Independently confirm or recover only the selected fault lease",
+            "successIconObserved": true,
+            "durationObserved": false
+          },
+          {
+            "name": "Independently reduce the original selected fault evidence",
+            "successIconObserved": true,
+            "durationObserved": false
+          },
+          {
+            "name": "Require selected fault injection and independent restoration",
+            "successIconObserved": true,
+            "durationObserved": false
+          }
+        ]
+      },
+      "independentReview": {
+        "path": "darwin-arm64/independent-review.json",
+        "sha256": "0f8d52d828d2d0048367c9d98720849ff08fa3300cc2b8b17db90386aa72e177"
+      }
+    },
+    {
+      "platformKey": "darwin-x64",
+      "jobId": 145000717023,
+      "observedJobStatus": "Failure",
+      "observedJobDuration": "26m 27s",
+      "status": "NORMAL_GATE_FAILED_FAULT_NOT_EXECUTED_INDEPENDENT_RECOVERY_PASSED",
+      "artifact": {
+        "id": 15834793348,
+        "path": "darwin-x64/normal-precondition/artifact.zip",
+        "bytes": 71852,
+        "sha256": "cc2e6f32d231155e162a47ffaa41f806ce87bc8bbea5ddcb20c7ddbdbf8be909"
+      },
+      "originalEntryCount": 3,
+      "fixtureStatus": "FAIL",
+      "fixtureError": "NATIVE_HELPER_FAILED_process_1",
+      "recordedProbeRoles": [
+        "A",
+        "B"
+      ],
+      "recordedProbesPassed": true,
+      "faultExecution": "SKIPPED_NORMAL_PRECONDITION_FAILED",
+      "kf03RecoveryQualification": false,
+      "failure": {
+        "rawDiagnostic": "KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=71791 bytes=0 errno=3 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0\n",
+        "observation": {
+          "attempt": 1,
+          "errorLabel": "PROCESS_IDENTITY_UNKNOWN",
+          "exitCode": 1,
+          "native": {
+            "bytes": 0,
+            "errno": 3,
+            "expected": 136,
+            "killErrno": 0,
+            "killResult": 0,
+            "phase": "bsd",
+            "pid": 71791
+          },
+          "ownedPopenPolls": [
+            {
+              "pid": 70657,
+              "returnCode": null,
+              "slot": "guardian_process"
+            },
+            {
+              "pid": 71725,
+              "returnCode": null,
+              "slot": "active_fault_child"
+            },
+            {
+              "pid": 71719,
+              "returnCode": 0,
+              "slot": "active_native_child"
+            }
+          ],
+          "ownedPopenPollsAfterFailure": [
+            {
+              "pid": 70657,
+              "returnCode": null,
+              "slot": "guardian_process"
+            },
+            {
+              "pid": 71725,
+              "returnCode": null,
+              "slot": "active_fault_child"
+            },
+            {
+              "pid": 71719,
+              "returnCode": 0,
+              "slot": "active_native_child"
+            }
+          ],
+          "phase": "observe-tree",
+          "pid": 71791,
+          "stderrBytes": 147,
+          "stderrSha256": "44ee8db20e6f107a37efc3f7528fa06e3f9ee34f615548f1fce9807ac0c56372",
+          "stdoutBytes": 0,
+          "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "priorObservedActor": {
+          "executable": "/Users/runner/work/_temp/m6-mac-d-GT4nO7/s/apps/desktop/release/disabled-output/mac/MultiZen.app/Contents/Frameworks/MultiZen Helper (Renderer).app/Contents/MacOS/MultiZen Helper (Renderer)",
+          "pgid": 71746,
+          "pid": 71791,
+          "ppid": 71746,
+          "start": "1796383506624789",
+          "status": "running",
+          "uid": 501
+        },
+        "priorObservedParent": {
+          "executable": "/Users/runner/work/_temp/m6-mac-d-GT4nO7/s/apps/desktop/release/disabled-output/mac/MultiZen.app/Contents/MacOS/MultiZen",
+          "pgid": 71746,
+          "pid": 71746,
+          "ppid": 71725,
+          "start": "1796383504571727",
+          "status": "running",
+          "uid": 501
+        },
+        "priorObservedWorker": {
+          "executable": "/Users/runner/hostedtoolcache/node/22.23.5/x64/bin/node",
+          "pgid": 71725,
+          "pid": 71725,
+          "ppid": 70654,
+          "start": "1796383503347201",
+          "status": "running",
+          "uid": 501
+        },
+        "directOwnedPopen": false,
+        "rechecks": [],
+        "interpretation": "BSD identity read returned 0 bytes/ESRCH while same helper kill(pid,0) returned success; this does not establish absence, zombie state, permission failure or stable replacement identity.",
+        "rootCauseEstablished": false,
+        "zombieCauseEstablished": false
+      },
+      "recovery": {
+        "status": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+        "fixtureStatusModified": false,
+        "sourceConfigHelperEnvironmentBound": true,
+        "recordedActorCount": 45,
+        "allRecordedActorsAbsent": true,
+        "ownedGroupCount": 33,
+        "fullGroupListingParsed": true,
+        "matchingActors": [],
+        "originalConfigurationMatches": true,
+        "privateKeychainAbsenceVerified": true,
+        "owner": {
+          "pid": 70654,
+          "status": "absent"
+        },
+        "guardian": {
+          "pid": 70657,
+          "status": "absent"
+        },
+        "scope": "Original normal recovery report and three-report bindings validated; full standalone journal/creation graph is not included in this three-JSON artifact."
+      },
+      "sourceFiles": 411,
+      "stepsUi": {
+        "path": "darwin-x64/normal-precondition/job-steps-ui.json",
+        "sha256": "95c7d34aefe34d2b9b49e6daf7056100be6306cc11db09aacd9f1b73556b4ff5"
+      },
+      "independentReview": {
+        "path": "darwin-x64/normal-precondition/independent-review.json",
+        "sha256": "fec611c20716a858e685de9b1f7535347214ffb2f86d91bc7fd67859513d8042"
+      }
+    }
+  ],
+  "qualification": {
+    "bothTargetsRecoveredFromSelectedFault": false,
+    "wholeFaultRunSucceeded": false,
+    "entireFaultRunEligibleForK3": false,
+    "businessAcceptanceGranted": false,
+    "publicationAuthorized": false,
+    "otherFixedFaultCasesReviewed": false,
+    "writeIntentApiWindowsCovered": false,
+    "reason": "Intel normal Keychain precondition failed before KF03 injection; ARM first-case recovery passed but cannot qualify the failed whole run."
+  },
+  "nativeActionsPerformedByReviewer": false,
+  "networkRequestsPerformedByReviewer": false,
+  "artifactCodeExecuted": false,
+  "historicalFailureRewritten": false
+}

@@ -1,0 +1,296 @@
+Preparing isolated browser engine copies...
+Launching isolated desktop application...
+PASS real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback
+PASS real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback
+PASS real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding
+FAILED chromium page.evaluate: Error: MULTIZEN_UI_ERROR:{"errorCode":"PROFILE_LAUNCH_FAILED"}
+Launch diagnostic: 2026-12-03 13:59:43.091 MultiZen Helper[30014:77672] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid
+2026-12-03 13:59:43.094 MultiZen Helper[30014:77672] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid
+2026-12-03 13:59:43.096 MultiZen Helper[30014:77672] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid
+[multizen] aligning fingerprint timezone Asia/Jakarta → America/New_York (proxy geo)
+[chromium 30323] DevTools listening on ws://127.0.0.1:9222/devtools/browser/43324f95-2e8c-457b-8694-28b223f5984e
+[chromium 30323] 2026-12-03 14:00:05.403 Chromium[30323:78525] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/20/jp1_0n3n7kndh6rnbqb5344m0000gn/T/org.chromium.Chromium.savedState
+[chromium 30323] 2026-12-03 14:00:06.481 Chromium Helper[30509:79165] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid
+2026-12-03 14:00:06.481 Chromium Helper[30509:79169] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid
+[chromium 30323] 2026-12-03 14:00:06.489 Chromium Helper[30509:79165] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid
+[chromium] startup readiness failed (page)
+
+MultiZen
+搜索配置、标签、网址…
+⌘ K
+0
+运行中
+·
+1
+总计
+MCP · :49521
+代理管理
+
+集中维护代理，供程序网络和浏览器环境选择。
+
+代理列表
+程序网络
+Xray 实例
+
+用于程序更新、浏览器内核检查与下载，以及可选的 Jev 请求。浏览器环境保留各自的代理设置。
+
+选择已启用的 Xray 实例
+选择已启用的 Xray 实例
+Shared ONE · VLESS ONE · 本地入口就绪
+Shared TWO · VLESS TWO · 本地入口就绪
+请先在代理管理 → Xray 实例中启用。选择环境不会自动创建或启用实例。
+
+运行平台：macOS（Intel）
+
+此平台支持 Xray，启用时仍会执行必要自检。
+
+联网方式
+跟随系统代理
+直接连接
+使用代理库中的代理
+使用已启用 Xray 实例
+保存代理
+测试更新连接
+
+修改后，已运行的环境保留原线路，重启环境后生效。
+
+代理已保存
+
+MCP 活动
+0 次调用
+最近 5 分钟
+⌘ ⇧ A
+{
+  "schemaVersion": 1,
+  "runId": "5e11953a-c232-49b6-a4bc-24a3e2e94b1e",
+  "platformKey": "darwin-x64",
+  "scope": "Actual unpacked product IPC/UI and owned real browser engines; installation not exercised",
+  "packaged": true,
+  "startedAt": "2026-12-03T13:58:50.376Z",
+  "result": "FAIL",
+  "checks": [
+    "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+    "real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback",
+    "real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding"
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 29997,
+      "stopped": true,
+      "stdoutBytes": 371,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 142,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 12
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 29998,
+      "stopped": true,
+      "stdoutBytes": 371,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 76,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 9
+    }
+  ],
+  "browserProcesses": [],
+  "domReadiness": [],
+  "cleanupErrors": [],
+  "teardownPageErrors": [
+    {
+      "phase": "final",
+      "at": "2026-12-03T14:00:12.255Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T14:00:12.256Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T14:00:12.306Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "final",
+      "at": "2026-12-03T14:00:12.319Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "boundaries": [
+    "Isolated user data, copied verified engine caches and local test proxies",
+    "Controlled geo responses; not public internet exit-IP or provider validation",
+    "Test CA only in Node test process and copied Firefox engine policy; Chromium certificate exception scoped to disposable CDP contexts",
+    "Actual engine launches and browser HTTP/HTTPS/WS/WSS requests; installation/uninstallation not performed",
+    "Proxy-side hostname forwarding and UDP suppression settings verified; no system-wide packet-capture or external VPN/TUN leak certification",
+    "Only receipt-verified task-owned engine files are copied; no profile/userData reuse and no shared writable junction"
+  ],
+  "candidate": {
+    "platformKey": "darwin-x64",
+    "executableSha256": "5730ea7b44f7025bd67d31ecb26c3853372b682e10a7164a5659d9cde8817aef",
+    "appAsarSha256": "1d8d0f2dbbc1028a9a3188d42dfd26d8bc74c2f04829d4108b7bdbfefa128de2",
+    "runtimeManifestSha256": "4136bf4fa6a11f6703d9ca872b995eb1e27930ca4a796b77ea61224777de4ed4",
+    "coreSha256": "79a9d4f79f29b12b4e8d53cc90e18ad4311f17ae968f3d65c187c08d7f44560f",
+    "hostSha256": "0d58fabcec82c9eb0720127ec80cb71932db2bcbaceaad652608d1626dc6eac0",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "http",
+    "hostProtocolVersion": 2,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "scripts/test-network-app.mjs": "e87325f52fd5f41f5a1a651a33ca6b098a26c01e3f2156d867aa1b24493b2c1c",
+    "scripts/fixtures/xray-app-peers.mjs": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "src/main/xray/VlessRuntimeService.ts": "17db58bb637ced550bcfee59139dfb16e35cde264b7398137f9e6a7e9fc8ca56",
+    "src/main/xray/XrayProcessAdapter.ts": "d363a463890f4a9613cc395b8033a73565d70e8f844551600ebe14fe85d830bd",
+    "src/main/xray/config.ts": "18693f662123029b3d0e80a378da36dbebf293d43abd02689cb401d7ec214c2f",
+    "resources/xray/host-posix/main.c": "a69d214433b038af540900dbaed8e8e2ec8baf70e14465464126bf568fa901df",
+    "resources/xray/XrayHost.cs": "8590aa21e726d2a68aa4a6ee942ffc767877c886e053a23fc7d4b27e7451a507",
+    "src/main/AppNetwork.ts": "8f1bee89e752bb9636abd5ca4ecd790844d5f3ca25b2a7e4b7c1f6047ea5f7eb",
+    "productHarnessSupport": "f0e35e5221f2e24bd5fd6cddd2cb0935294d29ef9ccfb59272ee9552511af2e6",
+    "browserIdentity": "828af4d7235eead74ec8a061df33e8675a6b20cf8537171b04044d1b54fedd52",
+    "processObserver": "94ba17f4fe5d205019039ecb416ad7221ae96ee7c106e318514a9e67a2054b7e",
+    "failClosedOracle": "3f26e3b96277217b2c21d8b7c5bdd9f50f8b17eb4617f0be4fe17b08d0608050",
+    "snapshotRegistry": "70e2487378913871d70072d68f34b0afdc5ed3027d439fb8cbbda2c4dc1fa07a",
+    "snapshotTypes": "0670460960b25cc35236f59e1825f6a0140c5980e58765c47a0c73aeeae652c1"
+  },
+  "engines": {
+    "sourceReceiptSha256": "90d082b0c8105aca197b7ec7bce5edd4952c9863ad0d6b204d22dc1aad58e819",
+    "verifiedEntries": 835,
+    "verification": "owned-file-inventory-sha256",
+    "provenance": {
+      "verified": true,
+      "source": "fresh-production-bootstrap-system-route",
+      "userSettingsRead": false,
+      "userProfilesRead": false,
+      "engines": {
+        "cloakbrowser": {
+          "status": "ready",
+          "version": "145.0.7632.109.2",
+          "binaryRelative": "chromium/cloakbrowser/145.0.7632.109.2/Chromium.app/Contents/MacOS/Chromium",
+          "publicRelease": {
+            "tag": "chromium-v145.0.7632.109.2",
+            "publishedAt": "2026-03-04T00:09:02Z",
+            "observedAt": "2026-12-03T13:57:51.483Z",
+            "ageDays": 274,
+            "distribution": "public-github-archive",
+            "firstObservedTag": "chromium-v158.0.8127.36.1-pro",
+            "metadataPage": 2,
+            "inspectedReleases": 31,
+            "maxPages": 2,
+            "pageSize": 30,
+            "checksumUrl": "https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v145.0.7632.109.2/SHA256SUMS",
+            "archiveName": "cloakbrowser-darwin-x64.tar.gz",
+            "archiveSha256": "a0a061b1945db55b3bbe95986a82b67803311c0fedabb3946e7ab0172273daac",
+            "scope": "Newest matching archive within the bounded public release list; may be historical, not the current licensed Pro channel"
+          },
+          "binarySha256": "673538d1855e4dbe7ae0f0d7623cd19f766d40e08b9933c510a737f6463f12de"
+        },
+        "camoufox": {
+          "status": "ready",
+          "version": "152.0.4-beta.30",
+          "binaryRelative": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+          "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e"
+        }
+      },
+      "sourceSha256": {
+        "fixture": "e0b42acec73733170b78fe9e254243fa0e47e79731499d3b54f73c2899fa874f",
+        "chromiumBootstrap": "794526221b0af2eb6e43712d9adfb62d59f14871567bcd58e83740a40a9d2db1",
+        "cloakBrowserReleaseResolver": "cc94aae0b36cfff9f3878c92141291815d94336fb16596afea7395d8346ae2c3",
+        "windowsArchiveExtractor": "6d08ffaf8a7159d080245b5359fb69a9a46bae4cb22b019076fd14304c1492dd",
+        "camoufoxBootstrap": "7a874e8f766b5d74975b75705ba8a5f522cdfc84a5c26a322f2c4b55d20eae64"
+      }
+    }
+  },
+  "browserIdentity": {
+    "engine": "camoufox",
+    "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+    "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+    "nativeObserver": {
+      "compiler": "cc",
+      "compilerVersion": "Apple clang version 17.0.0 (clang-1700.0.13.5)\nTarget: x86_64-apple-darwin24.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+      "flags": [
+        "-std=c11",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror"
+      ],
+      "sha256": "990b2932fc9cd40671094e3efa6e5b4a8caf7638bdbb30752f2ae214e5df816f"
+    },
+    "scope": "Exact executable and direct children of saved application main"
+  },
+  "applicationActors": [
+    {
+      "kind": "product-main",
+      "pid": 29999,
+      "start": "1796306379507575"
+    }
+  ],
+  "applicationExecutable": "apps/desktop/release/xray-installation/50893c2a-23d8-421f-a157-35ec51876532/DMG 安装 副本/MultiZen.app/Contents/MacOS/MultiZen",
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false
+  },
+  "appVersion": "0.4.6",
+  "stage": "chromium",
+  "error": "page.evaluate: Error: MULTIZEN_UI_ERROR:{\"errorCode\":\"PROFILE_LAUNCH_FAILED\"}",
+  "launchDiagnostic": "2026-12-03 13:59:43.091 MultiZen Helper[30014:77672] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n2026-12-03 13:59:43.094 MultiZen Helper[30014:77672] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n2026-12-03 13:59:43.096 MultiZen Helper[30014:77672] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n[multizen] aligning fingerprint timezone Asia/Jakarta → America/New_York (proxy geo)\n[chromium 30323] DevTools listening on ws://127.0.0.1:9222/devtools/browser/43324f95-2e8c-457b-8694-28b223f5984e\n[chromium 30323] 2026-12-03 14:00:05.403 Chromium[30323:78525] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/20/jp1_0n3n7kndh6rnbqb5344m0000gn/T/org.chromium.Chromium.savedState\n[chromium 30323] 2026-12-03 14:00:06.481 Chromium Helper[30509:79165] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n2026-12-03 14:00:06.481 Chromium Helper[30509:79169] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n[chromium 30323] 2026-12-03 14:00:06.489 Chromium Helper[30509:79165] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n[chromium] startup readiness failed (page)\n",
+  "applicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 10,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 29999,
+        "start": "1796306379507575",
+        "observation": {
+          "pid": 29999,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "productCleanup": {
+    "confirmed": true,
+    "elapsedMs": 15,
+    "roles": [
+      {
+        "pid": 30231,
+        "start": "1796306392042736",
+        "port": 49566,
+        "generation": "b7dfa9ab-8f2a-456b-8762-bcd1ddb4e78c",
+        "observation": {
+          "pid": 30231,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "pid": 30263,
+        "start": "1796306394114603",
+        "port": 49569,
+        "generation": "0b9698ff-dcce-41b5-8223-258ebc03404e",
+        "observation": {
+          "pid": 30263,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      }
+    ]
+  },
+  "pageErrors": [],
+  "finishedAt": "2026-12-03T14:00:13.297Z"
+}

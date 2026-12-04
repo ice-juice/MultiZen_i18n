@@ -1,0 +1,470 @@
+{
+  "kind": "LOCAL_WSL_LINUX_PORT_RECLAMATION_REGRESSION",
+  "nativeProductAcceptance": false,
+  "createdAt": "2026-12-03T19:28:52.060058+00:00",
+  "environment": {
+    "system": "Linux",
+    "release": "6.18.58.1-microsoft-standard-WSL2",
+    "machine": "x86_64",
+    "python": "3.12.16 (main, Dec  1 2026, 15:50:53) [Clang 23.1.3 ]",
+    "osRelease": "NAME=\"Alpine Linux\"\nID=alpine\nVERSION_ID=3.24.3\nPRETTY_NAME=\"Alpine Linux v3.24\"\nHOME_URL=\"https://alpinelinux.org/\"\nBUG_REPORT_URL=\"https://gitlab.alpinelinux.org/alpine/aports/-/issues\"\n",
+    "uid": 65534
+  },
+  "testsRun": 11,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "passed": true,
+  "proofs": [
+    {
+      "case": "absent",
+      "savedActor": {
+        "pid": 3909789,
+        "state": "R",
+        "parentPid": 3909782,
+        "group": 3909782,
+        "session": 3909782,
+        "start": "147492971",
+        "executable": "/mnt/e/juiceProgram/multizen-worktrees/xray-cross-platform/scripts/xray-cross-platform/m6/compatibility/linux/.runtime/port-tests/runtime/python/bin/python3.12",
+        "device": 122,
+        "inode": 562949962002043,
+        "uid": 65534,
+        "port": 54671,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        }
+      },
+      "proof": {
+        "status": "PASS_LINUX_PORT_RECLAMATION",
+        "confirmed": true,
+        "pid": 3909789,
+        "start": "147492971",
+        "port": 54671,
+        "samples": [
+          {
+            "attempt": 1,
+            "actorBefore": {
+              "pid": 3909789,
+              "status": "missing"
+            },
+            "before": [],
+            "probe": {
+              "inode": 10995817,
+              "uid": 65534,
+              "localAddress": "127.0.0.1",
+              "port": 54671,
+              "reuseAddress": false,
+              "reusePort": false,
+              "listening": true
+            },
+            "during": [
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 54671,
+                "state": 10,
+                "remoteAddressSha256": "19e36255972107d42b8cecb77ef5622e842e8a50778a6ed8dd1ce94732daca9e",
+                "remotePort": 0,
+                "uid": 65534,
+                "inode": 10995817,
+                "timerActive": 0
+              }
+            ],
+            "after": [],
+            "actorAfter": {
+              "pid": 3909789,
+              "status": "missing"
+            }
+          }
+        ],
+        "scope": "Saved actor stopped; same namespace target TCP rows and one exclusive probe listener",
+        "deadline": 1474931.718299431,
+        "classification": "ABSENT",
+        "activeSocketCount": 0,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        },
+        "probeClosed": true
+      }
+    },
+    {
+      "case": "unknown-actor",
+      "savedActor": {
+        "pid": 3909789,
+        "state": "R",
+        "parentPid": 3909782,
+        "group": 3909782,
+        "session": 3909782,
+        "start": "147492971",
+        "executable": "/mnt/e/juiceProgram/multizen-worktrees/xray-cross-platform/scripts/xray-cross-platform/m6/compatibility/linux/.runtime/port-tests/runtime/python/bin/python3.12",
+        "device": 122,
+        "inode": 562949962002043,
+        "uid": 65534,
+        "port": 54671,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        }
+      },
+      "proof": {
+        "status": "FAIL_LINUX_PORT_RECLAMATION",
+        "confirmed": false,
+        "pid": 3909789,
+        "start": "147492971",
+        "port": 54671,
+        "samples": [
+          {
+            "attempt": 1
+          }
+        ],
+        "scope": "Saved actor stopped; same namespace target TCP rows and one exclusive probe listener",
+        "deadline": 1474931.729078961,
+        "error": {
+          "type": "PermissionError",
+          "reason": "saved PID/start unobservable"
+        }
+      }
+    },
+    {
+      "case": "bound-only",
+      "savedActor": {
+        "pid": 3909790,
+        "state": "R",
+        "parentPid": 3909782,
+        "group": 3909782,
+        "session": 3909782,
+        "start": "147492972",
+        "executable": "/mnt/e/juiceProgram/multizen-worktrees/xray-cross-platform/scripts/xray-cross-platform/m6/compatibility/linux/.runtime/port-tests/runtime/python/bin/python3.12",
+        "device": 122,
+        "inode": 562949962002043,
+        "uid": 65534,
+        "port": 33857,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        }
+      },
+      "proof": {
+        "status": "FAIL_LINUX_PORT_RECLAMATION",
+        "confirmed": false,
+        "pid": 3909790,
+        "start": "147492972",
+        "port": 33857,
+        "samples": [
+          {
+            "attempt": 1,
+            "actorBefore": {
+              "pid": 3909790,
+              "status": "missing"
+            },
+            "before": []
+          }
+        ],
+        "scope": "Saved actor stopped; same namespace target TCP rows and one exclusive probe listener",
+        "deadline": 1474931.732617763,
+        "error": {
+          "type": "OSError",
+          "reason": "[Errno 98] Address in use"
+        }
+      }
+    },
+    {
+      "case": "live-listener",
+      "reuseAddress": false,
+      "reusePort": false,
+      "savedActor": {
+        "pid": 3909791,
+        "state": "R",
+        "parentPid": 3909782,
+        "group": 3909782,
+        "session": 3909782,
+        "start": "147492973",
+        "executable": "/mnt/e/juiceProgram/multizen-worktrees/xray-cross-platform/scripts/xray-cross-platform/m6/compatibility/linux/.runtime/port-tests/runtime/python/bin/python3.12",
+        "device": 122,
+        "inode": 562949962002043,
+        "uid": 65534,
+        "port": 60453,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        }
+      },
+      "proof": {
+        "status": "FAIL_LINUX_PORT_RECLAMATION",
+        "confirmed": false,
+        "pid": 3909791,
+        "start": "147492973",
+        "port": 60453,
+        "samples": [
+          {
+            "attempt": 1,
+            "actorBefore": {
+              "pid": 3909791,
+              "status": "missing"
+            },
+            "before": [
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 60453,
+                "state": 10,
+                "remoteAddressSha256": "19e36255972107d42b8cecb77ef5622e842e8a50778a6ed8dd1ce94732daca9e",
+                "remotePort": 0,
+                "uid": 65534,
+                "inode": 10995827,
+                "timerActive": 0
+              }
+            ]
+          }
+        ],
+        "scope": "Saved actor stopped; same namespace target TCP rows and one exclusive probe listener",
+        "deadline": 1474931.739300007,
+        "error": {
+          "type": "RuntimeError",
+          "reason": "M6_PORT_ACTIVE_OR_UNKNOWN_SOCKET"
+        }
+      }
+    },
+    {
+      "case": "live-listener",
+      "reuseAddress": true,
+      "reusePort": false,
+      "savedActor": {
+        "pid": 3909792,
+        "state": "R",
+        "parentPid": 3909782,
+        "group": 3909782,
+        "session": 3909782,
+        "start": "147492978",
+        "executable": "/mnt/e/juiceProgram/multizen-worktrees/xray-cross-platform/scripts/xray-cross-platform/m6/compatibility/linux/.runtime/port-tests/runtime/python/bin/python3.12",
+        "device": 122,
+        "inode": 562949962002043,
+        "uid": 65534,
+        "port": 34921,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        }
+      },
+      "proof": {
+        "status": "FAIL_LINUX_PORT_RECLAMATION",
+        "confirmed": false,
+        "pid": 3909792,
+        "start": "147492978",
+        "port": 34921,
+        "samples": [
+          {
+            "attempt": 1,
+            "actorBefore": {
+              "pid": 3909792,
+              "status": "missing"
+            },
+            "before": [
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 34921,
+                "state": 10,
+                "remoteAddressSha256": "19e36255972107d42b8cecb77ef5622e842e8a50778a6ed8dd1ce94732daca9e",
+                "remotePort": 0,
+                "uid": 65534,
+                "inode": 10995835,
+                "timerActive": 0
+              }
+            ]
+          }
+        ],
+        "scope": "Saved actor stopped; same namespace target TCP rows and one exclusive probe listener",
+        "deadline": 1474931.786160411,
+        "error": {
+          "type": "RuntimeError",
+          "reason": "M6_PORT_ACTIVE_OR_UNKNOWN_SOCKET"
+        }
+      }
+    },
+    {
+      "case": "live-listener",
+      "reuseAddress": true,
+      "reusePort": true,
+      "savedActor": {
+        "pid": 3909793,
+        "state": "R",
+        "parentPid": 3909782,
+        "group": 3909782,
+        "session": 3909782,
+        "start": "147492979",
+        "executable": "/mnt/e/juiceProgram/multizen-worktrees/xray-cross-platform/scripts/xray-cross-platform/m6/compatibility/linux/.runtime/port-tests/runtime/python/bin/python3.12",
+        "device": 122,
+        "inode": 562949962002043,
+        "uid": 65534,
+        "port": 35841,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        }
+      },
+      "proof": {
+        "status": "FAIL_LINUX_PORT_RECLAMATION",
+        "confirmed": false,
+        "pid": 3909793,
+        "start": "147492979",
+        "port": 35841,
+        "samples": [
+          {
+            "attempt": 1,
+            "actorBefore": {
+              "pid": 3909793,
+              "status": "missing"
+            },
+            "before": [
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 35841,
+                "state": 10,
+                "remoteAddressSha256": "19e36255972107d42b8cecb77ef5622e842e8a50778a6ed8dd1ce94732daca9e",
+                "remotePort": 0,
+                "uid": 65534,
+                "inode": 10995843,
+                "timerActive": 0
+              }
+            ]
+          }
+        ],
+        "scope": "Saved actor stopped; same namespace target TCP rows and one exclusive probe listener",
+        "deadline": 1474931.795896283,
+        "error": {
+          "type": "RuntimeError",
+          "reason": "M6_PORT_ACTIVE_OR_UNKNOWN_SOCKET"
+        }
+      }
+    },
+    {
+      "case": "time-wait",
+      "plainBindErrno": 98,
+      "savedActor": {
+        "pid": 3909794,
+        "state": "S",
+        "parentPid": 3909782,
+        "group": 3909782,
+        "session": 3909782,
+        "start": "147492979",
+        "executable": "/mnt/e/juiceProgram/multizen-worktrees/xray-cross-platform/scripts/xray-cross-platform/m6/compatibility/linux/.runtime/port-tests/runtime/python/bin/python3.12",
+        "device": 122,
+        "inode": 562949962002043,
+        "uid": 65534,
+        "port": 35027,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        }
+      },
+      "proof": {
+        "status": "PASS_LINUX_PORT_RECLAMATION",
+        "confirmed": true,
+        "pid": 3909794,
+        "start": "147492979",
+        "port": 35027,
+        "samples": [
+          {
+            "attempt": 1,
+            "actorBefore": {
+              "pid": 3909794,
+              "status": "missing"
+            },
+            "before": [
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 35027,
+                "state": 6,
+                "remoteAddressSha256": "12ca17b49af2289436f303e0166030a21e525d266e209267433801a8fd4071a0",
+                "remotePort": 39660,
+                "uid": 0,
+                "inode": 0,
+                "timerActive": 3
+              }
+            ],
+            "probe": {
+              "inode": 10956571,
+              "uid": 65534,
+              "localAddress": "127.0.0.1",
+              "port": 35027,
+              "reuseAddress": true,
+              "reusePort": false,
+              "listening": true
+            },
+            "during": [
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 35027,
+                "state": 6,
+                "remoteAddressSha256": "12ca17b49af2289436f303e0166030a21e525d266e209267433801a8fd4071a0",
+                "remotePort": 39660,
+                "uid": 0,
+                "inode": 0,
+                "timerActive": 3
+              },
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 35027,
+                "state": 10,
+                "remoteAddressSha256": "19e36255972107d42b8cecb77ef5622e842e8a50778a6ed8dd1ce94732daca9e",
+                "remotePort": 0,
+                "uid": 65534,
+                "inode": 10956571,
+                "timerActive": 0
+              }
+            ],
+            "after": [
+              {
+                "family": 4,
+                "localAddress": "127.0.0.1",
+                "port": 35027,
+                "state": 6,
+                "remoteAddressSha256": "12ca17b49af2289436f303e0166030a21e525d266e209267433801a8fd4071a0",
+                "remotePort": 39660,
+                "uid": 0,
+                "inode": 0,
+                "timerActive": 3
+              }
+            ],
+            "actorAfter": {
+              "pid": 3909794,
+              "status": "missing"
+            }
+          }
+        ],
+        "scope": "Saved actor stopped; same namespace target TCP rows and one exclusive probe listener",
+        "deadline": 1474932.069913299,
+        "classification": "TIME_WAIT_ONLY",
+        "activeSocketCount": 0,
+        "networkNamespace": {
+          "device": 4,
+          "inode": 4026531833
+        },
+        "probeClosed": true
+      }
+    }
+  ],
+  "sourceSha256": {
+    "roundtrip-ci.py": "0467b79048c6466c6d3847d50256e6be5396d55566fd8a100da6264ab1d3ff50",
+    "roundtrip-contract.json": "48cd9cb2590a32f4589cba22389c1d64ac89e991dbfbd54e9a4fa6424f1be74a",
+    "roundtrip-contract.mjs": "db309dd2869b918e9038a881675459cf8815b71f5c18838d817aa3add320d4ca",
+    "roundtrip-contract.test.mjs": "61036f3315a309d816fba39ef2bc04ffb7e305f16fbd028ac1ade047b2c6c504",
+    "roundtrip-policy.py": "6ec074cb16548dafa6a27e00e65563f9161db0886d9b5c8cc9e9d233927d3f8d",
+    "roundtrip-ports.py": "d015e766c39802570531eb255e88d3a2baf814cb4531a38c0ab4621604cbbc42",
+    "roundtrip-runner.mjs": "bc125bd453bbc10e27197e565cfba0229fedb589017d6838ac6603e330d20fcf",
+    "roundtrip-session.mjs": "a5c86f482b183c58826f2f3ca568895f1e062084b98c4d125338f38ba65f1193",
+    "roundtrip-state.py": "19e6183b6514986332e150c4d20f9fd2676dc37e0b2f2fa22fc49f78f16269e3",
+    "test_roundtrip_ci.py": "63c1c4de6b326a8b86a85fc0d80fd5661e33cfcf1299a30342ed105642209442",
+    "test_roundtrip_policy.py": "ca649d61d969608a279b4a643060cc0b24e276a45979791650641fe1975c5c27",
+    "test_roundtrip_ports.py": "7fde49d5d1a2715b29e754d7f3f6bf4a3f6a4d77fd7ab3e7303ee40f71a0ef09",
+    "test_roundtrip_state.py": "658836623eaa15a566e4120eafbc29a5823f06216c1ba4d2b0c94497b4826714"
+  },
+  "scope": "Actual isolated Linux loopback sockets and proc tables on local WSL/Alpine; no product, browser, AppArmor or Ubuntu acceptance"
+}

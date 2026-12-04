@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_INDEPENDENT_KF02_FAILED_TARGET_REVIEW",
+  "status": "FAIL_INJECTION_NOT_CONFIRMED_PRESERVED",
+  "sourceCommit": "18a40a70170865096c4d5735cd8fc709a0aae033634449fc99e17f2dd823dbdd",
+  "platformKey": "darwin-arm64",
+  "arch": "arm64",
+  "runId": "47309426675",
+  "runAttempt": "1",
+  "caseId": "KF02-worker-native-ready",
+  "executionId": "8fdd2908-f0f6-4dee-945f-3936a26b522b",
+  "artifact": {
+    "id": 15828992781,
+    "sha256": "7bf6e3dae3602393bd2f116eb12e195f2d4953f40896e544eb1de04a473e5cf0",
+    "bytes": 1025023,
+    "entries": 90
+  },
+  "sourceBinding": {
+    "sourceFiles": 411,
+    "localProductionModules": 40
+  },
+  "originalCase": {
+    "status": "FAIL_INJECTION_NOT_CONFIRMED",
+    "error": "FAULT_OWNER_EXITED_BEFORE_CHECKPOINT",
+    "checkpointConfirmed": false,
+    "faultObserved": false,
+    "restoreVerified": false,
+    "reductionError": "FAULT_REQUIRED_ORIGINAL_MISSING:packages-at-checkpoint.json"
+  },
+  "originalFixture": {
+    "status": "FAIL",
+    "error": "FAULT_WORKER_TREE_UNKNOWN",
+    "rawBytesPreserved": true,
+    "sha256": "ddffe2b77177ed1adee4520b3cc7c47812d486a706768a4f274bd83c9a024f31",
+    "processRechecks": []
+  },
+  "diagnosis": {
+    "code": "FAULT_WORKER_TREE_UNKNOWN",
+    "source": "keychain-fault-checkpoint.py:109",
+    "predicate": "running descendant pgid must equal Node worker pgid",
+    "worker": {
+      "pid": 83268,
+      "start": "1796378575165018",
+      "uid": 501,
+      "ppid": 82975,
+      "pgid": 83268,
+      "executable": "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node"
+    },
+    "application": {
+      "pid": 83278,
+      "start": "1796378575986637",
+      "uid": 501,
+      "ppid": 83268,
+      "pgid": 83278,
+      "executable": "/Users/runner/work/_temp/m6-mac-a-q2tqyV/source/apps/desktop/release/m6-native-a/mac-arm64/MultiZen.app/Contents/MacOS/MultiZen"
+    },
+    "nativeQueriesSuccessful": true,
+    "applicationParentIsWorker": true,
+    "observedProcessGroupsDifferent": true,
+    "applicationAlreadyRegistered": true,
+    "workerGroupRegistered": true,
+    "applicationGroupRegistered": false,
+    "evidence": [
+      "fixture.json diagnostics.processObservations",
+      "originals/fault-worker-ready.json",
+      "originals/probe-0-A.json",
+      "originals/journal.json"
+    ],
+    "duplicateConstraint": "keychain-fault-contract.mjs:82",
+    "scope": "Concrete PGID comparison failure before checkpoint publication; no injected fault was confirmed"
+  },
+  "nativeApplicationReadiness": {
+    "status": "PAUSED_NATIVE_APPLICATION",
+    "requestCount": 1,
+    "storage": {
+      "available": true,
+      "roundtrip": true,
+      "encryptedBytes": 83
+    },
+    "actors": [
+      {
+        "pid": 83278,
+        "start": "1796378575986637",
+        "uid": 501,
+        "ppid": 83268,
+        "pgid": 83278,
+        "executable": "/Users/runner/work/_temp/m6-mac-a-q2tqyV/source/apps/desktop/release/m6-native-a/mac-arm64/MultiZen.app/Contents/MacOS/MultiZen"
+      },
+      {
+        "pid": 83289,
+        "start": "1796378576691382",
+        "uid": 501,
+        "ppid": 83278,
+        "pgid": 83278,
+        "executable": "/Users/runner/work/_temp/m6-mac-a-q2tqyV/source/apps/desktop/release/m6-native-a/mac-arm64/MultiZen.app/Contents/Frameworks/MultiZen Helper (GPU).app/Contents/MacOS/MultiZen Helper (GPU)"
+      },
+      {
+        "pid": 83290,
+        "start": "1796378576703202",
+        "uid": 501,
+        "ppid": 83278,
+        "pgid": 83278,
+        "executable": "/Users/runner/work/_temp/m6-mac-a-q2tqyV/source/apps/desktop/release/m6-native-a/mac-arm64/MultiZen.app/Contents/Frameworks/MultiZen Helper.app/Contents/MacOS/MultiZen Helper"
+      },
+      {
+        "pid": 83301,
+        "start": "1796378577213709",
+        "uid": 501,
+        "ppid": 83278,
+        "pgid": 83278,
+        "executable": "/Users/runner/work/_temp/m6-mac-a-q2tqyV/source/apps/desktop/release/m6-native-a/mac-arm64/MultiZen.app/Contents/Frameworks/MultiZen Helper (Renderer).app/Contents/MacOS/MultiZen Helper (Renderer)"
+      }
+    ],
+    "businessDataSaved": false,
+    "pausedWorkerCleanupConfirmed": false
+  },
+  "missingCheckpointAndSignalOriginals": [
+    "fault-checkpoint-ready.json",
+    "fault-checkpoint-journal.json",
+    "fault-action-worker.json",
+    "fault-stopped-worker.json",
+    "fault-injection.json",
+    "fault-release.json",
+    "packages-at-checkpoint.json"
+  ],
+  "productionDecoder": {
+    "accepted": false,
+    "error": "K3_MISSING_FAULT_ROOT_ORIGINAL:reduction.json"
+  },
+  "productionReducers": {
+    "case": {
+      "accepted": false,
+      "error": "FAULT_REQUIRED_ORIGINAL_MISSING:packages-at-checkpoint.json"
+    },
+    "collection": {
+      "accepted": false,
+      "error": "FAULT_REQUIRED_ORIGINAL_MISSING:packages-at-checkpoint.json"
+    }
+  },
+  "currentJobNormalK2a": {
+    "status": "PASS_PREPROVISIONED_NATIVE_KEYCHAIN_GATE",
+    "recovery": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY"
+  },
+  "creationChain": {
+    "stages": 3,
+    "latestRecordSha256": "2fc3df2f0b19730a8099b8511f35f5324983ac03e8aed8291e7e88b9b433fd3a",
+    "exactAclAndPartitionsVerified": true
+  },
+  "independentRecovery": {
+    "status": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+    "fixtureStatusModified": false,
+    "registeredActorsVerified": 27,
+    "originalConfigurationVerified": true,
+    "privateKeychainAbsenceVerified": true,
+    "ownedActorsStoppedVerified": true,
+    "guardianStoppedVerified": true,
+    "allOwnedGroupsEmpty": true,
+    "scope": "Complete recovery of this setup failure; does not verify recovery after the unperformed worker injection",
+    "groupCoverage": "Only groups already listed in journal.ownedGroups were checked; the application PGID was not registered there. All individually registered application actors were checked stopped."
+  },
+  "qualification": {
+    "faultInjectionVerified": false,
+    "targetCaseRecoveryVerified": false,
+    "entireFaultRunEligibleForK3": false,
+    "businessAcceptanceGranted": false,
+    "publicationAuthorized": false
+  },
+  "nativeActionsPerformedByReviewer": false,
+  "networkRequestsPerformedByReviewer": false,
+  "sourceChangedByReviewer": false,
+  "reviewerSourceScope": "Original candidate modules verified before and after execution, before shared sources changed."
+}

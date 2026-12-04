@@ -1,0 +1,196 @@
+TAP version 13
+# Subtest: source lock equals all five reviewed M0 assets and selects only explicit supported targets
+ok 1 - source lock equals all five reviewed M0 assets and selects only explicit supported targets
+  ---
+  duration_ms: 9.3103
+  type: 'test'
+  ...
+# Subtest: source schema rejects missing/unknown fields, noncanonical URL, placeholder or uppercase digest
+ok 2 - source schema rejects missing/unknown fields, noncanonical URL, placeholder or uppercase digest
+  ---
+  duration_ms: 0.5482
+  type: 'test'
+  ...
+# Subtest: runtime binds target, fixed filenames, entry protocol and host protocol with signing policy
+ok 3 - runtime binds target, fixed filenames, entry protocol and host protocol with signing policy
+  ---
+  duration_ms: 0.7331
+  type: 'test'
+  ...
+# Subtest: win32-x64 minimal header accepted; truncation/magic/architecture boundaries reject
+ok 4 - win32-x64 minimal header accepted; truncation/magic/architecture boundaries reject
+  ---
+  duration_ms: 0.5658
+  type: 'test'
+  ...
+# Subtest: darwin-arm64 minimal header accepted; truncation/magic/architecture boundaries reject
+ok 5 - darwin-arm64 minimal header accepted; truncation/magic/architecture boundaries reject
+  ---
+  duration_ms: 0.1939
+  type: 'test'
+  ...
+# Subtest: darwin-x64 minimal header accepted; truncation/magic/architecture boundaries reject
+ok 6 - darwin-x64 minimal header accepted; truncation/magic/architecture boundaries reject
+  ---
+  duration_ms: 0.135
+  type: 'test'
+  ...
+# Subtest: linux-x64 minimal header accepted; truncation/magic/architecture boundaries reject
+ok 7 - linux-x64 minimal header accepted; truncation/magic/architecture boundaries reject
+  ---
+  duration_ms: 0.2528
+  type: 'test'
+  ...
+# Subtest: linux-arm64 minimal header accepted; truncation/magic/architecture boundaries reject
+ok 8 - linux-arm64 minimal header accepted; truncation/magic/architecture boundaries reject
+  ---
+  duration_ms: 0.1951
+  type: 'test'
+  ...
+# Subtest: extracts only exact core, validates archive hash, and leaves no extracted sibling files
+ok 9 - extracts only exact core, validates archive hash, and leaves no extracted sibling files
+  ---
+  duration_ms: 10.1798
+  type: 'test'
+  ...
+# Subtest: ZIP rejects traversal without writing outside the archive
+ok 10 - ZIP rejects traversal without writing outside the archive
+  ---
+  duration_ms: 3.5996
+  type: 'test'
+  ...
+# Subtest: ZIP rejects absolute without writing outside the archive
+ok 11 - ZIP rejects absolute without writing outside the archive
+  ---
+  duration_ms: 2.4476
+  type: 'test'
+  ...
+# Subtest: ZIP rejects backslash without writing outside the archive
+ok 12 - ZIP rejects backslash without writing outside the archive
+  ---
+  duration_ms: 3.0552
+  type: 'test'
+  ...
+# Subtest: ZIP rejects duplicate without writing outside the archive
+ok 13 - ZIP rejects duplicate without writing outside the archive
+  ---
+  duration_ms: 2.3478
+  type: 'test'
+  ...
+# Subtest: ZIP rejects case-collision without writing outside the archive
+ok 14 - ZIP rejects case-collision without writing outside the archive
+  ---
+  duration_ms: 2.414
+  type: 'test'
+  ...
+# Subtest: ZIP rejects symlink without writing outside the archive
+ok 15 - ZIP rejects symlink without writing outside the archive
+  ---
+  duration_ms: 2.1802
+  type: 'test'
+  ...
+# Subtest: ZIP rejects symlink-sibling without writing outside the archive
+ok 16 - ZIP rejects symlink-sibling without writing outside the archive
+  ---
+  duration_ms: 2.3437
+  type: 'test'
+  ...
+# Subtest: ZIP rejects oversize without writing outside the archive
+ok 17 - ZIP rejects oversize without writing outside the archive
+  ---
+  duration_ms: 2.961
+  type: 'test'
+  ...
+# Subtest: ZIP rejects missing without writing outside the archive
+ok 18 - ZIP rejects missing without writing outside the archive
+  ---
+  duration_ms: 2.0142
+  type: 'test'
+  ...
+# Subtest: ZIP rejects windows-device without writing outside the archive
+ok 19 - ZIP rejects windows-device without writing outside the archive
+  ---
+  duration_ms: 2.6888
+  type: 'test'
+  ...
+# Subtest: bounded reads reject hardlinks, overlarge file, path escape and directory junctions
+ok 20 - bounded reads reject hardlinks, overlarge file, path escape and directory junctions
+  ---
+  duration_ms: 4.7417
+  type: 'test'
+  ...
+# Subtest: Windows legacy read requires explicit permission and never masks an existing corrupt v2
+ok 21 - Windows legacy read requires explicit permission and never masks an existing corrupt v2
+  ---
+  duration_ms: 14.5588
+  type: 'test'
+  ...
+# Subtest: runtime verifies hashes and exact package files; wrong platform and unwanted JSON fail
+ok 22 - runtime verifies hashes and exact package files; wrong platform and unwanted JSON fail
+  ---
+  duration_ms: 19.1073
+  type: 'test'
+  ...
+# Subtest: POSIX executable mode rejects writable and setuid files
+ok 23 - POSIX executable mode rejects writable and setuid files # SKIP
+  ---
+  duration_ms: 0.097
+  type: 'test'
+  ...
+# Subtest: prepare rejects path/target mismatches and emits failure receipt on offline missing cache
+ok 24 - prepare rejects path/target mismatches and emits failure receipt on offline missing cache
+  ---
+  duration_ms: 6.0943
+  type: 'test'
+  ...
+# Subtest: prepare never redownloads a mismatched cached archive or changes the source lock
+ok 25 - prepare never redownloads a mismatched cached archive or changes the source lock
+  ---
+  duration_ms: 6.2291
+  type: 'test'
+  ...
+# Subtest: CLI requires explicit operation and target instead of guessing the host architecture
+ok 26 - CLI requires explicit operation and target instead of guessing the host architecture
+  ---
+  duration_ms: 74.8782
+  type: 'test'
+  ...
+# Subtest: bounded download retries a transport error, validates both hashes and leaves no partial asset
+ok 27 - bounded download retries a transport error, validates both hashes and leaves no partial asset
+  ---
+  duration_ms: 11.3799
+  type: 'test'
+  ...
+# Subtest: download hash failure never promotes an archive; HTTP 403 fails once with structured status
+ok 28 - download hash failure never promotes an archive; HTTP 403 fails once with structured status
+  ---
+  duration_ms: 9.4924
+  type: 'test'
+  ...
+# Subtest: staging refuses a directory junction into another tree before writing any receipt
+ok 29 - staging refuses a directory junction into another tree before writing any receipt
+  ---
+  duration_ms: 1.5955
+  type: 'test'
+  ...
+# Subtest: developer-id finalize is explicitly unsupported and cannot be asserted through a display name
+ok 30 - developer-id finalize is explicitly unsupported and cannot be asserted through a display name
+  ---
+  duration_ms: 1.2481
+  type: 'test'
+  ...
+# Subtest: win32-x64 real official archive prepares exact core into its isolated stage
+ok 31 - win32-x64 real official archive prepares exact core into its isolated stage
+  ---
+  duration_ms: 4189.5173
+  type: 'test'
+  ...
+1..31
+# tests 31
+# suites 0
+# pass 30
+# fail 0
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 4490.9784

@@ -1,0 +1,369 @@
+{
+  "status": "PASS_CONTROLLED_RELAY",
+  "platform": "linux",
+  "hostSha256": "0a8e3945c40d5aacbb70abcd137641346c8d941cbf5406550dd2bf27d96724f7",
+  "sourceSha256": "2623f5a9b2c79606dbaabaa1e053c769da25ea8c32b3f8dc3e1e07c2b1864936",
+  "fixtureSha256": "f878f1aa3bf8014099f20083f96830759c204f852af7e9226296c40166f6b43e",
+  "fixtureSourceSha256": "f45627d8bca70e2db48736f7565bf2d777f0a27823a2712a4b20b4d3af9168bc",
+  "scriptSha256": "1aa495510f26955e97240b0e6309472d56184326cbf33179b0492e36affc876b",
+  "scope": "Controlled native relay; this is NOT official Xray end-to-end FIN support",
+  "cases": [
+    {
+      "scenario": "client_first_fin",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "95ab6c50-7b15-4596-98fa-ebc472589fa8",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "response": {
+        "bytes": 2097408,
+        "sha256": "ad4707187ce2c9c3d16909bd20eb1c440fa9d2717bff5b836db2d32f997da4d2"
+      },
+      "fixture": {
+        "mode": "C",
+        "bytes": 2097408,
+        "fnv64": "0bfc3ffb2c233625",
+        "requestFin": true
+      },
+      "durationMs": 549.744
+    },
+    {
+      "scenario": "server_first_fin_delayed_upload",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "bf1d11ab-a6f9-4750-834a-7ea4c7517bd8",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "fixture": {
+        "mode": "S",
+        "bytes": 1028347,
+        "fnv64": "9f1747708e0528c8",
+        "requestFin": true
+      },
+      "postFinUploadDelayMs": 3463.785,
+      "durationMs": 3548.8
+    },
+    {
+      "scenario": "slow_reader_backpressure",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "4e48d327-f369-4e55-b6b4-11f71d725e85",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "transfer": {
+        "phase": "complete",
+        "uploadBytes": 4194561,
+        "responseBytes": 4194560,
+        "elapsedMs": 2455.459,
+        "sndbuf": 8192,
+        "tcpNoDelay": 1,
+        "lastProgressMs": 2448.966,
+        "fixtureRecords": [
+          {
+            "mode": "B",
+            "bytes": 4194560,
+            "fnv64": "e6b2d3a40e833625",
+            "requestFin": true
+          }
+        ],
+        "errors": []
+      },
+      "response": {
+        "bytes": 4194560,
+        "sha256": "3df0a5404428f011d80b9f31a4282cb0e46ab0bee23fe7c77cec41c107820ba0"
+      },
+      "fixture": {
+        "mode": "B",
+        "bytes": 4194560,
+        "fnv64": "e6b2d3a40e833625",
+        "requestFin": true
+      },
+      "rssStartKiB": 1216,
+      "rssPeakKiB": 1464,
+      "concurrentControlProbes": 115,
+      "durationMs": 3390.335
+    },
+    {
+      "scenario": "connection_cap_existing_preserved",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "f8d74dd6-7e02-4fb9-93cc-431e036a2759",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "fixture": {
+        "mode": "S",
+        "bytes": 812,
+        "fnv64": "c6f9ab50877ee723",
+        "requestFin": true
+      },
+      "connectionCap": 128,
+      "nofileSoftLimit": 10240,
+      "existingPreserved": true,
+      "rssPeakKiB": 17044,
+      "durationMs": 241.561
+    },
+    {
+      "scenario": "low_descriptor_limit",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "1c77644f-999e-4488-b8c4-52e16d0ad5ca",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "fixture": {
+        "mode": "S",
+        "bytes": 812,
+        "fnv64": "c6f9ab50877ee723",
+        "requestFin": true
+      },
+      "connectionCap": 24,
+      "nofileSoftLimit": 64,
+      "existingPreserved": true,
+      "rssPeakKiB": 3756,
+      "durationMs": 82.207
+    },
+    {
+      "scenario": "active_core_sigkill",
+      "passed": true,
+      "exitCode": 10,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "3572dbe4-e101-4543-8226-eddca57aeea5",
+        "reason": "CORE_EXITED",
+        "exitCode": 10,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "connectionClosedMs": 0.272,
+      "beforeClientClose": {
+        "roles": {
+          "host": "same-running",
+          "core": "missing"
+        },
+        "rolesStopped": false,
+        "portBindable": true,
+        "bindErrno": null,
+        "connectErrno": null
+      },
+      "reclamation": {
+        "rolesStoppedMs": 18.996,
+        "portBindableMs": 18.996,
+        "firstBindErrno": null,
+        "lastBindErrno": null,
+        "checks": 1,
+        "roles": {
+          "host": "same-stopped",
+          "core": "missing"
+        },
+        "rolesStopped": true,
+        "portBindable": true,
+        "bindErrno": null,
+        "connectErrno": null,
+        "elapsedMs": 18.996
+      },
+      "faultCleanupMs": 19.047,
+      "durationMs": 70.681
+    },
+    {
+      "scenario": "active_host_sigkill",
+      "passed": true,
+      "exitCode": -9,
+      "terminal": null,
+      "connectionClosedMs": 0.174,
+      "beforeClientClose": {
+        "roles": {
+          "host": "same-stopped",
+          "core": "same-stopped"
+        },
+        "rolesStopped": true,
+        "portBindable": true,
+        "bindErrno": null,
+        "connectErrno": null
+      },
+      "reclamation": {
+        "rolesStoppedMs": 21.406,
+        "portBindableMs": 21.406,
+        "firstBindErrno": null,
+        "lastBindErrno": null,
+        "checks": 1,
+        "roles": {
+          "host": "same-stopped",
+          "core": "same-stopped"
+        },
+        "rolesStopped": true,
+        "portBindable": true,
+        "bindErrno": null,
+        "connectErrno": null,
+        "elapsedMs": 21.406
+      },
+      "faultCleanupMs": 21.458,
+      "durationMs": 73.548
+    },
+    {
+      "scenario": "backpressure_stdin_eof",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "7fc54be1-bfbe-47cf-af3f-a478840df42f",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "queuedBytes": 9890636,
+      "connectionClosedMs": 20.292,
+      "beforeClientClose": {
+        "roles": {
+          "host": "same-running",
+          "core": "same-stopped"
+        },
+        "rolesStopped": false,
+        "portBindable": true,
+        "bindErrno": null,
+        "connectErrno": null
+      },
+      "reclamation": {
+        "rolesStoppedMs": 40.267,
+        "portBindableMs": 40.267,
+        "firstBindErrno": null,
+        "lastBindErrno": null,
+        "checks": 1,
+        "roles": {
+          "host": "same-stopped",
+          "core": "missing"
+        },
+        "rolesStopped": true,
+        "portBindable": true,
+        "bindErrno": null,
+        "connectErrno": null,
+        "elapsedMs": 40.267
+      },
+      "faultCleanupMs": 40.312,
+      "durationMs": 83.574
+    },
+    {
+      "scenario": "wrong_peer_replaced_socket",
+      "passed": true,
+      "exitCode": 11,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "169ff9ca-80db-45f7-abb2-264a6eebe1a5",
+        "reason": "CLEANUP_FAILED",
+        "exitCode": 11,
+        "retryable": false,
+        "cleanupConfirmed": false
+      },
+      "foreignBusinessBytes": 0,
+      "foreignReplacementPreserved": true,
+      "durationMs": 109.625
+    },
+    {
+      "scenario": "replaced_directory_preserved",
+      "passed": true,
+      "exitCode": 11,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "e35fbb38-81dc-42ce-ae26-c49f111dd5d4",
+        "reason": "CLEANUP_FAILED",
+        "exitCode": 11,
+        "retryable": false,
+        "cleanupConfirmed": false
+      },
+      "foreignReplacementPreserved": true,
+      "durationMs": 98.327
+    },
+    {
+      "scenario": "fd_and_credential_boundary",
+      "passed": true,
+      "exitCode": 0,
+      "terminal": {
+        "protocolVersion": 2,
+        "type": "terminated",
+        "mode": "serve",
+        "generation": "a7bd04ea-5664-4ca8-bc23-d0d7f8d16645",
+        "reason": "STOP_REQUESTED",
+        "exitCode": 0,
+        "retryable": false,
+        "cleanupConfirmed": true
+      },
+      "preparedFds": {
+        "host": {
+          "0": "pipe:[10676607]",
+          "1": "pipe:[10676608]",
+          "2": "pipe:[10676609]",
+          "3": "/tmp/mzx-JbJlaC",
+          "5": "pipe:[10599225]",
+          "7": "pipe:[10599226]",
+          "8": "pipe:[10599227]"
+        },
+        "core": {
+          "4": "pipe:[10599225]",
+          "6": "pipe:[10599226]",
+          "9": "pipe:[10599227]"
+        }
+      },
+      "readyFds": {
+        "host": {
+          "0": "pipe:[10676607]",
+          "1": "pipe:[10676608]",
+          "2": "pipe:[10676609]",
+          "3": "/tmp/mzx-JbJlaC",
+          "4": "socket:[10599230]"
+        },
+        "core": {
+          "0": "pipe:[10599225]",
+          "1": "/dev/null",
+          "2": "/dev/null",
+          "3": "socket:[10688798]"
+        }
+      },
+      "canaryAbsentFromArgvEnvProtocol": true,
+      "noConfigurationTempFile": true,
+      "preConfigForkOrdering": "source-reviewed; not a process-memory scan",
+      "durationMs": 84.912
+    }
+  ]
+}
