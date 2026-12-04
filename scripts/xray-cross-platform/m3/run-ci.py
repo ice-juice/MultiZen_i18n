@@ -73,9 +73,22 @@ WINDOWS_SKIPS = {
     'read-only Xray asset verification verifies linux-x64 contracts with real POSIX filesystem permissions',
     'snapshots only real private socket/lock identities and refuses a replaced lock',
 }
-# 138f491 added two refused-enable cases via it.each([false, true]).
+# b8a8e38 added seven proxy-save notification regression cases (UI 4 -> 11).
 # Freeze exact case names independently of a report's claimed counters/list.
-NETWORK_TEST_TOTAL = 178
+NETWORK_TEST_TOTAL = 185
+NETWORK_UI_CASES = {
+    'keeps encrypted credentials blank and preserves an edited draft after revision conflict',
+    'filters A/B by role and keeps route drafts when the catalog refreshes',
+    'discards an in-flight draft result after the route changes',
+    'program proxy selection survives catalog notifications and can return to direct',
+    'retains the saved route acknowledgement when its own network notification arrives before-reply for catalog',
+    'retains the saved route acknowledgement when its own network notification arrives after-reply for catalog',
+    'retains the saved route acknowledgement when its own network notification arrives before-reply for xray',
+    'retains the saved route acknowledgement when its own network notification arrives after-reply for xray',
+    'clears a saved acknowledgement for a genuinely different external route and retains later dirty edits',
+    'rejects a stale refresh completed after saving and keeps a failed save visible without a false acknowledgement',
+    'invalidates the acknowledgement when an external save selects another Xray instance in the same mode',
+}
 NETWORK_RUNTIME_CASES = {'Xray runtime integration ' + name for name in {
     'keeps the actual endpoint and independent shared leases (Windows=false)',
     'keeps the actual endpoint and independent shared leases (Windows=true)',
@@ -329,6 +342,12 @@ def network_report_gate(report, frozen_sources, windows):
     need(len(NETWORK_RUNTIME_CASES) == 29 and len(cases) == 29
          and {case['fullName'] for case in cases} == NETWORK_RUNTIME_CASES
          and all(case['status'] == 'passed' for case in cases), 'Runtime integration cases missing, duplicated or changed')
+    ui = [suite for suite in report['testResults'] if suite['name'].replace('\\', '/').endswith('/network-ui.test.tsx')]
+    need(len(ui) == 1, 'Network UI suite missing or duplicated')
+    cases = ui[0]['assertionResults']
+    need(len(NETWORK_UI_CASES) == 11 and len(cases) == 11
+         and {case['fullName'] for case in cases} == NETWORK_UI_CASES
+         and all(case['status'] == 'passed' for case in cases), 'Network UI cases missing, duplicated or changed')
 
 
 def protocol_report_gate(report, candidate, frozen_sources):

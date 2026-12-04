@@ -1,0 +1,49 @@
+name: Xray fixed Keychain fault verification branch
+
+on:
+  push:
+    branches: ['ci/xray-keychain-fault/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  select:
+    name: Validate immutable fault branch selection
+    if: ${{ github.event.created == true && github.event.deleted == false }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    outputs:
+      prerequisite: ${{ steps.selection.outputs.prerequisite }}
+      fault_case: ${{ steps.selection.outputs.fault_case }}
+    steps:
+      - id: selection
+        env:
+          SELECTED_REF: ${{ github.ref_name }}
+          SELECTED_SHA: ${{ github.sha }}
+          EVENT_SHA: ${{ github.event.after }}
+          SELECTED_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          assert os.environ['SELECTED_REPOSITORY'] == 'ice-juice/MultiZen_i18n'
+          assert re.fullmatch(r'[0-9a-f]{64}', os.environ['SELECTED_SHA'])
+          assert os.environ['EVENT_SHA'] == os.environ['SELECTED_SHA']
+          match = re.fullmatch(
+              r'ci/xray-keychain-fault/([1-9][0-9]*)/(KF01-owner-after-seal|KF02-worker-native-ready|KF03-guardian-before-worker|KF04-owner-and-guardian)',
+              os.environ['SELECTED_REF'])
+          assert match, 'Exact prerequisite run and fixed fault case required'
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('prerequisite=' + match[1] + '\n')
+              output.write('fault_case=' + match[2] + '\n')
+          PY
+  verify:
+    name: KEYCHAIN FAULT
+    needs: select
+    uses: ./.github/workflows/xray-product.yml
+    with:
+      mac_keychain_validation: fault
+      mac_keychain_fault_case: ${{ needs.select.outputs.fault_case }}
+      mac_keychain_prerequisite_run_id: ${{ needs.select.outputs.prerequisite }}

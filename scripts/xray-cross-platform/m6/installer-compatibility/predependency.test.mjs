@@ -49,6 +49,9 @@ for(const autocrlf of ['false','true'])test('predependency source freeze and fai
     const target=join(fixture,name),raw=await readFile(target),text=raw.toString('utf8');
     if(Buffer.from(text).equals(raw))await writeFile(target,text.replaceAll('\r\n','\n').replaceAll('\n','\r\n'));
   }
+  // This one byte-pinned helper has a committed eol=lf attribute. Exercise
+  // the actual checkout rule instead of our generic CRLF materialization.
+  await git(['checkout-index','--force','--','scripts/xray-cross-platform/m6/compatibility/posix/ciphertext-snapshot.py']);
   const commit=await git(['rev-parse','HEAD']),ctx={sourceCommit:commit,runId:'123',runAttempt:'1'};
   const m4=join(fixture,'scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/environment.json');
   const source='scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs';
@@ -72,11 +75,20 @@ const req=createRequire(new URL('./apps/desktop/package.json',import.meta.url));
 assert.throws(()=>req.resolve('yauzl'),{code:'MODULE_NOT_FOUND'});
 const entry=await import('./scripts/xray-cross-platform/m6/installer-compatibility/ci.mjs');
 const support=await import('./scripts/xray-cross-platform/m6/installer-compatibility/support.mjs');
+const {CIPHERTEXT_HELPER_SHA256}=await import('./scripts/xray-cross-platform/m6/compatibility/disabled/runtime-contract.mjs');
 const collector=await import('./scripts/xray-cross-platform/m6/compatibility/disabled/ci.mjs');
 assert.equal(typeof entry.main,'function');assert.equal(typeof entry.collect,'function');
 const before=await support.sources();assert.ok(Object.keys(before).length>100);
 assert.ok(before['scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs']);
 assert.ok(before['scripts/xray-cross-platform/m6/installer-compatibility/predependency.test.mjs']);
+const helper=await support.ciphertextHelper(),helperBytes=await readFile(helper);
+assert.equal(before['scripts/xray-cross-platform/m6/compatibility/posix/ciphertext-snapshot.py'],CIPHERTEXT_HELPER_SHA256);
+assert.equal(await support.hashFile(helper),CIPHERTEXT_HELPER_SHA256);
+await writeFile(helper,Buffer.concat([helperBytes,Buffer.from('# changed byte\n')]));
+await assert.rejects(support.ciphertextHelper(),/CIPHERTEXT_HELPER_SOURCE_CHANGED/);
+await writeFile(helper,Buffer.from(helperBytes.toString('utf8').replaceAll('\n','\r\n')));
+await assert.rejects(support.ciphertextHelper(),/CIPHERTEXT_HELPER_SOURCE_CHANGED/);
+await writeFile(helper,helperBytes);assert.equal(await support.ciphertextHelper(),helper);
 const target=join(support.projectRoot,'scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs'),bytes=await readFile(target);
 if(process.env.M6_FIXTURE_AUTOCRLF==='true') {
   const legacy=await promisify(execFile)('git',['diff','--name-only','--exit-code','HEAD','--','scripts/xray-cross-platform/m6/compatibility/disabled/source-variant.mjs'],

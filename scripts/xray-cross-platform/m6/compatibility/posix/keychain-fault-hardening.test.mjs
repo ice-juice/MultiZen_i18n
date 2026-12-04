@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crc32} from 'node:zlib';
 import {join,resolve,dirname,basename} from 'node:path';
-import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,rm,realpath} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {verifyPythonImages,inspectFaultPackage} from './keychain-fault-admission.mjs';
 import {inventory,inventoryHash} from './mac-package.mjs';
@@ -59,7 +59,7 @@ test('collection adapter only exposes fixed metadata reads and evidence writes',
   assert.equal(reads.length,1);assert.equal(writes.length,1);for(const name of ['admit','verifyPackages','launchOwner','recover','controller','killExact'])assert.equal(io[name],undefined);
 });
 test('all actual package reinspections only read the admitted tree and run fixed read-only signature commands',async()=>{
-  const folder=await mkdtemp(join(tmpdir(),'m6-fault-inspect-'));
+  const temporaryRoot=await realpath(tmpdir()),folder=await realpath(await mkdtemp(join(temporaryRoot,'m6-fault-inspect-')));
   try{for(const role of ['A','B','D']){
     const here=join(folder,'posix-'+role),bundle=join(folder,role+'.app'),resources=join(bundle,'Contents/Resources'),executable=join(bundle,'Contents/MacOS/MultiZen');
     await mkdir(dirname(executable),{recursive:true});await mkdir(join(resources,'xray'),{recursive:true});await writeFile(executable,'synthetic executable');await writeFile(join(resources,'app.asar'),'synthetic ASAR');
@@ -74,5 +74,5 @@ test('all actual package reinspections only read the admitted tree and run fixed
     assert.deepEqual((await inspectFaultPackage(row,config,here,{execute})).evidence,evidence);assert.deepEqual(await inventory(bundle,'x64'),before);
     assert.equal(calls.length,role==='A'?2:6);const prior=calls.length;await writeFile(join(resources,'app.asar'),'changed bytes');
     await assert.rejects(inspectFaultPackage(row,config,here,{execute}),/FULL_PACKAGE_CHANGED/);assert.equal(calls.length,prior);
-  }}finally{assert.equal(dirname(resolve(folder)),resolve(tmpdir()));assert.match(basename(folder),/^m6-fault-inspect-[A-Za-z0-9]+$/);await rm(folder,{recursive:true,force:true});}
+  }}finally{assert.equal(dirname(folder),temporaryRoot);assert.match(basename(folder),/^m6-fault-inspect-[A-Za-z0-9]+$/);await rm(folder,{recursive:true,force:true});}
 });

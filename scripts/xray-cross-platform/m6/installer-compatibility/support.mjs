@@ -8,11 +8,17 @@ import {hostedContext,noLinks,writeJson,writeLog} from '../compatibility/baselin
 import {hashFile,projectRoot,desktopRoot} from '../../m4/product/support.mjs';
 import {cleanEnvironment,git as sourceGit} from '../compatibility/disabled/source-variant.mjs';
 import {verificationSources} from '../compatibility/baseline-ci.mjs';
+import {CIPHERTEXT_HELPER_SHA256} from '../compatibility/disabled/runtime-contract.mjs';
 export {assert,readFile,writeFile,mkdir,join,dirname,resolve,noLinks,writeJson,writeLog,hashFile,projectRoot,desktopRoot,cleanEnvironment};
 export const here=dirname(fileURLToPath(import.meta.url)),evidence=join(here,'evidence/windows'),runtimeRoot=join(here,'.runtime');
 export const execute=promisify(execFile),portable=path=>relative(projectRoot,path).split(sep).join('/');
 export const json=async path=>JSON.parse(await readFile(await noLinks(path),'utf8'));
 export const ref=async path=>({path:resolve(path),sha256:await hashFile(await noLinks(path))});
+export async function ciphertextHelper(){
+  const helper=await noLinks(join(here,'../compatibility/posix/ciphertext-snapshot.py'));
+  assert.equal(await hashFile(helper),CIPHERTEXT_HELPER_SHA256,'CIPHERTEXT_HELPER_SOURCE_CHANGED');
+  return helper;
+}
 export async function context(){const ctx=await hostedContext();assert.equal(process.env.GITHUB_JOB,'product');return {GITHUB_SHA:ctx.sourceCommit,GITHUB_RUN_ID:ctx.runId,GITHUB_RUN_ATTEMPT:ctx.runAttempt};}
 function gitDiagnosticText(value,limit){
   let text=String(value??'').replaceAll(projectRoot,'<repo>').replaceAll(projectRoot.split('\\').join('/'),'<repo>');

@@ -11,16 +11,17 @@ spec.loader.exec_module(gate)
 
 
 def fixture(windows=False):
-    names = ['network-xray-runtime.test.ts'] + ['network-fixture-' + str(i) + '.test.ts' for i in range(13)]
+    names = ['network-xray-runtime.test.ts', 'network-ui.test.tsx'] + ['network-fixture-' + str(i) + '.test.ts' for i in range(12)]
     suites = [{'name': '/owned/tests/' + name, 'status': 'passed', 'assertionResults': []} for name in names]
     suites[0]['assertionResults'] = [{'fullName': name, 'status': 'passed'} for name in sorted(gate.NETWORK_RUNTIME_CASES)]
+    suites[1]['assertionResults'] = [{'fullName': name, 'status': 'passed'} for name in sorted(gate.NETWORK_UI_CASES)]
     skips = sorted(gate.WINDOWS_SKIPS) if windows else []
     rows = [{'fullName': name, 'status': 'pending'} for name in skips]
-    rows += [{'fullName': 'other network assertion ' + str(i), 'status': 'passed'} for i in range(178 - 29 - len(skips))]
+    rows += [{'fullName': 'other network assertion ' + str(i), 'status': 'passed'} for i in range(185 - 29 - 11 - len(skips))]
     for i, row in enumerate(rows):
-        suites[1 + i % 13]['assertionResults'].append(row)
-    return {'success': True, 'numFailedTests': 0, 'numFailedTestSuites': 0, 'numTotalTests': 178,
-            'numPassedTests': 178 - len(skips), 'numPendingTests': len(skips), 'numTodoTests': 0,
+        suites[2 + i % 12]['assertionResults'].append(row)
+    return {'success': True, 'numFailedTests': 0, 'numFailedTestSuites': 0, 'numTotalTests': 185,
+            'numPassedTests': 185 - len(skips), 'numPendingTests': len(skips), 'numTodoTests': 0,
             'testResults': suites}, {'apps/desktop/tests/' + name: 'source-sha' for name in names}
 
 
@@ -29,7 +30,8 @@ class NetworkGate(unittest.TestCase):
         for windows in (False, True):
             report, sources = fixture(windows)
             gate.network_report_gate(report, sources, windows)
-        self.assertEqual(gate.NETWORK_TEST_TOTAL, 178)
+        self.assertEqual(gate.NETWORK_TEST_TOTAL, 185)
+        self.assertEqual(len(gate.NETWORK_UI_CASES), 11)
         self.assertEqual(len(gate.NETWORK_RUNTIME_CASES), 29)
         self.assertEqual(len(gate.WINDOWS_SKIPS), 6)
 
@@ -51,10 +53,32 @@ class NetworkGate(unittest.TestCase):
             elif operation.startswith('extra'):
                 cases.append({'fullName': 'unexpected additional case', 'status': 'passed'})
                 if operation == 'extra-counter-updated':
-                    report['numTotalTests'] = report['numPassedTests'] = 179
+                    report['numTotalTests'] = report['numPassedTests'] = 186
             else:
                 cases[0]['status'] = 'failed'
             with self.subTest(operation=operation), self.assertRaises(AssertionError):
+                gate.network_report_gate(report, sources, False)
+
+    def test_stale_178_total_with_only_the_original_four_ui_cases_is_rejected(self):
+        report, sources = fixture()
+        cases = report['testResults'][1]['assertionResults']
+        cases[:] = [case for case in cases if case['fullName'].startswith(('keeps encrypted', 'filters A/B', 'discards an in-flight', 'program proxy selection'))]
+        self.assertEqual(len(cases), 4)
+        report['numTotalTests'] = report['numPassedTests'] = 178
+        with self.assertRaisesRegex(AssertionError, 'Missing executed tests'):
+            gate.network_report_gate(report, sources, False)
+
+    def test_ui_case_replacement_duplicate_or_moving_to_other_suite_is_rejected(self):
+        for operation in ('duplicate', 'replace', 'move'):
+            report, sources = fixture()
+            cases = report['testResults'][1]['assertionResults']
+            if operation == 'duplicate':
+                cases[-1] = copy.deepcopy(cases[0])
+            elif operation == 'replace':
+                cases[-1]['fullName'] = 'unrelated substitute UI case'
+            else:
+                report['testResults'][2]['assertionResults'].append(cases.pop())
+            with self.subTest(operation=operation), self.assertRaisesRegex(AssertionError, 'Network UI cases'):
                 gate.network_report_gate(report, sources, False)
 
     def test_runtime_case_replacement_duplicate_or_moving_to_other_suite_is_rejected(self):
