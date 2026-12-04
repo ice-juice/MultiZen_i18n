@@ -350,6 +350,9 @@ class Lease:
         self.last_observation = None
         self.native_failure = None
         self.native_settings_observation = None
+        self.process_observations = []
+        self.process_rechecks = []
+        self.owned_popen_polls = []
         self.contract_failure = None
         self.failed_probe = None
         self.partition_observation = None
@@ -360,7 +363,7 @@ class Lease:
         self.env['M6_KEYCHAIN_FIXTURE_CONFIG'] = str(self.config_path)
         self.verify_python_binding()
         demand(os.path.realpath(sys.executable) == self.config['pythonExecutable'], 'LEASE_PYTHON_LAUNCHER_CHANGED')
-        self.python_actor = self.helper_call('process', argument=os.getpid())
+        self.python_actor = self.observe_process(os.getpid(), 'lease-owner')
         self.require_python_actor(self.python_actor, 'LEASE_PYTHON_IDENTITY', pid=os.getpid(), parent=os.getppid())
 
     def verify_python_binding(self):
@@ -384,7 +387,7 @@ class Lease:
         while True:
             remaining = deadline - time.monotonic()
             demand(remaining > 0, code + '_DEADLINE_UNKNOWN')
-            actor = self.helper_call('process', argument=pid, process_timeout=min(2, remaining))
+            actor = self.observe_process(pid, 'barrier-' + code, process_timeout=min(2, remaining))
             demand(time.monotonic() < deadline, code + '_DEADLINE_UNKNOWN')
             PYTHON_IDENTITY.actor_identity(actor)
             demand(actor['pid'] == pid and actor['ppid'] == os.getpid() and actor['uid'] == self.config['uid'] and actor['pgid'] == pid, code + '_IDENTITY')
@@ -402,6 +405,128 @@ class Lease:
                 demand(not runtime_seen and actor['executable'] == self.config['pythonExecutable'], code + '_EXECUTABLE')
             time.sleep(min(0.02, max(0, deadline - time.monotonic())))
 
+    def poll_owned_children(self):
+        """Only Popen handles created by this lease; poll is nonblocking and never signals."""
+        rows = []
+        for name in ('guardian_process', 'active_fault_child', 'active_native_child'):
+            child = getattr(self, name, None)
+            if child is None:
+                continue
+            row = {'slot': name, 'pid': child.pid}
+            try:
+                row['returnCode'] = child.poll()
+            except OSError as error:
+                row['errorErrno'] = error.errno
+                rows.append(row)
+                self.owned_popen_polls = rows
+                raise RuntimeError('OWNED_POPEN_POLL_UNKNOWN') from error
+            rows.append(row)
+        self.owned_popen_polls = rows
+        return rows
+
+    def observe_process(self, pid, phase, expected=None, process_timeout=None):
+        previous = getattr(self, 'process_query', None)
+        self.process_query = {'pid': pid, 'phase': phase}
+        if expected is not None:
+            self.process_query['expected'] = {key: expected[key] for key in
+                ('pid', 'start', 'uid', 'ppid', 'pgid', 'executable') if key in expected}
+        try:
+            options = {'argument': pid}
+            if process_timeout is not None:
+                options['process_timeout'] = process_timeout
+            return self.helper_call('process', **options)
+        finally:
+            self.process_query = previous
+
+    def record_process_observation(self, pid, value, attempt):
+        demand(len(value.stdout) < 1024 * 1024 and len(value.stderr) < 32768, 'HELPER_OUTPUT_LIMIT')
+        observation = {**(getattr(self, 'process_query', None) or {'pid': pid, 'phase': 'direct'}),
+                       'attempt': attempt, 'exitCode': value.returncode,
+                       'stdoutBytes': len(value.stdout), 'stderrBytes': len(value.stderr),
+                       'stdoutSha256': hashlib.sha256(value.stdout).hexdigest(), 'stderrSha256': hashlib.sha256(value.stderr).hexdigest(),
+                       'ownedPopenPolls': copy.deepcopy(getattr(self, 'owned_popen_polls', []))}
+        text = value.stderr.decode('ascii', errors='replace')
+        pattern = r'KEYCHAIN_PROCESS_OBSERVATION:phase=(bsd|path|children) pid=([0-9]+) bytes=(-?[0-9]+) errno=([0-9]+) expected=([0-9]+) killResult=(-?[0-9]+) killErrno=([0-9]+)'
+        rows = [re.fullmatch(pattern, line) for line in text.splitlines()]
+        rows = [match for match in rows if match is not None]
+        if len(rows) == 1 and len(text) < 2048:
+            phase, *numbers = rows[0].groups()
+            observation['native'] = {'phase': phase, **dict(zip(
+                ('pid', 'bytes', 'errno', 'expected', 'killResult', 'killErrno'), map(int, numbers)))}
+        error = re.fullmatch(r'KEYCHAIN_FIXTURE:(PROCESS_IDENTITY_UNKNOWN|PROCESS_PATH|PROCESS_CHILD_LIMIT):0', text.splitlines()[-1] if text else '')
+        if error is not None:
+            observation['errorLabel'] = error.group(1)
+        if value.returncode == 0:
+            result = json.loads(value.stdout)
+            observation['result'] = {key: result[key] for key in
+                ('status', 'pid', 'start', 'uid', 'ppid', 'pgid', 'executable') if key in result}
+        self.process_observations = (getattr(self, 'process_observations', []) + [observation])[-8:]
+        return observation
+
+    def query_process(self, args, pid, timeout):
+        deadline = time.monotonic() + timeout
+        handles = {name: getattr(self, name, None) for name in
+                   ('guardian_process', 'active_fault_child', 'active_native_child')}
+        before = self.poll_owned_children()
+        options = {'input': None, 'stdout': subprocess.PIPE, 'stderr': subprocess.PIPE, 'env': self.env}
+        remaining = deadline - time.monotonic()
+        demand(remaining > 0, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
+        value = subprocess.run(args, **options, timeout=remaining)
+        observation = self.record_process_observation(pid, value, 1)
+        demand(time.monotonic() < deadline, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
+        if value.returncode == 0:
+            return value
+        # A query failure never means absent. Only an exact child newly reaped
+        # after this failure can authorize one native re-observation.
+        after = self.poll_owned_children()
+        observation['ownedPopenPollsAfterFailure'] = copy.deepcopy(after)
+        native = observation.get('native', {})
+        expected = observation.get('expected', {})
+        fields = ('pid', 'start', 'uid', 'ppid', 'pgid', 'executable')
+        labels = {'bsd': 'PROCESS_IDENTITY_UNKNOWN', 'path': 'PROCESS_PATH'}
+        label = labels.get(native.get('phase'))
+        text = value.stderr.decode('ascii', errors='replace')
+        identity_valid = (all(type(expected.get(key)) is int and expected[key] >= (1 if key == 'uid' else 2)
+                              for key in ('pid', 'uid', 'ppid', 'pgid')) and
+                          isinstance(expected.get('start'), str) and re.fullmatch(r'[1-9][0-9]*', expected['start']) is not None and
+                          isinstance(expected.get('executable'), str) and expected['executable'].startswith('/'))
+        eligible = (label is not None and text.splitlines()[-1:] == ['KEYCHAIN_FIXTURE:' + label + ':0'] and
+                    native.get('pid') == pid and native.get('bytes', 1) <= 0 and
+                    native.get('errno') in (0, errno.ESRCH, errno.EINTR) and
+                    native.get('killErrno') == 0 and native.get('killResult') == (0 if native.get('phase') == 'bsd' else -2) and
+                    identity_valid and expected['pid'] == pid and expected['uid'] == self.config['uid'] and
+                    not any((getattr(self, 'tracking', None) or {}).get(key) for key in
+                            ('workerLaunchPending', 'nativeHelperLaunchPending', 'partitionLaunchPending')))
+        reaped = [row for row in after if row['pid'] == pid and type(row.get('returnCode')) is int and
+                  any(old['slot'] == row['slot'] and old['pid'] == pid and old.get('returnCode') is None for old in before) and
+                  handles[row['slot']] is getattr(self, row['slot'], None)]
+        if not eligible or not reaped:
+            return value
+        recheck_started = time.monotonic()
+        remaining = deadline - recheck_started
+        demand(remaining > 0, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
+        observation['recheckAuthorizedBy'] = {'slot': reaped[0]['slot'], 'pid': pid, 'returnCode': reaped[0]['returnCode']}
+        recheck = {'first': observation}
+        self.process_rechecks = (getattr(self, 'process_rechecks', []) + [recheck])[-8:]
+        recheck_deadline = min(deadline, recheck_started + 1.0)
+        value = subprocess.run(args, **options, timeout=recheck_deadline - recheck_started)
+        again = self.record_process_observation(pid, value, 2)
+        recheck['second'] = again
+        demand(time.monotonic() < recheck_deadline, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
+        if value.returncode != 0:
+            return value
+        result = again['result']
+        if result.get('status') == 'absent':
+            diagnostic = again.get('native', {})
+            demand(result.get('pid') == pid and diagnostic.get('pid') == pid and diagnostic.get('phase') == 'bsd' and
+                   diagnostic.get('bytes', 1) <= 0 and diagnostic.get('errno') not in (errno.EPERM, errno.EACCES) and
+                   diagnostic.get('killResult') == -1 and diagnostic.get('killErrno') == errno.ESRCH,
+                   'PROCESS_RECHECK_ABSENCE_UNPROVEN')
+        else:
+            demand(result.get('status') == 'running' and all(result.get(key) == expected[key] for key in fields),
+                   'PROCESS_RECHECK_IDENTITY_CHANGED')
+        return value
+
     def helper_call(self, operation, secret=None, argument=None, process_timeout=None):
         if operation != 'process':
             self.require_guardian()
@@ -415,6 +540,7 @@ class Lease:
             child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-child.py'),
                                       str(self.config_path), operation], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE, env=self.env, start_new_session=True)
+            self.active_native_child = child
             try:
                 journal['nativeHelperLaunchPending'].update(pid=child.pid, phase='spawned-awaiting-registration')
                 durable(self.journal_path, journal)
@@ -437,9 +563,10 @@ class Lease:
             code = child.returncode
         else:
             args = ['/usr/bin/security', 'show-keychain-info', self.config['keychainPath']] if operation == 'settings' else [str(self.helper), operation, str(argument or self.run / 'config.plist')]
-            value = subprocess.run(args,
-                                   input=secret, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env,
-                                   timeout=process_timeout if operation == 'process' and process_timeout is not None else 20)
+            if operation == 'process':
+                value = self.query_process(args, argument, process_timeout if process_timeout is not None else 20)
+            else:
+                value = subprocess.run(args, input=secret, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env, timeout=20)
             stdout, stderr, code = value.stdout, value.stderr, value.returncode
         demand(len(stdout) < 1024 * 1024 and len(stderr) < 32768, 'HELPER_OUTPUT_LIMIT')
         if operation == 'settings':
@@ -481,7 +608,7 @@ class Lease:
         demand(result.returncode == 0, 'FIXTURE_CONTRACT_FAILED_' + kind)
 
     def same_actor(self, actor):
-        current = self.helper_call('process', argument=actor['pid'])
+        current = self.observe_process(actor['pid'], 'same-actor', actor)
         if current['status'] == 'absent':
             return False
         if current['start'] != actor['start']:
@@ -506,7 +633,7 @@ class Lease:
                 continue
             seen.add(pid)
             demand(len(seen) <= 128, 'OWNED_PROCESS_TREE_LIMIT')
-            actor = self.helper_call('process', argument=pid)
+            actor = self.observe_process(pid, 'observe-tree', initial if pid == initial['pid'] else None)
             if actor['status'] == 'absent':
                 continue
             if pid == initial['pid']:
@@ -526,6 +653,7 @@ class Lease:
         durable(self.journal_path, journal)
 
     def stop_actors(self, journal, force):
+        self.poll_owned_children()
         demand(not journal.get('workerLaunchPending'), 'UNREGISTERED_WORKER_IDENTITY_UNKNOWN')
         demand(not journal.get('nativeHelperLaunchPending') and not journal.get('partitionLaunchPending'), 'UNREGISTERED_NATIVE_IDENTITY_UNKNOWN')
         groups = set(journal.get('ownedGroups', []))
@@ -537,7 +665,8 @@ class Lease:
                 pid, group, uid = map(int, line.split())
                 if group not in groups or uid != os.getuid():
                     continue
-                current = self.helper_call('process', argument=pid)
+                registered = [actor for actor in journal.get('actors', {}).values() if actor['pid'] == pid]
+                current = self.observe_process(pid, 'stop-owned-group', registered[0] if len(registered) == 1 else None)
                 if current['status'] == 'absent':
                     continue
                 demand(str(pid) + ':' + current['start'] in journal.get('actors', {}), 'UNREGISTERED_GROUP_ACTOR_UNKNOWN')
@@ -783,6 +912,7 @@ class Lease:
                                   str(self.config_path), 'worker-' + name, *extra], stdin=subprocess.PIPE,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env,
                                  start_new_session=True, cwd=self.config['projectRoot'])
+        self.active_fault_child = child
         try:
             journal['workerLaunchPending'].update({'pid': child.pid, 'phase': 'spawned-awaiting-registration'})
             durable(self.journal_path, journal)
@@ -959,6 +1089,9 @@ def execute(config_path, mode):
         report['error'] = str(error)[:200]
         report['diagnostics'] = {'lastNativeObservation': lease.last_observation, 'nativeFailure': lease.native_failure,
                                  'nativeSettingsObservation': getattr(lease, 'native_settings_observation', None),
+                                 'processObservations': getattr(lease, 'process_observations', []),
+                                 'processRechecks': getattr(lease, 'process_rechecks', []),
+                                 'ownedPopenPolls': getattr(lease, 'owned_popen_polls', []),
                                  'contractFailure': lease.contract_failure, 'failedNativeProbe': lease.failed_probe,
                                  'partitionObservation': getattr(lease, 'partition_observation', None)}
         report['status'] = 'FAIL'
@@ -987,6 +1120,7 @@ def execute(config_path, mode):
         except Exception as error:
             report['status'] = 'FAIL'
             report['error'] = str(error)[:200]
+    report['processRechecks'] = getattr(lease, 'process_rechecks', [])
     durable(report_path, report)
     demand(report['status'].startswith('PASS_'), 'FIXTURE_FAILED')
 

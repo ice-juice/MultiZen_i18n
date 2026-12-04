@@ -55,14 +55,51 @@ export async function compileHelper(run) {
   return {binary,binarySha256:digest(await readFile(binary)),sourceSha256:digest(await readFile(source)),flags:args.slice(0,6),signature:'ad-hoc'};
 }
 const escapeXml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
+  assert.equal(value.schemaVersion,1);assert.equal(value.kind,'M6_NATIVE_PROCESS_LIFECYCLE_PROBE');assert.equal(value.status,'PASS_NATIVE_PROCESS_LIFECYCLE');
+  assert.equal(value.keychainAccessed,false);assert.equal(value.platform,'darwin');assert.equal(value.machine,arch==='arm64'?'arm64':'x86_64');
+  assert.equal(value.uid,uid);assert.equal(value.helperSha256,helperSha256);assert.match(helperSha256,/^[a-f0-9]{64}$/);
+  const actor=value.liveIdentity;assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
+  for(const key of ['pid','ppid','pgid'])assert.ok(Number.isSafeInteger(actor[key])&&actor[key]>1);
+  assert.equal(actor.pgid,actor.pid);assert.match(actor.start,/^[1-9][0-9]*$/);assert.ok(actor.executable.startsWith('/'));
+  assert.deepEqual(value.exitEvent,{pid:actor.pid,noteExit:true,reapedBeforeFirstQuery:false});
+  assert.deepEqual(value.ownedPolls,[{slot:'active_fault_child',pid:actor.pid,returnCode:37}]);
+  const first=value.firstObservation,last=value.finalObservation;
+  assert.equal(first.pid,actor.pid);assert.equal(first.attempt,1);
+  assert.deepEqual(first.ownedPopenPolls,[{slot:'active_fault_child',pid:actor.pid,returnCode:null}]);
+  const expected=Object.fromEntries(['pid','start','uid','ppid','pgid','executable'].map(key=>[key,actor[key]]));assert.deepEqual(first.expected,expected);
+  assert.equal(last.exitCode,0);assert.equal(last.attempt,3);assert.deepEqual(last.result,{pid:actor.pid,status:'absent'});
+  assert.equal(last.native.pid,actor.pid);assert.equal(last.native.phase,'bsd');assert.equal(last.native.killResult,-1);assert.equal(last.native.killErrno,3);
+  assert.equal(value.recheckExercised,first.exitCode!==0);assert.equal(value.rechecks.length,value.recheckExercised?1:0);
+  if(value.recheckExercised){
+    const pair=value.rechecks[0];assert.deepEqual(pair.first,first);assert.equal(first.exitCode,1);
+    assert.ok(['PROCESS_IDENTITY_UNKNOWN','PROCESS_PATH'].includes(first.errorLabel));assert.ok(['bsd','path'].includes(first.native.phase));
+    assert.equal(first.native.pid,actor.pid);assert.ok(first.native.bytes<=0);assert.ok([0,3,4].includes(first.native.errno));
+    assert.deepEqual(first.recheckAuthorizedBy,{slot:'active_fault_child',pid:actor.pid,returnCode:37});
+    assert.equal(pair.second.exitCode,0);assert.equal(pair.second.attempt,2);
+    if(pair.second.result.status==='absent'){
+      assert.deepEqual(pair.second.result,{pid:actor.pid,status:'absent'});assert.equal(pair.second.native.pid,actor.pid);
+      assert.equal(pair.second.native.killResult,-1);assert.equal(pair.second.native.killErrno,3);
+    }else assert.deepEqual(pair.second.result,{status:'running',...expected});
+  }else{
+    assert.equal(first.exitCode,0);
+    if(first.result.status==='absent')assert.deepEqual(first.result,{pid:actor.pid,status:'absent'});
+    else assert.deepEqual(first.result,{status:'running',...expected});
+  }
+  return value;
+}
 export async function compileOnly() {
   const context=nativeContext(),folder=join(here,'evidence/keychain-compile',context.platformKey);await mkdir(folder,{recursive:true});
   const output=join(folder,'compile.json'),report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_COMPILE_INSPECT_ONLY',...context,status:'RUNNING',keychainCreated:false,keychainConfigurationChanged:false,keychainItemsRead:false};
   await writeFile(output,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   try {
-    report.sourceSha256=await bindSources(['mac-keychain-compile.mjs','mac-keychain-fixture.c','keychain-fixture-contract.mjs'].map(x=>relative(root,join(here,x)).split('\\').join('/')),context);
+    report.sourceSha256=await bindSources(['mac-keychain-compile.mjs','mac-keychain-fixture.c','keychain-fixture-contract.mjs',
+      'mac-process-lifecycle-probe.py','mac-keychain-lease.py','mac-python-identity.py','keychain-fault-checkpoint.py'].map(x=>relative(root,join(here,x)).split('\\').join('/')),context);
     const run=join(here,'.runtime/keychain-compile',randomUUID());await mkdir(dirname(run),{recursive:true});await mkdir(run,{mode:0o700});
     const helper=await compileHelper(run);report.helper=helper;
+    const lifecycle=await bounded(process.env.PRODUCT_PYTHON??'python3',[join(here,'mac-process-lifecycle-probe.py'),helper.binary],{cwd:run,timeout:20000,max:65536});
+    assert.equal(lifecycle.code,0,'PROCESS_LIFECYCLE_PROBE_FAILED:'+lifecycle.stdout.slice(-4096)+lifecycle.stderr.slice(-4096));
+    report.processLifecycleProbe=JSON.parse(lifecycle.stdout);validateProcessLifecycleProbe(report.processLifecycleProbe,{helperSha256:helper.binarySha256,uid:process.getuid(),arch:process.arch});
     const config=join(run,'config.plist'),entries={runDirectory:run,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID()};
     const xml='<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+Object.entries(entries).map(([k,v])=>'<key>'+k+'</key><string>'+escapeXml(v)+'</string>').join('')+'<key>uid</key><integer>'+process.getuid()+'</integer></dict></plist>';
     await writeFile(config,xml,{flag:'wx',mode:0o600});

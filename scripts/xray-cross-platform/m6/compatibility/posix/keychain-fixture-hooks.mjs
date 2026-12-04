@@ -7,7 +7,7 @@ import { bounded, digest, safeEnvironment } from './mac-keychain-compile.mjs';
 import { SCENARIO, stable } from './keychain-fixture-contract.mjs';
 import { FAULT_SOURCE_FILES } from './keychain-fault-contract.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
-export const FIXTURE_SOURCE_FILES=Object.freeze(['mac-keychain-fixture.c','mac-keychain-compile.mjs','mac-keychain-lease.py','mac-python-identity.py',
+export const FIXTURE_SOURCE_FILES=Object.freeze(['mac-keychain-fixture.c','mac-keychain-compile.mjs','mac-keychain-lease.py','mac-python-identity.py','mac-process-lifecycle-probe.py',
   'mac-keychain-partition-pty.py','mac-keychain-child.py','keychain-fixture-contract.mjs','keychain-fixture-contract.test.mjs',
   'keychain-fixture-verify.mjs','keychain-fixture-probe.mjs','keychain-fixture-hooks.mjs','keychain-fixture-ci.mjs',
   'test_keychain_lease.py','test_keychain_identity_chain.py','keychain-fixture-ci.test.mjs','mac-storage-diagnostics.mjs',
