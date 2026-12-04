@@ -24,9 +24,9 @@
 
 ## 尚未接通或尚未验证
 
-1. 正常 K2 创建权限/创建身份修复仍由其所属任务推进。收到的新原生 `PRIVATE_KEYCHAIN_PERMISSIONS:0` 和 `PRIVATE_DELETE_IDENTITY_UNKNOWN` 必须保持失败/UNKNOWN，不能借本地框架解除前置。
-2. lease 的默认关闭 checkpoint、guardian 活性、KF02 固定 worker 和内部 case/UUID recovery scope 接线已保存为任务私有 WIP 补丁，按 root 指示从共享文件暂时撤回，避免进入下一轮正常 K2 修复候选。接线不属于当前独立模块提交。
-3. 共享接线重放后，需要审查新创建身份收据、source closure、正常路径回归、完整原件 schema，以及独立原件复算接口。Native adapter 还须提供真实受限文件写入、固定位置信号、helper/源码/签名字节复查、账户阻断 marker 和统一总预算；不能把模拟 I/O 或 config 中的准入布尔值当成可信凭据。
+1. 正常 K2 创建权限/创建身份修复已由其所属任务提交为 `9b6693d`，尚需原生验证。收到的新原生 `PRIVATE_KEYCHAIN_PERMISSIONS:0` 和 `PRIVATE_DELETE_IDENTITY_UNKNOWN` 必须保持失败/UNKNOWN，不能借本地框架解除前置。
+2. 默认关闭 checkpoint、guardian 活性、KF02 固定 worker 和内部 case/UUID recovery scope 已在创建修复后重放。合并保留其六个创建/身份/删除函数的 AST、规范化配置摘要和 `creationPermissions`，未修改 C、固定 `secure-created` 或原始失败。原暂存补丁仍保留在任务私有 `.runtime`，没有删除。所有 fault 代码与测试已加入正常 K2a 冻结源码集合；这要求最终新候选重新验证 K2a。
+3. 创建 intent/identity 两份受限 XML 原件已加入固定采集名单；恢复前 fixture 原字节另存，便于核查任何恢复后的改写。完整原件 schema、可信 artifact intake、独立原件复算接口仍需补齐。Native adapter 还须提供真实受限文件写入、固定位置信号、helper/源码/签名字节复查、账户阻断 marker 和统一总预算；不能把模拟 I/O 或 config 中的准入布尔值当成可信凭据。
 4. 尚未将 `run/recover/collect` 接到任何生产 adapter；CLI 当前始终拒绝原生激活。必须先在包含最终接线的新候选上通过两个架构 K2a，再由 root 确认后启用原生故障执行。
 5. KF02 的真实应用/后代在固定屏障中的稳定性、Python/Node monotonic 时钟的共同原点、暂停时 reaping、实际权限和独立恢复耗时都需要原生验证。任何不确定的 actor 保持 UNKNOWN，不按进程名/进程组收割。
 6. 十个 write-intent/API mutation windows、partition/PTY/delete 扩展和未登记启动负例的原生矩阵均未覆盖。此实现不自动扩展到这些窗口。
@@ -41,3 +41,5 @@ python -B scripts/xray-cross-platform/m6/compatibility/posix/test_keychain_fault
 ```
 
 覆盖固定四 case、拒绝缺 K2a、两架构同实现/当前 job 包复用、PID/start/UID/exec 变化、未知 group actor/后代、错 nonce/sequence/原件 SHA、checkpoint replay/timeout、信号返回但退出未知、原 fixture 被篡改、恢复 UNKNOWN、白名单与大小限制。没有 Mac/fault/business 原生执行。
+
+共享接线后的本地回归为 59 项 Node（含正常 fixture/恢复/hooks/业务资格，以及 19 项 fault 测试）、36 项既有 Python 创建/租约测试、8 项 fault 屏障/活性测试。该计数不代表原生通过；worker 和 child 仅做语法检查。

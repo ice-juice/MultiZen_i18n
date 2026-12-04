@@ -21,6 +21,6 @@ test('arbitrary paths, secrets, oversized bytes and non-JSON originals are refus
 });
 test('aggregate bound applies even when every individual original is within its own limit',async()=>{
   const f=protocolFixture(),bytes=Buffer.from(JSON.stringify({diagnostic:'x'.repeat(COLLECTION_LIMITS.fileBytes-32)}));let count=0;
-  await assert.rejects(collectFault(f.config,here,{readPrivate:async path=>{if(path.endsWith('config.plist'))throw Object.assign(Error(),{code:'ENOENT'});return bytes;},writeExclusive:async()=>{count++;}}),/TOTAL_LIMIT/);
+  await assert.rejects(collectFault(f.config,here,{readPrivate:async path=>{if(path.endsWith('.plist'))throw Object.assign(Error(),{code:'ENOENT'});return bytes;},writeExclusive:async()=>{count++;}}),/TOTAL_LIMIT/);
   assert.ok(count< RUN_ORIGINALS.length+EVIDENCE_ORIGINALS.length);
 });

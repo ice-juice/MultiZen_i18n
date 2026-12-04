@@ -59,4 +59,6 @@ test('a recovery adapter that changes the original fixture cannot manufacture PA
   h.io.recover=async(...args)=>{const value=await recover(...args);h.files.set(h.getConfig().output,Buffer.from('{"status":"PASS"}\n'));return value;};
   const report=await runFaultFramework(context,'KF01-owner-after-seal',h.io);assert.equal(report.status,'FAIL_RECOVERY_UNKNOWN');
   assert.equal(report.originalFixtureModified,true);assert.equal(h.calls.filter(x=>x==='halt').length,1);
+  assert.deepEqual(h.files.get(join(h.getConfig().runDirectory,'fixture-before-recovery.json')),h.getOriginal());
+  assert.equal(report.originalFixtureSha256,digest(h.getOriginal()));
 });

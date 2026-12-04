@@ -5,12 +5,13 @@ import { join, dirname, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bounded, digest, safeEnvironment } from './mac-keychain-compile.mjs';
 import { SCENARIO, stable } from './keychain-fixture-contract.mjs';
+import { FAULT_SOURCE_FILES } from './keychain-fault-contract.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
 export const FIXTURE_SOURCE_FILES=Object.freeze(['mac-keychain-fixture.c','mac-keychain-compile.mjs','mac-keychain-lease.py','mac-python-identity.py',
   'mac-keychain-partition-pty.py','mac-keychain-child.py','keychain-fixture-contract.mjs','keychain-fixture-contract.test.mjs',
   'keychain-fixture-verify.mjs','keychain-fixture-probe.mjs','keychain-fixture-hooks.mjs','keychain-fixture-ci.mjs',
   'test_keychain_lease.py','keychain-fixture-ci.test.mjs','mac-storage-diagnostics.mjs',
-  'keychain-business-gate.mjs','keychain-business-gate.test.mjs','keychain-business-test-fixture.mjs','keychain-fixture-hooks.test.mjs']);
+  'keychain-business-gate.mjs','keychain-business-gate.test.mjs','keychain-business-test-fixture.mjs','keychain-fixture-hooks.test.mjs',...FAULT_SOURCE_FILES]);
 export function validateFixtureBinding(context,config,environment,ready,sealedBytes) {
   for(const value of [config.context,environment])for(const key of ['sourceCommit','platformKey','runId','runAttempt'])assert.equal(value[key],context[key],'FIXTURE_CONTEXT_CHANGED:'+key);
   assert.ok(['darwin-arm64','darwin-x64'].includes(context.platformKey));

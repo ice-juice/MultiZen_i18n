@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {digest} from './mac-keychain-compile.mjs';
 import {validateFaultConfig} from './keychain-fault-contract.mjs';
-export const RUN_ORIGINALS=Object.freeze(['config.json','config.plist','original.json','journal.json','sealed.json','sealed-ready.json',
+export const RUN_ORIGINALS=Object.freeze(['config.json','config.plist','original.json','journal.json','sealed.json','sealed-ready.json','fixture-before-recovery.json',
+  'keychain-create-intent.plist','created-keychain.plist',
   'cleanup.json','guardian.json','fault-checkpoint-ready.json','fault-checkpoint-journal.json','fault-injection.json','fault-release.json',
   'fault-release-consumed.json','fault-worker-ready.json','probe-0-A.json',...['owner','guardian','worker'].flatMap(role=>['fault-action-'+role+'.json','fault-stopped-'+role+'.json'])]);
 export const EVIDENCE_ORIGINALS=Object.freeze(['environment.json','fixture.json','recovery.json','admission.json']);
@@ -12,8 +13,9 @@ const forbidden=new Set(['password','secret','token','accessToken','refreshToken
 export function validateNonSecretOriginal(name,bytes){
   assert.ok([...RUN_ORIGINALS,...EVIDENCE_ORIGINALS].includes(name),'FAULT_COLLECTION_PATH_NOT_ALLOWED');
   assert.ok(bytes.length>0&&bytes.length<=COLLECTION_LIMITS.fileBytes,'FAULT_COLLECTION_FILE_LIMIT');
-  if(name==='config.plist'){
+  if(name.endsWith('.plist')){
     const text=bytes.toString('utf8');assert.ok(text.startsWith('<?xml')&&text.includes('<plist')&&!text.includes('<data>'),'FAULT_CONFIG_PLIST_SCHEMA');
+    if(name!=='config.plist')assert.ok(bytes.length<16384,'FAULT_CREATION_MARKER_LIMIT');
     for(const key of forbidden)assert.ok(!text.includes('<key>'+key+'</key>'),'FAULT_COLLECTION_SECRET_FIELD');return;
   }
   const value=JSON.parse(bytes);assert.ok(value&&typeof value==='object'&&!Array.isArray(value),'FAULT_ORIGINAL_OBJECT_REQUIRED');

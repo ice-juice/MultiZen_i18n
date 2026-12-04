@@ -22,6 +22,8 @@ import time
 HERE = Path(__file__).resolve().parent
 _identity_spec = importlib.util.spec_from_file_location('mac_python_identity', HERE / 'mac-python-identity.py')
 PYTHON_IDENTITY = importlib.util.module_from_spec(_identity_spec); _identity_spec.loader.exec_module(PYTHON_IDENTITY)
+_fault_spec = importlib.util.spec_from_file_location('keychain_fault_checkpoint', HERE / 'keychain-fault-checkpoint.py')
+FAULT_CHECKPOINT = importlib.util.module_from_spec(_fault_spec); _fault_spec.loader.exec_module(FAULT_CHECKPOINT)
 SCENARIO = 'm6-macos-preprovisioned-private-keychain-v1'
 RESTORE_LOCK_WAIT_SECONDS = 10
 PYTHON_BARRIER_SECONDS = 5
@@ -172,6 +174,7 @@ class Lease:
         body = {k: v for k, v in self.config.items() if k != 'configSha256ForHooks'}
         demand(hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest() ==
                self.config.get('configSha256ForHooks'), 'NORMALIZED_CONFIG_CHANGED')
+        FAULT_CHECKPOINT.validate(self.config, HERE)
         demand(plistlib.loads((self.config_path.parent / 'config.plist').read_bytes()) == self.config, 'CONFIG_REPRESENTATION_CHANGED')
         self.run = Path(self.config['runDirectory'])
         demand(self.config_path == self.run / 'config.json', 'CONFIG_LOCATION')
@@ -187,6 +190,8 @@ class Lease:
         self.native_failure = None
         self.contract_failure = None
         self.failed_probe = None
+        self.guardian_required = False
+        self.restoring = False
         self.env = {k: v for k, v in os.environ.items() if not any(x in k.upper() for x in ('TOKEN', 'SECRET', 'PASSWORD')) and
                     not k.startswith(('GIT_', 'NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'MULTIZEN_XRAY_PREPARED_DIRECTORY'))}
         self.env['M6_KEYCHAIN_FIXTURE_CONFIG'] = str(self.config_path)
@@ -235,6 +240,8 @@ class Lease:
             time.sleep(min(0.02, max(0, deadline - time.monotonic())))
 
     def helper_call(self, operation, secret=None, argument=None, process_timeout=None):
+        if operation != 'process':
+            self.require_guardian()
         demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
         demand(read(self.config_path) == self.config and plistlib.loads((self.run / 'config.plist').read_bytes()) == self.config, 'CONFIG_CHANGED')
         if self.tracking is not None and operation != 'process':
@@ -304,6 +311,14 @@ class Lease:
         demand(all(current[key] == actor[key] for key in ('pid', 'uid')) and
                current['executable'] in actor.get('allowedExecutables', [actor['executable']]), 'LIVE_ACTOR_IDENTITY_CHANGED')
         return True
+
+    def require_guardian(self):
+        # Restore must remain possible after a guardian fault. Setup never borrows this exemption.
+        if getattr(self, 'guardian_required', False) and not getattr(self, 'restoring', False):
+            demand(self.tracking and self.tracking.get('guardian') and self.same_actor(self.tracking['guardian']), 'GUARDIAN_LOST_BEFORE_SIDE_EFFECT')
+
+    def fault_checkpoint(self, phase, journal, worker=None):
+        return FAULT_CHECKPOINT.pause(self, phase, journal, durable, worker=worker)
 
     def observe_tree(self, initial, journal):
         pending, seen = [(initial['pid'], None)], set()
@@ -418,6 +433,8 @@ class Lease:
     def restore(self, abnormal=False):
         import fcntl
         lock = os.open(self.run / 'restore.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        earlier_restoring = getattr(self, 'restoring', False)
+        self.restoring = True
         try:
             acquire_restore_lock(lock, time.monotonic() + RESTORE_LOCK_WAIT_SECONDS, fcntl)
             if (self.run / 'cleanup.json').exists():
@@ -452,10 +469,12 @@ class Lease:
             durable(self.run / 'cleanup.json', result)
             return result
         finally:
+            self.restoring = earlier_restoring
             os.close(lock)
 
     def start_worker(self, name, journal, role=None, sequence=0):
         """Durable intent -> blocked Python -> exact registration -> release to fixed Node."""
+        self.require_guardian()
         if name == 'probe':
             demand(type(sequence) is int and 0 <= sequence <= 3 and role == ('A', 'B', 'D', 'A')[sequence], 'WORKER_PROBE_ORDER_REFUSED')
             output = self.run / ('probe-' + str(sequence) + '-' + role + '.json')
@@ -474,7 +493,9 @@ class Lease:
         self.verify_python_binding()
         journal['workerLaunchPending'] = {'name': name, 'role': role, 'sequence': sequence, 'phase': 'before-spawn'}
         durable(self.journal_path, journal)
-        child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-child.py'),
+        fault_worker = self.config.get('fault', {}).get('caseId') == 'KF02-worker-native-ready' and name == 'probe' and role == 'A' and sequence == 0
+        launcher = 'keychain-fault-child.py' if fault_worker else 'mac-keychain-child.py'
+        child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / launcher),
                                   str(self.config_path), 'worker-' + name, *extra], stdin=subprocess.PIPE,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env,
                                  start_new_session=True, cwd=self.config['projectRoot'])
@@ -499,10 +520,16 @@ class Lease:
     def worker(self, name, journal, role=None, sequence=0):
         self.audit('before-' + name + '-' + str(sequence))
         child, actor, output, timeout = self.start_worker(name, journal, role, sequence)
+        self.active_fault_child = child
         deadline = time.monotonic() + timeout
         while child.poll() is None and time.monotonic() < deadline:
             demand(self.same_actor(journal['guardian']), 'GUARDIAN_LOST')
             self.observe_tree(actor, journal)
+            if self.config.get('fault', {}).get('caseId') == 'KF02-worker-native-ready' and (self.run / 'fault-worker-ready.json').exists():
+                ready = json.loads(FAULT_CHECKPOINT.private_bytes(self.run / 'fault-worker-ready.json'))
+                demand(ready.get('status') == 'PAUSED_NATIVE_APPLICATION' and ready.get('nonce') == self.config['fault']['nonce'] and
+                       ready.get('configSha256') == self.config['configSha256ForHooks'], 'FAULT_WORKER_READY_CHANGED')
+                self.fault_checkpoint('worker.native-ready.after-actor-journal', journal, worker=actor)
             time.sleep(0.25)
         if child.poll() is None:
             self.stop_actors(journal, True)
@@ -556,6 +583,7 @@ def execute(config_path, mode):
     import fcntl
     lease = Lease(config_path)
     demand(mode in ('gate', 'business'), 'MODE_REFUSED')
+    demand('fault' not in lease.config or mode == 'gate', 'FAULT_BUSINESS_REFUSED')
     lock_path = Path(os.environ['HOME']) / 'Library/Keychains/.multizen-m6-keychain-fixture.lock'
     lock = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     info = os.fstat(lock)
@@ -582,6 +610,7 @@ def execute(config_path, mode):
     guard = subprocess.Popen([lease.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-lease.py'), 'guardian', str(lease.config_path)],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True, pass_fds=(lock,), env=lease.env)
+    lease.guardian_process = guard
     def interrupted(_signum, _frame):
         raise RuntimeError('LEASE_OWNER_INTERRUPTED')
     signal.signal(signal.SIGTERM, interrupted)
@@ -597,6 +626,7 @@ def execute(config_path, mode):
         demand(lease.same_actor(journal['guardian']), 'GUARDIAN_NOT_ARMED')
         durable(lease.journal_path, journal)
         lease.tracking = journal
+        lease.guardian_required = True
         ids = lease.helper_call('identities')
         durable(lease.run / 'identities.json', ids)
         lease.verify('identities', lease.run / 'identities.json')
@@ -617,6 +647,7 @@ def execute(config_path, mode):
         spec = importlib.util.spec_from_file_location('owned_partition_pty', HERE / 'mac-keychain-partition-pty.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        lease.require_guardian()
         journal['intent'] = 'configure-private-item-partitions'
         journal['partitionLaunchPending'] = True
         durable(lease.journal_path, journal)
@@ -641,6 +672,8 @@ def execute(config_path, mode):
                 'configSha256': lease.config['configSha256ForHooks'], 'sealedSha256': hashlib.sha256((lease.run / 'sealed.json').read_bytes()).hexdigest(),
                 'owner': journal['owner'], 'guardian': journal['guardian']})
         report['preprovisionedBeforeBusiness'] = True
+        durable(report_path, report)
+        lease.fault_checkpoint('sealed.ready.before-worker', journal)
         for index, role in enumerate(('A', 'B', 'D')):
             report['nativeGate']['probes'].append(lease.worker('probe', journal, role, index))
             durable(report_path, report)

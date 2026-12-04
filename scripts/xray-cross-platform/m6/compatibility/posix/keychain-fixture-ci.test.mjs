@@ -5,6 +5,8 @@ import { join, relative, resolve } from 'node:path';
 import { recoverFixture, recoveryLayout, SOURCES, RECOVERY_TIMEOUT_MS, fixedRecoveryInvocation,
   inspectInstalledCopies,verifyM4InstalledCopies,verifyM6BPackageEquivalence,admissionStage,freezeFixtureEntry,requireUnchangedEarlySources,
   validatePythonBinding,discoverPythonIdentity,postAdmissionStage,plistFailureDiagnostic } from './keychain-fixture-ci.mjs';
+import {recoverFaultFixture,validateRecoveryBinding} from './keychain-fixture-ci.mjs';
+import {caseSpec,FAULT_SCENARIO,BUDGETS} from './keychain-fault-contract.mjs';
 import { digest } from './mac-keychain-compile.mjs';
 import { stable } from './keychain-fixture-contract.mjs';
 
@@ -22,9 +24,9 @@ test('post-admission failures preserve the exact phase and only bounded non-secr
   assert.equal(unknown.errorClass,'ValueError');assert.ok(JSON.stringify(unknown).length<250);assert.ok(!unknown.diagnostic.includes('secret='));
 });
 
-function harness() {
-  const context={sourceCommit:'a'.repeat(64),platformKey:'darwin-x64',runId:'123',runAttempt:'1',arch:'x64'},layout=recoveryLayout(context);
-  const run=join(layout.runParent,'123e4567-e89b-42d3-a456-426614174000'),files=new Map(),dirs=new Set([layout.root,layout.outputDir,layout.runParent,run]);
+function harness(scope) {
+  const context={sourceCommit:'a'.repeat(64),platformKey:'darwin-x64',runId:'123',runAttempt:'1',arch:'x64'},layout=recoveryLayout(context,scope);
+  const run=layout.run??join(layout.runParent,'123e4567-e89b-42d3-a456-426614174000'),files=new Map(),dirs=new Set([layout.root,layout.outputDir,layout.runParent,run]);
   const paths={environment:join(layout.outputDir,'environment.json'),recovery:join(layout.outputDir,'recovery.json'),fixture:join(layout.outputDir,'fixture.json'),
     config:join(run,'config.json'),journal:join(run,'journal.json'),cleanup:join(run,'cleanup.json'),original:join(run,'original.json'),
     helper:join(run,'mac-keychain-fixture'),keychain:join(run,'private.keychain-db'),python:join(layout.root,'native-python'),pythonRuntime:join(layout.root,'native-python-actual-image'),node:join(layout.root,'native-node')};
@@ -39,6 +41,9 @@ function harness() {
   const pythonIdentity={schemaVersion:1,kind:'M6_PYTHON_LAUNCHER_RUNTIME_BINDING',launcher,runtime,probes:[proof(700),proof(701)]};
   const body={schemaVersion:1,context,runDirectory:run,projectRoot:layout.root,keychainPath:paths.keychain,output:paths.fixture,
     uid:501,nodeExecutable:paths.node,pythonExecutable:paths.python,pythonIdentity,sourceSha256:sources,helperSha256:digest(files.get(paths.helper))};
+  if(scope){const spec=caseSpec(scope.caseId);body.fault={schemaVersion:1,scenario:FAULT_SCENARIO,...scope,nonce:'b'.repeat(64),checkpoint:spec.checkpoint,
+    victims:[...spec.victims],expectedOutcome:'RESTORATION_VERIFIED',checkpointTimeoutMs:BUDGETS.checkpointMs,admissionSha256:'c'.repeat(64),
+    nodeSha256:digest(files.get(paths.node)),twoArchitectureK2aVerified:true,currentJobK2aVerified:true,businessAllowed:false};}
   const config={...body,configSha256ForHooks:digest(stable(body))};put(paths.config,config);
   const environment={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',status:'PASS_NATIVE_IDENTITY',...context,
     runDirectory:run,sourceSha256:sources,configSha256:config.configSha256ForHooks,pythonIdentity,
@@ -82,6 +87,24 @@ test('absent environment is NOT_REQUIRED and cannot upgrade the original fixture
   const h=harness(),original=h.files.get(h.paths.fixture);h.files.delete(h.paths.environment);
   const report=await recoverFixture(h.context,h.io);assert.equal(report.status,'NOT_REQUIRED');assert.equal(report.leasePreparationEntered,false);
   assert.equal(h.calls.length,0);assert.deepEqual(h.files.get(h.paths.fixture),original);assert.equal(h.get(h.paths.recovery).fixtureStatusModified,false);
+});
+
+test('fixed fault scope reuses complete independent recovery and preserves the original failure',async()=>{
+  const scope={caseId:'KF04-owner-and-guardian',executionId:'12345678-1234-4123-8123-123456789abc'},h=harness(scope),original=h.files.get(h.paths.fixture);
+  const report=await recoverFaultFixture(h.context,scope,120000,h.io);
+  assert.equal(report.status,'PASS_INDEPENDENT_KEYCHAIN_RECOVERY');assert.equal(report.totalTimeoutMs,120000);assert.equal(h.pythonCalls(),1);
+  assert.deepEqual(h.files.get(h.paths.fixture),original);assert.ok(h.calls.every(call=>call.options.timeout<=120000));
+  assert.equal(h.paths.recovery,join(h.layout.outputDir,'recovery.json'));
+});
+test('fault recovery refuses arbitrary scope, changed UUID and widened deadline before recovery',async()=>{
+  const scope={caseId:'KF01-owner-after-seal',executionId:'12345678-1234-4123-8123-123456789abc'},h=harness(scope);
+  for(const bad of [undefined,null,{...scope,path:'/tmp'}, {...scope,caseId:'shell'}, {...scope,executionId:'../outside'}]){
+    await assert.rejects(recoverFaultFixture(h.context,bad,120000,h.io));assert.equal(h.pythonCalls(),0);
+  }
+  for(const budget of [0,2000,300001])await assert.rejects(recoverFaultFixture(h.context,scope,budget,h.io),/BUDGET/);
+  assert.throws(()=>validateRecoveryBinding(h.context,h.environment,h.config,{...scope,executionId:'22345678-1234-4123-8123-123456789abc'}));
+  const normal=harness();normal.config.fault=h.config.fault;
+  assert.throws(()=>validateRecoveryBinding(normal.context,normal.environment,normal.config),/NORMAL_RECOVERY_REFUSES_FAULT_CONFIG/);
 });
 test('environment present but missing journal is UNKNOWN, not an assumption of no changes',async()=>{
   const h=harness();h.files.delete(h.paths.journal);await assert.rejects(recoverFixture(h.context,h.io),/JOURNAL_MISSING_UNKNOWN/);

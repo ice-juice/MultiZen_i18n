@@ -12,6 +12,9 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('fault_checkpoint', HERE / 'keychain-fault-checkpoint.py')
 fault = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fault)
+lease_spec = importlib.util.spec_from_file_location('fault_integrated_lease', HERE / 'mac-keychain-lease.py')
+lease_module = importlib.util.module_from_spec(lease_spec)
+lease_spec.loader.exec_module(lease_module)
 
 
 def fixture(case_id='KF03-guardian-before-worker'):
@@ -60,6 +63,28 @@ def fixture(case_id='KF03-guardian-before-worker'):
 
 
 class FixedBarriers(unittest.TestCase):
+    def test_guardian_liveness_gate_stops_new_helper_and_worker_before_side_effects(self):
+        instance = lease_module.Lease.__new__(lease_module.Lease)
+        instance.guardian_required, instance.restoring = True, False
+        instance.tracking = {'guardian': {'pid': 30}}
+        instance.same_actor = Mock(return_value=False)
+        with patch.object(lease_module.subprocess, 'Popen', side_effect=AssertionError('no new launch')):
+            with self.assertRaisesRegex(RuntimeError, 'GUARDIAN_LOST_BEFORE_SIDE_EFFECT'):
+                instance.helper_call('create')
+            with self.assertRaisesRegex(RuntimeError, 'GUARDIAN_LOST_BEFORE_SIDE_EFFECT'):
+                instance.start_worker('probe', {}, 'A', 0)
+        instance.same_actor.reset_mock()
+        instance.restoring = True
+        instance.require_guardian()
+        instance.same_actor.assert_not_called()
+
+    def test_fault_cannot_enter_business_or_acquire_account_lock(self):
+        with patch.dict('sys.modules', {'fcntl': SimpleNamespace()}), \
+             patch.object(lease_module, 'Lease', return_value=SimpleNamespace(config={'fault': {}})), \
+             patch.object(lease_module.os, 'open', side_effect=AssertionError('no account lock')):
+            with self.assertRaisesRegex(RuntimeError, 'FAULT_BUSINESS_REFUSED'):
+                lease_module.execute('/synthetic/config.json', 'business')
+
     def test_ordinary_path_has_no_file_or_native_actions(self):
         lease = SimpleNamespace(config={})
         with patch.object(Path, 'exists', side_effect=AssertionError('must not inspect disk')):

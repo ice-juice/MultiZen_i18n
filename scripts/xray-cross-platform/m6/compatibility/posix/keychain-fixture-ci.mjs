@@ -13,6 +13,7 @@ import { inspectCurrentMac, validateMacPreparation } from '../disabled-macos/pac
 import { stable } from './keychain-fixture-contract.mjs';
 import { FIXTURE_SOURCE_FILES } from './keychain-fixture-hooks.mjs';
 import { createBusinessGate } from './keychain-business-gate.mjs';
+import { faultLayout, validateFaultConfig } from './keychain-fault-contract.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
 const json=async path=>JSON.parse(await readFile(path,'utf8'));
 const portable=path=>relative(root,path).split('\\').join('/');
@@ -57,10 +58,14 @@ export async function discoverPythonIdentity(python,helper,context,io={execute:b
 }
 const recoveryIo={readFile,lstat,realpath,mkdir,writeFile,execute:bounded,now:()=>performance.now(),uid:()=>process.getuid(),node:()=>process.execPath,
   workspace:()=>process.env.GITHUB_WORKSPACE,server:()=>process.env.GITHUB_SERVER_URL};
-export const recoveryLayout=context=>({root,here,outputDir:join(here,'evidence/keychain-fixture',context.platformKey),
-  runParent:join(here,'.runtime/keychain-fixture')});
-export function validateRecoveryBinding(context,environment,config) {
-  const layout=recoveryLayout(context),run=environment.runDirectory;
+export function recoveryLayout(context,scope) {
+  if(scope!==undefined){assert.deepEqual(Object.keys(scope).sort(),['caseId','executionId']);return {root,here,...faultLayout(here,context,scope.caseId,scope.executionId)};}
+  return {root,here,outputDir:join(here,'evidence/keychain-fixture',context.platformKey),runParent:join(here,'.runtime/keychain-fixture')};
+}
+export function validateRecoveryBinding(context,environment,config,scope) {
+  const layout=recoveryLayout(context,scope),run=environment.runDirectory;
+  if(scope!==undefined){validateFaultConfig(config,here);assert.equal(run,layout.run);assert.equal(config.fault.caseId,scope.caseId);assert.equal(config.fault.executionId,scope.executionId);}
+  else assert.equal(config.fault,undefined,'NORMAL_RECOVERY_REFUSES_FAULT_CONFIG');
   sameIdentity(environment,context);assert.equal(environment.arch,context.arch);assert.equal(environment.kind,'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT');assert.equal(environment.status,'PASS_NATIVE_IDENTITY');
   assert.equal(typeof run,'string');assert.equal(resolve(run),run);assert.equal(dirname(run),layout.runParent,'RECOVERY_RUN_OUTSIDE_TASK');
   assert.match(basename(run),/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,'RECOVERY_RUN_UUID_REQUIRED');
@@ -88,10 +93,19 @@ export function fixedRecoveryInvocation(config,remainingMs) {
 }
 /** Test adapters replace I/O only; the CLI accepts no target/path/command override. */
 export async function recoverFixture(context,io=recoveryIo) {
+  return runRecovery(context,io,undefined,RECOVERY_TIMEOUT_MS);
+}
+/** Internal fixed case/UUID scope; no CLI path, PID or command override. */
+export async function recoverFaultFixture(context,scope,remainingMs=RECOVERY_TIMEOUT_MS,io=recoveryIo) {
+  assert.ok(scope&&typeof scope==='object','FAULT_RECOVERY_SCOPE_REQUIRED');
+  assert.ok(Number.isFinite(remainingMs)&&remainingMs>2000&&remainingMs<=RECOVERY_TIMEOUT_MS,'FAULT_RECOVERY_BUDGET');
+  recoveryLayout(context,scope);return runRecovery(context,io,scope,remainingMs);
+}
+async function runRecovery(context,io,scope,budgetMs) {
   assert.ok(['darwin-x64','darwin-arm64'].includes(context.platformKey));
-  const layout=recoveryLayout(context),output=join(layout.outputDir,'recovery.json'),environmentPath=join(layout.outputDir,'environment.json');
-  const totalDeadline=io.now()+RECOVERY_TIMEOUT_MS,deadline=totalDeadline-2000,report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_INDEPENDENT_RECOVERY',...context,
-    status:'FAIL_CLEANUP_UNKNOWN',totalTimeoutMs:RECOVERY_TIMEOUT_MS,recoveryInvoked:false,fixtureStatusModified:false};
+  const layout=recoveryLayout(context,scope),output=join(layout.outputDir,'recovery.json'),environmentPath=join(layout.outputDir,'environment.json');
+  const totalDeadline=io.now()+budgetMs,deadline=totalDeadline-2000,report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_INDEPENDENT_RECOVERY',...context,
+    status:'FAIL_CLEANUP_UNKNOWN',totalTimeoutMs:budgetMs,recoveryInvoked:false,fixtureStatusModified:false};
   const remaining=()=>{const value=Math.floor(deadline-io.now());assert.ok(value>0,'RECOVERY_DEADLINE_EXCEEDED');return value;};
   const timed=async promise=>{let timer;try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('RECOVERY_DEADLINE_EXCEEDED')),remaining());})]);}finally{clearTimeout(timer);}};
   const ordinary=async(path,privateFile=false)=>{const info=await timed(io.lstat(path));assert.ok(info.isFile()&&!info.isSymbolicLink()&&info.nlink===1,'RECOVERY_REGULAR_FILE_REQUIRED');
@@ -115,7 +129,7 @@ export async function recoverFixture(context,io=recoveryIo) {
     assert.match(basename(run),/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
     assert.equal(await timed(io.realpath(layout.runParent)),layout.runParent);assert.equal(await timed(io.realpath(run)),run);
     const runInfo=await timed(io.lstat(run));assert.ok(runInfo.isDirectory()&&!runInfo.isSymbolicLink());assert.equal(runInfo.uid,io.uid());assert.equal(runInfo.mode&0o077,0);
-    const config=await record(join(run,'config.json'),true),binding=validateRecoveryBinding(context,environment,config);
+    const config=await record(join(run,'config.json'),true),binding=validateRecoveryBinding(context,environment,config,scope);
     assert.equal(config.uid,io.uid());assert.equal(config.nodeExecutable,await timed(io.realpath(io.node())));
     for(const image of [config.pythonIdentity.launcher,config.pythonIdentity.runtime]) {
       assert.equal(await timed(io.realpath(image.path)),image.path);assert.equal(digest(await bytes(image.path)),image.sha256,'RECOVERY_PYTHON_IMAGE_BYTES_CHANGED');}
