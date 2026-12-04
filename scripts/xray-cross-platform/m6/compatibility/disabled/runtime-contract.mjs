@@ -5,7 +5,7 @@ import {stableState} from '../inputs.mjs';
 export const DISABLED_CODE='XRAY_PLATFORM_DISABLED';
 export const STAGES=['B-create','D-disabled','B-restored'];
 export const ROUTES=['xray','chain','app','ordinary'];
-export const CIPHERTEXT_HELPER_SHA256='10aed9ad857ed2e632bd9a385b74ca1b274923868539d516290dc04af4661025';
+export const CIPHERTEXT_HELPER_SHA256='6d08d4ccb977f752ff904d405162582ef8b5586d3bd3b66352fd803e332a82d2';
 
 // Executed inside page.evaluate. Catch inside the page so stable IPC errorCode survives Playwright serialization.
 export async function invokePublic({method,args=[]}) {

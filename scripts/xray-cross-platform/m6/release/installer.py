@@ -16,6 +16,7 @@ import importlib.util
 import json
 from pathlib import Path, PureWindowsPath, PurePosixPath
 import re
+import stat
 import subprocess  # list2cmdline is a pure formatter; no subprocess is executed.
 import uuid
 
@@ -172,6 +173,26 @@ def saved_fixture(saved, ids):
     for profile in ids['profiles']:
         need(profiles[profile['id']]['network'] == routes[profile['kind']], 'SAVED_ROUTE_REFERENCE_CHANGED')
     need(sorted(x['id'] for x in refs[ids['enabledId']]['references']) == sorted(x['id'] for x in ids['profiles'] if x['kind'] in ('xray', 'chain')), 'CONSUMER_REFERENCES_CHANGED')
+
+
+def ciphertext_snapshot(value):
+    need(value.get('schemaVersion') == 2, 'EXACT_CIPHERTEXT_SNAPSHOT_SCHEMA_REQUIRED')
+    files = value.get('databaseFiles')
+    need(isinstance(files, list) and [row.get('suffix') for row in files] == ['', '-wal', '-shm', '-journal'],
+         'COMPLETE_DATABASE_AND_SIDECAR_SNAPSHOT_REQUIRED')
+    for row in files:
+        need(type(row.get('exists')) is bool, 'DATABASE_FILE_EXISTENCE_UNKNOWN')
+        if not row['exists']:
+            need(row['suffix'] != '' and set(row) == {'suffix', 'exists'}, 'DATABASE_FILE_ABSENCE_CHANGED')
+            continue
+        need(set(row) == {'suffix', 'exists', 'bytes', 'sha256', 'device', 'inode', 'mode', 'mtimeNs'}, 'DATABASE_FILE_SNAPSHOT_FIELDS_CHANGED')
+        need(type(row['bytes']) is int and 0 <= row['bytes'] <= 128 * 1024 * 1024
+             and isinstance(row['sha256'], str) and U.SHA.fullmatch(row['sha256'])
+             and type(row['mode']) is int and stat.S_ISREG(row['mode']), 'DATABASE_FILE_BYTES_OR_MODE_INVALID')
+        need(row['suffix'] not in ('-wal', '-journal') or row['bytes'] == 0, 'UNMERGED_DATABASE_JOURNAL_REFUSED')
+        for name in ('device', 'inode', 'mtimeNs'):
+            pattern = r'0|-?[1-9][0-9]*' if name == 'mtimeNs' else r'0|[1-9][0-9]*'
+            need(isinstance(row[name], str) and re.fullmatch(pattern, row[name]), 'EXACT_DECIMAL_DATABASE_IDENTITY_REQUIRED:' + name)
 
 
 def _reports(root, proof, receipt, source):
@@ -364,6 +385,7 @@ def validate_reports(root, proof, receipt, source):
                  and (request['xrayPeerRequests'] > 0) == (request['kind'] != 'ordinary')
                  and (request['authenticatedExitRequests'] > 0) == (request['kind'] in ('chain', 'ordinary')), 'REAL_AUTHENTICATED_ROUTES_REQUIRED')
         ciphertext = referenced(root, proof['ciphertextReports'][name])
+        ciphertext_snapshot(ciphertext)
         need(stage['ciphertext'] == ciphertext and ciphertext['status'] == 'PASS_READ_ONLY_CIPHERTEXT_SNAPSHOT'
              and ciphertext['databaseUnchangedDuringRead'] is True and ciphertext['decryptionExecuted'] is False
              and len(ciphertext['credentials']) == 2 and ciphertext['credentials'] == first['ciphertext']['credentials'], 'ORIGINAL_ENCRYPTED_CREDENTIALS_CHANGED')
