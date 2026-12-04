@@ -266,3 +266,9 @@ macOS 13 继续保留为首版目标并暂列待验，后续补真实机器验�
 候选 `cb75f04` 的 [run 47230134070 原件审查](../scripts/xray-cross-platform/m6/review-47230134070.md)确认 Windows 应用 A-B-A/B-D-B 通过；真实 NSIS 完成两次安装转换，但只完成 A 应用阶段，随后 B 的 ASAR 元数据读取失败，未取得四阶段及最终 B 恢复资格。问题已在两个不同布局的真实 ASAR 中复现，修复仅清除当前归档路径的缓存，保留解析失败拒绝行为。
 
 该轮两种 Mac 已执行创建、解锁、设置和条目创建 API，随后因私有文件权限审计失败而退出；原始 mode/uid/nlink 未记录，不能推定具体权限值。Python 的 `nativeFixtureExecuted=false` 保持原样，但不能据此声称没有创建副作用。清理和独立恢复仍为 UNKNOWN。新实现先持久化实际文件身份，再对验证过的文件描述符修正权限；API 成功到身份记录持久化之间仍存在明确未覆盖窗口。该修复已通过[两架构 SDK 检查](../scripts/xray-cross-platform/m6/review-sdk-47236955346.md)，完整原生复验候选 `a11960e`、run `47238435196` 已启动，尚无通过结论。
+
+`a11960e` 的[完整原件复审](../scripts/xray-cross-platform/m6/review-47238435196.md)进一步修订执行重点：Windows 原运行门禁完成真实 NSIS 四阶段、16 次认证请求与原 B 恢复，但独立 Python 校验发现跨语言 JSON 中的高位文件身份整数精度丢失，未保留安装包；须使用精确字符串重验，不能按原 JS gate 单独授予发行资格。ARM Mac 的保存代理回执竞态已确定性复现并修复；Intel Mac 已原生修正 0644→0600，但后续固定创建流程出现 inode 变化，恢复仍未知。需为合法系统写入建立明确的身份过渡证据，并继续拒绝无法解释的替换。
+
+同候选 Linux 两架构的五项产品与兼容要求、原 AppImage 及 updater 都通过[独立复核](../scripts/xray-cross-platform/m5/review-47238435239.md)，发行收据因 GitHub 当前 attempt 的 jobs API 返回 HTTP 502 而缺少来源记录。为只读 API 增加有限重试与总时限；新原生候选必须重新取得真实来源，不回填原失败。旧 Linux 依赖安装停滞已限定为产品执行前，后续增加 12 分钟步骤上限及有限 APT 等待。
+
+K2b 四项固定故障的执行器、同源双架构原件准入和独立复算已完成本地实现，并接入显式手动 fault 模式，默认仍为 gate。每个 fault job 必须先对自己新构建的 A/B/D 完成正常 K2a；两架构前置候选、当前源码和本 job 包均重新核对。恢复未知仍拒绝通过，故障原件不能替代 K3 业务。当前尚未运行原生 K2b，具体执行顺序与证据边界见[工作流接线](../scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-workflow.md)。
