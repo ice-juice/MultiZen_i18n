@@ -56,7 +56,7 @@ def worker_harness():
     instance.helper_call = Mock(return_value=copy.deepcopy(actor))
     instance.verify_python_binding = Mock(return_value=instance.config['pythonIdentity']['runtime']['path'])
     events = []
-    child = SimpleNamespace(pid=1234, stdin=BarrierPipe(events))
+    child = SimpleNamespace(pid=1234, stdin=BarrierPipe(events), poll=Mock(return_value=None))
     return instance, actor, child, events
 
 
@@ -461,6 +461,136 @@ class NativeSettingsReadback(unittest.TestCase):
         self.instance.verify.assert_not_called()
         self.assertEqual(self.instance.last_observation, {'operation': 'audit', 'result': audit})
         self.assertFalse(self.instance.native_settings_observation['expectedFormatMatched'])
+
+
+class NativeProcessObservation(unittest.TestCase):
+    """Real observation/reaping decisions with inert Popen and native-command boundaries."""
+    def setUp(self):
+        NativeSettingsReadback.setUp(self)
+        self.actor = {'pid': 1234, 'start': '5678', 'uid': 501, 'ppid': 100, 'pgid': 1234,
+                      'executable': '/owned/python'}
+        self.child = SimpleNamespace(pid=1234, poll=Mock(side_effect=[None, 0]))
+        self.instance.active_fault_child = self.child
+
+    def failure(self, phase='bsd', error=errno.ESRCH, size=0, pid=1234, kill_error=0):
+        label = 'PROCESS_IDENTITY_UNKNOWN' if phase == 'bsd' else 'PROCESS_PATH'
+        raw = (f'KEYCHAIN_PROCESS_OBSERVATION:phase={phase} pid={pid} bytes={size} errno={error} expected=136 '
+               f'killResult={0 if phase == "bsd" else -2} killErrno={kill_error}\nKEYCHAIN_FIXTURE:{label}:0\n').encode()
+        return SimpleNamespace(stdout=b'', stderr=raw, returncode=1)
+
+    def result(self, actor=None, absent=True, evidence=True):
+        value = {'status': 'absent', 'pid': 1234} if absent else {'status': 'running', **(actor or self.actor)}
+        raw = b'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=1234 bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n' if absent and evidence else b''
+        return SimpleNamespace(stdout=json.dumps(value).encode(), stderr=raw, returncode=0)
+
+    def observe(self, expected=None, **kwargs):
+        return self.instance.observe_process(1234, 'test-owned-exit', self.actor if expected is None else expected, **kwargs)
+
+    def test_exact_child_newly_reaped_allows_one_native_esrch_recheck(self):
+        self.command.side_effect = [self.failure(), self.result()]
+        with patch.object(lease.os, 'kill') as signal, patch.object(lease.os, 'waitpid', create=True) as wait:
+            self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        signal.assert_not_called();wait.assert_not_called()
+        self.assertEqual(self.command.call_count, 2)
+        self.assertEqual(self.child.poll.call_count, 2)
+        rows = self.instance.process_rechecks[0]
+        self.assertEqual(rows['first']['errorLabel'], 'PROCESS_IDENTITY_UNKNOWN')
+        self.assertEqual(rows['first']['recheckAuthorizedBy'], {'slot': 'active_fault_child', 'pid': 1234, 'returnCode': 0})
+        self.assertEqual(rows['second']['native']['killErrno'], errno.ESRCH)
+        self.assertLessEqual(self.command.call_args.kwargs['timeout'], 1)
+
+    def test_path_exit_failure_requires_original_executable_even_with_a_declared_transition(self):
+        self.command.side_effect = [self.failure('path'), self.result(absent=False)]
+        self.assertEqual(self.observe()['start'], self.actor['start'])
+        self.child.poll.reset_mock(side_effect=True);self.child.poll.side_effect = [None, 0]
+        self.command.side_effect = [self.failure('path'), self.result({**self.actor, 'executable': '/owned/node'}, absent=False)]
+        expected = {**self.actor, 'allowedExecutables': ['/owned/python', '/owned/node']}
+        with self.assertRaisesRegex(RuntimeError, 'PROCESS_RECHECK_IDENTITY_CHANGED'):
+            self.observe(expected)
+
+    def test_permissions_positive_short_structure_or_other_errno_never_retry(self):
+        for failure in (self.failure(error=errno.EPERM), self.failure(error=errno.EACCES),
+                        self.failure(size=64), self.failure(error=errno.EINVAL), self.failure(kill_error=errno.EPERM)):
+            self.child.poll.side_effect = [None, 0];self.command.reset_mock();self.command.side_effect = None;self.command.return_value = failure
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.observe()
+            self.assertEqual(self.command.call_count, 1)
+
+    def test_missing_ownership_expected_first_reap_or_launch_completion_never_retries(self):
+        for variant in ('foreign-pid', 'no-expected', 'already-reaped', 'still-running', 'changed-handle', 'launch-pending'):
+            with self.subTest(variant=variant):
+                self.instance.active_fault_child = self.child;self.child.pid=1234;self.child.poll.side_effect=[None,0]
+                self.instance.tracking=None;expected=self.actor
+                self.command.reset_mock();self.command.side_effect=None;self.command.return_value=self.failure()
+                if variant=='foreign-pid':self.child.pid=5678
+                elif variant=='no-expected':expected={'pid':1234}
+                elif variant=='already-reaped':self.child.poll.side_effect=[0,0]
+                elif variant=='still-running':self.child.poll.side_effect=[None,None]
+                elif variant=='launch-pending':self.instance.tracking={'workerLaunchPending':{'pid':1234}}
+                else:
+                    def replace(*_args, **_kwargs):
+                        self.instance.active_fault_child=SimpleNamespace(pid=1234,poll=Mock(return_value=0))
+                        return self.failure()
+                    self.command.side_effect=replace
+                with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe(expected)
+                self.assertEqual(self.command.call_count,1)
+                if variant=='launch-pending':self.assertEqual(self.instance.tracking,{'workerLaunchPending':{'pid':1234}})
+
+    def test_second_unknown_never_retries_again_or_claims_absent(self):
+        self.command.side_effect=[self.failure(),self.failure()]
+        with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe()
+        self.assertEqual(self.command.call_count,2)
+        self.assertEqual([row['exitCode'] for row in self.instance.process_observations],[1,1])
+
+    def test_reused_pid_or_changed_live_identity_is_not_accepted(self):
+        for change in ({'start':'9999'},{'pid':5678},{'uid':502},{'ppid':999},{'pgid':999},{'executable':'/foreign'}):
+            self.child.poll.side_effect=[None,0];self.command.side_effect=[self.failure(),self.result({**self.actor,**change},absent=False)]
+            with self.assertRaisesRegex(RuntimeError,'PROCESS_RECHECK_IDENTITY_CHANGED'):self.observe()
+
+    def test_absent_requires_native_esrch_proof(self):
+        self.command.side_effect=[self.failure(),self.result(evidence=False)]
+        with self.assertRaisesRegex(RuntimeError,'PROCESS_RECHECK_ABSENCE_UNPROVEN'):self.observe()
+
+    def test_recheck_uses_original_deadline_and_never_resets_budget(self):
+        self.command.side_effect=[self.failure(),self.result()]
+        with patch.object(lease.time,'monotonic',side_effect=[10,10.1,10.4,10.5,10.55]):self.observe(process_timeout=0.6)
+        self.assertAlmostEqual(self.command.call_args_list[0].kwargs['timeout'],0.5)
+        self.assertAlmostEqual(self.command.call_args_list[1].kwargs['timeout'],0.1)
+        self.child.poll.side_effect=[None,0];self.command.reset_mock();self.command.side_effect=[self.failure()]
+        with patch.object(lease.time,'monotonic',side_effect=[10,10.1,10.2,10.7]):
+            with self.assertRaisesRegex(RuntimeError,'PROCESS_OBSERVATION_DEADLINE_UNKNOWN'):self.observe(process_timeout=0.6)
+        self.assertEqual(self.command.call_count,1)
+
+    def test_late_native_return_and_malformed_expected_identity_remain_unknown(self):
+        self.command.side_effect=[self.failure(),self.result()]
+        with patch.object(lease.time,'monotonic',side_effect=[10,10.1,10.2,10.3,10.7]):
+            with self.assertRaisesRegex(RuntimeError,'PROCESS_OBSERVATION_DEADLINE_UNKNOWN'):self.observe(process_timeout=0.6)
+        self.child.poll.side_effect=[None,0];self.command.side_effect=[self.failure(),self.result()]
+        with patch.object(lease.time,'monotonic',side_effect=[10,10.1,10.2,10.3,11.4]):
+            with self.assertRaisesRegex(RuntimeError,'PROCESS_OBSERVATION_DEADLINE_UNKNOWN'):self.observe(process_timeout=20)
+        for change in ({'start':''},{'start':'0'},{'uid':True},{'uid':0},{'pid':'1234'},{'ppid':0},{'executable':''}):
+            self.child.poll.side_effect=[None,0];self.command.reset_mock();self.command.side_effect=[self.failure()]
+            with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe({**self.actor,**change})
+            self.assertEqual(self.command.call_count,1)
+
+    def test_stop_polls_only_held_handles_and_preserves_unregistered_intent(self):
+        self.child.poll.side_effect=None;self.child.poll.return_value=0
+        guardian=SimpleNamespace(pid=2222,poll=Mock(return_value=None));self.instance.guardian_process=guardian
+        journal={'workerLaunchPending':{'pid':1234},'actors':{'9999:1':{'pid':9999}}};saved=copy.deepcopy(journal)
+        with self.assertRaisesRegex(RuntimeError,'UNREGISTERED_WORKER_IDENTITY_UNKNOWN'):self.instance.stop_actors(journal,True)
+        self.assertEqual(journal,saved);self.child.poll.assert_called_once();guardian.poll.assert_called_once()
+        self.command.assert_not_called()
+
+    def test_native_probe_reaps_its_exact_child_if_kqueue_creation_fails(self):
+        spec = importlib.util.spec_from_file_location('process_lifecycle_probe', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
+        probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
+        child = SimpleNamespace(pid=1234,stdin=io.BytesIO(),stdout=io.BytesIO(),wait=Mock(return_value=37),kill=Mock())
+        with (patch.object(probe.sys,'platform','darwin'),patch.object(probe.os,'getuid',return_value=501,create=True),
+              patch.object(probe.os,'geteuid',return_value=501,create=True),patch.object(probe.subprocess,'Popen',return_value=child),
+              patch.object(probe.select,'kqueue',side_effect=OSError('unavailable'),create=True)):
+            with self.assertRaisesRegex(OSError,'unavailable'):probe.probe(self.instance.helper)
+        self.assertTrue(child.stdin.closed);self.assertTrue(child.stdout.closed)
+        child.wait.assert_called_once_with(timeout=3);child.kill.assert_not_called()
 
 
 class AccountSelectionOrder(unittest.TestCase):

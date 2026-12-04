@@ -382,7 +382,27 @@ static CFDictionaryRef create(void) {
 static void load(const char *path) {config=(CFMutableDictionaryRef)readplist(path);stringbuf(get(config,"runDirectory"),root,sizeof(root));char actual[PATH_MAX];require(realpath(root,actual)&&!strcmp(actual,root),"RUN_DIRECTORY_ALIAS");struct stat st;require(!lstat(root,&st)&&S_ISDIR(st.st_mode)&&st.st_uid==getuid()&&(st.st_mode&077)==0,"RUN_DIRECTORY_PERMISSIONS");char expected[PATH_MAX];snprintf(expected,sizeof(expected),"%s/config.plist",root);require(!strcmp(path,expected),"CONFIG_PATH");stringbuf(get(config,"keychainPath"),kcpath,sizeof(kcpath));snprintf(expected,sizeof(expected),"%s/private.keychain-db",root);require(!strcmp(kcpath,expected),"KEYCHAIN_PATH");stringbuf(get(config,"label"),label,sizeof(label));require(!strncmp(label,"m6-keychain-",12),"LABEL");int64_t uid=-1;require(CFNumberGetValue(get(config,"uid"),kCFNumberSInt64Type,&uid)&&uid==(int64_t)getuid()&&getuid()==geteuid()&&getuid()!=0,"UID_CHANGED");}
 static CFDictionaryRef original(void) {char p[PATH_MAX];snprintf(p,sizeof(p),"%s/original.plist",root);return readplist(p);}
 static SecKeychainRef fromid(CFDictionaryRef id) {char p[PATH_MAX];stringbuf(get(id,"apiPath"),p,sizeof(p));CFDictionaryRef current=fileid(p);require(CFEqual(id,current),"ORIGINAL_KEYCHAIN_IDENTITY_CHANGED");CFRelease(current);SecKeychainRef kc=NULL;ok(SecKeychainOpen(p,&kc),"OPEN_ORIGINAL_REFERENCE");return kc;}
-static CFDictionaryRef processinfo(pid_t pid) {struct proc_bsdinfo info;CFMutableDictionaryRef d=dict();number(d,"pid",pid);if(proc_pidinfo(pid,PROC_PIDTBSDINFO,0,&info,sizeof(info))!=(int)sizeof(info)){require(kill(pid,0)<0&&errno==ESRCH,"PROCESS_IDENTITY_UNKNOWN");textv(d,"status","absent");return d;}char path[PROC_PIDPATHINFO_MAXSIZE];require(proc_pidpath(pid,path,sizeof(path))>0,"PROCESS_PATH");textv(d,"status","running");number(d,"ppid",info.pbi_ppid);number(d,"uid",info.pbi_uid);number(d,"pgid",info.pbi_pgid);char start[64];snprintf(start,sizeof(start),"%llu",(unsigned long long)info.pbi_start_tvsec*1000000ULL+info.pbi_start_tvusec);textv(d,"start",start);textv(d,"executable",path);pid_t children[256];int size=proc_listpids(PROC_PPID_ONLY,(uint32_t)pid,children,sizeof(children));require(size>=0&&size<(int)sizeof(children),"PROCESS_CHILD_LIMIT");CFMutableArrayRef a=array();for(int i=0;i<size/(int)sizeof(pid_t);i++)if(children[i]>1){int64_t n=children[i];CFNumberRef v=CFNumberCreate(NULL,kCFNumberSInt64Type,&n);CFArrayAppendValue(a,v);CFRelease(v);}set(d,"children",a);CFRelease(a);return d;}
+static void process_diagnostic(const char *phase,pid_t pid,int bytes,int saved_errno,int expected,int exists,int exists_errno) {
+  /* Fixed non-secret fields. -2 means kill(0) was not called, not an errno. */
+  fprintf(stderr,"KEYCHAIN_PROCESS_OBSERVATION:phase=%s pid=%ld bytes=%d errno=%d expected=%d killResult=%d killErrno=%d\n",
+          phase,(long)pid,bytes,saved_errno,expected,exists,exists_errno);
+}
+static CFDictionaryRef processinfo(pid_t pid) {
+  struct proc_bsdinfo info;CFMutableDictionaryRef d=dict();number(d,"pid",pid);
+  errno=0;int size=proc_pidinfo(pid,PROC_PIDTBSDINFO,0,&info,sizeof(info)),saved_errno=errno;
+  if(size!=(int)sizeof(info)){
+    errno=0;int exists=kill(pid,0),exists_errno=errno;
+    process_diagnostic("bsd",pid,size,saved_errno,(int)sizeof(info),exists,exists_errno);
+    require(exists<0&&exists_errno==ESRCH,"PROCESS_IDENTITY_UNKNOWN");textv(d,"status","absent");return d;
+  }
+  char path[PROC_PIDPATHINFO_MAXSIZE];errno=0;size=proc_pidpath(pid,path,sizeof(path));saved_errno=errno;
+  if(size<=0){process_diagnostic("path",pid,size,saved_errno,(int)sizeof(path),-2,0);fail("PROCESS_PATH",0);}
+  textv(d,"status","running");number(d,"ppid",info.pbi_ppid);number(d,"uid",info.pbi_uid);number(d,"pgid",info.pbi_pgid);
+  char start[64];snprintf(start,sizeof(start),"%llu",(unsigned long long)info.pbi_start_tvsec*1000000ULL+info.pbi_start_tvusec);textv(d,"start",start);textv(d,"executable",path);
+  pid_t children[256];errno=0;size=proc_listpids(PROC_PPID_ONLY,(uint32_t)pid,children,sizeof(children));saved_errno=errno;
+  if(size<0||size>=(int)sizeof(children)){process_diagnostic("children",pid,size,saved_errno,(int)sizeof(children),-2,0);fail("PROCESS_CHILD_LIMIT",0);}
+  CFMutableArrayRef a=array();for(int i=0;i<size/(int)sizeof(pid_t);i++)if(children[i]>1){int64_t n=children[i];CFNumberRef v=CFNumberCreate(NULL,kCFNumberSInt64Type,&n);CFArrayAppendValue(a,v);CFRelease(v);}set(d,"children",a);CFRelease(a);return d;
+}
 int main(int argc,char **argv) {
   require(argc==3,"ARGUMENTS");if(!strcmp(argv[1],"process")){char *end=NULL;long pid=strtol(argv[2],&end,10);require(end&&!*end&&pid>1&&pid<=INT_MAX,"PID");CFDictionaryRef d=processinfo((pid_t)pid);json(d,0);puts("");CFRelease(d);return 0;}
   load(argv[2]);ok(SecKeychainSetUserInteractionAllowed(false),"DISABLE_HELPER_INTERACTION");CFTypeRef result=NULL;
