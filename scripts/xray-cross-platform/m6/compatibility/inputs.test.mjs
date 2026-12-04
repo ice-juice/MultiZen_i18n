@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assertDistinctPackages,assertRoundTripStages,stableState,validateBinding,packagedMetadata,compatibilityRoot,HISTORICAL,BASELINE_LOCAL,BASELINE_RUNTIME} from './inputs.mjs';
-import {mkdir,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {mkdir,writeFile,readFile,copyFile,mkdtemp,rm,realpath} from 'node:fs/promises';
+import {join,dirname} from 'node:path';
+import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
 import {createHash,randomUUID} from 'node:crypto';
 import {desktopRoot} from '../../m4/product/support.mjs';
@@ -34,6 +35,50 @@ test('a small real ASAR resolves the unchanged portable main entry on the native
   await writeFile(join(app,'out/main/index.js'),source);
   const asar=createRequire(join(desktopRoot,'package.json'))('@electron/asar'),path=join(root,'app.asar');await asar.createPackage(app,path);
   const value=packagedMetadata(path);assert.equal(value.metadata.version,'0.4.6');assert.equal(value.mainSha256,createHash('sha256').update(source).digest('hex'));
+});
+
+async function replacementArchives(t) {
+  const parent=await realpath(tmpdir()),root=await realpath(await mkdtemp(join(parent,'m6-asar-replacement-')));
+  t.after(async()=>{assert.equal(dirname(await realpath(root)),parent);await rm(root,{recursive:true,force:true});});
+  const asar=createRequire(join(desktopRoot,'package.json'))('@electron/asar'),values={};
+  for(const [role,version,main,source]of [
+    ['A','0.4.6','out/main/index.js',Buffer.from('A'.repeat(1024))],
+    ['B','0.4.7','dist/application/start.js',Buffer.from('S'.repeat(32768))],
+  ]) {
+    const folder=join(root,'source-'+role);await mkdir(dirname(join(folder,main)),{recursive:true});
+    const metadata={name:'nonexecuted-archive-fixture',productName:'MultiZen',version,main:'./'+main};
+    await writeFile(join(folder,'package.json'),JSON.stringify(metadata));await writeFile(join(folder,main),source);
+    const path=join(root,role+'.asar');await asar.createPackage(folder,path);
+    values[role]={path,metadata,main,mainSha256:createHash('sha256').update(source).digest('hex'),bytes:await readFile(path)};
+  }
+  assert.notEqual(asar.getRawHeader(values.A.path).headerSize,asar.getRawHeader(values.B.path).headerSize);
+  return {root,asar,values,current:join(root,'installed-app.asar')};
+}
+test('same installed path A B A B always reads the current ASAR header, metadata and main bytes',async t=>{
+  const {asar,values,current}=await replacementArchives(t);
+  // The pinned dependency caches headers by path and rereads data from disk.
+  // Demonstrate the actual fault before asking the inspector to handle it.
+  await copyFile(values.A.path,current);assert.equal(JSON.parse(asar.extractFile(current,'package.json').toString()).version,'0.4.6');
+  await copyFile(values.B.path,current);const stale=asar.extractFile(current,'package.json').toString();
+  assert.match(stale,/^S/);assert.throws(()=>JSON.parse(stale),SyntaxError);
+  for(const role of ['A','B','A','B']) {
+    await copyFile(values[role].path,current);const before=await readFile(current),actual=packagedMetadata(current);
+    assert.deepEqual(actual,{metadata:values[role].metadata,main:values[role].main,mainSha256:values[role].mainSha256});
+    assert.deepEqual(await readFile(current),before,'Inspection must not mutate the installed archive');
+  }
+});
+test('metadata inspection invalidates only its archive and preserves JSON and main-path failures',async t=>{
+  const {root,asar,values,current}=await replacementArchives(t),other=join(root,'other.asar');
+  await copyFile(values.A.path,other);asar.extractFile(other,'package.json');
+  await copyFile(values.B.path,current);packagedMetadata(current);
+  assert.equal(asar.uncache(other),true,'Unrelated archive cache must remain intact');
+  assert.equal(asar.uncache(current),false,'The inspected archive must not retain a header for a future overwrite');
+  const malformed=join(root,'malformed');await mkdir(malformed);await writeFile(join(malformed,'package.json'),'not valid JSON');
+  const invalid=join(root,'invalid.asar');await asar.createPackage(malformed,invalid);await copyFile(invalid,current);
+  assert.throws(()=>packagedMetadata(current),SyntaxError);assert.equal(asar.uncache(current),false);
+  await writeFile(join(malformed,'package.json'),JSON.stringify({main:'../outside.js'}));await asar.createPackage(malformed,invalid);await copyFile(invalid,current);
+  assert.throws(()=>packagedMetadata(current),/Unsafe packaged main path/);
+  await copyFile(values.B.path,current);assert.equal(packagedMetadata(current).mainSha256,values.B.mainSha256);
 });
 test('roundtrip acceptance rejects changed routes, wrong rollback package, missing authenticated traffic or uncertain cleanup',()=>{
   const stages=()=>['A-create','B-upgrade-data','A-rollback-data'].map((name,index)=>({name,packageRole:index===1?'candidate':'baseline',package:{appAsarSha256:index===1?'B':'A'},
