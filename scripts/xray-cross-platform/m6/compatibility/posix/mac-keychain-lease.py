@@ -585,6 +585,17 @@ class Lease:
         durable(self.journal_path, journal)
         return result
 
+    def select_private(self, journal):
+        # An unspecified user search list follows the current default. Pin the
+        # exact owned list first so changing default cannot also derive a list.
+        expected = state_paths(journal['lastSnapshot'])
+        expected['user'] = [self.config['keychainPath']]
+        expected['effective'] = expected['dynamic'] + expected['user'] + expected['common']
+        selected = self.mutate('select-search', journal, copy.deepcopy(expected))
+        expected = state_paths(selected)
+        expected['userDefault'] = expected['effectiveDefault'] = self.config['keychainPath']
+        return self.mutate('select-default', journal, expected)
+
     def configure_partitions(self, journal, identities, password, module):
         """Keep the predecessor FD alive through the registered child and audit."""
         self.partition_observation = {'phase': 'before', 'commandExitCode': None, 'expectedPartitionCount': 3}
@@ -895,7 +906,6 @@ def execute(config_path, mode):
         expected['effective'] = expected['dynamic'] + expected['user'] + expected['common']
         secret = struct.pack('!I', len(password)) + password + struct.pack('!I', len(key)) + key
         created = lease.mutate('create', journal, expected, secret)
-        expected = state_paths(created['snapshot'])
         report['nativeFixtureExecuted'] = True
         secret = None
         report['accessTemplate'] = created['accessTemplate']
@@ -907,11 +917,7 @@ def execute(config_path, mode):
         spec.loader.exec_module(module)
         report['partitionPreparation'] = lease.configure_partitions(journal, ids, password, module)
         report['partitionObservation'] = lease.partition_observation
-        expected['userDefault'] = expected['effectiveDefault'] = lease.config['keychainPath']
-        lease.mutate('select-default', journal, copy.deepcopy(expected))
-        expected['user'] = [lease.config['keychainPath']]
-        expected['effective'] = expected['user'] + expected['common']
-        lease.mutate('select-search', journal, expected)
+        lease.select_private(journal)
         report['sealedAudit'] = lease.audit('sealed')
         durable(lease.run / 'sealed-ready.json', {'status': 'SEALED', 'scenario': SCENARIO,
                 'configSha256': lease.config['configSha256ForHooks'], 'sealedSha256': hashlib.sha256((lease.run / 'sealed.json').read_bytes()).hexdigest(),
