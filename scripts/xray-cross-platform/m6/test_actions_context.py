@@ -2,9 +2,12 @@
 import importlib.util
 import contextlib
 import io
+import http.client
 import json
 from pathlib import Path
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 
@@ -76,6 +79,7 @@ class TransportTests(unittest.TestCase):
     def transport(self, outcomes):
         class Response:
             status = 200
+            def getheader(self, name): return None
             def __enter__(self): return self
             def __exit__(self, *args): pass
             def read(self, limit): return b'{"raw": "unchanged"}\r\n'
@@ -127,6 +131,59 @@ class TransportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ACTIONS_API_COLLECTION_DEADLINE'):
             request('/repos/' + M.REPOSITORY + '/actions/runs/123')
         self.assertEqual(state['calls'], [])
+
+    def test_total_deadline_bounds_slow_open_and_unfinished_response_body(self):
+        for phase in ('open', 'body'):
+            entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+            class Response:
+                status = 200
+                def getheader(self, name): return None
+                def __enter__(self): return self
+                def __exit__(self, *args): finished.set()
+                def read(self, limit):
+                    if phase == 'body':
+                        entered.set()
+                        release.wait(2)
+                    return b'{}'
+            class Opener:
+                def open(self, req, timeout):
+                    if phase == 'open':
+                        entered.set()
+                        release.wait(2)
+                    return Response()
+            request = M.authenticated_request('synthetic-token', Opener(), budget_seconds=0.05)
+            started = time.monotonic()
+            try:
+                with self.assertRaisesRegex(ValueError, 'ACTIONS_API_COLLECTION_DEADLINE'):
+                    request('/repos/' + M.REPOSITORY + '/actions/runs/123')
+                self.assertTrue(entered.is_set())
+                self.assertLess(time.monotonic() - started, 1)
+            finally:
+                release.set()
+                self.assertTrue(finished.wait(1))
+
+    def test_actual_http_parser_rejects_truncated_valid_json_and_keeps_complete_bytes(self):
+        body = b'{"id":123,"run_attempt":2}\r\n'
+        class Socket:
+            def __init__(self, wire): self.wire = wire
+            def makefile(self, *args): return io.BytesIO(self.wire)
+        for extra in (0, 100):
+            calls = []
+            class Opener:
+                def open(self, req, timeout):
+                    calls.append(req.full_url)
+                    wire = b'HTTP/1.1 200 OK\r\nContent-Length: ' + str(len(body) + extra).encode() + b'\r\n\r\n' + body
+                    response = http.client.HTTPResponse(Socket(wire))
+                    response.begin()
+                    return response
+            request = M.authenticated_request('synthetic-token', Opener(), pause=lambda _: None)
+            if extra:
+                with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'ACTIONS_API_NETWORK_FAILURE'):
+                    request('/repos/' + M.REPOSITORY + '/actions/runs/123')
+                self.assertEqual(len(calls), 3)
+            else:
+                self.assertEqual(request('/repos/' + M.REPOSITORY + '/actions/runs/123'), body)
+                self.assertEqual(len(calls), 1)
 
 
 if __name__ == '__main__':
