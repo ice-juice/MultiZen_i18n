@@ -1,28 +1,19 @@
 import { useTranslation } from "react-i18next";
 import { useMemo, useState, type JSX } from "react";
-import { Grid3x3, List, Plus } from "lucide-react";
+import { Grid3x3, List, Plus, Search, X } from "lucide-react";
+import type { BrowserEngine } from "@multizen/types";
 import type { ProfileSummary, ActivityEvent } from "../../types";
 import { Kbd } from "../atoms";
 import { ProfileTile, deriveTileState, type TileData, type TileState } from "./ProfileTile";
 import { ProfileTable } from "./ProfileTable";
 import { usePersistedState } from "../../lib/persisted";
 import { cn } from "../../lib/cn";
+import { compareProfileNumbers, emptyProfileFilters, matchesProfileFilters } from "./profileFilters";
+import { ProfileFilterSelect, profileFilterControl } from "./ProfileFilterSelect";
 
 type ViewMode = "grid" | "list";
 
-interface FilterChip {
-  id: "all" | TileState;
-  label: string;
-  kind?: TileState;
-}
-
-const FILTERS: FilterChip[] = [
-  { id: "all", label: "profiles:filter.all" },
-  { id: "running", label: "profiles:filter.running", kind: "running" },
-  { id: "ai", label: "profiles:filter.ai", kind: "ai" },
-  { id: "error", label: "profiles:filter.error", kind: "error" },
-  { id: "idle", label: "profiles:filter.idle", kind: "idle" },
-];
+const FILTERS: TileState[] = ["running", "ai", "error", "idle"];
 
 const DOT_COLOR: Record<TileState, string> = {
   running: "#34d399",
@@ -56,13 +47,12 @@ export function Constellation({
   onDelete,
 }: Props): JSX.Element {
   const { t: tr } = useTranslation("profiles");
-  const [filter, setFilter] = useState<FilterChip["id"]>("all");
-  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [filters, setFilters] = useState(emptyProfileFilters);
   const [viewMode, setViewMode] = usePersistedState<ViewMode>("profilesView", "grid");
 
   const tileData: TileData[] = useMemo(
     () =>
-      profiles.map((p) => ({
+      [...profiles].sort(compareProfileNumbers).map((p) => ({
         ...p,
         ...deriveTileState(p, recentEvents),
       })),
@@ -70,7 +60,7 @@ export function Constellation({
   );
 
   const counts = useMemo(() => {
-    const c: Record<FilterChip["id"], number> = { all: tileData.length, running: 0, ai: 0, error: 0, idle: 0 };
+    const c: Record<TileState, number> = { running: 0, ai: 0, error: 0, idle: 0 };
     for (const t of tileData) c[t.state] += 1;
     return c;
   }, [tileData]);
@@ -78,16 +68,17 @@ export function Constellation({
   const allTags = useMemo(() => {
     const set = new Set<string>();
     for (const p of profiles) for (const t of p.tags) set.add(t);
-    return Array.from(set).slice(0, 12);
-  }, [profiles]);
+    // Keep selected tags visible if an edit/deletion removes the last match.
+    for (const tag of filters.tags) if (tag.startsWith("tag:")) set.add(tag.slice(4));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [profiles, filters.tags]);
 
   const filtered = useMemo(() => {
-    return tileData.filter((t) => {
-      if (filter !== "all" && t.state !== filter) return false;
-      if (activeTag && !t.tags.includes(activeTag)) return false;
-      return true;
-    });
-  }, [tileData, filter, activeTag]);
+    return tileData.filter(profile => matchesProfileFilters(profile, filters));
+  }, [tileData, filters]);
+
+  const hasFilters = !!(filters.name || filters.engine || filters.proxy || filters.statuses.length || filters.tags.length);
+  const resetFilters = (): void => setFilters(emptyProfileFilters());
 
   const aiCount = counts.ai;
 
@@ -153,64 +144,32 @@ export function Constellation({
       </div>
 
       {/* Filter row */}
-      <div className="flex items-center gap-1.5 px-6 pb-3.5 flex-wrap">
-        {FILTERS.map((c) => {
-          const isActive = filter === c.id;
-          return (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setFilter(c.id)}
-              className={cn(
-                "flex items-center gap-1.5 px-2.5 py-[5px] rounded-lg text-[12px] font-medium transition-colors",
-                isActive ? "text-slate-100" : "text-slate-500 hover:text-slate-300",
-              )}
-              style={{
-                background: isActive ? "rgba(255,255,255,0.06)" : undefined,
-                boxShadow: isActive ? "inset 0 0 0 1px rgba(255,255,255,0.08)" : undefined,
-              }}
-            >
-              {c.kind && (
-                <span
-                  className="w-[5px] h-[5px] rounded-full"
-                  style={{ background: DOT_COLOR[c.kind] }}
-                />
-              )}
-              {tr(c.label)}
-              <span className={cn("mono text-[10px]", isActive ? "text-slate-400" : "text-slate-600")}>
-                {counts[c.id]}
-              </span>
-            </button>
-          );
-        })}
-
-        {allTags.length > 0 && (
-          <>
-            <div className="w-px h-4 bg-white/[0.06] mx-1.5" />
-            {allTags.map((t) => {
-              const isActive = activeTag === t;
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setActiveTag(isActive ? null : t)}
-                  className={cn(
-                    "mz-pill mono cursor-pointer transition-colors",
-                    isActive ? "text-purple-300" : "text-slate-500 hover:text-slate-300",
-                  )}
-                  style={{
-                    background: isActive ? "rgba(168,85,247,0.10)" : "rgba(255,255,255,0.03)",
-                    boxShadow: isActive
-                      ? "inset 0 0 0 1px rgba(168,85,247,0.25)"
-                      : "inset 0 0 0 1px rgba(255,255,255,0.05)",
-                  }}
-                >
-                  {t}
-                </button>
-              );
-            })}
-          </>
-        )}
+      <div role="search" aria-label={tr("filter.title")} className="flex items-center gap-2 px-6 pb-3.5 flex-wrap">
+        <label className={cn(profileFilterControl, "flex flex-1 min-w-[180px] max-w-[280px] items-center gap-2 px-3 focus-within:ring-2 focus-within:ring-purple-400/70")}>
+          <Search size={14} className="shrink-0 text-slate-500" />
+          <input type="search" aria-label={tr("filter.name")} placeholder={tr("filter.name")} value={filters.name}
+            onChange={event => setFilters(previous => ({ ...previous, name: event.target.value }))}
+            className="w-full min-w-0 bg-transparent outline-none placeholder:text-slate-500" />
+        </label>
+        <select aria-label={tr("filter.engine")} value={filters.engine}
+          onChange={event => setFilters(previous => ({ ...previous, engine: event.target.value as BrowserEngine | "" }))}
+          className={cn(profileFilterControl, "max-w-[180px] px-3", filters.engine && "border-purple-400/40 text-purple-200")}>
+          <option value="">{tr("filter.allEngines")}</option>
+          <option value="cloakbrowser">CloakBrowser</option><option value="camoufox">Camoufox</option>
+        </select>
+        <ProfileFilterSelect label={tr("filter.status")} allLabel={tr("filter.allStatuses")} selected={filters.statuses}
+          options={FILTERS.map(state => ({ value: state, label: tr(`filter.${state}`), count: counts[state], color: DOT_COLOR[state] }))}
+          onChange={statuses => setFilters(previous => ({ ...previous, statuses: statuses as TileState[] }))} />
+        <ProfileFilterSelect label={tr("filter.tags")} allLabel={tr("filter.allTags")} selected={filters.tags} searchLabel={tr("filter.searchTags")}
+          options={[{ value: "untagged", label: tr("filter.untagged") }, ...allTags.map(tag => ({ value: `tag:${tag}`, label: tag }))]}
+          onChange={tags => setFilters(previous => ({ ...previous, tags }))} />
+        <input type="search" aria-label={tr("filter.proxy")} placeholder={tr("filter.proxy")} title={tr("filter.proxyHint")}
+          value={filters.proxy} onChange={event => setFilters(previous => ({ ...previous, proxy: event.target.value }))}
+          className={cn(profileFilterControl, "min-w-[150px] flex-1 max-w-[230px] px-3 placeholder:text-slate-500")} />
+        {hasFilters && <button type="button" onClick={resetFilters} className="flex h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-400 hover:bg-white/5 hover:text-slate-100 focus-visible:ring-2 focus-visible:ring-purple-400">
+          <X size={13} />{tr("filter.reset")}
+        </button>}
+        <span role="status" className="mono text-[11px] text-slate-500">{tr("filter.results", { count: filtered.length, total: profiles.length })}</span>
       </div>
 
       {/* Body — grid or list. `pt-3` keeps the running/AI glow from
@@ -219,7 +178,8 @@ export function Constellation({
       <div className="flex-1 overflow-auto px-6 pb-6 pt-3">
         {filtered.length === 0 ? (
           <div className="text-sm text-slate-500 py-12 text-center">
-            {tr("profiles:list.noMatch")}
+            <p>{tr("profiles:list.noMatch")}</p>
+            {hasFilters && <button type="button" onClick={resetFilters} className="mt-3 rounded px-3 py-1 text-xs text-purple-300 hover:text-purple-200 focus-visible:ring-2 focus-visible:ring-purple-400">{tr("filter.reset")}</button>}
           </div>
         ) : viewMode === "list" ? (
           <ProfileTable

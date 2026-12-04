@@ -11,18 +11,18 @@
   </p>
 
   <p>
-    <a href="https://github.com/multizenteam/multizen-browser/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/multizenteam/multizen-browser?style=for-the-badge&color=8b5cf6&labelColor=0a0b0f"></a>
-    <a href="https://github.com/multizenteam/multizen-browser/blob/master/LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/multizenteam/multizen-browser?style=for-the-badge&color=ec4899&labelColor=0a0b0f"></a>
-    <a href="https://github.com/multizenteam/multizen-browser/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/multizenteam/multizen-browser/release.yml?style=for-the-badge&labelColor=0a0b0f"></a>
-    <a href="https://github.com/multizenteam/multizen-browser/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/multizenteam/multizen-browser/total?style=for-the-badge&color=3b82f6&labelColor=0a0b0f"></a>
-    <a href="https://github.com/multizenteam/multizen-browser/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/multizenteam/multizen-browser?style=for-the-badge&color=ff6b35&labelColor=0a0b0f"></a>
+    <a href="https://github.com/ice-juice/MultiZen_i18n/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ice-juice/MultiZen_i18n?style=for-the-badge&color=8b5cf6&labelColor=0a0b0f"></a>
+    <a href="https://github.com/ice-juice/MultiZen_i18n/blob/main/LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/ice-juice/MultiZen_i18n?style=for-the-badge&color=ec4899&labelColor=0a0b0f"></a>
+    <a href="https://github.com/ice-juice/MultiZen_i18n/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/ice-juice/MultiZen_i18n/release.yml?style=for-the-badge&labelColor=0a0b0f"></a>
+    <a href="https://github.com/ice-juice/MultiZen_i18n/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ice-juice/MultiZen_i18n/total?style=for-the-badge&color=3b82f6&labelColor=0a0b0f"></a>
+    <a href="https://github.com/ice-juice/MultiZen_i18n/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ice-juice/MultiZen_i18n?style=for-the-badge&color=ff6b35&labelColor=0a0b0f"></a>
     <a href="https://discord.gg/pd6MhzPbJ3"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865f2?style=for-the-badge&labelColor=0a0b0f"></a>
   </p>
 
   <p>
-    <a href="https://getmultizen.com"><strong>getmultizen.com</strong></a>
+    <a href="https://github.com/ice-juice/MultiZen_i18n"><strong>GitHub</strong></a>
     &nbsp;·&nbsp;
-    <a href="https://github.com/multizenteam/multizen-browser/releases/latest">Download</a>
+    <a href="https://github.com/ice-juice/MultiZen_i18n/releases/latest">Download</a>
     &nbsp;·&nbsp;
     <a href="https://discord.gg/pd6MhzPbJ3">Discord</a>
   </p>
@@ -57,14 +57,7 @@ The result: your AI agent in Cursor or Claude Desktop can complete real authenti
 
 ### macOS
 
-The cleanest path. Homebrew handles the Gatekeeper quarantine for you:
-
-```sh
-brew tap multizenteam/multizen
-brew install --cask multizen
-```
-
-Or grab the DMG straight from the [releases page](https://github.com/multizenteam/multizen-browser/releases/latest) and run this once after install to bypass the unsigned-app warning:
+Download the DMG for your architecture from this repository's [releases page](https://github.com/ice-juice/MultiZen_i18n/releases/latest) and run this once after install to bypass the unsigned-app warning:
 
 ```sh
 xattr -cr /Applications/MultiZen.app
@@ -73,7 +66,7 @@ xattr -cr /Applications/MultiZen.app
 ### Linux
 
 ```sh
-curl -LO https://github.com/multizenteam/multizen-browser/releases/latest/download/MultiZen-linux-x86_64.AppImage
+curl -LO https://github.com/ice-juice/MultiZen_i18n/releases/latest/download/MultiZen-linux-x86_64.AppImage
 chmod +x MultiZen-linux-x86_64.AppImage
 ./MultiZen-linux-x86_64.AppImage
 ```
@@ -86,15 +79,13 @@ Prefer to do it by hand? Settings shows the exact command; it writes `/etc/appar
 
 ### Windows
 
-Download [MultiZen-win-x64.exe](https://github.com/multizenteam/multizen-browser/releases/latest/download/MultiZen-win-x64.exe). SmartScreen may flag the installer as unrecognized on first download. Click **More info**, then **Run anyway**.
+Download [MultiZen-win-x64.exe](https://github.com/ice-juice/MultiZen_i18n/releases/latest/download/MultiZen-win-x64.exe). SmartScreen may flag the installer as unrecognized on first download. Click **More info**, then **Run anyway**.
 
-### One-liner installer
+### Application updates
 
-For macOS and Linux:
+MultiZen checks [ice-juice/MultiZen_i18n releases](https://github.com/ice-juice/MultiZen_i18n/releases) through the saved application proxy. Windows NSIS and Linux AppImage builds download stable updates and offer a restart; macOS offers the architecture-matched DMG for manual installation. Settings shows the repository and distinguishes a missing release, missing update metadata, rate limits and network failures. Development builds do not report themselves as the latest published version.
 
-```sh
-curl -sSL https://getmultizen.com/install.sh | bash
-```
+The next public release is held until Xray cross-platform acceptance is complete. Release assets must come from the accepted-candidate publisher in the Xray work, including the per-platform update metadata and checksums. Browser engines and Xray core retain their separately verified upstream distributions.
 
 ## How it works
 
@@ -136,6 +127,12 @@ Each profile is a real Chromium window with persistent state on disk. The MCP se
 | **Open source** | MIT for the entire app, MCP server, and CDP driver. Patched Chromium engine is also open source. |
 
 ## Onboarding
+
+The first-run tutorial is optional. Choose **Skip and open MultiZen** from either step to enter the main window without creating a profile or downloading an engine. The choice is remembered across restarts.
+
+In **Settings → Browser engines**, download CloakBrowser and Camoufox separately. Missing engines show an amber indicator and a download button; installed engines show a green indicator and their version. Downloads show progress and can be retried after configuring the application proxy. Selecting a default engine does not download it; launching a profile still installs its missing engine on demand. Automatic engine updates apply to installed CloakBrowser only.
+
+Installed engines can also be shared offline: choose **Export offline package** to save a `.mzkernel` file, then use **Import offline package** on the receiving computer. Packages contain only the engine installation tree, not MultiZen profiles, cookies or proxy databases. Import checks the operating system, processor architecture, supported engine version and every file digest before replacing the installation. Close profiles using that engine first. Shared packages contain executable code, so import only files from sources you trust; transfer checksums are not an official signature.
 
 <div align="center">
   <img src=".github/assets/firstrun.jpg" alt="MultiZen first-run onboarding" width="85%" />
@@ -209,8 +206,8 @@ Restart your client. The agent now has the full tool set — profile lifecycle (
 ## Develop
 
 ```sh
-git clone https://github.com/multizenteam/multizen-browser
-cd multizen-browser
+git clone https://github.com/ice-juice/MultiZen_i18n
+cd MultiZen_i18n
 yarn install
 yarn dev            # launch the desktop app in dev mode
 yarn mcp:dev        # run the MCP server standalone for testing

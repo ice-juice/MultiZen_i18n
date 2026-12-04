@@ -234,6 +234,16 @@ const api = {
     setup: (): Promise<SandboxStatus> => ipcRenderer.invoke("sandbox:setup"),
   },
   engine: {
+    exportPackage: (engine: BrowserEngine): Promise<import("@multizen/types").KernelTransferResult> => invokeUi("engine:export", engine),
+    importPackage: (engine: BrowserEngine): Promise<import("@multizen/types").KernelTransferResult> => invokeUi("engine:import", engine),
+    transferStatus: (engine: BrowserEngine): Promise<import("@multizen/types").KernelTransferStatus> => invokeUi("engine:transfer-status", engine),
+    onTransferStatus: (cb: (payload: { engine: BrowserEngine; status: import("@multizen/types").KernelTransferStatus }) => void): (() => void) => {
+      const listener = (_event: unknown, payload: { engine: BrowserEngine; status: import("@multizen/types").KernelTransferStatus }): void => cb(payload);
+      ipcRenderer.on("engine:transfer-status", listener);
+      return () => ipcRenderer.off("engine:transfer-status", listener);
+    },
+    status: (engine: BrowserEngine): Promise<ChromiumStatus> => invokeUi("engine:status", engine),
+    download: (engine: BrowserEngine): Promise<ChromiumStatus> => invokeUi("engine:download", engine),
     /** Per-engine download/verify status stream — drives the on-demand engine
      *  download banner (currently Camoufox). */
     onDownloadStatus: (

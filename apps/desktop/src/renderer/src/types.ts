@@ -164,6 +164,12 @@ export interface MultizenApi {
     onStatus: (cb: (s: ChromiumStatus) => void) => () => void;
   };
   engine: {
+    exportPackage: (engine: BrowserEngine) => Promise<import("@multizen/types").KernelTransferResult>;
+    importPackage: (engine: BrowserEngine) => Promise<import("@multizen/types").KernelTransferResult>;
+    transferStatus: (engine: BrowserEngine) => Promise<import("@multizen/types").KernelTransferStatus>;
+    onTransferStatus: (cb: (payload: { engine: BrowserEngine; status: import("@multizen/types").KernelTransferStatus }) => void) => () => void;
+    status: (engine: BrowserEngine) => Promise<ChromiumStatus>;
+    download: (engine: BrowserEngine) => Promise<ChromiumStatus>;
     /** Per-engine download/verify status — drives the on-demand engine download
      *  banner (currently Camoufox, fetched on first launch of a Camoufox profile). */
     onDownloadStatus: (

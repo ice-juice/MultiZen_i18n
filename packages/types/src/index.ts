@@ -321,12 +321,23 @@ export type ChromiumStatus =
   | { kind: "downloading"; bytesReceived: number; bytesTotal: number; version: string }
   | { kind: "verifying"; version: string }
   | { kind: "extracting"; version: string }
-  | { kind: "error"; message: string }
+  | { kind: "error"; message: string; errorCode?: string }
   | { kind: "dev-system"; binaryPath: string };
+
+/** Offline transfer is independent of whether the current engine is launchable. */
+export type KernelTransferStatus =
+  | { kind: "idle" }
+  | { kind: "exporting" | "importing"; phase: "reading" | "packing" | "confirming" | "validating" | "installing"; completedBytes: number; totalBytes: number }
+  | { kind: "exported"; version: string; fileName: string }
+  | { kind: "imported"; version: string }
+  | { kind: "error"; errorCode: string };
+export type KernelTransferResult = { cancelled: true } | { cancelled: false; version: string };
 
 /**
  * App self-update lifecycle (electron-updater). Drives the in-app update UX.
  *   idle           — nothing known / no update; show nothing
+ *   unavailable    — development/unsupported installation, no accessible release
+ *                    or missing platform update metadata; never means "latest"
  *   checking       — a check is in flight (manual or automatic)
  *   up-to-date     — a (manual) check completed and we're current
  *   available      — a newer version exists. On macOS this is TERMINAL (no
@@ -339,12 +350,13 @@ export type ChromiumStatus =
  */
 export type UpdateStatus =
   | { kind: "idle" }
+  | { kind: "unavailable"; reason: "development" | "unsupported" | "no-release" | "missing-metadata" }
   | { kind: "checking" }
   | { kind: "up-to-date"; version: string }
   | { kind: "available"; version: string; downloadUrl: string }
   | { kind: "downloading"; version: string; percent: number; bytesPerSecond?: number }
   | { kind: "ready"; version: string }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; errorCode?: string };
 
 /**
  * Browser-ENGINE update lifecycle (the downloaded browser runtime —

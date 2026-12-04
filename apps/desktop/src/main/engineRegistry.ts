@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import type { BrowserEngine, ChromiumStatus } from "@multizen/types";
 import { ChromiumBootstrap } from "./ChromiumBootstrap.ts";
 import { CamoufoxBootstrap } from "./CamoufoxBootstrap.ts";
+import type { InstalledKernel, KernelManifest } from "./kernel/KernelPackage";
 
 /** Engines that run on the Chromium/CDP stack, served by {@link ChromiumBootstrap}. */
 const CHROMIUM_ENGINES: readonly BrowserEngine[] = ["cloakbrowser"];
@@ -22,6 +23,14 @@ export interface EngineBootstrap {
   getSearchCandidateRoot?(): string;
   resolveAdoptedSearchCandidate?(profileDirectory: string): Promise<{ executablePath: string } | undefined>;
   ensure(): Promise<ChromiumStatus>;
+  /** Discover a verified local install without accessing the network. */
+  probe(): Promise<ChromiumStatus>;
+  isOfflineBusy(): boolean;
+  withOfflineOperation<T>(operation: () => Promise<T>): Promise<T>;
+  offlineStorageRoot(): string;
+  offlineInstallation(): Promise<InstalledKernel | null>;
+  validateOfflineManifest(manifest: KernelManifest): void;
+  installOffline(stage: string, manifest: KernelManifest): Promise<ChromiumStatus>;
   getStatus(): ChromiumStatus;
   resolveBinaryPath(): string;
   getInstalledVersion(): string | null;
@@ -93,6 +102,11 @@ export class EngineRegistry extends EventEmitter {
   /** Idempotently download/verify an engine's binary; safe to call in the background. */
   async ensure(engine: BrowserEngine): Promise<ChromiumStatus> {
     return this.get(engine).ensure();
+  }
+
+  /** Startup discovery never installs missing engines. */
+  async initialize(): Promise<void> {
+    await Promise.all([this.get("cloakbrowser").probe(), this.get("camoufox").probe()]);
   }
 
   /** Current status for an engine (creates its bootstrap if untouched). */

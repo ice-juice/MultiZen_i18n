@@ -179,7 +179,7 @@ export class ProfileManager {
     const rows = this.db
       .prepare(
         `SELECT id, profile_number, name, tags, last_opened_at, proxy, fingerprint, proxy_country, icon, engine, network_config, automation_config, automation_revision, search_provider, search_provider_managed
-         FROM profiles ORDER BY updated_at DESC`,
+         FROM profiles ORDER BY profile_number ASC, id ASC`,
       )
       .all() as Pick<
       ProfileRow,

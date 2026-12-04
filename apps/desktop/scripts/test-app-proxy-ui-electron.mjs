@@ -1,4 +1,4 @@
-/** Real built shell + IPC, with isolated user data and engine bootstrap disabled. */
+/** Real built shell + IPC, with isolated user data and no installed kernels. */
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, mkdir, rm, readFile, rename, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,7 +22,7 @@ const checks = [];
 const errors = [];
 const settingsPath = join(data, 'settings.json');
 async function launch() {
-  const env = { ...process.env, MULTIZEN_USER_DATA_DIR: data, MULTIZEN_SKIP_ENGINE_BOOTSTRAP: '1', MULTIZEN_NO_TELEMETRY: '1' };
+  const env = { ...process.env, MULTIZEN_USER_DATA_DIR: data, MULTIZEN_NO_TELEMETRY: '1' };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ELECTRON_RENDERER_URL;
   running = await _electron.launch({ executablePath, args: packaged ? [] : [root], cwd: root, env, timeout: 30000 });
@@ -31,25 +31,18 @@ async function launch() {
   const page = await running.firstWindow();
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(15000);
-  await page.getByText('应用网络代理', { exact: true }).or(page.getByRole('button', { name: '继续', exact: true })).waitFor();
-  if (await page.getByRole('button', { name: '继续', exact: true }).isVisible()) {
-    await page.getByRole('button', { name: '继续', exact: true }).click();
-    await page.getByRole('button', { name: '创建配置', exact: true }).click();
+  await page.getByRole('button', { name: '设置', exact: true }).or(page.getByRole('button', { name: '跳过教学，进入主界面', exact: true })).waitFor();
+  if (await page.getByRole('button', { name: '跳过教学，进入主界面', exact: true }).isVisible()) {
+    await page.getByRole('button', { name: '跳过教学，进入主界面', exact: true }).click();
   }
-  try { await page.getByText('应用网络代理', { exact: true }).waitFor(); }
-  catch (error) {
-    console.error('Initial shell:', (await page.locator('body').innerText()).slice(0, 3000));
-    console.error('Initial runtime:', await page.evaluate(async () => ({ language: document.documentElement.lang, status: await window.multizen.chromium.status(), settings: await window.multizen.settings.get() })));
-    await page.screenshot({ path: join(evidence, 'initial-failure.png') });
-    throw error;
-  }
+  await page.getByRole('button', { name: '设置', exact: true }).click();
+  await page.getByRole('button', { name: '打开代理管理', exact: true }).click();
   return page;
 }
 try {
   await mkdir(evidence, { recursive: true });
   await writeFile(settingsPath, JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true }));
   let page = await launch();
-  await page.locator('summary').filter({ hasText: '应用网络代理' }).click();
   await page.getByRole('tab', { name: '代理列表', exact: true }).click();
   await page.getByRole('button', { name: '新增代理', exact: true }).click();
   const editor = page.getByRole('dialog').last();
@@ -69,14 +62,12 @@ try {
   const route = await running.evaluate(({ session }) => session.fromPartition('electron-updater').resolveProxy('https://api.github.com'));
   assert.equal(route, 'PROXY 127.0.0.1:7890');
   await page.screenshot({ path: join(evidence, 'bootstrap-proxy.png') });
-  checks.push('first-run overlay exposes a working Chinese proxy form and real IPC applies it');
+  checks.push('skipped first run exposes proxy management without kernels and real IPC applies the saved proxy');
   await running.close(); running = null;
   page = await launch();
   assert.equal(await running.evaluate(({ session }) => session.fromPartition('electron-updater').resolveProxy('https://api.github.com')), 'PROXY 127.0.0.1:7890');
-  checks.push('application restart restores saved proxy before bootstrap');
+  checks.push('application restart restores the saved proxy');
 
-  // Explicit UI fixture event only: no real engine is downloaded or installed.
-  await running.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('chromium:status', { kind: 'ready', version: 'fixture' }));
   await page.getByRole('button', { name: '设置', exact: true }).click();
   await page.getByRole('button', { name: '打开代理管理', exact: true }).click();
   await page.getByRole('tab', { name: '程序网络', exact: true }).click();
@@ -131,7 +122,7 @@ try {
   assert.match(deletion, /PROXY_IN_USE/);
   checks.push('new environment chain selector, inline proxy creation and draft preservation work; referenced deletion is blocked');
   assert.deepEqual(errors, []);
-  await writeFile(join(evidence, 'ui-report.json'), JSON.stringify({ result: 'PASS', packaged, checks, boundaries: [packaged ? 'packaged executable with isolated user data; no installation performed' : 'isolated development Electron build', 'settings UI and IPC only; connection not tested against a real user proxy', 'engine ready event is a UI fixture, no engine installation'] }, null, 2));
+  await writeFile(join(evidence, 'ui-report.json'), JSON.stringify({ result: 'PASS', packaged, checks, boundaries: [packaged ? 'packaged executable with isolated user data; no installation performed' : 'isolated development Electron build', 'settings UI and IPC only; connection not tested against a real user proxy', 'no engine status fixtures or engine installation'] }, null, 2));
   console.log(JSON.stringify({ result: 'PASS', checks }, null, 2));
 } finally {
   if (running) await running.close();

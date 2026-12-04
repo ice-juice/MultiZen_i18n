@@ -17,7 +17,6 @@ import enUpdates from "../src/shared/i18n/locales/en/updates.json";
 import cnUpdates from "../src/shared/i18n/locales/zh-CN/updates.json";
 import twUpdates from "../src/shared/i18n/locales/zh-TW/updates.json";
 import { FirstRun } from "../src/renderer/src/components/onboarding/FirstRun";
-import { ChromiumBootstrapModal } from "../src/renderer/src/components/onboarding/ChromiumBootstrapModal";
 import { EngineDownloadBanner } from "../src/renderer/src/components/EngineDownloadBanner";
 import { Prompt } from "../src/renderer/src/components/screens/Confirm";
 import { ConfirmHost, confirm } from "../src/renderer/src/components/atoms/Modal";
@@ -60,7 +59,7 @@ async function change(next: string) {
 describe("shell live language switching", () => {
   it("translates untouched onboarding defaults but preserves a manually edited name", async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
-    mount(<FirstRun onCreate={onCreate} />);
+    mount(<FirstRun onCreate={onCreate} onSkip={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: enOnboarding.continue }));
     expect(screen.getByText(enOnboarding.nameTitle)).toBeTruthy();
     const input = screen.getByRole("textbox") as HTMLInputElement;
@@ -169,7 +168,7 @@ describe("shell live language switching", () => {
     let listener!: (event: unknown) => void;
     const off = vi.fn();
     const onDownloadStatus = vi.fn((callback) => { listener = callback; return off; });
-    Object.defineProperty(window, "multizen", { configurable: true, value: { engine: { onDownloadStatus } } });
+    Object.defineProperty(window, "multizen", { configurable: true, value: { engine: { onDownloadStatus, status: vi.fn().mockResolvedValue({ kind: "missing" }) } } });
     const { unmount } = mount(<EngineDownloadBanner />);
     act(() => listener({ engine: "camoufox", status: { kind: "downloading", bytesReceived: 50, bytesTotal: 200, version: "1" } }));
     expect(screen.getByText(enUpdates.engine.downloading.replace("{{engine}}", "Camoufox"))).toBeTruthy();
@@ -181,25 +180,4 @@ describe("shell live language switching", () => {
     expect(off).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps bootstrap failure and retry live while preventing raw diagnostic secrets from entering the UI", async () => {
-    language.addResourceBundle("en", "errors", { UNKNOWN: "Could not complete this operation." });
-    language.addResourceBundle("zh-TW", "errors", { UNKNOWN: "無法完成此操作。" });
-    const retry = vi.fn().mockResolvedValue(undefined);
-    const off = vi.fn();
-    const onStatus = vi.fn().mockReturnValue(off);
-    Object.defineProperty(window, "multizen", { configurable: true, value: { chromium: {
-      status: vi.fn().mockResolvedValue({ kind: "error", message: "https://user:private-password@example.test?token=private-token" }),
-      onStatus, retry,
-    } } });
-    const { container } = mount(<ChromiumBootstrapModal />);
-    await screen.findByText(enOnboarding.setup.failed);
-    expect(container.textContent).not.toContain("private-password");
-    expect(container.textContent).not.toContain("private-token");
-    await change("zh-TW");
-    expect(screen.getByText(twOnboarding.setup.failed)).toBeTruthy();
-    expect(screen.getByText("無法完成此操作。")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: twOnboarding.setup.retry }));
-    expect(retry).toHaveBeenCalledTimes(1);
-    expect(onStatus).toHaveBeenCalledTimes(1);
-  });
 });

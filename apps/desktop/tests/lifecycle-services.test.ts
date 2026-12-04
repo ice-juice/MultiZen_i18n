@@ -14,7 +14,7 @@ vi.mock("camoufox-js", () => ({ launchOptions: vi.fn() }));
 vi.mock("electron", () => ({ app: { isPackaged: true, getVersion: () => "1.0.0" } }));
 vi.mock("electron-updater", async () => {
   const { EventEmitter } = await import("node:events");
-  shared.updater = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn().mockResolvedValue(null), quitAndInstall: vi.fn(), autoDownload: true });
+  shared.updater = Object.assign(new EventEmitter(), { setFeedURL: vi.fn(), checkForUpdates: vi.fn().mockResolvedValue(null), quitAndInstall: vi.fn(), autoDownload: true });
   return { default: { autoUpdater: shared.updater } };
 });
 vi.mock("../src/main/engineRegistry.ts", () => ({ isChromiumEngine: (engine: string) => engine === "cloakbrowser" }));
@@ -46,12 +46,30 @@ function routerFixture(engine = "cloakbrowser") {
     close: vi.fn().mockResolvedValue(undefined), isRunning: vi.fn().mockReturnValue(true),
   });
   const ensure = vi.fn().mockResolvedValue({ kind: "ready" });
-  const router = new EngineRouter({ profileManager: { get: () => ({ engine }) }, engineRegistry: { get: () => ({ ensure }) }, getDefaultEngine: () => "cloakbrowser", chromiumDriver: chromium } as any);
-  return { router, chromium, ensure };
+  const maintenance = { busy: false };
+  const router = new EngineRouter({ profileManager: { get: () => ({ engine }) }, engineRegistry: { get: () => ({ ensure, isOfflineBusy: () => maintenance.busy }) }, getDefaultEngine: () => "cloakbrowser", chromiumDriver: chromium } as any);
+  return { router, chromium, ensure, maintenance };
 }
 
 describe("EngineRouter shutdown boundary", () => {
   beforeEach(() => { shared.firefox.length = 0; });
+  it("counts pending launches and close cleanup as engine use for offline import", async () => {
+    const { router, chromium } = routerFixture(); const started = deferred<any>();
+    chromium.launch.mockReturnValueOnce(started.promise);
+    const launch = router.launch("owned"); await tick();
+    expect(router.isEngineInUse("cloakbrowser")).toBe(true); expect(router.isEngineInUse("camoufox")).toBe(false);
+    started.resolve({ id: "owned" }); await launch;
+    const stopped = deferred();
+    chromium.close.mockImplementationOnce(async () => { chromium.emit("running-changed", { kind: "closed", profileId: "owned" }); await stopped.promise; });
+    const close = router.close("owned"); await tick();
+    expect(router.isEngineInUse("cloakbrowser")).toBe(true);
+    stopped.resolve(); await close; expect(router.isEngineInUse("cloakbrowser")).toBe(false);
+  });
+  it("rejects a new launch synchronously while an offline kernel operation owns the engine", async () => {
+    const { router, chromium, maintenance } = routerFixture(); maintenance.busy = true;
+    await expect(router.launch("owned")).rejects.toMatchObject({ errorCode: "KERNEL_BUSY" });
+    expect(chromium.launch).not.toHaveBeenCalled(); expect(router.isEngineInUse("cloakbrowser")).toBe(false);
+  });
   it("holds a restart until the previous close and route release finish", async () => {
     const { router, chromium } = routerFixture();
     const stopping = deferred();
@@ -219,6 +237,13 @@ describe("updater disposal", () => {
     stage.resolve("2.0.0");
     await pending;
     expect(updater.getStatus()).toEqual({ kind: "staged", version: "2.0.0" });
+  });
+  it("invalidates an old update lookup after an offline import instead of staging an obsolete version", async () => {
+    const { bootstrap, updater } = engineFixture(); const lookup = deferred<any>();
+    bootstrap.resolveLatestVersion.mockReturnValueOnce(lookup.promise);
+    const checking = updater.updateNow(); updater.onOfflineInstalled();
+    lookup.resolve({ version: "2.0.0", manifest: {} }); await checking;
+    expect(bootstrap.stageVersion).not.toHaveBeenCalled(); expect(updater.getStatus()).toEqual({ kind: "idle" });
   });
 });
 
