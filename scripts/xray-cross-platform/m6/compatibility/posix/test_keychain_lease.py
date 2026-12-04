@@ -347,6 +347,143 @@ class LeaseDecisions(unittest.TestCase):
             self.assertIn('UNREGISTERED_NATIVE_IDENTITY_UNKNOWN',report['cleanupErrors']);self.assertNotIn('cleanup',report)
 
 
+class AccountSelectionOrder(unittest.TestCase):
+    """Actual lease logic with the public API's implicit-default list behavior."""
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.run = Path(self.temp.name).resolve()
+        self.login = {'path': '/login.keychain-db', 'apiPath': '/login.keychain-db', 'dev': '1', 'ino': '2'}
+        self.other = {'path': '/other.keychain-db', 'apiPath': '/other.keychain-db', 'dev': '1', 'ino': '3'}
+        self.system = {'path': '/System.keychain', 'apiPath': '/System.keychain', 'dev': '1', 'ino': '4'}
+        self.private = {'path': '/owned/private.keychain-db', 'apiPath': '/owned/private.keychain-db', 'dev': '1', 'ino': '5'}
+        self.default = self.login
+        self.explicit_list = None
+        self.domains = {'common': [self.system], 'system': [self.system], 'dynamic': []}
+        self.original = self.snapshot()
+        self.journal = {'original': self.original, 'lastSnapshot': self.original,
+                        'allowedStates': [lease.state_paths(self.original)], 'intent': None,
+                        'completed': [], 'privateIdentity': self.private}
+        self.persisted = copy.deepcopy(self.journal)
+        self.operations = []
+        self.interrupt_after_search = False
+        self.saved_cleanup = None
+        self.instance = lease.Lease.__new__(lease.Lease)
+        self.instance.run = self.run
+        self.instance.journal_path = self.run / 'journal.json'
+        self.instance.config = {'keychainPath': self.private['path'], 'uid': 501}
+        self.instance.helper_call = self.call
+        self.instance.stop_actors = Mock()
+        self.instance.delete_created = Mock(return_value=None)
+        self.addCleanup(patch.stopall)
+        patch.object(lease, 'creation_record', return_value=self.private).start()
+        patch.object(lease, 'verify_created_file').start()
+        patch.object(lease, 'durable', side_effect=self.save).start()
+
+    def snapshot(self):
+        user = self.explicit_list if self.explicit_list is not None else [self.default]
+        return copy.deepcopy({**self.domains, 'userDefault': self.default, 'effectiveDefault': self.default,
+                              'user': user, 'effective': self.domains['dynamic'] + user + self.domains['common']})
+
+    def save(self, path, value):
+        if Path(path) == self.instance.journal_path:
+            self.persisted = copy.deepcopy(value)
+            if self.interrupt_after_search and value['completed'][-1:] == ['select-search']:
+                self.interrupt_after_search = False
+                raise OwnerDeath()
+        elif Path(path).name == 'cleanup.json':
+            self.saved_cleanup = copy.deepcopy(value)
+
+    def call(self, operation, *_args):
+        if operation == 'snapshot':
+            return self.snapshot()
+        self.assertEqual(self.persisted['intent'], operation, 'intent must be durable before the native mutation')
+        self.operations.append(operation)
+        if operation == 'select-search':
+            self.explicit_list = [self.private]
+        elif operation == 'select-default':
+            self.default = self.private
+        elif operation == 'restore-default':
+            self.default = self.original['userDefault']
+        elif operation == 'restore-search':
+            self.explicit_list = self.original['user']
+        else:
+            self.fail('Unexpected native mutation: ' + operation)
+        return self.snapshot()
+
+    def restore(self):
+        locking = SimpleNamespace(LOCK_EX=2, LOCK_NB=4, flock=Mock())
+        with (patch.dict(sys.modules, {'fcntl': locking}), patch.object(lease.os, 'open', return_value=99),
+              patch.object(lease.os, 'close'), patch.object(lease.os, 'O_NOFOLLOW', 0x20000, create=True),
+              patch.object(lease, 'read', side_effect=lambda path: copy.deepcopy(self.persisted))):
+            return self.instance.restore(abnormal=True)
+
+    def test_old_default_first_order_reproduces_unregistered_implicit_list_change(self):
+        expected = lease.state_paths(self.original)
+        expected['userDefault'] = expected['effectiveDefault'] = self.private['path']
+        with self.assertRaisesRegex(RuntimeError, 'UNOWNED_ACCOUNT_SETTINGS_CHANGED'):
+            self.instance.mutate('select-default', self.journal, expected)
+        actual = self.snapshot()
+        self.assertEqual(actual['user'], [self.private])
+        self.assertEqual(actual['effective'], [self.private, self.system])
+        self.assertNotIn(lease.state_paths(actual), self.persisted['allowedStates'])
+
+    def test_explicit_search_before_default_has_two_exact_durable_states(self):
+        selected = self.instance.select_private(self.journal)
+        self.assertEqual(self.operations, ['select-search', 'select-default'])
+        intermediate = {**self.original, 'user': [self.private], 'effective': [self.private, self.system]}
+        expected = {**intermediate, 'userDefault': self.private, 'effectiveDefault': self.private}
+        self.assertEqual(selected, expected)
+        self.assertEqual(self.persisted['allowedStates'], [lease.state_paths(value) for value in (self.original, intermediate, expected)])
+        self.assertEqual(self.persisted['lastSnapshot'], expected)
+        self.assertEqual(self.restore()['restoredConfiguration'], self.original)
+        self.assertEqual(self.operations[-2:], ['restore-default', 'restore-search'])
+
+    def test_interruption_between_search_and_default_restores_the_original_snapshot(self):
+        self.interrupt_after_search = True
+        with self.assertRaises(OwnerDeath):
+            self.instance.select_private(self.journal)
+        self.assertEqual(self.operations, ['select-search'])
+        self.assertEqual(self.snapshot()['userDefault'], self.login)
+        self.assertEqual(self.snapshot()['user'], [self.private])
+        result = self.restore()
+        self.assertTrue(result['restoreVerified'])
+        self.assertEqual(result['restoredConfiguration'], self.original)
+        self.assertEqual(self.snapshot(), self.original)
+        self.assertEqual(self.operations, ['select-search', 'restore-default', 'restore-search'])
+
+    def test_explicit_multiple_search_entries_restore_in_the_original_order(self):
+        self.explicit_list = [self.other, self.login]
+        self.original = self.snapshot()
+        self.journal.update(original=self.original, lastSnapshot=self.original,
+                            allowedStates=[lease.state_paths(self.original)])
+        self.persisted = copy.deepcopy(self.journal)
+        self.instance.select_private(self.journal)
+        self.restore()
+        self.assertEqual(self.snapshot(), self.original)
+        self.assertEqual(self.snapshot()['user'], [self.other, self.login])
+
+    def test_external_domain_list_or_original_identity_drift_blocks_restoration_before_writes(self):
+        for drift in ('common', 'system', 'dynamic', 'list', 'identity'):
+            with self.subTest(drift=drift):
+                self.default=self.login;self.explicit_list=None
+                self.domains={'common':[self.system], 'system':[self.system], 'dynamic':[]}
+                self.journal={'original':self.original,'lastSnapshot':self.original,
+                              'allowedStates':[lease.state_paths(self.original)],'intent':None,
+                              'completed':[],'privateIdentity':self.private}
+                self.persisted=copy.deepcopy(self.journal);self.operations=[]
+                self.instance.select_private(self.journal)
+                if drift in self.domains:self.domains[drift]=[self.other]
+                elif drift=='list':self.explicit_list=[self.private,self.login]
+                else:self.domains['common']=[{**self.system,'ino':'999'}]
+                mutations=list(self.operations)
+                with self.assertRaisesRegex(RuntimeError,'UNOWNED_'):
+                    self.restore()
+                self.assertEqual(self.operations,mutations)
+                self.assertFalse(self.saved_cleanup['restoreVerified'])
+                self.assertFalse(self.saved_cleanup['privateKeychainDeletionVerified'])
+
+
 class CreationRecoveryDecisions(unittest.TestCase):
     """Run real marker/cleanup decisions against inert files and simulated native I/O."""
     def setUp(self):
