@@ -86,7 +86,8 @@ def set_partitions(keychain, label, cdhashes, password, register_child, timeout=
         if not sent or code != 0:
             raise RuntimeError('PARTITION_COMMAND_FAILED_' + str(code))
         return {'status': 'PASS_EXACT_PARTITION_COMMAND', 'exitCode': code, 'passwordViaPrivatePty': True,
-                'echoVerifiedDisabled': True, 'rawOutputRetained': False, 'target': keychain, 'partitionCount': 3}
+                'echoVerifiedDisabled': True, 'rawOutputRetained': False, 'target': keychain,
+                'requestedPartitionCount': 3, 'partitionEntryVerified': False}
     finally:
         if barrier_write is not None:
             os.close(barrier_write)

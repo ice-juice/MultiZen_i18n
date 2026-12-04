@@ -144,24 +144,35 @@ def validate_partition_continuity(before, after, expected):
            all(type(value) is str and re.fullmatch('cdhash:[a-f0-9]{40}', value) for value in expected), 'TRANSITION_THREE_PARTITIONS')
     demand({k: v for k, v in before.items() if k != 'acl'} == {k: v for k, v in after.items() if k != 'acl'}, 'TRANSITION_ITEM_IDENTITY_CHANGED')
     old, new = before['acl'], after['acl']
-    demand(new.get('owner') == old.get('owner') and type(old.get('entries')) is list and len(old['entries']) == 1 and
-           type(new.get('entries')) is list and 2 <= len(new['entries']) <= 3, 'PARTITION_OWNER_OR_SHAPE_CHANGED')
-    decrypt, partition, integrity = [], [], []
-    for entry in new['entries']:
-        demand(entry.get('delegate') is False, 'PARTITION_DELEGATE_CHANGED')
-        rights = entry.get('authorizations')
-        if rights == ['DECRYPT']:
-            decrypt.append(entry)
-        elif rights == ['PARTITION_ID']:
-            partition.append(entry)
-            subject = entry.get('subject', {})
-            payload = subject.get('payload', {})
-            demand(subject.get('kind') == 'PARTITION' and set(payload) == {'Partitions'} and
-                   type(payload['Partitions']) is list and sorted(payload['Partitions']) == sorted(expected), 'PARTITION_VALUE_CHANGED')
-        else:
-            demand(rights == ['INTEGRITY'] and entry.get('subject', {}).get('kind') == 'INTEGRITY', 'PARTITION_UNKNOWN_RIGHT')
-            integrity.append(entry)
-    demand(decrypt == old['entries'] and len(partition) == 1 and len(integrity) <= 1, 'PARTITION_EXACT_ENTRIES')
+    demand(new.get('owner') == old.get('owner') and old.get('owner', {}).get('delegate') is False, 'PARTITION_OWNER_OR_SHAPE_CHANGED')
+    decrypts = []
+    for acl in (old, new):
+        demand(type(acl.get('entries')) is list and 2 <= len(acl['entries']) <= 3, 'PARTITION_OWNER_OR_SHAPE_CHANGED')
+        decrypt, partition, integrity = [], [], []
+        for entry in acl['entries']:
+            demand(entry.get('delegate') is False, 'PARTITION_DELEGATE_CHANGED')
+            rights = entry.get('authorizations')
+            if rights == ['DECRYPT']:
+                decrypt.append(entry)
+            elif rights == ['PARTITION_ID']:
+                partition.append(entry)
+                subject = entry.get('subject', {})
+                payload = subject.get('payload', {})
+                demand(subject.get('kind') == 'PARTITION' and set(payload) == {'Partitions'} and
+                       type(payload['Partitions']) is list and sorted(payload['Partitions']) == sorted(expected), 'PARTITION_VALUE_CHANGED')
+            else:
+                demand(rights == ['INTEGRITY'] and entry.get('subject', {}).get('kind') == 'INTEGRITY', 'PARTITION_UNKNOWN_RIGHT')
+                integrity.append(entry)
+        demand(len(decrypt) == len(partition) == 1 and len(integrity) <= 1, 'PARTITION_EXACT_ENTRIES')
+        decrypts.append(decrypt[0])
+    demand(decrypts[0] == decrypts[1], 'PARTITION_DECRYPT_CHANGED')
+
+
+def partition_metadata(item):
+    """Bounded identity-only diagnostic: no item content or command output."""
+    entries = item.get('acl', {}).get('entries', [])
+    return {'entryCount': len(entries), 'decryptEntries': sum(e.get('authorizations') == ['DECRYPT'] for e in entries),
+            'partitionEntries': sum(e.get('authorizations') == ['PARTITION_ID'] for e in entries)}
 
 
 def transition_chain(config, run, initial_identity):
@@ -193,6 +204,11 @@ def transition_chain(config, run, initial_identity):
         validate_item_proof(observed, config)
         if step == 1:
             demand(observed['acl'] == start.get('expectedAcl'), 'CREATED_ITEM_ACL_CHANGED')
+            entries = observed['acl'].get('entries', [])
+            partitions = [row.get('subject', {}).get('payload', {}).get('Partitions') for row in entries
+                          if row.get('authorizations') == ['PARTITION_ID']]
+            demand(len(entries) == 2 and len(partitions) == 1, 'CREATED_EXACT_PARTITION_ENTRY_REQUIRED')
+            validate_partition_continuity(observed, observed, partitions[0])
         else:
             demand(start.get('itemBefore') == item and observed['persistentReferenceSha256'] == item['persistentReferenceSha256'], 'TRANSITION_ITEM_IDENTITY_CHANGED')
             if step == 2:
@@ -335,6 +351,7 @@ class Lease:
         self.native_failure = None
         self.contract_failure = None
         self.failed_probe = None
+        self.partition_observation = None
         self.guardian_required = False
         self.restoring = False
         self.env = {k: v for k, v in os.environ.items() if not any(x in k.upper() for x in ('TOKEN', 'SECRET', 'PASSWORD')) and
@@ -570,6 +587,7 @@ class Lease:
 
     def configure_partitions(self, journal, identities, password, module):
         """Keep the predecessor FD alive through the registered child and audit."""
+        self.partition_observation = {'phase': 'before', 'commandExitCode': None, 'expectedPartitionCount': 3}
         self.require_guardian()
         current = creation_record(self.config, self.run, journal.get('privateIdentity'))
         initial = read_creation_marker(self.run / 'created-keychain.plist')['identity']
@@ -587,6 +605,10 @@ class Lease:
             demand(item == chain['item'] and audit['keychain'] == journal['privateIdentity'], 'PARTITION_BEFORE_ITEM_CHANGED')
             verify_created_file(private, current, self.config['uid'])
             partitions = sorted('cdhash:' + value['cdhash'] for value in identities)
+            self.partition_observation['before'] = partition_metadata(item)
+            # The system command updates existing partition entries. Missing
+            # or broad initial ACLs are rejected before that command launches.
+            validate_partition_continuity(item, item, partitions)
             start = {**transition_binding(self.config, 'M6_PRIVATE_KEYCHAIN_TRANSITION_INTENT'), 'step': 3,
                      'operation': 'partition', 'previousRecordSha256': marker_hash(chain['record']),
                      'previousIdentity': current, 'itemBefore': item, 'expectedPartitions': partitions}
@@ -605,10 +627,14 @@ class Lease:
 
             result = module.set_partitions(self.config['keychainPath'], self.config['label'],
                                            [value['cdhash'] for value in identities], password, register_partition)
+            self.partition_observation.update(phase='after-command', commandExitCode=result.get('exitCode'))
             demand(result.get('status') == 'PASS_EXACT_PARTITION_COMMAND' and result.get('exitCode') == 0 and
                    result.get('target') == self.config['keychainPath'], 'PARTITION_OPERATION_NOT_CONFIRMED')
             after = self.helper_call('inspect-item')
             observed = item_proof_from_audit(after, self.config)
+            self.partition_observation.update(after=partition_metadata(observed),
+                ownerUnchanged=item['acl']['owner'] == observed['acl']['owner'],
+                itemReferenceUnchanged=item['persistentReferenceSha256'] == observed['persistentReferenceSha256'])
             validate_partition_continuity(item, observed, partitions)
             # Reuse the independent exact native ACL validator, without requiring
             # default/search selection that intentionally happens only afterward.
@@ -636,6 +662,7 @@ class Lease:
             journal['intent'] = None
             journal['completed'].append('configure-private-item-partitions')
             durable(self.journal_path, journal)
+            self.partition_observation['phase'] = 'complete'
             return result
         finally:
             os.close(fd)
@@ -879,6 +906,7 @@ def execute(config_path, mode):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         report['partitionPreparation'] = lease.configure_partitions(journal, ids, password, module)
+        report['partitionObservation'] = lease.partition_observation
         expected['userDefault'] = expected['effectiveDefault'] = lease.config['keychainPath']
         lease.mutate('select-default', journal, copy.deepcopy(expected))
         expected['user'] = [lease.config['keychainPath']]
@@ -908,7 +936,8 @@ def execute(config_path, mode):
     except Exception as error:
         report['error'] = str(error)[:200]
         report['diagnostics'] = {'lastNativeObservation': lease.last_observation, 'nativeFailure': lease.native_failure,
-                                 'contractFailure': lease.contract_failure, 'failedNativeProbe': lease.failed_probe}
+                                 'contractFailure': lease.contract_failure, 'failedNativeProbe': lease.failed_probe,
+                                 'partitionObservation': getattr(lease, 'partition_observation', None)}
         report['status'] = 'FAIL'
     finally:
         for value in (password, key):
