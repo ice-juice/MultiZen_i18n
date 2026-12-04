@@ -86,7 +86,42 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
     if(first.result.status==='absent')assert.deepEqual(first.result,{pid:actor.pid,status:'absent'});
     else assert.deepEqual(first.result,{status:'running',...expected});
   }
+  validateRegisteredDescendantProbe(value.registeredDescendant,uid);
   return value;
+}
+export function validateRegisteredDescendantProbe(value,uid){
+  assert.equal(value?.status,'PASS_NATIVE_DESCENDANT_RECHECK','REGISTERED_DESCENDANT_RECHECK_NOT_EXERCISED');
+  assert.equal(value.keychainAccessed,false);assert.equal(value.recheckExercised,true);assert.equal(value.registeredBeforeExit,true);
+  assert.match(value.journalSha256BeforeExit,/^[a-f0-9]{64}$/);assert.equal(value.error,undefined);
+  const fields=['pid','start','uid','ppid','pgid','executable'],core=actor=>Object.fromEntries(fields.map(key=>[key,actor[key]]));
+  const parent=value.parentIdentity,child=value.childIdentity;
+  for(const actor of [parent,child,value.finalParentIdentity]){assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
+    for(const name of ['pid','ppid','pgid'])assert.ok(Number.isSafeInteger(actor[name])&&actor[name]>1);
+    assert.match(actor.start,/^[1-9][0-9]*$/);assert.ok(actor.executable.startsWith('/'));}
+  assert.notEqual(parent.pid,child.pid);assert.equal(parent.pgid,parent.pid);assert.equal(child.ppid,parent.pid);
+  assert.deepEqual(parent.children,[child.pid]);assert.deepEqual(core(value.finalParentIdentity),core(parent));assert.deepEqual(value.finalParentIdentity.children,[]);
+  assert.deepEqual(value.exitEvent,{pid:child.pid,noteExit:true,reapedBeforeFirstQuery:false});
+  assert.deepEqual(value.parentReapAck,{reapedPid:child.pid,returnCode:37});
+  assert.equal(value.rechecks.length,1);const row=value.rechecks[0],first=value.firstObservation;
+  assert.deepEqual(row.first,first);assert.equal(row.kind,'registered-descendant');assert.equal(row.resolved,true);assert.equal(row.failure,undefined);
+  assert.equal(first.phase,'observe-tree');assert.equal(first.pid,child.pid);assert.equal(first.exitCode,1);assert.equal(first.attempt,1);
+  assert.equal(first.errorLabel,'PROCESS_IDENTITY_UNKNOWN');assert.deepEqual(first.expected,core(child));
+  assert.deepEqual(first.ownedPopenPolls,[{slot:'active_fault_child',pid:parent.pid,returnCode:null}]);
+  assert.deepEqual(first.ownedPopenPollsAfterFailure,first.ownedPopenPolls);
+  const native={phase:'bsd',pid:child.pid,bytes:0,errno:3,expected:136,killResult:0,killErrno:0};assert.deepEqual(first.native,native);
+  assert.deepEqual(row.authorization.child,core(child));assert.deepEqual(row.authorization.parentChain,[parent]);
+  for(const observation of [row.parentBefore,row.parentAfter]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{status:'running',...core(parent)});
+    assert.deepEqual(observation.children,[]);assert.deepEqual(observation.expected,core(parent));}
+  for(const observation of [row.second,value.finalObservation]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{pid:child.pid,status:'absent'});
+    assert.deepEqual(observation.native,{...native,killResult:-1,killErrno:3});}
+  assert.equal(row.second.attempt,2);assert.equal(value.finalObservation.attempt,3);
+  for(const name of ['startedMonotonic','originalDeadline','deadline','completedMonotonic'])assert.ok(Number.isFinite(row[name]));
+  assert.ok(row.deadline<=row.originalDeadline&&row.deadline-row.startedMonotonic<=1&&row.deadline>row.startedMonotonic);
+  let previous=row.startedMonotonic;for(const observation of [row.parentBefore,row.second,row.parentAfter]){
+    assert.ok(Number.isFinite(observation.startedMonotonic)&&observation.startedMonotonic>=previous);
+    assert.ok(Number.isFinite(observation.completedMonotonic)&&observation.completedMonotonic>=observation.startedMonotonic);
+    previous=observation.completedMonotonic;}
+  assert.ok(row.completedMonotonic>=previous&&row.completedMonotonic<row.deadline);return value;
 }
 export async function compileOnly() {
   const context=nativeContext(),folder=join(here,'evidence/keychain-compile',context.platformKey);await mkdir(folder,{recursive:true});

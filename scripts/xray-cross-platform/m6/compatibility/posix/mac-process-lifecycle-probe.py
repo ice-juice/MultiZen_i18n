@@ -9,6 +9,7 @@ import platform
 import select
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -17,6 +18,169 @@ HERE = Path(__file__).resolve().parent
 def demand(value, code):
     if not value:
         raise RuntimeError(code)
+
+
+def read_message(stream, deadline):
+    data = bytearray()
+    while len(data) < 256:
+        left = deadline - time.monotonic()
+        demand(left > 0 and select.select([stream], [], [], left)[0], 'DESCENDANT_PIPE_DEADLINE')
+        chunk = os.read(stream.fileno(), 1)
+        demand(chunk, 'DESCENDANT_PIPE_EOF')
+        if chunk == b'\n':
+            return json.loads(data)
+        data.extend(chunk)
+    raise RuntimeError('DESCENDANT_PIPE_LIMIT')
+
+
+def descendant_parent():
+    """Fixed parent owns/reaps exactly its Popen child and remains alive on EOF pipe."""
+    deadline = time.monotonic() + 12
+    child = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'child'],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    try:
+        demand(select.select([child.stdout], [], [], 3)[0] and os.read(child.stdout.fileno(), 1) == b'1', 'DESCENDANT_CHILD_NOT_READY')
+        os.write(1, (json.dumps({'pid': child.pid}) + '\n').encode())
+        while time.monotonic() < deadline:
+            if not select.select([sys.stdin], [], [], max(0, deadline - time.monotonic()))[0]:
+                break
+            command = os.read(0, 1)
+            if not command:
+                break
+            if command == b'e':
+                demand(not child.stdin.closed, 'DESCENDANT_RELEASE_REPLAY')
+                child.stdin.write(b'1');child.stdin.flush();child.stdin.close()
+            elif command == b'r':
+                demand(child.stdin.closed, 'DESCENDANT_REAP_BEFORE_RELEASE')
+                code = child.wait(timeout=min(2, max(0, deadline - time.monotonic())))
+                demand(code == 37, 'DESCENDANT_EXIT_CHANGED')
+                os.write(1, (json.dumps({'reapedPid': child.pid, 'returnCode': code}) + '\n').encode())
+            else:
+                raise RuntimeError('DESCENDANT_FIXED_COMMAND')
+    finally:
+        if not child.stdin.closed:
+            child.stdin.close()
+        child.wait(timeout=3)
+        child.stdout.close()
+
+
+def descendant_probe(helper, module, deadline):
+    """Real registered descendant failure/reobservation; no native result substitution."""
+    native_run = subprocess.run
+    helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
+    parent = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'descendant-parent'],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+    queue = None
+    report = {'status': 'FAIL_NATIVE_DESCENDANT_OBSERVATION', 'keychainAccessed': False, 'recheckExercised': False}
+    instance = None
+    try:
+        def remaining():
+            left = deadline - time.monotonic()
+            demand(left > 0, 'DESCENDANT_PROBE_DEADLINE')
+            return left
+
+        def bounded_native(args, **options):
+            options['timeout'] = min(options['timeout'], remaining())
+            result = native_run(args, **options)
+            remaining()
+            return result
+
+        module.subprocess.run = bounded_native
+
+        child_pid = read_message(parent.stdout, deadline)['pid']
+        demand(type(child_pid) is int and child_pid > 1 and child_pid != parent.pid, 'DESCENDANT_CHILD_PID')
+        with tempfile.TemporaryDirectory(prefix='process-descendant-', dir=helper.parent) as temporary:
+            run = Path(temporary).resolve()
+            os.chmod(run, 0o700)
+            instance = module.Lease.__new__(module.Lease)
+            instance.run, instance.helper, instance.env = run, helper, dict(os.environ)
+            instance.config = {'uid': os.getuid(), 'helperSha256': helper_hash}
+            instance.config_path, instance.journal_path = run / 'config.json', run / 'journal.json'
+            instance.active_fault_child = parent
+            module.durable(instance.config_path, instance.config)
+            module.private_plist(run / 'config.plist', instance.config)
+            instance.tracking = None
+            initial = instance.observe_process(parent.pid, 'native-descendant-parent', process_timeout=remaining())
+            demand(initial['status'] == 'running' and initial['pid'] == initial['pgid'] == parent.pid and
+                   initial['ppid'] == os.getpid() and initial['uid'] == os.getuid(), 'DESCENDANT_PARENT_IDENTITY')
+            journal = {'actors': {str(parent.pid) + ':' + initial['start']: initial}, 'intent': None}
+            instance.tracking = journal
+            module.durable(instance.journal_path, journal)
+            instance.observe_tree(initial, journal)
+            matches = [actor for actor in journal['actors'].values() if actor['pid'] == child_pid]
+            demand(len(matches) == 1, 'DESCENDANT_NOT_REGISTERED')
+            actor = matches[0]
+            demand(actor['status'] == 'running' and actor['ppid'] == parent.pid and actor['uid'] == os.getuid(), 'DESCENDANT_CHILD_IDENTITY')
+            report.update(parentIdentity=initial, childIdentity=actor, registeredBeforeExit=True,
+                          journalSha256BeforeExit=hashlib.sha256(instance.journal_path.read_bytes()).hexdigest())
+            queue = select.kqueue()
+            queue.control([select.kevent(child_pid, filter=select.KQ_FILTER_PROC, flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                         fflags=select.KQ_NOTE_EXIT)], 0, 0)
+            released, reaped = False, False
+
+            def reap_by_parent():
+                nonlocal reaped
+                if not reaped:
+                    parent.stdin.write(b'r');parent.stdin.flush()
+                    report['parentReapAck'] = read_message(parent.stdout, min(deadline, time.monotonic() + 0.5))
+                    demand(report['parentReapAck'] == {'reapedPid': child_pid, 'returnCode': 37}, 'DESCENDANT_REAP_ACK')
+                    reaped = True
+
+            def controlled_exit(args, **options):
+                nonlocal released
+                call_deadline = time.monotonic() + options['timeout']
+                demand(args in ([str(helper), 'process', str(parent.pid)], [str(helper), 'process', str(child_pid)]), 'DESCENDANT_FIXED_HELPER')
+                if args[-1] == str(child_pid) and not released:
+                    demand(instance.owned_popen_polls == [{'slot': 'active_fault_child', 'pid': parent.pid, 'returnCode': None}], 'DESCENDANT_PARENT_NOT_LIVE')
+                    parent.stdin.write(b'e');parent.stdin.flush()
+                    events = queue.control(None, 1, min(2, remaining()))
+                    demand(len(events) == 1 and events[0].ident == child_pid and events[0].fflags & select.KQ_NOTE_EXIT, 'DESCENDANT_EXIT_EVENT_UNKNOWN')
+                    report['exitEvent'] = {'pid': child_pid, 'noteExit': True, 'reapedBeforeFirstQuery': False}
+                    released = True
+                elif args[-1] == str(parent.pid) and released:
+                    # Only the real parent reaps its held Popen, after the first
+                    # child's actual native observation and before parentBefore.
+                    reap_by_parent()
+                options['timeout'] = call_deadline - time.monotonic()
+                demand(options['timeout'] > 0, 'DESCENDANT_PROBE_QUERY_DEADLINE')
+                return bounded_native(args, **options)
+
+            module.subprocess.run = controlled_exit
+            try:
+                instance.observe_tree(initial, journal)
+            finally:
+                module.subprocess.run = bounded_native
+            records = getattr(instance, 'process_rechecks', [])
+            report['rechecks'] = records
+            report['firstObservation'] = records[0]['first'] if records else next(
+                row for row in reversed(instance.process_observations) if row['pid'] == child_pid and row['attempt'] == 1)
+            report['recheckExercised'] = bool(records)
+            if records:
+                demand(len(records) == 1 and records[0]['kind'] == 'registered-descendant' and records[0]['resolved'], 'DESCENDANT_RECHECK_NOT_RESOLVED')
+            reap_by_parent()
+            final = bounded_native([str(helper), 'process', str(child_pid)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=remaining())
+            report['finalObservation'] = instance.record_process_observation(child_pid, final, 3)
+            demand(final.returncode == 0 and report['finalObservation']['result'] == {'pid': child_pid, 'status': 'absent'} and
+                   report['finalObservation']['native']['killErrno'] == errno.ESRCH, 'DESCENDANT_FINAL_ABSENCE_UNPROVEN')
+            last_parent = instance.observe_process(parent.pid, 'native-descendant-parent-final', initial, process_timeout=remaining())
+            demand(last_parent['status'] == 'running' and all(last_parent[key] == initial[key] for key in module.PROCESS_IDENTITY_FIELDS), 'DESCENDANT_PARENT_CHANGED')
+            report['finalParentIdentity'] = last_parent
+            demand(parent.poll() is None, 'DESCENDANT_PARENT_EXITED_EARLY')
+            demand(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'PROCESS_HELPER_CHANGED')
+            report['status'] = 'PASS_NATIVE_DESCENDANT_RECHECK' if records else 'PASS_NATIVE_DESCENDANT_OBSERVATION_ONLY'
+    except Exception as error:
+        report['error'] = str(error)[:300]
+        if instance is not None:
+            report['rechecks'] = getattr(instance, 'process_rechecks', [])
+    finally:
+        module.subprocess.run = native_run
+        if queue is not None:
+            queue.close()
+        parent.stdin.close()  # EOF releases only this exact fixed parent/child pair.
+        parent.wait(timeout=3)
+        parent.stdout.close()
+    report['scope'] = 'Controlled exact registered descendant exit while its parent remains alive; no historical failure is repaired'
+    return report
 
 
 def probe(helper):
@@ -99,11 +263,12 @@ def probe(helper):
         demand(final.returncode == 0 and last['result'] == {'pid': child.pid, 'status': 'absent'}, 'PROCESS_POST_REAP_NOT_ABSENT')
         demand(last['native']['killResult'] == -1 and last['native']['killErrno'] == errno.ESRCH, 'PROCESS_ABSENCE_NOT_ESRCH')
         demand(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'PROCESS_HELPER_CHANGED')
+        descendants = descendant_probe(helper, module, deadline)
         return {'schemaVersion': 1, 'kind': 'M6_NATIVE_PROCESS_LIFECYCLE_PROBE', 'status': 'PASS_NATIVE_PROCESS_LIFECYCLE',
                 'platform': sys.platform, 'machine': platform.machine(), 'uid': os.getuid(), 'helperSha256': helper_hash,
                 'keychainAccessed': False, 'liveIdentity': actor, 'exitEvent': exit_event,
                 'firstObservation': first, 'recheckExercised': bool(rechecks), 'rechecks': rechecks,
-                'ownedPolls': polls, 'finalObservation': last,
+                'ownedPolls': polls, 'finalObservation': last, 'registeredDescendant': descendants,
                 'scope': 'Controlled native process exit/reap only; does not diagnose the earlier Intel failure'}
     finally:
         module.subprocess.run = native_run
@@ -125,6 +290,9 @@ if __name__ == '__main__':
             os.write(1, b'1')
             os.read(0, 1)
             os._exit(37)
+        if sys.argv[1:] == ['descendant-parent']:
+            descendant_parent()
+            sys.exit(0)
         demand(len(sys.argv) == 2, 'PROCESS_PROBE_ARGUMENTS')
         print(json.dumps(probe(sys.argv[1]), sort_keys=True))
     except Exception as error:

@@ -1,7 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sha256, stable, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal,validateAccessTemplate,validateMemoryAccessProbe,validateTransitionAudit } from './keychain-fixture-contract.mjs';
-import {validateProcessLifecycleProbe} from './mac-keychain-compile.mjs';
+import {validateProcessLifecycleProbe,validateRegisteredDescendantProbe} from './mac-keychain-compile.mjs';
+
+function registeredDescendant(){
+  const parent={status:'running',pid:300,ppid:100,pgid:300,uid:501,start:'3000',executable:'/fixed/python',children:[400]},
+    child={...parent,pid:400,ppid:300,start:'4000',children:[]},core=actor=>Object.fromEntries(Object.entries(actor).filter(([key])=>!['status','children'].includes(key))),
+    polls=[{slot:'active_fault_child',pid:300,returnCode:null}],native={phase:'bsd',pid:400,bytes:0,errno:3,expected:136,killResult:0,killErrno:0},
+    first={pid:400,phase:'observe-tree',attempt:1,exitCode:1,errorLabel:'PROCESS_IDENTITY_UNKNOWN',expected:core(child),native,
+      ownedPopenPolls:polls,ownedPopenPollsAfterFailure:polls},
+    second={pid:400,attempt:2,exitCode:0,result:{pid:400,status:'absent'},native:{...native,killResult:-1,killErrno:3},startedMonotonic:10.2,completedMonotonic:10.3},
+    observedParent=(start,end)=>({pid:300,attempt:1,exitCode:0,expected:core(parent),result:{status:'running',...core(parent)},children:[],startedMonotonic:start,completedMonotonic:end});
+  return {status:'PASS_NATIVE_DESCENDANT_RECHECK',keychainAccessed:false,recheckExercised:true,registeredBeforeExit:true,journalSha256BeforeExit:'a'.repeat(64),
+    parentIdentity:parent,childIdentity:child,finalParentIdentity:{...parent,children:[]},exitEvent:{pid:400,noteExit:true,reapedBeforeFirstQuery:false},
+    parentReapAck:{reapedPid:400,returnCode:37},firstObservation:first,finalObservation:{...second,attempt:3},
+    rechecks:[{kind:'registered-descendant',resolved:true,first,authorization:{child:core(child),parentChain:[parent]},
+      parentBefore:observedParent(10.01,10.1),second,parentAfter:observedParent(10.4,10.5),startedMonotonic:10,originalDeadline:20,deadline:11,completedMonotonic:10.6}]};
+}
 
 function processLifecycle(rechecked=true) {
   const actor={status:'running',pid:200,ppid:100,uid:501,pgid:200,start:'123456',executable:'/fixed/python'},
@@ -14,7 +29,7 @@ function processLifecycle(rechecked=true) {
     platform:'darwin',machine:'arm64',uid:501,helperSha256:'a'.repeat(64),liveIdentity:actor,
     exitEvent:{pid:200,noteExit:true,reapedBeforeFirstQuery:false},firstObservation:first,recheckExercised:rechecked,
     rechecks:rechecked?[{first:structuredClone(first),second:{attempt:2,exitCode:0,result:absent,native}}]:[],
-    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native}};
+    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},registeredDescendant:registeredDescendant()};
 }
 const processProbeExpected={helperSha256:'a'.repeat(64),uid:501,arch:'arm64'};
 test('native process probe distinguishes observed recheck from a direct successful exit observation',()=>{
@@ -28,6 +43,17 @@ test('native process lifecycle receipt requires owned exit/reap, exact original 
     v=>v.recheckExercised=false,v=>v.rechecks[0].second.exitCode=1]){
     const value=processLifecycle();change(value);assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
   }
+});
+test('registered descendant SDK receipt requires an exercised retry, live exact parent, real absence and one shared deadline',()=>{
+  validateRegisteredDescendantProbe(registeredDescendant(),501);
+  for(const change of [v=>v.status='PASS_NATIVE_DESCENDANT_OBSERVATION_ONLY',v=>v.recheckExercised=false,v=>v.registeredBeforeExit=false,
+    v=>v.parentReapAck.reapedPid=999,v=>v.finalParentIdentity.start='reused',v=>v.rechecks[0].resolved=false,
+    v=>v.firstObservation.native.errno=1,v=>v.firstObservation.native.bytes=8,v=>v.rechecks[0].second.native.killErrno=1,
+    v=>v.rechecks[0].parentAfter.result.ppid=999,v=>v.rechecks[0].parentAfter.children=[400],
+    v=>v.rechecks[0].authorization.child.start='999',v=>v.rechecks[0].deadline=12,v=>v.rechecks[0].originalDeadline=10.5,
+    v=>v.rechecks[0].parentAfter.completedMonotonic=11.1,v=>v.rechecks[0].failure='UNKNOWN',
+    v=>v.firstObservation.ownedPopenPolls[0].pid=400]){
+    const value=registeredDescendant();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501));}
 });
 const identities = ['A','B','D'].map((role,i) => { const cdhash = String(i+1).repeat(40), requirementHex = 'abcd' + String(i+1).repeat(8);
   return { role, bundle: '/owned/'+role+'.app', signatureValid: true, adHoc: true, identifier: 'com.multizen.desktop', cdhash,
