@@ -93,13 +93,15 @@ jobs:
           assert release['VERSION_ID'].strip('"') == ('22.04' if os.environ['PRODUCT_PLATFORM'] == 'linux-x64' else '24.04')
           PY
       - name: Install desktop and native build prerequisites only in this disposable job
+        timeout-minutes: 12
         run: |
-          sudo -n apt-get update
+          xray_apt_options=(-o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 -o DPkg::Lock::Timeout=60)
+          sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${xray_apt_options[@]}" update
           . /etc/os-release
           if [ "$VERSION_ID" = "24.04" ]; then
-            sudo -n apt-get install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2t64 fuse3
+            sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${xray_apt_options[@]}" install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2t64 fuse3
           else
-            sudo -n apt-get install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0 libnss3 libasound2 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2 fuse3
+            sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${xray_apt_options[@]}" install --yes --no-remove build-essential python3 xvfb xauth dbus-x11 gnome-keyring libglib2.0-bin libsecret-1-0 libgtk-3-0 libnss3 libasound2 libgbm1 libxt6 libx11-xcb1 libdbus-glib-1-2 libegl1 libfuse2 fuse3
           fi
           test -c /dev/fuse && test -r /dev/fuse && test -w /dev/fuse
           command -v fusermount3
