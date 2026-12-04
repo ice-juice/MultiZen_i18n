@@ -722,8 +722,8 @@
       "admissionFixLocalTests": 14,
       "nativeFixtureExecuted": false,
       "independentRecoveryStatus": "FAIL_CLEANUP_UNKNOWN",
-      "nextCiCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
-      "nextRunId": 47238435196,
+      "nextCiCommit": "334f41a8403ada94870879a04bacbe183586a80fbc8a6b2a39bc97466f082ddb",
+      "nextRunId": 47248231655,
       "nativeAdmissionStepsPassed": 10,
       "nativeFixtureGate": "NOT_EXECUTED",
       "sourcePathsBound": 376,
@@ -745,7 +745,9 @@
       "creationApiCompletedBeforeFailure": true,
       "privateKeychainIdentityConfirmed": false,
       "creationIdentityFixCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
-      "rawNativeFixtureExecutedMeaning": "Python completion flag remains false because native create failed after SecKeychainCreate; not evidence of absence of side effects"
+      "rawNativeFixtureExecutedMeaning": "Python completion flag remains false because native create failed after SecKeychainCreate; not evidence of absence of side effects",
+      "identityTransitionCommit": "d1338e8",
+      "nativeTransitionVerified": false
     },
     "normalPackageAndInstaller": {
       "implementationCommit": "4f42508",
@@ -802,7 +804,7 @@
       "installerFinalBRestorationConfirmed": true,
       "asarInspectionFixCommit": "ec00bd3",
       "nativeUpgradeAccepted": false,
-      "nextRunId": 47238435196,
+      "nextRunId": 47248231655,
       "independentRetentionAccepted": false,
       "fileIdentityPrecisionFix": {
         "commit": "91373a2718819458a210b1f52b1ce04b60d2cdd4",
@@ -847,13 +849,15 @@
       "helperSourceSha256": "cc754e75963f073cd98fe7d388f3bf2ed6dbda1433d4c034145747e1568691bc"
     },
     "nativeFaultFramework": {
-      "implementationCommit": "422ae988c323376c6693f2dc05f9c8b0816872ba",
+      "implementationCommit": "8028f066e313ad5ded178fef1d194c671b7a1503",
       "workflowCommit": "56b29a2",
-      "status": "IMPLEMENTED_LOCAL_HARDENING_AND_IDENTITY_CHAIN_ADAPTATION_IN_PROGRESS",
+      "status": "IMPLEMENTED_AND_COMBINED_LOCAL_TESTED_NATIVE_PREREQUISITES_PENDING",
       "nativeExecuted": false,
       "businessEnabled": false,
       "prerequisite": "Both native Macs normal K2a on the same final complete source plus current-job A/B/D normal K2a and independent recovery",
-      "review": "m6/compatibility/posix/keychain-fault-workflow.md"
+      "review": "m6/compatibility/posix/keychain-fault-workflow.md",
+      "isolationTriggerCommit": "985b655",
+      "isolationTriggerPublished": false
     },
     "latestLinuxCandidate": {
       "sourceCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
@@ -868,16 +872,24 @@
     }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
-    "implementationSourceCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
-    "status": "NATIVE_RUN_FINISHED_WINDOWS_RETENTION_PRECISION_BLOCKER_MAC_ARM_UI_AND_INTEL_INODE_BLOCKERS",
+    "ciCommit": "334f41a8403ada94870879a04bacbe183586a80fbc8a6b2a39bc97466f082ddb",
+    "implementationSourceCommit": "8028f066e313ad5ded178fef1d194c671b7a1503",
+    "status": "NATIVE_PRODUCT_AND_LINUX_IN_PROGRESS_M3_FAILURE_UNDER_REVIEW",
     "runs": {
-      "macWindowsProduct": 47238435196,
-      "windowsBaseline": 47238435222,
-      "linuxProduct": 47238435239
+      "macWindowsProduct": 47248231655,
+      "linuxProduct": 47248231845,
+      "windowsBaseline": 47248231722,
+      "nativeRuntime": 47248231568
     },
-    "scope": "Seven committed files for ASAR replacement inspection and durable Keychain creation identity; business remains gate; K2b excluded",
-    "publicationManifest": "m6/.runtime/publication-asar-and-creation.json",
-    "productRunConclusion": "failure"
+    "scope": "57 committed paths; fixed Keychain transitions, exact ciphertext identities, UI save acknowledgement, bounded API reads; normal gate mode; no fault/business execution",
+    "publicationManifest": "m6/.runtime/publication-next-native.json",
+    "localCombinedChecks": {
+      "node": "22.23.5",
+      "nodePassed": 84,
+      "pythonPassed": 63,
+      "pythonSkippedPosixOnWindows": 1,
+      "fixtureSourceBlobsMatched": 48,
+      "normalK2aProofFileCount": 19
+    }
   }
 }
