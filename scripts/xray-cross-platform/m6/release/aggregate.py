@@ -25,7 +25,9 @@ _spec = importlib.util.spec_from_file_location('release_mac_keychain_evidence', 
 MAC_KEYCHAIN = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(MAC_KEYCHAIN)
 _spec = importlib.util.spec_from_file_location('release_mac_keychain_runtime', HERE / 'mac_keychain_runtime.py')
 MAC_KEYCHAIN_RUNTIME = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(MAC_KEYCHAIN_RUNTIME)
-IMPLEMENTATION_FILES = ('produce.py', 'canonical.py', 'aggregate.py', 'contract.json', 'updater.py', 'installer.py', 'mac_keychain.py', 'mac_keychain_runtime.py')
+_spec = importlib.util.spec_from_file_location('release_mac_keychain_closure', HERE / 'mac_keychain_closure.py')
+MAC_KEYCHAIN_CLOSURE = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(MAC_KEYCHAIN_CLOSURE)
+IMPLEMENTATION_FILES = ('produce.py', 'canonical.py', 'aggregate.py', 'contract.json', 'updater.py', 'installer.py', 'mac_keychain.py', 'mac_keychain_runtime.py', 'mac_keychain_closure.py')
 
 
 def requirement_names(target):
@@ -400,6 +402,16 @@ def validate_target(root, target, receipt, common, published_names, source=None)
     packaged_updater = UPDATER.validate(root, receipt['packagedUpdater'], receipt, source)
     need(set(receipt['requirements']) == set(requirement_names(target)), 'COMPLETE_ACCEPTANCE_REQUIREMENTS_REQUIRED')
     checks, failures = {}, []
+    if MAC_KEYCHAIN_CLOSURE.required(receipt, source):
+        # A source-bound new K3 candidate cannot opt out by dropping a field.
+        # Independent business runtime checks below retain their old meaning.
+        from types import SimpleNamespace
+        api = SimpleNamespace(referenced=referenced, owned_file=owned_file, json_object=json_object,
+                              CANONICAL=CANONICAL, MAC_KEYCHAIN=MAC_KEYCHAIN)
+        try:
+            checks['mac-keychain-closure'] = MAC_KEYCHAIN_CLOSURE.validate(root, receipt['macKeychainClosure'], receipt, source, api)
+        except (ValueError, KeyError, TypeError, OSError, AttributeError, StopIteration, TimeoutError) as error:
+            checks['mac-keychain-closure'] = {'status': 'BLOCKED', 'reason': str(error)}; failures.append('mac-keychain-closure')
     for name in requirement_names(target):
         try: checks[name] = validate_requirement(root, name, receipt['requirements'][name], receipt, spec, artifact_hashes, source)
         except (ValueError, KeyError, TypeError, OSError, AttributeError, StopIteration) as error:

@@ -99,6 +99,10 @@ Mac 两项兼容性要求还必须提供 `--mac-keychain <business-proof目录>`
 
 该资格唯一名称为 `m6-macos-preprovisioned-private-keychain-v1`。它限定预置私有 Keychain，两个业务场景各自复用自己的 userData；首次系统建项、现有登录项迁移、Developer ID 免提示、安装器升级和最低 OS 资格仍为 false。恢复后的 business-gate 仅读取保留的原始审计，不再访问已删除的私有 Keychain。工作流依次执行 lease 恢复、独立 recovery、D 原门禁、只读 business-gate，再产生收据；`M6_MAC_KEYCHAIN_MODE=gate` 期间仍不执行业务。
 
+包含 `keychain-business-admission.mjs` 的候选源码还必须提供 `--mac-keychain-closure <keychain-business-admission目录>`。Producer 在独立 `macKeychainClosure` 侧证中保留 admission、closure、10 份两架构 K2a/KF01–KF04 原始 ZIP、18 份当前创建与恢复原件，以及旧 `proof.json` 的原始字节。旧 `macKeychain` 的字段和两项业务 runtime 判定保持原契约。是否要求此侧证由候选的 canonical source manifest 决定，删除收据字段或本地文件不能降级要求。
+
+`mac_keychain_closure.py` 先核对同源码、run、attempt、架构和全部原件摘要，再以固定本地 Node 入口离线重算前置准入、创建链与业务闭环。只执行当前审查工具中与 canonical 源码摘要匹配的模块及其相对依赖；不从 artifact 执行代码，不调用网络或 Keychain，也不启动业务程序。所用 Node 需在 `PATH` 可用，并安装候选锁定的元数据解析依赖。归档复制或汇总后仍逐份重验；PASS 字段和外层摘要不能替代原件。历史候选应使用其自身源码版本的 adapter 审查，新的侧证不追补到历史收据。
+
 authenticated API 收集必须是独立只读步骤，令牌仅传给该收集进程，不传产品、浏览器或 producer。收集确切 run/attempt 的 run 对象，按本 job 的 runner/name 唯一选择 job，并保存该 job 的原始 API 对象；不得凭首个 jobs 条目猜测。`in_progress` 合法，conclusion 从不参与产品 PASS。直接入口核精确 workflow/job 名；`workflow_call` 则必须在原 run 的 `referenced_workflows` 中找到唯一、同候选 SHA 的 callee，job 名必须对应其真实后缀，caller 与 callee 文件都必须属于候选 Git 树。缺少 API 字段时失败并保留原文，不降级猜测。
 
 ## 收集五个 native bundle

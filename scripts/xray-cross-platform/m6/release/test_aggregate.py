@@ -180,10 +180,11 @@ class ReleaseEvidence(unittest.TestCase):
         key = receipt['platformKey']
         context = {'sourceCommit': receipt['candidate']['sourceCommit'], 'platformKey': key,
                    'runId': receipt['run']['id'], 'runAttempt': receipt['run']['attempt']}
-        proof = M.materialize(self.root, key + '/mac-keychain', context=context,
+        proof, closure = M.materialize(self.root, key + '/mac-keychain', context=context,
                               subject=receipt['subject'], source_map=self.native_source_map,
-                              candidate=self.read(receipt['candidateEvidence']))
+                              candidate=self.read(receipt['candidateEvidence']), include_closure=True)
         receipt['macKeychain'] = proof
+        receipt['macKeychainClosure'] = closure
         receipt['candidateEvidence'] = copy.deepcopy(proof['admissionReports']['b'])
         roundtrip = receipt['requirements']['data-roundtrip']
         roundtrip['rawReport'] = copy.deepcopy(proof['business']['roundtrip']['rawReport'])

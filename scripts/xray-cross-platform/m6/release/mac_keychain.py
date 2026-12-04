@@ -63,11 +63,16 @@ def shape(proof):
 
 def sealed_policy(audit):
     return {**{key: audit[key] for key in ('service', 'account', 'label', 'keychain', 'firstMatchKeychain',
-            'snapshot', 'nativeSettings', 'itemCount', 'legacyItemCount')}, 'owner': audit['acl']['owner'],
+            'snapshot', 'nativeSettings', 'itemCount', 'legacyItemCount')},
+            **({'persistentReferenceSha256': audit['persistentReferenceSha256']} if 'persistentReferenceSha256' in audit else {}),
+            'owner': audit['acl']['owner'],
             'entries': [row for row in audit['acl']['entries'] if row['authorizations'][0] != 'INTEGRITY']}
 
 
 def validate_audit(audit, identities, original, config, sealed):
+    if 'persistentReferenceSha256' in audit or 'businessPrerequisites' in config:
+        need(isinstance(audit.get('persistentReferenceSha256'), str)
+             and re.fullmatch('[a-f0-9]{64}', audit['persistentReferenceSha256']), 'PERSISTENT_ITEM_REFERENCE_REQUIRED')
     need(audit['passwordDataRead'] is False and audit['itemCount'] == 1 and audit['legacyItemCount'] == 0,
          'ONE_UNREAD_NATIVE_ITEM_REQUIRED')
     need(audit['service'] == 'MultiZen Safe Storage' and audit['account'] == 'MultiZen Key'
