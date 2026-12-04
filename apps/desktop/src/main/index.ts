@@ -34,6 +34,7 @@ import { EngineRegistry } from "./engineRegistry.ts";
 import { EngineRouter } from "./engineRouter.ts";
 import { UpdaterService } from "./UpdaterService.ts";
 import { EngineUpdateService } from "./EngineUpdateService.ts";
+import { KernelTransferService } from "./kernel/KernelTransferService";
 import { UsageReporting } from "./UsageReporting.ts";
 import { loadOrCreateMcpToken } from "./mcpToken.ts";
 import { ExtensionsService } from "./extensions/ExtensionsService.ts";
@@ -334,7 +335,6 @@ if (isolatedUserData) {
   mkdirSync(isolatedUserData, { recursive: true });
   app.setPath("userData", isolatedUserData);
 }
-const skipAutomaticBootstrap = process.env.MULTIZEN_SKIP_ENGINE_BOOTSTRAP === "1";
 // The lock uses the selected userData path. Isolated acceptance runs therefore
 // cannot activate or quit the user's normal installation.
 ownsInstance = app.requestSingleInstanceLock();
@@ -452,12 +452,10 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   // Engine registry — owns one Chromium bootstrap per engine, replacing the
   // former single global bootstrap. It downloads each engine's binary on first
   // use and re-emits its download/verify status tagged with the engine.
-  // CloakBrowser is the only Chromium engine in this phase; Camoufox arrives
-  // with its own bootstrap later.
+  // Camoufox has its own bootstrap with a pinned, verified distribution.
   engineRegistry = new EngineRegistry();
   engineRegistry.on("status", (engine, status) => {
-    // The renderer's chromium:status channel drives the CloakBrowser first-run
-    // bootstrap UI (single-engine), so keep forwarding that stream.
+    // Preserve the legacy CloakBrowser status channel for existing consumers.
     if (engine === "cloakbrowser") {
       sendToRenderer("chromium:status", status);
     }
@@ -466,14 +464,9 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     // this the launch blocks with only a "Launching…" tile and no progress.
     sendToRenderer("engine:status", { engine, status });
   });
-  // Kick off the default engine's download in the background so the UI can
-  // render immediately and show progress. Profile launches wait until their
-  // engine is ready.
-  if (!skipAutomaticBootstrap) {
-    void engineRegistry.ensure("cloakbrowser").catch((e) => {
-      process.stderr.write(`Chromium bootstrap failed: ${String(e)}\n`);
-    });
-  }
+  // Discover both local installations before exposing IPC. Missing engines
+  // are installed only by an explicit download or a profile launch.
+  await engineRegistry.initialize();
 
   // Browser-ENGINE update manager. Keeps the downloaded Chromium runtime
   // (CloakBrowser) fresh — background check + side-by-side stage that applies
@@ -897,6 +890,45 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   // Chromium bootstrap IPC
   handle("chromium:status", () => engineRegistry.get("cloakbrowser").getStatus());
   handle("chromium:retry", () => engineRegistry.get("cloakbrowser").ensure());
+  uiHandle("engine:status", "ENGINE_STATUS_FAILED", (_event, engine: unknown) => {
+    if (!isBrowserEngine(engine)) throw new Error("Invalid browser engine");
+    return engineRegistry.getStatus(engine);
+  });
+  uiHandle("engine:download", "ENGINE_DOWNLOAD_FAILED", (_event, engine: unknown) => {
+    if (!isBrowserEngine(engine)) throw new Error("Invalid browser engine");
+    return engineRegistry.ensure(engine);
+  });
+  const kernelTransfers = new KernelTransferService(engineRegistry, engine => browserDriver.isEngineInUse(engine), engine => {
+    if (engine === "cloakbrowser") engineUpdater.onOfflineInstalled();
+  });
+  kernelTransfers.on("status", payload => sendToRenderer("engine:transfer-status", payload));
+  uiHandle("engine:transfer-status", "KERNEL_TRANSFER_FAILED", (event, engine: unknown) => {
+    verifyStartupSender(event); if (!isBrowserEngine(engine)) throw new Error("Invalid browser engine");
+    return kernelTransfers.status(engine);
+  });
+  uiHandle("engine:export", "KERNEL_TRANSFER_FAILED", async (event, engine: unknown) => {
+    verifyStartupSender(event); if (!isBrowserEngine(engine)) throw new Error("Invalid browser engine");
+    const result = await dialog.showSaveDialog(mainWindow!, { title: nativeText("kernel.exportTitle"),
+      defaultPath: join(app.getPath("downloads"), `MultiZen-${engine}.mzkernel`),
+      filters: [{ name: nativeText("kernel.package"), extensions: ["mzkernel"] }],
+    });
+    if (result.canceled || !result.filePath) return { cancelled: true };
+    return kernelTransfers.export(engine, result.filePath);
+  });
+  uiHandle("engine:import", "KERNEL_TRANSFER_FAILED", async (event, engine: unknown) => {
+    verifyStartupSender(event); if (!isBrowserEngine(engine)) throw new Error("Invalid browser engine");
+    const result = await dialog.showOpenDialog(mainWindow!, { title: nativeText("kernel.importTitle"), properties: ["openFile"],
+      filters: [{ name: nativeText("kernel.package"), extensions: ["mzkernel"] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return { cancelled: true };
+    return kernelTransfers.import(engine, result.filePaths[0], async manifest => {
+      const answer = await dialog.showMessageBox(mainWindow!, { type: "warning", title: nativeText("kernel.confirmTitle"),
+        message: `${manifest.engine === "cloakbrowser" ? "CloakBrowser" : "Camoufox"} ${manifest.version} · ${manifest.platform}/${manifest.arch}`,
+        detail: nativeText("kernel.confirmDetail"), buttons: [nativeText("kernel.cancel"), nativeText("kernel.importButton")], defaultId: 0, cancelId: 0,
+      });
+      return answer.response === 1;
+    });
+  });
 
   // Linux sandbox IPC. `status` drives the Settings row (live-computed, hidden
   // off affected systems); `setup` runs the one-time secure setup on demand.

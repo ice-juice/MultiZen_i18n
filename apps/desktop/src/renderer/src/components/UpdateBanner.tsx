@@ -13,8 +13,7 @@ import type { UpdateStatus } from "../types";
  * here, to keep the bar quiet. Dismiss hides the current state for this launch;
  * a new version (different key) re-shows it.
  *
- * `suppressed` lets the host hide the bar while the first-run Chromium bootstrap
- * modal is up, so the two never compete.
+ * `suppressed` lets a host temporarily hide the bar behind another overlay.
  */
 export function UpdateBanner({ suppressed }: { suppressed?: boolean }): JSX.Element | null {
   const { t } = useTranslation("updates");

@@ -42,6 +42,7 @@ export class EngineUpdateService extends EventEmitter {
   private started = false;
   private disposed = false;
   private initialTimer: NodeJS.Timeout | null = null;
+  private installationRevision = 0;
   /** Last-seen engineAutoUpdate, so onSettingsChanged only reacts to a real
    *  off→on flip of the toggle — not to every unrelated settings write. */
   private lastAutoUpdate: boolean;
@@ -70,6 +71,13 @@ export class EngineUpdateService extends EventEmitter {
 
   getStatus(): EngineUpdateStatus {
     return this.status;
+  }
+
+  /** A manual import replaces the current pointer. Drop stale staged labels
+   * and invalidate a network lookup begun against the previous installation. */
+  onOfflineInstalled(): void {
+    this.installationRevision++;
+    if (!this.disposed) this.set({ kind: "idle" });
   }
 
   /** Schedule background checks. Idempotent; no-op for a dev-system engine. */
@@ -145,23 +153,28 @@ export class EngineUpdateService extends EventEmitter {
    */
   private async check({ download }: { download: boolean }): Promise<void> {
     if (this.disposed || this.inFlight) return;
+    if (this.bootstrap.isOfflineBusy?.()) return;
     // Never update a dev-provided system binary.
     if (this.bootstrap.isDevSystem()) return;
 
     const current = this.bootstrap.getInstalledVersion();
     if (!current) {
-      // Nothing installed yet — the cold-start ensure() owns the first
-      // download. Don't race it with a staged install of the same version.
+      // First installation requires an explicit download or profile launch.
+      // A background update must never install an absent engine.
       this.set({ kind: "idle" });
       return;
     }
 
     this.inFlight = true;
+    const revision = this.installationRevision;
     try {
       this.set({ kind: "checking" });
       const { version, manifest } = await this.bootstrap.resolveLatestVersion();
       // A discovery begun before disposal must not start a new download.
-      if (this.disposed) return;
+      if (this.disposed || revision !== this.installationRevision) return;
+      if (this.bootstrap.isOfflineBusy?.() || this.bootstrap.getInstalledVersion() !== current) {
+        this.set({ kind: "idle" }); return;
+      }
       if (!isNewerVersion(version, current)) {
         this.set({ kind: "up-to-date", version: current });
         return;

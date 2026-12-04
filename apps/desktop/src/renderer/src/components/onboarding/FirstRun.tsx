@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useState, type JSX } from "react";
 import { Cube } from "../atoms";
+import { formatUiError } from "../../i18n/errors";
 
 interface Props {
   onCreate: (name: string, tags: string[]) => Promise<void>;
+  onSkip: () => void;
 }
 
 
@@ -12,7 +14,7 @@ interface Props {
  * Usage reporting stays under Settings, off by default. Onboarding never
  * changes that preference. Tags, proxy and fingerprint are editable later.
  */
-export function FirstRun({ onCreate }: Props): JSX.Element {
+export function FirstRun({ onCreate, onSkip }: Props): JSX.Element {
   const { t } = useTranslation("onboarding");
   const [step, setStep] = useState<1 | 2>(1);
   // Pre-filled with the default. The input below auto-selects on focus,
@@ -20,11 +22,15 @@ export function FirstRun({ onCreate }: Props): JSX.Element {
   const [editedName, setEditedName] = useState<string | null>(null);
   const name = editedName ?? t("defaultName");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
 
   async function submit(): Promise<void> {
     setBusy(true);
+    setError(null);
     try {
       await onCreate(name.trim() || t("defaultName"), []);
+    } catch (cause) {
+      setError(cause);
     } finally {
       setBusy(false);
     }
@@ -151,6 +157,12 @@ export function FirstRun({ onCreate }: Props): JSX.Element {
             </button>
           </>
         )}
+
+        {error !== null && <p role="alert" className="text-[12px] text-amber-300">{formatUiError(error, t)}</p>}
+        <button type="button" onClick={onSkip} disabled={busy}
+          className="btn-ghost rounded-lg px-4 py-2 text-[13px] text-slate-300 disabled:opacity-50">
+          {t("skip")}
+        </button>
 
         {/* Step indicator */}
         <div className="flex gap-1.5 mt-2">

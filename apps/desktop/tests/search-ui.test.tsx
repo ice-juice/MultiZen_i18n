@@ -45,6 +45,7 @@ function apiFixture(options: { profile?: Partial<Profile>; running?: boolean; ap
     fingerprint: { generate: vi.fn(async () => baseProfile.fingerprint) },
     system: { info: vi.fn(async () => ({ appVersion: "test", platform: "win32" })) },
     update: { status: vi.fn(async () => ({ kind: "idle" })), lastChecked: vi.fn(async () => 0), onStatus: vi.fn(() => () => {}) },
+    engine: { transferStatus: vi.fn().mockResolvedValue({ kind: "idle" }), onTransferStatus: vi.fn(() => () => {}), exportPackage: vi.fn(), importPackage: vi.fn(), status: vi.fn().mockResolvedValue({ kind: "ready", version: "123" }), onDownloadStatus: vi.fn().mockReturnValue(vi.fn()) },
     chromium: { status: vi.fn(async () => ({ kind: "ready", version: "test" })), onStatus: vi.fn(() => () => {}) },
     engineUpdate: { status: vi.fn(async () => ({ kind: "idle" })), onStatus: vi.fn(() => () => {}) },
     sandbox: { status: vi.fn(async () => ({ state: "n/a" })) },

@@ -9,6 +9,7 @@ import type { VlessRuntimeService, XrayLease } from "./xray/VlessRuntimeService"
 import { startRouteBridge, type BridgeHandle } from "./socks5Bridge";
 import { randomUUID } from "node:crypto";
 import type { AppProxyTestResult } from "../shared/appNetwork";
+import { APPLICATION_LATEST_RELEASE_API } from "../shared/releaseSource";
 
 export type AppNetworkSettings = Pick<AppSettings, "appProxyMode" | "appProxyUrl"> & {
   appProxyId?: string;
@@ -320,7 +321,7 @@ export async function testAppProxy(): Promise<AppProxyTestResult> {
   let response: Response;
   try {
     response = await appFetch(
-      "https://api.github.com/repos/ice-juice/MultiZen_i18n/releases/latest",
+      APPLICATION_LATEST_RELEASE_API,
       {
         headers: { accept: "application/vnd.github+json" },
         cache: "no-store",

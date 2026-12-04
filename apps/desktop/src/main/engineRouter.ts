@@ -11,6 +11,7 @@ import {
   type RunningStateChange,
 } from "./ChromiumBrowserDriver.ts";
 import { camoufoxConfigForProfile } from "./firefoxFingerprint.ts";
+import { kernelError } from "./kernel/KernelPackage";
 // Type-only: the concrete module (which statically imports camoufox-js +
 // playwright-core) is loaded lazily, so Chromium-only sessions never pull it in.
 import type { FirefoxBrowserDriver } from "./FirefoxBrowserDriver.ts";
@@ -55,6 +56,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private closing: Promise<void> | null = null;
   /** profileId → the driver it launched on (bound at launch, cleared on close). */
   private readonly bindings = new Map<ProfileId, BrowserDriver>();
+  private readonly ownedEngines = new Map<ProfileId, BrowserEngine>();
   private readonly searchLaunchFailures = new Map<ProfileId, { engine: BrowserEngine; result: SearchApplicationResult }>();
 
   constructor(opts: EngineRouterOptions) {
@@ -81,6 +83,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private onSubEvent(change: RunningStateChange): void {
     if (change.kind === "closed") {
       this.bindings.delete(change.profileId);
+      if (!this.launches.has(change.profileId) && !this.closes.has(change.profileId)) this.ownedEngines.delete(change.profileId);
       void this.networkService?.release(change.profileId).catch(() => {});
     }
     this.emit("running-changed", change);
@@ -142,11 +145,15 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     if (closing) return closing.then(() => this.launch(profileId));
     const existing = this.launches.get(profileId);
     if (existing) return existing;
+    const boundDriver = this.bindings.get(profileId);
+    const engine = boundDriver ? (boundDriver === this.chromiumDriver ? "cloakbrowser" : "camoufox") : this.engineFor(profileId);
+    if (this.engineRegistry.get(engine).isOfflineBusy?.()) return Promise.reject(kernelError("KERNEL_BUSY"));
+    this.ownedEngines.set(profileId, engine);
     const pending = this.launchAccepted(profileId);
     this.launches.set(profileId, pending);
     void pending.then(
-      () => this.launches.delete(profileId),
-      () => this.launches.delete(profileId),
+      () => { this.launches.delete(profileId); if (!this.bindings.has(profileId) && !this.closes.has(profileId)) this.ownedEngines.delete(profileId); },
+      () => { this.launches.delete(profileId); if (!this.bindings.has(profileId) && !this.closes.has(profileId)) this.ownedEngines.delete(profileId); },
     );
     return pending;
   }
@@ -203,7 +210,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
       this.bindings.delete(profileId);
     });
     this.closes.set(profileId, pending);
-    void pending.finally(() => { if (this.closes.get(profileId) === pending) this.closes.delete(profileId); }).catch(() => {});
+    void pending.finally(() => { if (this.closes.get(profileId) === pending) this.closes.delete(profileId); if (!this.bindings.has(profileId)) this.ownedEngines.delete(profileId); }).catch(() => {});
     return pending;
   }
 
@@ -216,6 +223,9 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   isLaunching(profileId: ProfileId): boolean {
     return this.launches.has(profileId);
   }
+
+  /** Includes launch initialization and close cleanup, not only visible windows. */
+  isEngineInUse(engine: BrowserEngine): boolean { return [...this.ownedEngines.values()].includes(engine); }
 
   getSearchState(profileId: ProfileId): SearchApplicationResult | undefined {
     const bound = this.bindings.get(profileId);

@@ -42,6 +42,7 @@ beforeEach(async () => {
     startup: { get: startupGet, set: startupSet },
     system: { info: vi.fn().mockResolvedValue({ platform: "win32", appVersion: "1" }) },
     update: { status: vi.fn().mockResolvedValue({ kind: "idle" }), lastChecked: vi.fn().mockResolvedValue(0), onStatus: vi.fn().mockReturnValue(vi.fn()) },
+    engine: { transferStatus: vi.fn().mockResolvedValue({ kind: "idle" }), onTransferStatus: vi.fn(() => () => {}), exportPackage: vi.fn(), importPackage: vi.fn(), status: vi.fn().mockResolvedValue({ kind: "ready", version: "123" }), onDownloadStatus: vi.fn().mockReturnValue(vi.fn()) },
     chromium: { status: vi.fn().mockResolvedValue({ kind: "ready", version: "123" }), onStatus: vi.fn().mockReturnValue(vi.fn()) },
     engineUpdate: { status: vi.fn().mockResolvedValue({ kind: "idle" }), onStatus: vi.fn().mockReturnValue(vi.fn()) },
     sandbox: { status: vi.fn().mockResolvedValue({ state: "n/a" }) },

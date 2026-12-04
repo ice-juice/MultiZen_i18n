@@ -31,6 +31,7 @@ it("Settings follows external language events and cannot overwrite language thro
     settings: { get: settingsGet, update: settingsUpdate },
     system: { info: vi.fn().mockResolvedValue({ appVersion: "1", platform: "linux" }) },
     update: { status: updateStatus, lastChecked: vi.fn().mockResolvedValue(0), onStatus: updateOnStatus },
+    engine: { transferStatus: vi.fn().mockResolvedValue({ kind: "idle" }), onTransferStatus: vi.fn(() => () => {}), exportPackage: vi.fn(), importPackage: vi.fn(), status: vi.fn().mockResolvedValue({ kind: "ready", version: "123" }), onDownloadStatus: chromiumOnStatus },
     chromium: { status: vi.fn().mockResolvedValue({ kind: "ready", version: "123" }), onStatus: chromiumOnStatus },
     engineUpdate: { status: vi.fn().mockResolvedValue({ kind: "up-to-date" }), onStatus: engineOnStatus },
     sandbox: { status: vi.fn().mockResolvedValue({ state: "unsupported", reasonCode: "no-pkexec", reasonText: "stale English diagnostic" }) },

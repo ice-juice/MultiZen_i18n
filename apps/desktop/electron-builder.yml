@@ -33,6 +33,7 @@ extraMetadata:
     proxy-chain: "^2.7.1"
     socks: "^2.8.3"
     socks-proxy-agent: "^10.0.0"
+    tar-stream: "2.2.0"
     uuid: "^11.0.5"
     # Camoufox (Firefox) engine — lazy-loaded at runtime, so (unlike the inlined
     # Chromium path) they must be packaged into node_modules. Pinned to the
@@ -149,7 +150,7 @@ publish:
   provider: github
   owner: ice-juice
   repo: MultiZen_i18n
-  # Cut a published release (not draft) directly from CI. Default is
-  # draft which means /releases/latest redirector misses it until a
-  # human un-drafts manually — we don't want that friction.
-  releaseType: release
+  # Direct builder output is never a public release. After Xray acceptance,
+  # its accepted-candidate publisher verifies every platform and promotes the
+  # exact payloads + updater metadata together. See scripts/app-release/README.md.
+  releaseType: draft

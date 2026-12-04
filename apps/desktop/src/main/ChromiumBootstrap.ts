@@ -3,7 +3,7 @@ import { appFetch, appRequest } from "./AppNetwork";
 import { EventEmitter } from "node:events";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, readFileSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, readFileSync, statSync } from "node:fs";
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -46,6 +46,8 @@ async function extractZipPreservingAttrs(zipPath: string, destDir: string): Prom
 }
 import type { BrowserEngine } from "@multizen/types";
 import type { ChromiumStatus } from "@multizen/types";
+import { kernelError, validKernelPath, type InstalledKernel, type KernelManifest } from "./kernel/KernelPackage";
+import { installKernelDirectory, recoverKernelImport } from "./kernel/KernelInstall";
 
 const execFileP = promisify(execFile);
 
@@ -86,26 +88,17 @@ export interface BrowserDownloadManifest {
 }
 
 /**
- * Chromium binary lifecycle. We don't ship the binary inside the app
- * installer — it's ~280 MB. Instead we download it from Google's
- * official Chrome for Testing CDN on first launch, verify it, cache it
- * under `userData/chromium/<version>/`, and reuse on every subsequent
- * launch. A daily check picks up new stable releases.
- *
- * Why Chrome for Testing (not random Chromium snapshots):
- *   - Official Google distribution (storage.googleapis.com/chrome-for-testing-public)
- *   - 1:1 versioned with Chrome stable releases — no "snapshot rev #N"
- *     guesswork
- *   - Same binary used by Puppeteer / Playwright / Selenium under the
- *     hood, so it's well-trodden ground
- *   - Code-signed by Google on macOS — we can verify the signature post-
- *     extract and refuse to launch if it's been tampered with on disk
+ * CloakBrowser binary lifecycle. Startup only probes the local cache. Explicit
+ * download or profile launch calls ensure() to install a missing engine from
+ * the upstream release. Installed engines are updated by EngineUpdateService.
  */
 export class ChromiumBootstrap extends EventEmitter {
   private status: ChromiumStatus = { kind: "missing" };
   /** Non-null while an ensure() install is running, to collapse concurrent
    *  callers onto one download (see ensure()). */
   private ensureInFlight: Promise<ChromiumStatus> | null = null;
+  private offlineBusy = false;
+  private staging = false;
   private readonly cacheDir: string;
   private readonly engine: BrowserEngine;
 
@@ -131,6 +124,46 @@ export class ChromiumBootstrap extends EventEmitter {
     return this.status;
   }
 
+  isOfflineBusy(): boolean { return this.offlineBusy; }
+  offlineStorageRoot(): string { return this.cacheDir; }
+  async withOfflineOperation<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.offlineBusy || this.ensureInFlight || this.staging) throw kernelError("KERNEL_BUSY");
+    this.offlineBusy = true;
+    try { await recoverKernelImport(this.cacheDir, "cloakbrowser"); return await operation(); }
+    finally { this.offlineBusy = false; }
+  }
+  async offlineInstallation(): Promise<InstalledKernel | null> {
+    const cached = await this.findCached();
+    if (!cached) return null;
+    const directory = join(this.cacheDir, cached.version);
+    return { engine: "cloakbrowser", version: cached.version, directory, executable: cached.binaryPath.slice(directory.length + 1).replace(/\\/g, "/") };
+  }
+  validateOfflineManifest(manifest: KernelManifest): void {
+    if (manifest.engine !== "cloakbrowser" || !/^\d+(?:\.\d+){3,4}$/.test(manifest.version)) throw kernelError("KERNEL_VERSION_UNSUPPORTED");
+  }
+  async installOffline(stage: string, manifest: KernelManifest): Promise<ChromiumStatus> {
+    if (!this.offlineBusy) throw kernelError("KERNEL_BUSY");
+    this.validateOfflineManifest(manifest);
+    await installKernelDirectory(this.cacheDir, "cloakbrowser", manifest.version, stage, {
+      version: manifest.version, binaryRelative: manifest.executable, offlinePackage: true, installedAt: new Date().toISOString(),
+    });
+    const cached = await this.findCached(); if (!cached) throw kernelError("KERNEL_IMPORT_FAILED");
+    this.setStatus({ kind: "ready", ...cached }); return this.status;
+  }
+
+  /** Local-only discovery; never replace an active install's progress/error. */
+  async probe(): Promise<ChromiumStatus> {
+    if (this.ensureInFlight || this.offlineBusy || this.isDevSystem()) return this.status;
+    const before = this.status;
+    try { await recoverKernelImport(this.cacheDir, "cloakbrowser"); }
+    catch { this.setStatus({ kind: "error", message: "KERNEL_RECOVERY_FAILED", errorCode: "KERNEL_RECOVERY_FAILED" }); return this.status; }
+    const cached = await this.findCached();
+    if (!this.ensureInFlight && !this.offlineBusy && this.status === before) {
+      this.setStatus(cached ? { kind: "ready", ...cached } : { kind: "missing" });
+    }
+    return this.status;
+  }
+
   /**
    * Which engine the bootstrap is configured for. Useful for the driver
    * to gate engine-specific spoof scripts — e.g. CloakBrowser already
@@ -152,17 +185,18 @@ export class ChromiumBootstrap extends EventEmitter {
 
   /**
    * The version recorded in `current.json`, or null if nothing is installed
-   * yet (or the metadata is unreadable). Does not touch the network and does
-   * not verify the binary on disk — it's the "what did we last install" marker
-   * the update checker compares the latest remote version against.
+   * yet or the binary is absent. Never let a stale marker trigger an automatic
+   * first install through the update service. Does not touch the network.
    */
   getInstalledVersion(): string | null {
     const manifestPath = join(this.cacheDir, "current.json");
     if (!existsSync(manifestPath)) return null;
     try {
       const raw = readFileSync(manifestPath, "utf8");
-      const cur = JSON.parse(raw) as { version?: unknown };
-      return typeof cur.version === "string" ? cur.version : null;
+      const cur = JSON.parse(raw) as { version?: unknown; binaryRelative?: unknown };
+      if (typeof cur.version !== "string" || typeof cur.binaryRelative !== "string") return null;
+      if (!/^\d+(?:\.\d+){3,4}$/.test(cur.version) || !validKernelPath(cur.binaryRelative.replace(/\\/g, "/"))) return null;
+      return statSync(join(this.cacheDir, cur.version, cur.binaryRelative)).isFile() ? cur.version : null;
     } catch {
       return null;
     }
@@ -198,6 +232,9 @@ export class ChromiumBootstrap extends EventEmitter {
     manifest: BrowserDownloadManifest,
     onProgress?: (bytesReceived: number, bytesTotal: number) => void,
   ): Promise<string> {
+    if (this.offlineBusy || this.staging) throw kernelError("KERNEL_BUSY");
+    this.staging = true;
+    try {
     // Captured before we overwrite current.json so GC keeps the version a
     // running browser may still be using (safety invariant: never delete an
     // in-use engine).
@@ -212,6 +249,7 @@ export class ChromiumBootstrap extends EventEmitter {
     await this.writeCurrentJson(installed.version, installed.binaryPath, installed.sha256);
     await this.gcOldVersions([installed.version, prevVersion, runningVersion]).catch(() => {});
     return installed.version;
+    } finally { this.staging = false; }
   }
 
   /**
@@ -237,6 +275,7 @@ export class ChromiumBootstrap extends EventEmitter {
    * cleared still re-runs.
    */
   async ensure(): Promise<ChromiumStatus> {
+    if (this.offlineBusy) throw kernelError("KERNEL_BUSY");
     if (this.ensureInFlight) return this.ensureInFlight;
     this.ensureInFlight = this.doEnsure().finally(() => {
       this.ensureInFlight = null;
@@ -245,6 +284,7 @@ export class ChromiumBootstrap extends EventEmitter {
   }
 
   private async doEnsure(): Promise<ChromiumStatus> {
+    await recoverKernelImport(this.cacheDir, "cloakbrowser");
     await mkdir(this.cacheDir, { recursive: true });
 
     // Cached version available?
@@ -440,12 +480,13 @@ export class ChromiumBootstrap extends EventEmitter {
         version: string;
         binaryRelative: string;
       };
+      if (!/^\d+(?:\.\d+){3,4}$/.test(cur.version) || !validKernelPath(cur.binaryRelative?.replace(/\\/g, "/"))) return null;
       const versionDir = join(this.cacheDir, cur.version);
       const candidate = join(versionDir, cur.binaryRelative);
       if (!existsSync(candidate)) return null;
       // Quick sanity: stat must succeed. We don't re-hash on every
       // launch — a 280MB read is too expensive for a cold path.
-      await stat(candidate);
+      if (!(await stat(candidate)).isFile()) return null;
       return { version: cur.version, binaryPath: candidate };
     } catch {
       return null;

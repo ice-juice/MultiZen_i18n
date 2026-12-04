@@ -4,7 +4,8 @@ import electronUpdater from "electron-updater";
 import type { UpdateInfo, ProgressInfo } from "electron-updater";
 import type { AppSettings } from "@multizen/settings-store";
 import type { UpdateStatus } from "@multizen/types";
-import { withUpdaterNetwork } from "./AppNetwork";
+import { appFetch, withUpdaterNetwork } from "./AppNetwork";
+import { APPLICATION_LATEST_RELEASE_API, APPLICATION_RELEASE_SOURCE, applicationDownloadUrl } from "../shared/releaseSource";
 
 // electron-updater is CommonJS; in our ESM main we pull `autoUpdater` off the
 // default export rather than a named import (which the CJS↔ESM interop doesn't
@@ -13,7 +14,6 @@ const { autoUpdater } = electronUpdater;
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000; // 4h
 const POST_LAUNCH_DELAY_MS = 8_000; // let first-run + window settle first
-const RELEASES = "https://github.com/ice-juice/MultiZen_i18n/releases";
 
 interface UpdaterEvents {
   status: (status: UpdateStatus) => void;
@@ -22,6 +22,9 @@ interface UpdaterEvents {
 interface UpdaterServiceOptions {
   /** Live accessor for current settings (re-read each time, never cached). */
   getSettings: () => AppSettings;
+  /** Host-controlled platform values, also used by platform behavior tests. */
+  platform?: NodeJS.Platform;
+  arch?: string;
 }
 
 /**
@@ -34,11 +37,10 @@ interface UpdaterServiceOptions {
  *   - macOS: CHECK-ONLY. Auto-install is impossible without an Apple Developer
  *     ID (Squirrel.Mac rejects the ad-hoc signature), so we never download or
  *     install; on a newer version we emit a terminal "available" with a DMG
- *     deep-link and let the user download manually. Squirrel signature errors
- *     are swallowed so they never surface raw.
+ *     deep-link and let the user download manually. Failures use safe UI codes.
  *
- * No-op when `!app.isPackaged` (dev) or when the environment can't update
- * (e.g. Linux not launched as a real .AppImage) — never crashes or error-toasts.
+ * No network requests when `!app.isPackaged` (dev) or Linux is not running an
+ * AppImage. Manual checks report that capability instead of claiming "latest".
  */
 export class UpdaterService extends EventEmitter {
   private status: UpdateStatus = { kind: "idle" };
@@ -52,11 +54,18 @@ export class UpdaterService extends EventEmitter {
   private initialTimer: NodeJS.Timeout | null = null;
   private installErrorListener: ((error: Error) => void) | null = null;
   private readonly getSettings: () => AppSettings;
-  private readonly isMac = process.platform === "darwin";
+  private readonly platform: NodeJS.Platform;
+  private readonly arch: string;
+  private readonly isMac: boolean;
+  private lastAutoUpdate: boolean;
 
   constructor(opts: UpdaterServiceOptions) {
     super();
     this.getSettings = opts.getSettings;
+    this.platform = opts.platform ?? process.platform;
+    this.arch = opts.arch ?? process.arch;
+    this.isMac = this.platform === "darwin";
+    this.lastAutoUpdate = opts.getSettings().autoUpdate;
   }
 
   override on<K extends keyof UpdaterEvents>(event: K, listener: UpdaterEvents[K]): this {
@@ -86,8 +95,13 @@ export class UpdaterService extends EventEmitter {
       // Dev: there is no app-update.yml and no installer to swap. Stay idle.
       return;
     }
+    // Pin the provider in the running app as well as app-update.yml. Never
+    // inherit an upstream repository from stale packaging metadata or env.
+    autoUpdater.setFeedURL({ ...APPLICATION_RELEASE_SOURCE });
+    autoUpdater.channel = APPLICATION_RELEASE_SOURCE.channel;
+    autoUpdater.allowDowngrade = false; // setting channel otherwise enables it
     autoUpdater.autoDownload = !this.isMac;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = !this.isMac;
     autoUpdater.allowPrerelease = false;
     autoUpdater.fullChangelog = false;
 
@@ -148,18 +162,17 @@ export class UpdaterService extends EventEmitter {
    * other platforms → the release page (fallback only).
    */
   downloadUrlFor(version: string): string {
-    if (this.isMac) {
-      const arch = process.arch === "arm64" ? "arm64" : "x64";
-      return `${RELEASES}/download/v${version}/MultiZen-mac-${arch}.dmg`;
-    }
-    return `${RELEASES}/tag/v${version}`;
+    return applicationDownloadUrl(version, this.platform, this.arch);
   }
 
   /** Re-evaluate after settings change (e.g. autoUpdate toggled on). */
   onSettingsChanged(): void {
     if (this.disposed) return;
     if (!app.isPackaged) return;
-    if (this.getSettings().autoUpdate) void this.maybeAutoCheck();
+    const now = this.getSettings().autoUpdate;
+    const enabled = now && !this.lastAutoUpdate;
+    this.lastAutoUpdate = now;
+    if (enabled) void this.maybeAutoCheck();
   }
 
   // ─── internals ──────────────────────────────────────────────────────
@@ -180,17 +193,48 @@ export class UpdaterService extends EventEmitter {
     if (this.disposed) return;
     if (!app.isPackaged) {
       // Dev: give manual checks honest feedback, stay quiet otherwise.
-      this.set(manual ? { kind: "up-to-date", version: app.getVersion() } : { kind: "idle" });
+      this.set(manual ? { kind: "unavailable", reason: "development" } : { kind: "idle" });
       return;
     }
-    if (this.checking) return;
+    if (this.platform === "linux" && !process.env.APPIMAGE) {
+      this.set(manual ? { kind: "unavailable", reason: "unsupported" } : { kind: "idle" });
+      return;
+    }
+    if (this.checking || this.isStaged()) return;
     // Time gate (DIY — electron-updater has none) to avoid double-download.
     if (!manual && Date.now() - this.lastCheckedAt < CHECK_INTERVAL_MS) return;
 
     this.checking = true;
     this.lastManual = manual;
     try {
-      await withUpdaterNetwork(async()=>{const result=await autoUpdater.checkForUpdates();await result?.downloadPromise;});
+      this.set({ kind: "checking" });
+      await withUpdaterNetwork(async () => {
+        // A new repository can legitimately have no accessible stable release.
+        // Check that explicitly instead of reporting "latest" or a proxy error.
+        const response = await appFetch(APPLICATION_LATEST_RELEASE_API, {
+          headers: { accept: "application/vnd.github+json" },
+          cache: "no-store", signal: AbortSignal.timeout(15_000),
+        });
+        await response.body?.cancel().catch(() => {});
+        if (this.disposed) return;
+        if (response.status === 404) {
+          this.set({ kind: "unavailable", reason: "no-release" });
+          return;
+        }
+        if (!response.ok) {
+          const limited = response.status === 429 || (response.status === 403 && (
+            response.headers.get("x-ratelimit-remaining") === "0" || !!response.headers.get("retry-after")?.trim()
+          ));
+          throw Object.assign(new Error(`Release check HTTP ${response.status}`), {
+            errorCode: limited ? "UPDATE_RATE_LIMITED" : response.status === 403 ? "UPDATE_ACCESS_DENIED" : "UPDATE_CHECK_FAILED",
+          });
+        }
+        const result = await autoUpdater.checkForUpdates();
+        if (result === null && !this.disposed) {
+          this.set({ kind: "unavailable", reason: "unsupported" });
+        }
+        await result?.downloadPromise;
+      });
       // Stamp only on success so a transient failure (offline, 5xx) doesn't
       // arm the 4h gate and block the next auto-retry.
       this.lastCheckedAt = Date.now();
@@ -251,21 +295,17 @@ export class UpdaterService extends EventEmitter {
   }
 
   private handleError(err: Error): void {
+    if (this.isStaged()) return;
+    const details = err as Error & { code?: string; errorCode?: string };
     const msg = err?.message ?? "Update failed";
-    // Environment genuinely can't self-update (Linux not launched as a real
-    // .AppImage) — treat as "nothing to do", not a user-facing error.
-    if (/APPIMAGE/i.test(msg)) {
-      this.set({ kind: "idle" });
+    if (details.code === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND") {
+      this.set({ kind: "unavailable", reason: "missing-metadata" });
       return;
     }
-    // macOS install path is never invoked (autoDownload=false, no
-    // quitAndInstall), but if Squirrel ever rejects the ad-hoc signature don't
-    // surface it raw. Real check failures (offline, GitHub 5xx) DO surface so
-    // the UI never gets stuck on "checking".
-    if (this.isMac && /signature|not signed|code sign/i.test(msg)) {
-      this.set({ kind: "idle" });
-      return;
-    }
-    this.set({ kind: "error", message: msg });
+    // An AppImage filename in a checksum error is not an unsupported install.
+    // Platform capability is checked before discovery; classify failures by code.
+    const integrityFailure = details.code === "ERR_UPDATER_CHECKSUM_MISMATCH" || details.code === "ERR_UPDATER_INVALID_SIGNATURE";
+    this.set({ kind: "error", message: msg,
+      errorCode: details.errorCode ?? (integrityFailure ? "UPDATE_INTEGRITY_FAILED" : "UPDATE_CHECK_FAILED") });
   }
 }

@@ -16,16 +16,16 @@ import {
   Zap,
 } from "lucide-react";
 import { Pill } from "../atoms";
+import { EngineManagement } from "./EngineManagement";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { JevSettingsPanel } from "../automation/JevSettingsPanel";
 import type { TFunction } from "i18next";
 import { relativeTime } from "../../lib/relativeTime";
 import { formatUiError } from "../../i18n/errors";
 import { DEFAULT_SEARCH_PROVIDER, SEARCH_PROVIDERS, isSearchProviderId, type SearchProviderId } from "@multizen/types";
+import { APPLICATION_REPOSITORY, APPLICATION_REPOSITORY_URL, APPLICATION_RELEASES_URL } from "../../../../shared/releaseSource";
 import type {
   AppSettings,
-  ChromiumStatus,
-  EngineUpdateStatus,
   SandboxStatus,
   SystemInfo,
   UpdateStatus,
@@ -46,8 +46,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
   const [tokenShown, setTokenShown] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
   const [lastChecked, setLastChecked] = useState<number>(0);
-  const [chromiumStatus, setChromiumStatus] = useState<ChromiumStatus | null>(null);
-  const [engineUpdateStatus, setEngineUpdateStatus] = useState<EngineUpdateStatus | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
   const [sandbox, setSandbox] = useState<SandboxStatus | null>(null);
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const [sandboxCmdCopied, setSandboxCmdCopied] = useState(false);
@@ -63,11 +62,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
     void window.multizen.system.info().then(setInfo);
     void window.multizen.update.status().then(setUpdateStatus);
     void window.multizen.update.lastChecked().then(setLastChecked);
-    void window.multizen.chromium.status().then(setChromiumStatus);
-    void window.multizen.engineUpdate.status().then(setEngineUpdateStatus);
     void window.multizen.sandbox.status().then(setSandbox);
-    const offChromium = window.multizen.chromium.onStatus(setChromiumStatus);
-    const offEngineUpdate = window.multizen.engineUpdate.onStatus(setEngineUpdateStatus);
     // Refresh "last checked" on every status change too, so a background
     // auto-check updates the label live while Settings is open.
     const offUpdate = window.multizen.update.onStatus((s) => {
@@ -75,8 +70,6 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
       void window.multizen.update.lastChecked().then(setLastChecked);
     });
     return () => {
-      offChromium();
-      offEngineUpdate();
       offUpdate();
     };
   }, []);
@@ -119,13 +112,23 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
   }
 
   async function checkForUpdates(): Promise<void> {
-    await window.multizen.update.check();
-    setLastChecked(await window.multizen.update.lastChecked());
+    setUpdateBusy(true);
+    try {
+      setUpdateStatus(await window.multizen.update.check());
+      await window.multizen.update.lastChecked().then(setLastChecked).catch(() => {});
+    } catch {
+      setUpdateStatus({ kind: "error", message: "", errorCode: "UPDATE_CHECK_FAILED" });
+    } finally { setUpdateBusy(false); }
   }
 
-  async function checkEngineForUpdates(): Promise<void> {
-    // install() = check + stage the newer version (applies on next launch).
-    setEngineUpdateStatus(await window.multizen.engineUpdate.install());
+  async function applyUpdate(): Promise<void> {
+    setUpdateBusy(true);
+    try {
+      if (updateStatus?.kind === "ready") await window.multizen.update.install();
+      else if (updateStatus?.kind === "available") await window.multizen.update.download(updateStatus.version);
+    } catch {
+      setUpdateStatus({ kind: "error", message: "", errorCode: "UPDATE_INSTALL_FAILED" });
+    } finally { setUpdateBusy(false); }
   }
 
   async function runSandboxSetup(): Promise<void> {
@@ -287,64 +290,8 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
           title={t("engine.title")}
           desc={t("engine.description")}
         >
-          <div className="grid gap-2 sm:grid-cols-2">
-            {engineOptions.map((option) => {
-              const selected = settings.browserEngine === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => void patch({ browserEngine: option.value })}
-                  className="text-left p-3 rounded-lg transition-colors"
-                  style={{
-                    boxShadow: selected
-                      ? "inset 0 0 0 1px rgba(168,85,247,0.45)"
-                      : "inset 0 0 0 1px rgba(255,255,255,0.07)",
-                    background: selected ? "rgba(168,85,247,0.08)" : "rgba(255,255,255,0.025)",
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-medium text-slate-100">{option.label}</span>
-                    {selected && <Pill kind="running">{t("engine.active")}</Pill>}
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                    {t(option.description)}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-3 flex items-center gap-2.5 flex-wrap">
-            <span className="text-[12px] text-slate-400">
-              {chromiumStatus?.kind === "ready"
-                ? t("engine.installed", { version: chromiumStatus.version })
-                : t("engine.missing")}
-            </span>
-            <button
-              type="button"
-              className="btn-secondary px-3 py-[7px] text-[12px] rounded-[9px] inline-flex items-center gap-1.5"
-              onClick={() => void checkEngineForUpdates()}
-              disabled={
-                engineUpdateStatus?.kind === "checking" ||
-                engineUpdateStatus?.kind === "downloading"
-              }
-            >
-              <RefreshCw
-                size={12}
-                className={
-                  engineUpdateStatus?.kind === "checking" ||
-                  engineUpdateStatus?.kind === "downloading"
-                    ? "animate-spin"
-                    : ""
-                }
-              />
-              {t("updates.check")}
-            </button>
-            <span className="text-[12px] text-slate-400">
-              {engineUpdateLabel(engineUpdateStatus, t)}
-            </span>
-          </div>
+          <EngineManagement defaultEngine={settings.browserEngine}
+            onSelect={engine => patch({ browserEngine: engine })} onOpenProxy={onOpenProxy} />
           <label className="flex items-center gap-2.5 mt-3 text-[12px] text-slate-400 cursor-pointer">
             <input
               type="checkbox"
@@ -441,7 +388,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
               {t("archives.import")}
             </button>
             <a
-              href="https://github.com/ice-juice/MultiZen_i18n#archives"
+              href={`${APPLICATION_REPOSITORY_URL}#archives`}
               target="_blank"
               rel="noopener"
               className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px]"
@@ -465,15 +412,24 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
               type="button"
               className="btn-secondary px-3 py-[7px] text-[12px] rounded-[9px] inline-flex items-center gap-1.5"
               onClick={() => void checkForUpdates()}
-              disabled={updateStatus?.kind === "checking"}
+              disabled={updateBusy || updateStatus?.kind === "checking" || updateStatus?.kind === "downloading"}
             >
               <RefreshCw
                 size={12}
-                className={updateStatus?.kind === "checking" ? "animate-spin" : ""}
+                className={updateBusy || updateStatus?.kind === "checking" ? "animate-spin" : ""}
               />
               {t("updates.check")}
             </button>
             <span className="text-[12px] text-slate-400">{updateLabel(updateStatus, t)}</span>
+            {(updateStatus?.kind === "ready" || updateStatus?.kind === "available") && <button
+              type="button" disabled={updateBusy} onClick={() => void applyUpdate()}
+              className="btn-brand rounded-lg px-3 py-2 text-[12px] disabled:opacity-50">
+              {updateStatus.kind === "ready" ? t("updates.install") : t("updates.download")}
+            </button>}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400">
+            <span>{t("updates.source")} <a href={APPLICATION_RELEASES_URL} target="_blank" rel="noreferrer" className="text-purple-300 hover:underline">{APPLICATION_REPOSITORY}</a></span>
+            <a href={APPLICATION_RELEASES_URL} target="_blank" rel="noreferrer" className="text-purple-300 hover:underline">{t("updates.releases")}</a>
           </div>
           <div className="text-[11px] text-slate-600 mt-2">
             {t("updates.lastChecked", { time: relativeTime(lastChecked ? new Date(lastChecked).toISOString() : undefined, i18n.resolvedLanguage) })}
@@ -659,23 +615,6 @@ function LifecycleSettings({ closeToTray, onCloseToTraySaved }: {
   </Row>;
 }
 
-const engineOptions: Array<{
-  value: AppSettings["browserEngine"];
-  label: string;
-  description: string;
-}> = [
-  {
-    value: "cloakbrowser",
-    label: "CloakBrowser",
-    description: "engine.cloakbrowser",
-  },
-  {
-    value: "camoufox",
-    label: "Camoufox",
-    description: "engine.camoufox",
-  },
-];
-
 function electronVersion(): string {
   // Vite injects nothing useful here; just use a stable string for now.
   return "33";
@@ -683,6 +622,13 @@ function electronVersion(): string {
 
 function updateLabel(status: UpdateStatus | null, t: TFunction): string {
   switch (status?.kind) {
+    case "unavailable":
+      switch (status.reason) {
+        case "development": return t("updates.development");
+        case "unsupported": return t("updates.unsupported");
+        case "no-release": return t("updates.noRelease");
+        case "missing-metadata": return t("updates.missingMetadata");
+      }
     case "checking":
       return t("updates.checking");
     case "up-to-date":
@@ -693,30 +639,6 @@ function updateLabel(status: UpdateStatus | null, t: TFunction): string {
       return t("updates.downloading", { version: status.version, percent: status.percent });
     case "ready":
       return t("updates.ready", { version: status.version });
-    case "error":
-      return t("updates.failed", { message: formatUiError(status, t) });
-    default:
-      return "";
-  }
-}
-
-function engineUpdateLabel(status: EngineUpdateStatus | null, t: TFunction): string {
-  switch (status?.kind) {
-    case "checking":
-      return t("updates.checking");
-    case "up-to-date":
-      return t("engine.latest");
-    case "available":
-      return t("updates.available", { version: status.version });
-    case "downloading": {
-      const pct =
-        status.bytesTotal > 0
-          ? Math.round((status.bytesReceived / status.bytesTotal) * 100)
-          : 0;
-      return t("updates.downloading", { version: status.version, percent: pct });
-    }
-    case "staged":
-      return t("engine.staged", { version: status.version });
     case "error":
       return t("updates.failed", { message: formatUiError(status, t) });
     default:

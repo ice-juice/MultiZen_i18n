@@ -1,8 +1,8 @@
 import { EventEmitter } from "node:events";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createWriteStream } from "node:fs";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -11,6 +11,8 @@ import { appFetch } from "./AppNetwork";
 import extract from "extract-zip";
 import type { ChromiumStatus } from "@multizen/types";
 import type { EngineBootstrap } from "./engineRegistry.ts";
+import { kernelError, type InstalledKernel, type KernelManifest } from "./kernel/KernelPackage";
+import { atomicKernelJson, installKernelDirectory, recoverKernelImport } from "./kernel/KernelInstall";
 
 const execFileP = promisify(execFile);
 
@@ -32,6 +34,9 @@ const execFileP = promisify(execFile);
  * asset digests for {@link CAMOUFOX_PIN.tag}. Upgrading the browser = bump the tag
  * + hashes here (and re-run the security review). The camoufox-js version stays
  * coupled to the browser version, so a browser bump usually rides a camoufox-js bump.
+ * Offline packages are a separate, user-confirmed trust path: their per-file
+ * hashes detect transfer corruption, not upstream authenticity. They must match
+ * this version pin; imported version markers explicitly record offlinePackage.
  *
  * camoufox-js (and its native deps) is imported LAZILY — only inside `ensure()` —
  * so it never touches app startup for Chromium-engine users.
@@ -85,6 +90,34 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
   /** Non-null while an ensure() install is running, to collapse concurrent
    *  callers onto one download (see ensure()). */
   private ensureInFlight: Promise<ChromiumStatus> | null = null;
+  private offlineBusy = false;
+
+  isOfflineBusy(): boolean { return this.offlineBusy; }
+  offlineStorageRoot(): string { return app.getPath("userData"); }
+  async withOfflineOperation<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.offlineBusy || this.ensureInFlight) throw kernelError("KERNEL_BUSY");
+    this.offlineBusy = true;
+    try { await recoverKernelImport(this.offlineStorageRoot(), "camoufox"); return await operation(); }
+    finally { this.offlineBusy = false; }
+  }
+  async offlineInstallation(): Promise<InstalledKernel | null> {
+    const binary = await this.findCached(); if (!binary) return null;
+    const directory = join(this.offlineStorageRoot(), "camoufox");
+    return { engine: "camoufox", version: pinnedVersion(), directory, executable: binary.slice(directory.length + 1).replace(/\\/g, "/") };
+  }
+  validateOfflineManifest(manifest: KernelManifest): void {
+    if (manifest.engine !== "camoufox" || manifest.version !== pinnedVersion()) throw kernelError("KERNEL_VERSION_UNSUPPORTED");
+    const executable = process.platform === "darwin" ? "Camoufox.app/Contents/MacOS/camoufox" : process.platform === "win32" ? "camoufox.exe" : "camoufox-bin";
+    if (manifest.executable !== executable) throw kernelError("KERNEL_EXECUTABLE_INVALID");
+  }
+  async installOffline(stage: string, manifest: KernelManifest): Promise<ChromiumStatus> {
+    if (!this.offlineBusy) throw kernelError("KERNEL_BUSY");
+    this.validateOfflineManifest(manifest);
+    await atomicKernelJson(join(stage, "version.json"), { version: CAMOUFOX_PIN.version, release: CAMOUFOX_PIN.release, offlinePackage: true });
+    await installKernelDirectory(this.offlineStorageRoot(), "camoufox", "camoufox", stage);
+    this.binaryPath = await this.findCached(); if (!this.binaryPath) throw kernelError("KERNEL_IMPORT_FAILED");
+    this.setStatus({ kind: "ready", version: pinnedVersion(), binaryPath: this.binaryPath }); return this.status;
+  }
 
   getSearchCandidateRoot(): string {
     return join(app.getPath("userData"), "camoufox-search-candidates");
@@ -117,7 +150,32 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
     return this.status;
   }
 
-  /** Known only after a successful ensure() (avoids loading camoufox-js here). */
+  /** Local-only discovery: do not invoke pkgman's implicit downloader. */
+  async probe(): Promise<ChromiumStatus> {
+    if (this.ensureInFlight || this.offlineBusy) return this.status;
+    const before = this.status;
+    try { await recoverKernelImport(this.offlineStorageRoot(), "camoufox"); }
+    catch { this.setStatus({ kind: "error", message: "KERNEL_RECOVERY_FAILED", errorCode: "KERNEL_RECOVERY_FAILED" }); return this.status; }
+    const binaryPath = await this.findCached();
+    if (!this.ensureInFlight && !this.offlineBusy && this.status === before) {
+      this.binaryPath = binaryPath;
+      this.setStatus(binaryPath ? { kind: "ready", version: pinnedVersion(), binaryPath } : { kind: "missing" });
+    }
+    return this.status;
+  }
+
+  private async findCached(): Promise<string | null> {
+    const installDir = join(app.getPath("userData"), "camoufox");
+    if (!await this.installedMatchesPin(join(installDir, "version.json"))) return null;
+    // Paths in the pinned archive, matching pkgman's LAUNCH_FILE mapping.
+    const relative = process.platform === "darwin" ? "Camoufox.app/Contents/MacOS/camoufox"
+      : process.platform === "win32" ? "camoufox.exe" : "camoufox-bin";
+    const binary = join(installDir, relative);
+    try { return (await stat(binary)).isFile() ? binary : null; }
+    catch { return null; }
+  }
+
+  /** Known after local discovery or a successful ensure(). */
   getInstalledVersion(): string | null {
     return this.status.kind === "ready" ? this.status.version : null;
   }
@@ -130,6 +188,7 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
   }
 
   async ensure(): Promise<ChromiumStatus> {
+    if (this.offlineBusy) throw kernelError("KERNEL_BUSY");
     // Collapse concurrent callers onto one install. Two Camoufox launches in
     // quick succession would otherwise start two downloads/extractions into the
     // same dir. Memoized only WHILE IN FLIGHT (cleared on settle), so a later
@@ -142,6 +201,7 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
   }
 
   private async doEnsure(): Promise<ChromiumStatus> {
+    await recoverKernelImport(this.offlineStorageRoot(), "camoufox");
     const installDir = join(app.getPath("userData"), "camoufox");
     // This remains the original pinned package. The Firefox driver may select
     // a separately verified, derived search-resource candidate per adopted
@@ -152,23 +212,15 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
     // bundle) point camoufox-js at a pre-planted binary we'd then execute.
     process.env.CAMOUFOX_INSTALL_DIR = installDir;
 
-    const pkgman: Pkgman = await import("camoufox-js/dist/pkgman.js");
-
     // Already installed at the pinned version? Trust the prior verified extract
     // (parity with ChromiumBootstrap, which trusts its cached copy via
     // current.json rather than re-hashing a multi-hundred-MB tree each launch).
     const versionFile = join(installDir, "version.json");
-    if (await this.installedMatchesPin(versionFile)) {
-      try {
-        const p = pkgman.launchPath();
-        if (existsSync(p)) {
-          this.binaryPath = p;
-          this.setStatus({ kind: "ready", version: pinnedVersion(), binaryPath: p });
-          return this.status;
-        }
-      } catch {
-        /* marker present but binary missing — fall through to a clean reinstall */
-      }
+    const cached = await this.findCached();
+    if (cached) {
+      this.binaryPath = cached;
+      this.setStatus({ kind: "ready", version: pinnedVersion(), binaryPath: cached });
+      return this.status;
     }
 
     const key = platformKey();
@@ -216,6 +268,7 @@ export class CamoufoxBootstrap extends EventEmitter implements EngineBootstrap {
         JSON.stringify({ version: CAMOUFOX_PIN.version, release: CAMOUFOX_PIN.release }),
       );
 
+      const pkgman: Pkgman = await import("camoufox-js/dist/pkgman.js");
       const p = pkgman.launchPath();
       this.binaryPath = p;
       this.setStatus({ kind: "ready", version: pinnedVersion(), binaryPath: p });
