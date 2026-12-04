@@ -1,0 +1,536 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_MAC_KEYCHAIN_COMPILE_INSPECT_ONLY",
+  "sourceCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
+  "platformKey": "darwin-x64",
+  "runId": "47315651996",
+  "runAttempt": "1",
+  "status": "PASS_NATIVE_KEYCHAIN_COMPILE_INSPECT_ONLY",
+  "keychainCreated": false,
+  "keychainConfigurationChanged": false,
+  "keychainItemsRead": false,
+  "sourceSha256": {
+    "scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-checkpoint.py": "85253e0a951c75f501c3c19e05a7cd2490c0de397b2220647f45e48cf0898796",
+    "scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.mjs": "13fbc5bf572dbb7a6f082813e11bda1a2321fff42adecd90f17a5eac38831843",
+    "scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs": "1ad7e123f6cb991fa3ceaba79b71b7c92b3efe4c5904b66ecfc3cff60c005daa",
+    "scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-fixture.c": "a77e495669b3f16b5371f1af5a958d4698fdebaa74df2f8f9bc4e5ef5e2beb63",
+    "scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-lease.py": "1079302995de70e208761674532d67d28942462693679de4b9e4249f34d6323e",
+    "scripts/xray-cross-platform/m6/compatibility/posix/mac-process-lifecycle-probe.py": "06d3f7a5d5ae2cba29d9c1ecba72761b23948198511553e4b1ac54d6e3feed65",
+    "scripts/xray-cross-platform/m6/compatibility/posix/mac-python-identity.py": "f3658a00da1294c404c61dbff5ea5144324c020b8d04ad017e621446e4b87ec1"
+  },
+  "helper": {
+    "binary": "/Users/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/compatibility/posix/.runtime/keychain-compile/dffd7c7a-f4fc-4448-b6eb-89f343c53cc8/mac-keychain-fixture",
+    "binarySha256": "5f77d84da858687695bac6958b1e0370817906092f083103550bfcb0883cfe7b",
+    "sourceSha256": "a77e495669b3f16b5371f1af5a958d4698fdebaa74df2f8f9bc4e5ef5e2beb63",
+    "flags": [
+      "-std=c11",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror",
+      "-Wno-deprecated-declarations"
+    ],
+    "signature": "ad-hoc"
+  },
+  "processLifecycleProbe": {
+    "exitEvent": {
+      "noteExit": true,
+      "pid": 1538,
+      "reapedBeforeFirstQuery": false
+    },
+    "finalObservation": {
+      "attempt": 3,
+      "exitCode": 0,
+      "expected": {
+        "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+        "pgid": 1538,
+        "pid": 1538,
+        "ppid": 1537,
+        "start": "1796379903218213",
+        "uid": 501
+      },
+      "native": {
+        "bytes": 0,
+        "errno": 3,
+        "expected": 136,
+        "killErrno": 3,
+        "killResult": -1,
+        "phase": "bsd",
+        "pid": 1538
+      },
+      "ownedPopenPolls": [
+        {
+          "pid": 1538,
+          "returnCode": 37,
+          "slot": "active_fault_child"
+        }
+      ],
+      "phase": "native-probe-exit-between-poll-and-query",
+      "pid": 1538,
+      "result": {
+        "pid": 1538,
+        "status": "absent"
+      },
+      "stderrBytes": 103,
+      "stderrSha256": "edba2b3b5b2c3fbb8acbd3843e1f9f865c27b2d4edea80a5faccb078e6f0b270",
+      "stdoutBytes": 31,
+      "stdoutSha256": "06fe37c644582ecfa55d3bacd3b4164b1ce9248df6a462157ada4eb0f7513ccc"
+    },
+    "firstObservation": {
+      "attempt": 1,
+      "errorLabel": "PROCESS_IDENTITY_UNKNOWN",
+      "exitCode": 1,
+      "expected": {
+        "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+        "pgid": 1538,
+        "pid": 1538,
+        "ppid": 1537,
+        "start": "1796379903218213",
+        "uid": 501
+      },
+      "native": {
+        "bytes": 0,
+        "errno": 3,
+        "expected": 136,
+        "killErrno": 0,
+        "killResult": 0,
+        "phase": "bsd",
+        "pid": 1538
+      },
+      "ownedPopenPolls": [
+        {
+          "pid": 1538,
+          "returnCode": null,
+          "slot": "active_fault_child"
+        }
+      ],
+      "ownedPopenPollsAfterFailure": [
+        {
+          "pid": 1538,
+          "returnCode": 37,
+          "slot": "active_fault_child"
+        }
+      ],
+      "phase": "native-probe-exit-between-poll-and-query",
+      "pid": 1538,
+      "recheckAuthorizedBy": {
+        "pid": 1538,
+        "returnCode": 37,
+        "slot": "active_fault_child"
+      },
+      "stderrBytes": 146,
+      "stderrSha256": "de64a69b3820ec4f64715716dce4c236914029759f85f7e4eee7909e863b89ba",
+      "stdoutBytes": 0,
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "helperSha256": "5f77d84da858687695bac6958b1e0370817906092f083103550bfcb0883cfe7b",
+    "keychainAccessed": false,
+    "kind": "M6_NATIVE_PROCESS_LIFECYCLE_PROBE",
+    "liveIdentity": {
+      "children": [],
+      "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+      "pgid": 1538,
+      "pid": 1538,
+      "ppid": 1537,
+      "start": "1796379903218213",
+      "status": "running",
+      "uid": 501
+    },
+    "machine": "x86_64",
+    "ownedPolls": [
+      {
+        "pid": 1538,
+        "returnCode": 37,
+        "slot": "active_fault_child"
+      }
+    ],
+    "platform": "darwin",
+    "recheckExercised": true,
+    "rechecks": [
+      {
+        "first": {
+          "attempt": 1,
+          "errorLabel": "PROCESS_IDENTITY_UNKNOWN",
+          "exitCode": 1,
+          "expected": {
+            "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 1538,
+            "pid": 1538,
+            "ppid": 1537,
+            "start": "1796379903218213",
+            "uid": 501
+          },
+          "native": {
+            "bytes": 0,
+            "errno": 3,
+            "expected": 136,
+            "killErrno": 0,
+            "killResult": 0,
+            "phase": "bsd",
+            "pid": 1538
+          },
+          "ownedPopenPolls": [
+            {
+              "pid": 1538,
+              "returnCode": null,
+              "slot": "active_fault_child"
+            }
+          ],
+          "ownedPopenPollsAfterFailure": [
+            {
+              "pid": 1538,
+              "returnCode": 37,
+              "slot": "active_fault_child"
+            }
+          ],
+          "phase": "native-probe-exit-between-poll-and-query",
+          "pid": 1538,
+          "recheckAuthorizedBy": {
+            "pid": 1538,
+            "returnCode": 37,
+            "slot": "active_fault_child"
+          },
+          "stderrBytes": 146,
+          "stderrSha256": "de64a69b3820ec4f64715716dce4c236914029759f85f7e4eee7909e863b89ba",
+          "stdoutBytes": 0,
+          "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "second": {
+          "attempt": 2,
+          "exitCode": 0,
+          "expected": {
+            "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+            "pgid": 1538,
+            "pid": 1538,
+            "ppid": 1537,
+            "start": "1796379903218213",
+            "uid": 501
+          },
+          "native": {
+            "bytes": 0,
+            "errno": 3,
+            "expected": 136,
+            "killErrno": 3,
+            "killResult": -1,
+            "phase": "bsd",
+            "pid": 1538
+          },
+          "ownedPopenPolls": [
+            {
+              "pid": 1538,
+              "returnCode": 37,
+              "slot": "active_fault_child"
+            }
+          ],
+          "phase": "native-probe-exit-between-poll-and-query",
+          "pid": 1538,
+          "result": {
+            "pid": 1538,
+            "status": "absent"
+          },
+          "stderrBytes": 103,
+          "stderrSha256": "edba2b3b5b2c3fbb8acbd3843e1f9f865c27b2d4edea80a5faccb078e6f0b270",
+          "stdoutBytes": 31,
+          "stdoutSha256": "06fe37c644582ecfa55d3bacd3b4164b1ce9248df6a462157ada4eb0f7513ccc"
+        }
+      }
+    ],
+    "schemaVersion": 1,
+    "scope": "Controlled native process exit/reap only; does not diagnose the earlier Intel failure",
+    "status": "PASS_NATIVE_PROCESS_LIFECYCLE",
+    "uid": 501
+  },
+  "memoryAccessTemplate": {
+    "status": "PASS_MEMORY_ACCESS_TEMPLATE_ONLY",
+    "initialComponents": [
+      {
+        "appsNull": true,
+        "appCount": 0,
+        "rightsMask": 2,
+        "promptFlags": 0,
+        "role": "remove-encrypt",
+        "index": 0
+      },
+      {
+        "appsNull": false,
+        "appCount": 0,
+        "rightsMask": 1,
+        "promptFlags": 0,
+        "role": "owner",
+        "index": 1
+      },
+      {
+        "appsNull": false,
+        "appCount": 3,
+        "rightsMask": 252,
+        "promptFlags": 0,
+        "role": "limited",
+        "index": 2
+      }
+    ],
+    "ownerUnchanged": true,
+    "decryptOnly": true,
+    "exactPartitionList": true,
+    "partitionIds": [
+      "cdhash:a392f358f64489eb69af18314d79862a430653f9"
+    ],
+    "unlimitedEncryptRemoved": true,
+    "acl": {
+      "owner": {
+        "subject": {
+          "kind": "THRESHOLD",
+          "type": 123,
+          "slots": [
+            {
+              "word": 123
+            },
+            {
+              "word": 1
+            },
+            {
+              "word": 1
+            },
+            {
+              "list": {
+                "kind": "PROMPT",
+                "type": 65536,
+                "slots": [
+                  {
+                    "word": 65536
+                  },
+                  {
+                    "data": "01010000"
+                  },
+                  {
+                    "data": "6d362d6b6579636861696e2d61636430663935312d633537322d343335372d396430362d623632663636656436623336"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "delegate": false
+      },
+      "entries": [
+        {
+          "subject": {
+            "slots": [
+              {
+                "word": 65548
+              },
+              {
+                "data": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d225554462d38223f3e0a3c21444f435459504520706c697374205055424c494320222d2f2f4170706c652f2f44544420504c49535420312e302f2f454e222022687474703a2f2f7777772e6170706c652e636f6d2f445444732f50726f70657274794c6973742d312e302e647464223e0a3c706c6973742076657273696f6e3d22312e30223e0a3c646963743e0a093c6b65793e506172746974696f6e733c2f6b65793e0a093c61727261793e0a09093c737472696e673e6364686173683a613339326633353866363434383965623639616631383331346437393836326134333036353366393c2f737472696e673e0a093c2f61727261793e0a3c2f646963743e0a3c2f706c6973743e0a"
+              }
+            ],
+            "payload": {
+              "Partitions": [
+                "cdhash:a392f358f64489eb69af18314d79862a430653f9"
+              ]
+            },
+            "kind": "PARTITION",
+            "type": 65548
+          },
+          "delegate": false,
+          "authorizations": [
+            "PARTITION_ID"
+          ]
+        },
+        {
+          "subject": {
+            "kind": "THRESHOLD",
+            "type": 123,
+            "slots": [
+              {
+                "word": 123
+              },
+              {
+                "word": 1
+              },
+              {
+                "word": 4
+              },
+              {
+                "list": {
+                  "requirementValid": true,
+                  "signatureTypeSupported": true,
+                  "kind": "CODE_SIGNATURE",
+                  "slots": [
+                    {
+                      "word": 116
+                    },
+                    {
+                      "word": 1
+                    },
+                    {
+                      "data": "027fa07e088cb7a26d76909509608c22d239e475"
+                    },
+                    {
+                      "data": "2f55736572732f72756e6e65722f776f726b2f4d756c74695a656e5f6931386e2f4d756c74695a656e5f6931386e2f736372697074732f787261792d63726f73732d706c6174666f726d2f6d362f636f6d7061746962696c6974792f706f7369782f2e72756e74696d652f6b6579636861696e2d636f6d70696c652f64666664376337612d663466632d343434382d623665622d3839663334336335336363382f6d61632d6b6579636861696e2d6669787475726500"
+                    },
+                    {
+                      "data": "fade0c0000000028000000010000000800000014a392f358f64489eb69af18314d79862a430653f9"
+                    }
+                  ],
+                  "type": 116
+                }
+              },
+              {
+                "list": {
+                  "requirementValid": true,
+                  "signatureTypeSupported": true,
+                  "kind": "CODE_SIGNATURE",
+                  "slots": [
+                    {
+                      "word": 116
+                    },
+                    {
+                      "word": 1
+                    },
+                    {
+                      "data": "027fa07e088cb7a26d76909509608c22d239e475"
+                    },
+                    {
+                      "data": "2f55736572732f72756e6e65722f776f726b2f4d756c74695a656e5f6931386e2f4d756c74695a656e5f6931386e2f736372697074732f787261792d63726f73732d706c6174666f726d2f6d362f636f6d7061746962696c6974792f706f7369782f2e72756e74696d652f6b6579636861696e2d636f6d70696c652f64666664376337612d663466632d343434382d623665622d3839663334336335336363382f6d61632d6b6579636861696e2d6669787475726500"
+                    },
+                    {
+                      "data": "fade0c0000000028000000010000000800000014a392f358f64489eb69af18314d79862a430653f9"
+                    }
+                  ],
+                  "type": 116
+                }
+              },
+              {
+                "list": {
+                  "requirementValid": true,
+                  "signatureTypeSupported": true,
+                  "kind": "CODE_SIGNATURE",
+                  "slots": [
+                    {
+                      "word": 116
+                    },
+                    {
+                      "word": 1
+                    },
+                    {
+                      "data": "027fa07e088cb7a26d76909509608c22d239e475"
+                    },
+                    {
+                      "data": "2f55736572732f72756e6e65722f776f726b2f4d756c74695a656e5f6931386e2f4d756c74695a656e5f6931386e2f736372697074732f787261792d63726f73732d706c6174666f726d2f6d362f636f6d7061746962696c6974792f706f7369782f2e72756e74696d652f6b6579636861696e2d636f6d70696c652f64666664376337612d663466632d343434382d623665622d3839663334336335336363382f6d61632d6b6579636861696e2d6669787475726500"
+                    },
+                    {
+                      "data": "fade0c0000000028000000010000000800000014a392f358f64489eb69af18314d79862a430653f9"
+                    }
+                  ],
+                  "type": 116
+                }
+              },
+              {
+                "list": {
+                  "kind": "PROMPT",
+                  "type": 65536,
+                  "slots": [
+                    {
+                      "word": 65536
+                    },
+                    {
+                      "data": "01010000"
+                    },
+                    {
+                      "data": "6d362d6b6579636861696e2d61636430663935312d633537322d343335372d396430362d623632663636656436623336"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "delegate": false,
+          "authorizations": [
+            "DECRYPT"
+          ]
+        }
+      ]
+    },
+    "keychainCreated": false,
+    "productIdentitiesTested": false,
+    "selfCdhash": "a392f358f64489eb69af18314d79862a430653f9"
+  },
+  "processObservation": {
+    "status": "running",
+    "uid": 501,
+    "ppid": 1410,
+    "pgid": 985,
+    "start": "1796379899514356",
+    "children": [
+      1546
+    ],
+    "executable": "/Users/runner/hostedtoolcache/node/22.23.5/x64/bin/node",
+    "pid": 1411
+  },
+  "keychainConfiguration": {
+    "common": [
+      {
+        "path": "/Library/Keychains/System.keychain",
+        "ino": "12888304820",
+        "dev": "16777220",
+        "uid": 0,
+        "apiPath": "/Library/Keychains/System.keychain",
+        "mode": 420
+      }
+    ],
+    "system": [
+      {
+        "path": "/Library/Keychains/System.keychain",
+        "ino": "12888304820",
+        "dev": "16777220",
+        "uid": 0,
+        "apiPath": "/Library/Keychains/System.keychain",
+        "mode": 420
+      }
+    ],
+    "dynamic": [],
+    "user": [
+      {
+        "path": "/Users/runner/Library/Keychains/login.keychain-db",
+        "ino": "12888306712",
+        "dev": "16777220",
+        "uid": 501,
+        "apiPath": "/Users/runner/Library/Keychains/login.keychain-db",
+        "mode": 420
+      }
+    ],
+    "userDefault": {
+      "path": "/Users/runner/Library/Keychains/login.keychain-db",
+      "ino": "12888306712",
+      "dev": "16777220",
+      "uid": 501,
+      "apiPath": "/Users/runner/Library/Keychains/login.keychain-db",
+      "mode": 420
+    },
+    "effective": [
+      {
+        "path": "/Users/runner/Library/Keychains/login.keychain-db",
+        "ino": "12888306712",
+        "dev": "16777220",
+        "uid": 501,
+        "apiPath": "/Users/runner/Library/Keychains/login.keychain-db",
+        "mode": 420
+      },
+      {
+        "path": "/Library/Keychains/System.keychain",
+        "ino": "12888304820",
+        "dev": "16777220",
+        "uid": 0,
+        "apiPath": "/Library/Keychains/System.keychain",
+        "mode": 420
+      }
+    ],
+    "effectiveDefault": {
+      "path": "/Users/runner/Library/Keychains/login.keychain-db",
+      "ino": "12888306712",
+      "dev": "16777220",
+      "uid": 501,
+      "apiPath": "/Users/runner/Library/Keychains/login.keychain-db",
+      "mode": 420
+    }
+  }
+}
