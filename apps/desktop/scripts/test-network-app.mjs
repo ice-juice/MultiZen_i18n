@@ -74,6 +74,7 @@ let mountedSession;
 const launchApplication = options => mountedSession ? mountedSession.launch(_electron, options) : _electron.launch(options);
 let page;
 let stage = "prepare";
+let expectedProgramRoute;
 const errors = [];
 let logs = "";
 const report = {
@@ -130,6 +131,15 @@ async function proxy(type, options) {
 }
 async function api(fn, arg) {
   return page.evaluate(fn, arg);
+}
+async function persistedProgramRoute() {
+  // Fixed fixture file; only non-secret reference fields may reach evidence.
+  const settings = JSON.parse(await readFile(join(data, "settings.json"), "utf8"));
+  const mode = settings.appProxyMode;
+  const proxyId = settings.appProxyId ?? "", xrayInstanceId = settings.appXrayInstanceId ?? "";
+  assert.ok(["system", "direct", "catalog", "xray", "manual"].includes(mode), "PROGRAM_ROUTE_MODE_INVALID");
+  assert.ok([proxyId, xrayInstanceId].every(value => typeof value === "string" && /^[a-zA-Z0-9_-]{0,128}$/.test(value)), "PROGRAM_ROUTE_REFERENCE_INVALID");
+  return { mode, proxyId, xrayInstanceId };
 }
 async function screenshot(name) {
   return captureProductScreenshot({ application: app, page, path: join(evidence, name), stage,
@@ -608,8 +618,12 @@ try {
     await page
       .getByLabel(xrayRun ? "选择已启用的 Xray 实例" : "请选择代理", { exact: true })
       .selectOption(a1.id);
+    expectedProgramRoute = xrayRun ? { mode: "xray", xrayInstanceId: a1.id } : { mode: "catalog", proxyId: a1.id };
     await page.getByRole("button", { name: "保存代理", exact: true }).click();
     await page.getByText("代理已保存", { exact: true }).waitFor();
+    report.programRoutePersistence = { expected: expectedProgramRoute, actual: await persistedProgramRoute() };
+    for (const [key, value] of Object.entries(expectedProgramRoute))
+      assert.equal(report.programRoutePersistence.actual[key], value, "PROGRAM_ROUTE_NOT_PERSISTED");
     const route = { version: 1, mode: "chain", upstream: { source: "app" }, exitProxyId: b.id };
     const p1 = await api((input) => window.multizen.profiles.create(input), {
       name: "Chromium chain ONE",
@@ -958,6 +972,10 @@ try {
   report.stage = stage;
   report.error = error instanceof Error ? error.message : String(error);
   console.error("FAILED", stage, report.error);
+  if (stage === "configure" && expectedProgramRoute) {
+    try { report.programRoutePersistence = { expected: expectedProgramRoute, actual: await persistedProgramRoute(), observedAfterFailure: true }; }
+    catch { report.programRoutePersistence = { expected: expectedProgramRoute, status: "UNAVAILABLE", observedAfterFailure: true }; }
+  }
   if (app) {
     report.launchDiagnostic = credentialValues.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), logs.slice(-2000));
     console.error("Launch diagnostic:", report.launchDiagnostic);
