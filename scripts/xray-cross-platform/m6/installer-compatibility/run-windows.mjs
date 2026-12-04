@@ -13,11 +13,11 @@ import {inspectProcess,captureApplicationProcesses,captureProductCores,waitProdu
 import {xrayAppPeer,ownedServer,within} from '../../../../apps/desktop/scripts/fixtures/xray-app-peers.mjs';
 import {compatibilityRoot,readBoundInput,assertDistinctPackages,inspectWindowsPackage} from '../compatibility/inputs.mjs';
 import {preservedState as stableState} from '../compatibility/disabled/runtime-contract.mjs';
-import {here as installerRoot,context as installerContext,frozen,cleanEnvironment} from './support.mjs';
+import {here as installerRoot,context as installerContext,frozen,cleanEnvironment,ciphertextHelper} from './support.mjs';
 import {validateInstalledCycle} from './runtime-contract.mjs';
 
 const {values}=parseArgs({strict:true,options:{preparation:{type:'string'},output:{type:'string'}}});
-const context=await installerContext();await frozen();
+const context=await installerContext();await frozen();await ciphertextHelper();
 assert.equal(resolve(values.preparation),join(installerRoot,'evidence/windows/preparation.json'));
 const prepared=JSON.parse(await readFile(values.preparation,'utf8'));assert.deepEqual(prepared.context,context);
 assert.equal(process.platform+'-'+process.arch,'win32-x64','This first T14 executor is native Windows x64 only');
@@ -209,7 +209,7 @@ async function runStage(name,bound,create) {
     try{record.packageUnchanged=assert.deepEqual((await inspectWindowsPackage(product.executable,run)).evidence,bound.input.package)===undefined;}catch(error){record.cleanupErrors.push(redact(error.message));}
     try{record.databaseSha256AfterClose=await hashFile(join(data,'data/profiles.db'));
       assert.equal(record.applicationCleanup.confirmed,true);assert.notEqual(record.applicationCleanup.forced,true);assert.equal(record.runtimeCleanup.confirmed,true);
-      const helper=join(compatibilityRoot,'posix/ciphertext-snapshot.py');assert.equal(await hashFile(helper),'10aed9ad857ed2e632bd9a385b74ca1b274923868539d516290dc04af4661025');
+      const helper=await ciphertextHelper();
       const path=join(dirname(output),name+'-ciphertext.json');await execute('python',['-B',helper,'--database',join(data,'data/profiles.db'),'--ids',fixture.ids.nodeId,fixture.ids.proxyId,'--output',path],{env:cleanEnvironment(),windowsHide:true,timeout:30000,maxBuffer:32768});
       record.ciphertext=JSON.parse(await readFile(path,'utf8'));
     }catch(error){record.cleanupErrors.push(redact(error.message));}
