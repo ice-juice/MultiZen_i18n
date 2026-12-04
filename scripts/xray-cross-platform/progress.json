@@ -475,7 +475,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "KF01_ORIGINAL_EXECUTION_FAILED_STOP_WITNESS_FIX_IN_PROGRESS",
+    "status": "IMMUTABLE_STOP_WITNESS_FIX_APPLIED_NEW_SOURCE_NORMAL_VALIDATION_RUNNING",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
@@ -994,7 +994,7 @@
     "nativeFaultFramework": {
       "implementationCommit": "8028f066e313ad5ded178fef1d194c671b7a1503",
       "workflowCommit": "56b29a2",
-      "status": "KF01_ARM_ORIGINAL_PASS_INTEL_ORIGINAL_FAIL_LATER_RECOVERY_PASS",
+      "status": "NEW_SOURCE_NORMAL_PREREQUISITES_PENDING_AFTER_STOP_WITNESS_FIX",
       "nativeExecuted": true,
       "businessEnabled": false,
       "prerequisite": "Both native Macs normal K2a on the same final complete source plus current-job A/B/D normal K2a and independent recovery",
@@ -1100,9 +1100,36 @@
         "darwin-arm64": 0,
         "darwin-x64": 0
       }
+    },
+    "immutableStopWitnessFix": {
+      "implementationCommit": "1c138eb00ac05d23a2334622200b14f649be084a",
+      "nativeCandidate": "18a40a70170865096c4d5735cd8fc709a0aae033634449fc99e17f2dd823dbdd",
+      "nodeChecksPassed": 108,
+      "independentNodeChecksPassed": 33,
+      "independentOriginalMetadataReplaysPassed": 10,
+      "status": "LOCAL_AND_INDEPENDENT_REVIEW_PASS_NATIVE_NOT_YET_ACCEPTED",
+      "cHelperChanged": false,
+      "leaseChanged": false,
+      "strictPrivateReaderChanged": false,
+      "collectorOrQualificationChanged": false,
+      "specificHistoricalChangedFile": "UNCONFIRMED",
+      "review": "m6/compatibility/posix/keychain-stop-witness-review.md"
     }
   },
   "pendingValidationCandidate": {
+    "ciCommit": "18a40a70170865096c4d5735cd8fc709a0aae033634449fc99e17f2dd823dbdd",
+    "implementationSourceCommit": "1c138eb00ac05d23a2334622200b14f649be084a",
+    "status": "NORMAL_NATIVE_RUNS_IN_PROGRESS",
+    "scope": "Five reviewed files bind stop monitoring to immutable checkpoint identities and read the final live journal only after both writers stop. Strict I/O, collector, decoder and original-failure qualification remain unchanged.",
+    "publicationManifest": "m6/.runtime/publication-18a40a7.json",
+    "runs": {
+      "macWindowsProduct": 47296148974,
+      "linuxProduct": 47296149065,
+      "windowsBaseline": 47296148922
+    },
+    "faultRuns": {}
+  },
+  "previousValidationCandidate": {
     "ciCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
     "implementationSourceCommit": "162ab35a469a627c8fd6daef741917961b491dd9",
     "status": "NORMAL_SCOPES_ACCEPTED_KF01_INTEL_ORIGINAL_EXECUTION_FAILED_LATER_RECOVERY_PASS",
@@ -1118,19 +1145,37 @@
       "KF01-owner-after-seal": 47286866312
     }
   },
-  "previousValidationCandidate": {
-    "ciCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
-    "implementationSourceCommit": "62e286960394579b1910624a3503e624dcaa4cb0",
-    "status": "NORMAL_K2A_BOTH_PASS_WINDOWS_LINUX_RECEIPTS_PASS_KF01_INTEL_PRECONDITION_FAILED",
-    "scope": "10 exact committed paths: strict native settings readback, bounded diagnostics, and prerequisite-bound single-callee release orchestration. Normal gates accepted; first KF01 has ARM scoped recovery pass and Intel normal-precondition failure. No business/tag/Release triggered.",
-    "publicationManifest": "m6/.runtime/publication-03eccf4.json",
-    "runs": {
-      "macWindowsProduct": 47266798856,
-      "linuxProduct": 47266798639,
-      "windowsBaseline": 47266798662
+  "validationCandidateHistory": [
+    {
+      "ciCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
+      "implementationSourceCommit": "62e286960394579b1910624a3503e624dcaa4cb0",
+      "status": "NORMAL_K2A_BOTH_PASS_WINDOWS_LINUX_RECEIPTS_PASS_KF01_INTEL_PRECONDITION_FAILED",
+      "scope": "10 exact committed paths: strict native settings readback, bounded diagnostics, and prerequisite-bound single-callee release orchestration. Normal gates accepted; first KF01 has ARM scoped recovery pass and Intel normal-precondition failure. No business/tag/Release triggered.",
+      "publicationManifest": "m6/.runtime/publication-03eccf4.json",
+      "runs": {
+        "macWindowsProduct": 47266798856,
+        "linuxProduct": 47266798639,
+        "windowsBaseline": 47266798662
+      },
+      "faultRuns": {
+        "KF01-owner-after-seal": 47271744140
+      }
     },
-    "faultRuns": {
-      "KF01-owner-after-seal": 47271744140
+    {
+      "ciCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+      "implementationSourceCommit": "162ab35a469a627c8fd6daef741917961b491dd9",
+      "status": "NORMAL_SCOPES_ACCEPTED_KF01_INTEL_ORIGINAL_EXECUTION_FAILED_LATER_RECOVERY_PASS",
+      "scope": "Eight exact reviewed files add bounded process diagnostics, owned-child reaping and a single native recheck. The SDK and full validation branches share this exact candidate; prior source results cannot grant final acceptance.",
+      "publicationManifest": "m6/.runtime/publication-7fa3e1f.json",
+      "runs": {
+        "sdkProcessProbe": 47282181382,
+        "macWindowsProduct": 47282665988,
+        "linuxProduct": 47282666085,
+        "windowsBaseline": 47282666020
+      },
+      "faultRuns": {
+        "KF01-owner-after-seal": 47286866312
+      }
     }
-  }
+  ]
 }
