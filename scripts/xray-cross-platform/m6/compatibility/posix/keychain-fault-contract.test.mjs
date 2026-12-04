@@ -28,6 +28,24 @@ test('signal authorization requires two fresh exact kernel and image-byte observ
   assert.equal(actorStopped({pid:actor.pid,status:'running',start:actor.start},actor),false);
   assert.equal(actorStopped({pid:actor.pid,status:'unknown'},actor),false);
 });
+
+test('KF02 accepts distinct owned live group leaders only inside the complete exact worker tree',()=>{
+  const f=protocolFixture('KF02-worker-native-ready'),application=f.checkpoint.workerActors[0];
+  const renderer={...application,pid:60,ppid:50,start:'6000',children:[]};application.children=[60];
+  f.journal.actors['60:6000']=renderer;f.checkpoint.workerActors.push(renderer);
+  assert.notEqual(application.pgid,f.checkpoint.actors.worker.pgid);
+  assert.equal(validateCheckpoint(f.checkpoint,f.config,f.journal,here)[0].actor.pid,40);
+  for(const mutate of [g=>g.journal.ownedGroups.splice(1),g=>g.checkpoint.workerActors[0].pgid=99,
+    g=>{g.journal.ownedGroups.push(99);g.checkpoint.workerActors[0].pgid=99;},
+    g=>g.checkpoint.workerActors[1].ppid=30,g=>g.checkpoint.actors.worker.children=[],
+    g=>g.checkpoint.workerActors[0].children=[],g=>g.checkpoint.workerActors[0].children=[60,60],
+    g=>g.checkpoint.workerActors[1].children=[40],g=>g.checkpoint.workerActors.push(g.checkpoint.workerActors[0]),
+    g=>{const reused={...g.checkpoint.workerActors[0],start:'5001'};g.journal.actors['50:5001']=reused;g.checkpoint.workerActors.push(reused);},
+    g=>delete g.journal.actors['60:6000'],g=>g.checkpoint.workerActors[1].uid=502,
+    g=>{g.journal.actors['50:5000']={...g.journal.actors['50:5000']};delete g.journal.actors['50:5000'].pgid;},
+    g=>{g.journal.actors['40:4000']={...g.journal.actors['40:4000']};delete g.journal.actors['40:4000'].ppid;}]){
+    const bad=structuredClone(f);mutate(bad);assert.throws(()=>validateCheckpoint(bad.checkpoint,bad.config,bad.journal,here));}
+});
 test('fault evidence never upgrades the original fixture or UNKNOWN into recovery/business PASS',()=>{
   for(const id of Object.keys(CASES)){const {report}=recoveredReport(id),result=classifyFaultResult(report);
     assert.equal(result.status,'PASS_RECOVERY_VERIFIED');assert.equal(result.businessAcceptanceGranted,false);assert.equal(result.writeIntentApiWindowsCovered,false);}

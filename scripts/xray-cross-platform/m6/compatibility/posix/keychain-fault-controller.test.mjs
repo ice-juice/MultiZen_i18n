@@ -19,7 +19,7 @@ function harness(caseId){
     writeExclusive:async(path,bytes)=>{assert.equal(files.has(path),false,'EXCLUSIVE_FILE_ALREADY_EXISTS');files.set(path,Buffer.from(bytes));writes.push(path);},
     controllerActor:async()=>({status:'running',pid:10,ppid:1,pgid:10,uid:501,start:'1000',executable:'/controller'}),
     observe:async pid=>structuredClone(actors.get(pid)??{status:'absent',pid}),hashImage:async()=> 'f'.repeat(64),
-    groupActors:async()=>[...actors.values()].filter(actor=>actor.pgid===40),
+    groupActors:async groups=>[...actors.values()].filter(actor=>groups.includes(actor.pgid)),
     verifySources:async()=>{events.push('source-check');},verifyPackages:async()=>{events.push('package-check');},
     killExact:async(actor,guard)=>{signals.push(actor.pid);events.push('SIGKILL');actors.delete(actor.pid);return {sent:true,actionMonotonicMs:clock,finalObservation:{actor,imageSha256:guard.imageSha256,monotonicMs:clock}};}};
   return {f,io,files,writes,signals,events,put,actors,setClock:value=>{clock=value;},setHost:value=>{host=value;}};
@@ -59,6 +59,24 @@ test('signal success alone and permanently UNKNOWN exit observation never produc
     await assert.rejects(controlCheckpoint(h.f.config,here,h.io,BUDGETS.caseMs),/STOP_NOT_CONFIRMED/);
     assert.equal(h.signals.length,1);assert.ok(!h.files.has(join(h.f.paths.run,'fault-release.json')));
   }
+});
+
+test('KF02 scans the separate application group and rejects reparenting or missing edges without signals',async()=>{
+  for(const mutate of [h=>h.actors.get(50).ppid=30,h=>h.actors.get(40).children=[],
+    h=>h.actors.set(61,{...h.actors.get(50),pid:61,start:'6100'}),
+    h=>{const observe=h.io.observe;let reads=0;h.io.observe=async pid=>{const actor=await observe(pid);
+      if(pid===50&&++reads===3)actor.start='5001';return actor;};}]){
+    const h=harness('KF02-worker-native-ready');mutate(h);
+    await assert.rejects(controlCheckpoint(h.f.config,here,h.io,BUDGETS.caseMs));assert.deepEqual(h.signals,[]);}
+  const h=harness('KF02-worker-native-ready'),groups=[];
+  const scan=h.io.groupActors;h.io.groupActors=async requested=>{groups.push([...requested]);return scan(requested);};
+  await controlCheckpoint(h.f.config,here,h.io,BUDGETS.caseMs);
+  assert.ok(groups.length>=2&&groups.every(row=>row.includes(40)&&row.includes(50)));assert.deepEqual(h.signals,[40]);
+  const foreign=harness('KF02-worker-native-ready'),actor={...foreign.actors.get(50),pid:61,ppid:20,start:'6100'};
+  foreign.actors.set(61,actor);foreign.f.journal.actors['61:6100']=actor;foreign.put('journal.json',foreign.f.journal);
+  foreign.f.checkpoint.journalSha256=digest(foreign.files.get(join(foreign.f.paths.run,'journal.json')));foreign.put('fault-checkpoint-ready.json',foreign.f.checkpoint);
+  await assert.rejects(controlCheckpoint(foreign.f.config,here,foreign.io,BUDGETS.caseMs),/FAULT_GROUP_ACTOR_OUTSIDE_WORKER_TREE/);
+  assert.deepEqual(foreign.signals,[]);
 });
 test('duplicate checkpoint collection/replayed action is refused without a second signal',async()=>{
   const h=harness('KF03-guardian-before-worker');await controlCheckpoint(h.f.config,here,h.io,BUDGETS.caseMs);

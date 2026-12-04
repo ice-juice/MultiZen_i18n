@@ -37,10 +37,14 @@ export async function controlCheckpoint(config,here,io,caseDeadline){
     if(!spec.victims.includes('worker'))assert.deepEqual(groupActors,[],'FAULT_HELPER_STILL_RUNNING_AT_SEALED_CHECKPOINT');
     for(const actor of groupActors){
       exactActor(actor,journal.actors[actor.pid+':'+actor.start]??{});
+      if(ready.actors.worker)assert.ok([ready.actors.worker,...ready.workerActors].some(saved=>saved.pid===actor.pid),'FAULT_GROUP_ACTOR_OUTSIDE_WORKER_TREE');
     }
     if(ready.actors.worker){const current=await io.observe(ready.actors.worker.pid);exactActor(current,ready.actors.worker);
       const saved=new Set(ready.workerActors.map(actor=>actor.pid));for(const pid of current.children??[])assert.ok(saved.has(pid),'FAULT_UNREGISTERED_CHILD_UNKNOWN');
-      for(const actor of ready.workerActors){const current=await io.observe(actor.pid);for(const pid of current.children??[])assert.ok(saved.has(pid),'FAULT_UNREGISTERED_DESCENDANT_UNKNOWN');}}
+      assert.deepEqual([...current.children].sort((a,b)=>a-b),[...ready.actors.worker.children].sort((a,b)=>a-b),'FAULT_WORKER_TREE_CHANGED');
+      for(const actor of ready.workerActors){const current=await io.observe(actor.pid);exactActor(current,actor);
+        for(const pid of current.children??[])assert.ok(saved.has(pid),'FAULT_UNREGISTERED_DESCENDANT_UNKNOWN');
+        assert.deepEqual([...current.children].sort((a,b)=>a-b),[...actor.children].sort((a,b)=>a-b),'FAULT_WORKER_TREE_CHANGED');}}
   };
   await checkTree();
   const injections=[],checkpointSha256=digest(readyBytes);

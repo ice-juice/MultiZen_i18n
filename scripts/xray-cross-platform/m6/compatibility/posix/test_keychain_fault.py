@@ -71,6 +71,23 @@ def fixture(case_id='KF03-guardian-before-worker'):
                            durable=durable, ack=ack, clock=clock, wait=wait)
 
 
+def worker_fixture():
+    f = fixture('KF02-worker-native-ready')
+    f.config.update(uid=501, nodeExecutable='/synthetic/node')
+    def actor(pid, ppid, pgid, children, executable):
+        return {'status': 'running', 'pid': pid, 'ppid': ppid, 'pgid': pgid, 'uid': 501,
+                'start': str(pid * 10), 'executable': executable, 'children': children}
+    f.worker = actor(40, 20, 40, [50], '/synthetic/node')
+    application = actor(50, 40, 50, [60], '/synthetic/A')
+    renderer = actor(60, 50, 50, [], '/synthetic/A-helper')
+    for value in (f.worker, application, renderer):
+        f.live[value['pid']] = copy.deepcopy(value)
+        f.journal['actors'][fault.actor_key(value)] = copy.deepcopy(value)
+    f.journal['ownedGroups'] = [40]
+    f.durable(f.lease.journal_path, f.journal)
+    return f
+
+
 class FixedBarriers(unittest.TestCase):
     def test_actual_fresh_config_labels_pass_existing_partition_validator_without_native_actions(self):
         root = HERE.parents[4]
@@ -139,7 +156,72 @@ console.log(JSON.stringify(Object.keys(CASES).map(id=>freshFaultConfig(admitted,
     def run_barrier(self, f, wait):
         with patch.object(Path, 'exists', lambda path: path in f.files):
             return fault.pause(f.lease, f.config['fault']['checkpoint'], f.journal, f.durable,
+                               worker=getattr(f, 'worker', None),
                                clock=lambda: f.clock[0], wait=wait, read_bytes=lambda path: f.files[path])
+
+    def test_separate_live_electron_group_is_registered_durably_only_after_stable_exact_tree(self):
+        f = worker_fixture()
+        def inject(value):
+            f.wait(value)
+            f.ack()
+        with self.assertRaisesRegex(RuntimeError, 'FAULT_INJECTION_CONFIRMED_KF02'):
+            self.run_barrier(f, inject)
+        self.assertEqual(f.journal['ownedGroups'], [40, 50])
+        raw = f.files[f.lease.journal_path]
+        checkpoint = json.loads(f.files[f.lease.run / 'fault-checkpoint-ready.json'])
+        self.assertEqual(checkpoint['journalSha256'], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(json.loads(raw), f.journal)
+        self.assertEqual({x['pid'] for x in checkpoint['workerActors']}, {50, 60})
+
+    def test_group_adoption_refuses_foreign_leader_parent_uid_unknown_or_duplicate_tree(self):
+        def change(f, pid, **values):
+            f.live[pid].update(values)
+            f.journal['actors'][fault.actor_key(f.live[pid])].update(values)
+        mutations = [lambda f: change(f, 50, pgid=99), lambda f: change(f, 60, ppid=30),
+                     lambda f: change(f, 60, uid=502), lambda f: change(f, 50, children=[60, 60]),
+                     lambda f: change(f, 60, children=[40]), lambda f: change(f, 50, children=[61]),
+                     lambda f: f.live[60].update(status='unknown'),
+                     lambda f: f.journal['actors'].pop('60:600'),
+                     lambda f: f.live[60].update(start='601'),
+                     lambda f: f.live[60].update(executable='/foreign/image')]
+        for mutate in mutations:
+            with self.subTest(mutation=mutations.index(mutate)):
+                f = worker_fixture()
+                mutate(f)
+                with self.assertRaises((RuntimeError, KeyError)):
+                    self.run_barrier(f, f.wait)
+                self.assertEqual(f.journal['ownedGroups'], [40])
+                self.assertNotIn(f.lease.run / 'fault-checkpoint-ready.json', f.files)
+
+    def test_last_root_children_change_and_second_walk_change_refuse_before_group_registration(self):
+        for root_change in (True, False):
+            f = worker_fixture()
+            inspect, counts = f.lease.helper_call, {}
+            def changed(op, argument):
+                value = inspect(op, argument=argument)
+                counts[argument] = counts.get(argument, 0) + 1
+                if root_change and argument == 40 and counts[argument] == 3:
+                    value['children'] = []
+                if not root_change and argument == 50 and counts[argument] == 2:
+                    value['children'] = []
+                return value
+            f.lease.helper_call = changed
+            with self.assertRaisesRegex(RuntimeError, 'FAULT_WORKER_TREE_NOT_STABLE'):
+                self.run_barrier(f, f.wait)
+            self.assertEqual(f.journal['ownedGroups'], [40])
+            self.assertNotIn(f.lease.run / 'fault-checkpoint-ready.json', f.files)
+
+    def test_worker_tree_bound_refuses_unbounded_registered_children(self):
+        f = worker_fixture()
+        f.live[50]['children'] = list(range(100, 229))
+        f.journal['actors']['50:500']['children'] = f.live[50]['children'][:]
+        for pid in f.live[50]['children']:
+            value = {**f.live[60], 'pid': pid, 'start': str(pid * 10)}
+            f.live[pid] = value
+            f.journal['actors'][fault.actor_key(value)] = copy.deepcopy(value)
+        with self.assertRaisesRegex(RuntimeError, 'FAULT_WORKER_TREE_LIMIT'):
+            self.run_barrier(f, f.wait)
+        self.assertEqual(f.journal['ownedGroups'], [40])
 
     def test_guardian_loss_release_checks_liveness_before_any_new_side_effect(self):
         f = fixture()

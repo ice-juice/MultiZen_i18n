@@ -18,9 +18,9 @@ export function protocolFixture(caseId='KF01-owner-after-seal'){
       nodeSha256:'f'.repeat(64),currentJobK2aVerified:true,twoArchitectureK2aVerified:true,businessAllowed:false}};
   const actor=(pid,ppid,executable)=>({status:'running',pid,ppid,uid:501,pgid:pid,start:String(pid*100),executable,children:[]});
   const owner=actor(20,10,config.pythonIdentity.runtime.path),guardian=actor(30,20,config.pythonIdentity.runtime.path),worker=actor(40,20,config.nodeExecutable),application=actor(50,40,join(root,'A.app/Contents/MacOS/MultiZen'));
-  application.pgid=40;worker.children=[50];
+  worker.children=[50];
   const workerCase=spec.victims.includes('worker');
-  const journal={owner,guardian,ownedGroups:workerCase?[40]:[],privateIdentity:{path:config.keychainPath,dev:'1',ino:'2'},completed:['create','select-default','select-search'],intent:null,
+  const journal={owner,guardian,ownedGroups:workerCase?[40,50]:[],privateIdentity:{path:config.keychainPath,dev:'1',ino:'2'},completed:['create','select-default','select-search'],intent:null,
     workerLaunchPending:null,nativeHelperLaunchPending:null,partitionLaunchPending:null,actors:workerCase?{'40:4000':worker,'50:5000':application}:{}};
   const checkpoint={schemaVersion:1,kind:'M6_KEYCHAIN_FAULT_CHECKPOINT',context,...config.fault,sequence:1,state:'PAUSED',monotonicDeadlineNs:'30000000001',
     configSha256:config.configSha256ForHooks,journalSha256:'e'.repeat(64),privateIdentityKnown:true,actors:workerCase?{owner,guardian,worker}:{owner,guardian},workerNativeReady:workerCase,workerActors:workerCase?[application]:[]};

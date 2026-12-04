@@ -84,3 +84,20 @@ test('missing/rehashed/foreign run/source/artifact/unknown recovery cannot be re
     f=>f.report.context={...context,runId:'999'}]){
     const f=fixture('KF01-owner-after-seal');f.report.status='PASS_RECOVERY_VERIFIED';mutate(f);let result;try{result=reduceFaultOriginals(f.report,f.raw,f.decoded);}catch{continue;}assert.notEqual(result.status,'PASS_RECOVERY_VERIFIED');}
 });
+
+test('KF02 recovery must retain every checkpoint actor and group even when reduced observations are self-consistent',()=>{
+  const write=(f,name,value)=>{f.raw[name]=Buffer.from(JSON.stringify(value)+'\n');f.report.originals[name]={path:'originals/'+name,sha256:digest(f.raw[name]),bytes:f.raw[name].length};};
+  for(const mutate of [(journal,recovery)=>{delete journal.actors['50:5000'];recovery.actorObservations=recovery.actorObservations.filter(row=>row.pid!==50);},
+    (journal,recovery)=>{journal.ownedGroups=[40];recovery.ownedGroupObservation.groups=[40];},
+    journal=>journal.actors['50:5000'].ppid=30,journal=>journal.actors['50:5000'].pgid=40,
+    journal=>journal.actors['50:5000'].executable='/foreign/image']){
+    const f=fixture('KF02-worker-native-ready'),journal=JSON.parse(f.raw['journal.json']),recovery=JSON.parse(f.raw['recovery.json']);
+    mutate(journal,recovery);write(f,'journal.json',journal);write(f,'recovery.json',recovery);
+    assert.throws(()=>reduceFaultOriginals(f.report,f.raw,f.decoded),/CHECKPOINT_ACTOR_DROPPED|CHECKPOINT_GROUP_DROPPED|FAULT_ACTOR/);}
+  const f=fixture('KF02-worker-native-ready'),journal=JSON.parse(f.raw['journal.json']),recovery=JSON.parse(f.raw['recovery.json']);
+  const helper={...journal.actors['50:5000'],pid:70,pgid:70,ppid:20,start:'7000',children:[]};
+  journal.actors['70:7000']=helper;journal.ownedGroups.push(70);journal.actors['50:5000'].children=[];
+  recovery.actorObservations.push({pid:70,start:'7000',observation:{pid:70,status:'absent'}});recovery.ownedGroupObservation.groups.push(70);
+  write(f,'journal.json',journal);write(f,'recovery.json',recovery);
+  assert.equal(reduceFaultOriginals(f.report,f.raw,f.decoded).status,'PASS_RECOVERY_VERIFIED');
+});
