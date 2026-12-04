@@ -98,26 +98,44 @@ def pause(lease, phase, journal, durable, worker=None, clock=time.monotonic, wai
         current = lease.helper_call('process', argument=worker['pid'])
         exact(current, journal['actors'][actor_key(current)])
         demand(current['executable'] == lease.config['nodeExecutable'], 'FAULT_WORKER_EXEC_REQUIRED')
+        demand(current['uid'] == lease.config['uid'] and current['ppid'] == actors['owner']['pid'], 'FAULT_WORKER_RELATION_CHANGED')
+        demand(current['pgid'] == current['pid'] and current['pgid'] in journal['ownedGroups'], 'FAULT_WORKER_GROUP_NOT_JOURNALED')
         actors['worker'] = current
         # Walk the actual current tree twice. No path/name/group based adoption.
         first = None
         for _ in range(2):
-            pending, rows = list(current.get('children', [])), {}
+            pending, rows = [(pid, current['pid']) for pid in current['children']], {}
             while pending:
-                pid = pending.pop()
+                pid, parent = pending.pop()
+                demand(type(pid) is int and pid > 1 and pid != current['pid'] and pid not in rows and len(rows) < 128, 'FAULT_WORKER_TREE_LIMIT')
                 value = lease.helper_call('process', argument=pid)
-                demand(value.get('status') == 'running' and value['pgid'] == current['pgid'], 'FAULT_WORKER_TREE_UNKNOWN')
+                demand(value.get('status') == 'running', 'FAULT_WORKER_TREE_UNKNOWN')
                 exact(value, journal['actors'].get(actor_key(value), {}))
-                demand(pid not in rows and len(rows) < 128, 'FAULT_WORKER_TREE_LIMIT')
+                demand(value['pid'] == pid and value['ppid'] == parent and value['uid'] == current['uid'], 'FAULT_WORKER_TREE_RELATION_CHANGED')
                 rows[pid] = value
-                pending.extend(value.get('children', []))
+                pending.extend((child, pid) for child in value['children'])
             demand(rows and any(x['ppid'] == current['pid'] for x in rows.values()), 'FAULT_REAL_APPLICATION_REQUIRED')
             if first is not None:
                 demand(rows == first, 'FAULT_WORKER_TREE_NOT_STABLE')
             first = rows
             current = lease.helper_call('process', argument=worker['pid'])
             exact(current, actors['worker'])
+            demand(sorted(current['children']) == sorted(actors['worker']['children']), 'FAULT_WORKER_TREE_NOT_STABLE')
         descendants = list(first.values())
+        # Playwright may launch Electron in its own POSIX session. Prove each
+        # live group leader via this exact rooted tree, never adopt by PGID.
+        tree = {current['pid']: current, **first}
+        groups = {value['pgid'] for value in tree.values()}
+        for group in groups:
+            leader = tree.get(group)
+            demand(leader is not None and leader['pid'] == leader['pgid'], 'FAULT_WORKER_GROUP_LEADER_UNKNOWN')
+        for value in tree.values():
+            exact(value, journal['actors'].get(actor_key(value), {}))
+        demand(not any(journal.get(key) for key in ('intent', 'workerLaunchPending', 'nativeHelperLaunchPending', 'partitionLaunchPending')), 'FAULT_UNREGISTERED_ACTOR_UNKNOWN')
+        added = groups - set(journal['ownedGroups'])
+        if added:
+            journal['ownedGroups'] = [*journal['ownedGroups'], *sorted(added)]
+            durable(lease.journal_path, journal)
     demand(('worker' in actors) == ('worker' in fault['victims']), 'FAULT_WORKER_CHECKPOINT_REQUIRED')
     raw = read_bytes(lease.journal_path)
     demand(json.loads(raw) == journal, 'FAULT_JOURNAL_NOT_DURABLE')

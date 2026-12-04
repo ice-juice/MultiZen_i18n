@@ -11,7 +11,7 @@ import {PROOF_FILES,proofGraph,validateProofGraph} from './keychain-fault-admiss
 import {validateRun,selectArtifacts,validateExport,REPOSITORY} from './keychain-fault-intake.mjs';
 import {RUN_ORIGINALS,EVIDENCE_ORIGINALS} from './keychain-fault-collect.mjs';
 import {FIXTURE_SOURCE_FILES} from './keychain-fixture-hooks.mjs';
-import {validateFaultConfig,validateCheckpoint,validateK2aPair,sameContext,pathTools,classifyFaultResult,caseSpec,actorStopped,UUID} from './keychain-fault-contract.mjs';
+import {validateFaultConfig,validateCheckpoint,validatePreservedCheckpointActors,validateK2aPair,sameContext,pathTools,classifyFaultResult,caseSpec,actorStopped,UUID} from './keychain-fault-contract.mjs';
 export function reduceFaultOriginals(report,raw,decodedArchives){
   const allowed=new Set([...RUN_ORIGINALS,...EVIDENCE_ORIGINALS]);assert.deepEqual(Object.keys(report.originals).sort(),[...allowed].sort());
   for(const [name,ref]of Object.entries(report.originals)){
@@ -69,6 +69,7 @@ export function reduceFaultOriginals(report,raw,decodedArchives){
   assert.deepEqual(bytes('fixture-before-recovery.json'),bytes('fixture.json'),'FAULT_ORIGINAL_FIXTURE_CHANGED');assert.deepEqual(fixture.sourceSha256,config.sourceSha256);
   const original=json('original.json');assert.deepEqual(original,current.original);assert.deepEqual(fixture.originalKeychainConfiguration,original);
   const finalJournal=json('journal.json');assert.deepEqual(finalJournal.owner,journal.owner);assert.deepEqual(finalJournal.guardian,journal.guardian);
+  if(config.fault.caseId==='KF02-worker-native-ready')validatePreservedCheckpointActors(journal,finalJournal);
   assert.ok(!finalJournal.intent&&!finalJournal.workerLaunchPending&&!finalJournal.nativeHelperLaunchPending&&!finalJournal.partitionLaunchPending);
   const recovery=json('recovery.json'),environment=json('environment.json');sameContext(recovery,config.context);sameContext(environment,config.context);
   assert.equal(recovery.configSha256,config.configSha256ForHooks);assert.equal(recovery.helperSha256,config.helperSha256);assert.equal(recovery.environmentSha256,digest(bytes('environment.json')));

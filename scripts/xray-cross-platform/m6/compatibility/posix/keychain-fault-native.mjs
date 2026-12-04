@@ -9,7 +9,7 @@ import {admitFault,privateBytes,imageBytes,inspectFaultPackage,PROOF_FILES,verif
 import {nativeContext,bindSources,bounded,safeEnvironment,digest} from './mac-keychain-compile.mjs';
 import {recoverFaultFixture} from './keychain-fixture-ci.mjs';
 import {stable} from './keychain-fixture-contract.mjs';
-import {validateFaultConfig,faultLayout,caseSpec,sameContext,actorStopped,exactActor,BUDGETS,validateSignalObservations,validateCheckpoint} from './keychain-fault-contract.mjs';
+import {validateFaultConfig,faultLayout,caseSpec,sameContext,actorStopped,exactActor,BUDGETS,validateSignalObservations,validateCheckpoint,validatePreservedCheckpointActors} from './keychain-fault-contract.mjs';
 import {reduceFaultOriginals} from './keychain-fault-reduce.mjs';
 import {deadlineBudget,ownedDirectory,writeOwnedFile,preserveOwnedFile} from './keychain-fault-io.mjs';
 import {decodeK2aArchive,decodeFaultOriginals,verifyConfigPlist} from './keychain-fault-archive.mjs';
@@ -129,6 +129,7 @@ export async function waitForStoppedActors(config,directory,maximumMs,{now,readP
       // Children/owned groups legitimately evolve during guardian restoration.
       // Full final actor/group auditing remains the independent recovery's job.
       for(const role of ['owner','guardian'])exactActor(final[role],witness.journal[role]);
+      if(config.fault.caseId==='KF02-worker-native-ready'&&witness.source==='immutable-checkpoint-journal')validatePreservedCheckpointActors(witness.journal,final);
       assert.deepEqual(final.original,witness.journal.original,'FAULT_STOP_ORIGINAL_CONFIGURATION_CHANGED');
       assert.ok(!final.workerLaunchPending&&!final.nativeHelperLaunchPending&&!final.partitionLaunchPending,'FAULT_STOP_UNREGISTERED_ACTOR_UNKNOWN');
       remaining();

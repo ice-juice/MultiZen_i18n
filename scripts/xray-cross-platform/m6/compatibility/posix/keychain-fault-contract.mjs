@@ -55,6 +55,10 @@ export function exactActor(actual,expected){
   assert.equal(pathTools(actual.executable).resolve(actual.executable),actual.executable,'FAULT_ACTOR_CANONICAL_IMAGE_REQUIRED');
   return actual;
 }
+function exactRegisteredActor(actual,registered){
+  exactActor(registered,registered); // All six journal identity fields are mandatory.
+  return exactActor(actual,registered);
+}
 export function validateCheckpoint(checkpoint,config,journal,here){
   const {spec}=validateFaultConfig(config,here);sameContext(checkpoint.context,config.context);
   assert.equal(checkpoint.kind,'M6_KEYCHAIN_FAULT_CHECKPOINT');assert.equal(checkpoint.schemaVersion,1);
@@ -73,16 +77,31 @@ export function validateCheckpoint(checkpoint,config,journal,here){
   assert.equal(checkpoint.workerNativeReady,spec.victims.includes('worker'));
   if(!spec.victims.includes('worker'))assert.deepEqual(checkpoint.workerActors,[]);
   if(spec.victims.includes('worker')){
-    const worker=checkpoint.actors.worker;assert.ok(worker);exactActor(worker,journal.actors[worker.pid+':'+worker.start]);
+    const worker=checkpoint.actors.worker;assert.ok(worker);exactRegisteredActor(worker,journal.actors[worker.pid+':'+worker.start]);
     assert.equal(worker.executable,config.nodeExecutable);assert.equal(worker.uid,config.uid);assert.equal(worker.ppid,journal.owner.pid);
     assert.ok(journal.ownedGroups.includes(worker.pgid),'FAULT_WORKER_GROUP_NOT_JOURNALED');
     assert.ok(checkpoint.workerNativeReady===true&&checkpoint.workerActors.length>0,'FAULT_REAL_WORKER_READY_REQUIRED');
-    const keys=new Set();
-    for(const actor of checkpoint.workerActors){exactActor(actor,journal.actors[actor.pid+':'+actor.start]);
-      assert.equal(actor.uid,config.uid);assert.equal(actor.pgid,worker.pgid);const key=actor.pid+':'+actor.start;assert.ok(!keys.has(key));keys.add(key);}
-    assert.ok(checkpoint.workerActors.some(actor=>actor.ppid===worker.pid),'FAULT_APPLICATION_CHILD_REQUIRED');
+    assert.ok(checkpoint.workerActors.length<=128,'FAULT_WORKER_TREE_LIMIT');
+    const tree=new Map([[worker.pid,worker]]);
+    for(const actor of checkpoint.workerActors){exactRegisteredActor(actor,journal.actors[actor.pid+':'+actor.start]);
+      assert.equal(actor.uid,config.uid);assert.ok(!tree.has(actor.pid),'FAULT_WORKER_TREE_DUPLICATE');tree.set(actor.pid,actor);}
+    const pending=[worker],seen=new Set();
+    while(pending.length){const parent=pending.pop();assert.ok(!seen.has(parent.pid),'FAULT_WORKER_TREE_DUPLICATE');seen.add(parent.pid);
+      assert.ok(Array.isArray(parent.children),'FAULT_WORKER_CHILDREN_REQUIRED');
+      for(const pid of parent.children){const child=tree.get(pid);assert.ok(child&&pid!==worker.pid,'FAULT_WORKER_TREE_UNKNOWN');
+        assert.equal(child.ppid,parent.pid,'FAULT_WORKER_TREE_RELATION_CHANGED');pending.push(child);}}
+    assert.equal(seen.size,tree.size,'FAULT_WORKER_TREE_NOT_CLOSED');
+    assert.equal(worker.pgid,worker.pid,'FAULT_WORKER_GROUP_LEADER_UNKNOWN');
+    for(const actor of tree.values()){
+      assert.ok(journal.ownedGroups.includes(actor.pgid),'FAULT_WORKER_GROUP_NOT_JOURNALED');
+      const leader=tree.get(actor.pgid);assert.ok(leader&&leader.pid===leader.pgid,'FAULT_WORKER_GROUP_LEADER_UNKNOWN');}
   }
   return spec.victims.map(role=>({role,actor:checkpoint.actors[role]}));
+}
+export function validatePreservedCheckpointActors(checkpointJournal,finalJournal){
+  for(const [key,actor]of Object.entries(checkpointJournal.actors)){
+    assert.ok(finalJournal.actors[key],'FAULT_CHECKPOINT_ACTOR_DROPPED');exactRegisteredActor(finalJournal.actors[key],actor);}
+  for(const group of checkpointJournal.ownedGroups)assert.ok(finalJournal.ownedGroups.includes(group),'FAULT_CHECKPOINT_GROUP_DROPPED');
 }
 export function validateSignalObservations(actor,observations,imageSha256,actionMonotonicMs=observations.at(-1)?.monotonicMs){
   hash(imageSha256);assert.equal(observations.length,2,'TWO_ACTION_TIME_OBSERVATIONS_REQUIRED');

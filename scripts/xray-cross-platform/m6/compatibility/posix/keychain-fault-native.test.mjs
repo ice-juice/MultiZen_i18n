@@ -38,8 +38,8 @@ test('a self-consistent resumed config still must match this job admitted helper
     c=>c.receiptSha256.a='0'.repeat(64),c=>c.context.runId='999',c=>c.sourceSha256={}]){const changed=structuredClone(config);mutate(changed);assert.throws(()=>bindAdmittedFault(changed,admitted));}
 });
 
-function stopHarness({checkpoint=true}={}){
-  const f=protocolFixture('KF01-owner-after-seal'),files=new Map(),reads=[],observations=[];
+function stopHarness({checkpoint=true,caseId='KF01-owner-after-seal'}={}){
+  const f=protocolFixture(caseId),files=new Map(),reads=[],observations=[];
   const login={path:'/original/keychain',apiPath:'/original/keychain',dev:'1',ino:'1',uid:501,mode:0o600};
   f.journal.original={userDefault:login,effectiveDefault:login,user:[login],effective:[login],common:[],system:[],dynamic:[]};let clock=0,live=true;
   const put=(name,value)=>files.set(join(f.config.runDirectory,name),Buffer.from(JSON.stringify(value)+'\n'));
@@ -61,6 +61,17 @@ test('stop wait reads frozen checkpoint actors and never observes the live journ
   assert.equal(h.reads.filter(x=>x==='fault-checkpoint-journal.json').length,1);
   assert.equal(h.reads.filter(x=>x==='fault-checkpoint-ready.json').length,1);
   assert.deepEqual(h.observations,[h.journal.owner.pid,h.journal.guardian.pid,h.journal.owner.pid,h.journal.guardian.pid]);
+});
+
+test('KF02 final journal preserves checkpoint actor identities and all groups while permitting recovery helpers',async()=>{
+  for(const mutate of [j=>delete j.actors['50:5000'],j=>j.ownedGroups=[40],j=>j.actors['50:5000'].start='5001',
+    j=>j.actors['50:5000'].uid=502,j=>j.actors['50:5000'].ppid=1,j=>j.actors['50:5000'].pgid=40,j=>j.actors['50:5000'].executable='/foreign/image']){
+    const h=stopHarness({caseId:'KF02-worker-native-ready'});h.setLive(false);mutate(h.final);h.put('journal.json',h.final);
+    await assert.rejects(waitForStoppedActors(h.config,syntheticHere,500,h.io),/CHECKPOINT_ACTOR_DROPPED|CHECKPOINT_GROUP_DROPPED|FAULT_ACTOR/);}
+  const h=stopHarness({caseId:'KF02-worker-native-ready'});h.setLive(false);
+  h.final.actors['70:7000']={...h.final.actors['50:5000'],pid:70,pgid:70,start:'7000'};h.final.ownedGroups.push(70);
+  h.final.actors['40:4000'].children=[];h.put('journal.json',h.final);
+  assert.equal((await waitForStoppedActors(h.config,syntheticHere,500,h.io)).source,'immutable-checkpoint-journal');
 });
 test('exact checkpoint and optional injection binding reject changed context, hash, nonce and actor identity without fallback',async()=>{
   for(const change of [h=>h.checkpoint.journalSha256='0'.repeat(64),h=>h.checkpoint.caseId='KF04-owner-and-guardian',
