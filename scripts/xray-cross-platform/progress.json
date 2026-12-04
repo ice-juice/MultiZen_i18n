@@ -475,7 +475,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "NEW_SOURCE_NORMAL_GATES_RUNNING_FAULTS_K3_AND_FINAL_RETENTION_PENDING",
+    "status": "NORMAL_NATIVE_SCOPES_ACCEPTED_SAME_SOURCE_FAULTS_K3_AND_FINAL_RETENTION_PENDING",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
@@ -659,14 +659,14 @@
     },
     "latestWindowsRoundtrip": {
       "status": "PASS_APPLICATION_PACKAGE_ROUNDTRIP",
-      "runId": 47186164575,
+      "runId": 47282665988,
       "runAttempt": 1,
-      "ciCommit": "60ece3bd89c0e5d16511a0bbc185f634148d5832e9d502f46b959151a4b55505",
+      "ciCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
       "stages": 3,
       "authenticatedRouteRequests": 12,
       "installerSemverUpgradeTested": false,
-      "evidence": "evidence/m6/roundtrip-ci-runs/47186164575/verified-downloads.json",
-      "sourceBinding": "evidence/m6/roundtrip-ci-runs/47186164575/source-binding-review.json"
+      "evidence": "evidence/m6/roundtrip-ci-runs/47282665988/verified-downloads.json",
+      "sourceBinding": "evidence/m6/roundtrip-ci-runs/47282665988/source-binding-review.json"
     },
     "latestReview": "m6/review-47266798856.md",
     "linuxRoundtripCandidate": {
@@ -702,55 +702,52 @@
       "currentPromotionAllowed": false
     },
     "macKeychainFixture": {
-      "status": "INTEL_CREATE_PERMISSION_FIX_EXECUTED_INODE_CHANGED_CLEANUP_UNKNOWN_ARM_K2_NOT_EXECUTED",
+      "status": "PASS_NORMAL_K2A_BOTH_ARCHITECTURES_INDEPENDENT_REVIEW",
       "planCommit": "fe00afef8869663810eeb66d7d5d02268dca2b7e",
       "scenario": "m6-macos-preprovisioned-private-keychain-v1",
       "originalLoginKeychainCompatibilityPassed": false,
       "firstSystemItemCreateCovered": false,
-      "ciCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
-      "runId": 47238435196,
+      "ciCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+      "runId": 47282665988,
       "mode": "gate",
       "businessModeEnabled": false,
-      "sourceFilesBoundPerCompile": 2,
+      "sourceFilesBoundPerCompile": 7,
       "compileTargetsPassed": [
         "darwin-arm64",
         "darwin-x64"
       ],
-      "evidence": "evidence/m6/keychain-fixture-ci-runs/47238435196",
+      "evidence": "evidence/m6/keychain-fixture-ci-runs/47282665988",
       "admissionFailure": null,
       "admissionFixCommit": "074438d",
       "admissionFixLocalTests": 14,
-      "nativeFixtureExecuted": false,
-      "independentRecoveryStatus": "FAIL_CLEANUP_UNKNOWN",
-      "nextCiCommit": "0bf5a47119ce4c52b2ef12195fa3e1a714cd9458e93ec1122159d3e6fbb2fa2d",
-      "nextRunId": 47252182374,
+      "nativeFixtureExecuted": true,
+      "independentRecoveryStatus": "PASS_BOTH_ARCHITECTURES",
       "nativeAdmissionStepsPassed": 10,
-      "nativeFixtureGate": "NOT_EXECUTED",
-      "sourcePathsBound": 376,
-      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47238435196/source-binding-review.json",
-      "cause": "CREATION_JOURNAL_IDENTITY_CHANGED after native create result; initial inode12888570642 observed mode0644 secured0600, final audit inode12888570645; no native probes; prior failed cleanup not retried",
-      "latestNativeRunId": 47238435196,
+      "nativeFixtureGate": "PASS_NATIVE_FIXTURE_GATE",
+      "sourcePathsBound": 411,
+      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47282665988/source-binding-review.json",
+      "cause": null,
+      "latestNativeRunId": 47282665988,
       "latestArchitectures": [
+        "darwin-arm64",
         "darwin-x64"
       ],
       "pythonIdentityFixCommit": "b99bfe4",
       "leaseEntered": true,
-      "preprovisionedBeforeBusiness": false,
+      "preprovisionedBeforeBusiness": true,
       "businessExecuted": false,
       "accessTemplateFixCommit": "e72e245",
       "businessProofImplementationCommit": "a8e85fb",
       "privateKeychainCreated": true,
-      "postCreationRestorationVerified": false,
-      "latestNativeRecoveryScope": "Created-file permission correction observed on Intel; changed inode refuses cleanup; independent recovery UNKNOWN. ARM stopped in M4 before K2.",
-      "creationApiCompletedBeforeFailure": true,
-      "privateKeychainIdentityConfirmed": false,
+      "postCreationRestorationVerified": true,
+      "latestNativeRecoveryScope": "Both exact A/B/D normal leases restored, deleted and stopped; both fixture recheck arrays empty",
+      "privateKeychainIdentityConfirmed": true,
       "creationIdentityFixCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
-      "rawNativeFixtureExecutedMeaning": "Python completion flag remains false because native create failed after SecKeychainCreate; not evidence of absence of side effects",
       "identityTransitionCommit": "d1338e8",
-      "nativeTransitionVerified": false,
+      "nativeTransitionVerified": true,
       "latestAttempt": {
-        "sourceCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
-        "runId": 47266798856,
+        "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+        "runId": 47282665988,
         "status": "PASS_NORMAL_K2A_BOTH_ARCHITECTURES_INDEPENDENT_REVIEW",
         "partitionNativeVerified": true,
         "selectionNativeVerified": true,
@@ -758,10 +755,14 @@
         "nativeProbesExecuted": true,
         "normalK2aAccepted": true,
         "independentRecovery": "PASS_BOTH_ARCHITECTURES",
-        "evidence": "evidence/m6/keychain-fixture-ci-runs/47266798856",
-        "review": "evidence/m6/keychain-k2a-ci-runs/47266798856/review.md",
+        "evidence": "evidence/m6/keychain-fixture-ci-runs/47282665988",
+        "review": "evidence/m6/keychain-k2a-ci-runs/47282665988/review.md",
         "faultAcceptance": false,
-        "businessAcceptance": false
+        "businessAcceptance": false,
+        "normalFixtureRecheckCounts": {
+          "darwin-arm64": 0,
+          "darwin-x64": 0
+        }
       },
       "selectionOrderFix": {
         "implementationCommit": "a26e9830552d594efb21cadde75766d0aeda3272",
@@ -786,6 +787,69 @@
         "pythonPosixOnlySkip": 1,
         "review": "m6/compatibility/posix/keychain-settings-readback-review.md",
         "nativeRunId": 47266798856
+      },
+      "historicalInitialObservation": {
+        "status": "INTEL_CREATE_PERMISSION_FIX_EXECUTED_INODE_CHANGED_CLEANUP_UNKNOWN_ARM_K2_NOT_EXECUTED",
+        "planCommit": "fe00afef8869663810eeb66d7d5d02268dca2b7e",
+        "scenario": "m6-macos-preprovisioned-private-keychain-v1",
+        "originalLoginKeychainCompatibilityPassed": false,
+        "firstSystemItemCreateCovered": false,
+        "ciCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
+        "runId": 47238435196,
+        "mode": "gate",
+        "businessModeEnabled": false,
+        "sourceFilesBoundPerCompile": 2,
+        "compileTargetsPassed": [
+          "darwin-arm64",
+          "darwin-x64"
+        ],
+        "evidence": "evidence/m6/keychain-fixture-ci-runs/47238435196",
+        "admissionFailure": null,
+        "admissionFixCommit": "074438d",
+        "admissionFixLocalTests": 14,
+        "nativeFixtureExecuted": false,
+        "independentRecoveryStatus": "FAIL_CLEANUP_UNKNOWN",
+        "nextCiCommit": "0bf5a47119ce4c52b2ef12195fa3e1a714cd9458e93ec1122159d3e6fbb2fa2d",
+        "nextRunId": 47252182374,
+        "nativeAdmissionStepsPassed": 10,
+        "nativeFixtureGate": "NOT_EXECUTED",
+        "sourcePathsBound": 376,
+        "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47238435196/source-binding-review.json",
+        "cause": "CREATION_JOURNAL_IDENTITY_CHANGED after native create result; initial inode12888570642 observed mode0644 secured0600, final audit inode12888570645; no native probes; prior failed cleanup not retried",
+        "latestNativeRunId": 47238435196,
+        "latestArchitectures": [
+          "darwin-x64"
+        ],
+        "pythonIdentityFixCommit": "b99bfe4",
+        "leaseEntered": true,
+        "preprovisionedBeforeBusiness": false,
+        "businessExecuted": false,
+        "accessTemplateFixCommit": "e72e245",
+        "businessProofImplementationCommit": "a8e85fb",
+        "privateKeychainCreated": true,
+        "postCreationRestorationVerified": false,
+        "latestNativeRecoveryScope": "Created-file permission correction observed on Intel; changed inode refuses cleanup; independent recovery UNKNOWN. ARM stopped in M4 before K2.",
+        "creationApiCompletedBeforeFailure": true,
+        "privateKeychainIdentityConfirmed": false,
+        "creationIdentityFixCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
+        "rawNativeFixtureExecutedMeaning": "Python completion flag remains false because native create failed after SecKeychainCreate; not evidence of absence of side effects",
+        "identityTransitionCommit": "d1338e8",
+        "nativeTransitionVerified": false
+      },
+      "previousAcceptedAttempt": {
+        "sourceCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
+        "runId": 47266798856,
+        "status": "PASS_NORMAL_K2A_BOTH_ARCHITECTURES_INDEPENDENT_REVIEW",
+        "partitionNativeVerified": true,
+        "selectionNativeVerified": true,
+        "settingsReadbackNativeVerified": true,
+        "nativeProbesExecuted": true,
+        "normalK2aAccepted": true,
+        "independentRecovery": "PASS_BOTH_ARCHITECTURES",
+        "evidence": "evidence/m6/keychain-fixture-ci-runs/47266798856",
+        "review": "evidence/m6/keychain-k2a-ci-runs/47266798856/review.md",
+        "faultAcceptance": false,
+        "businessAcceptance": false
       }
     },
     "normalPackageAndInstaller": {
@@ -805,14 +869,14 @@
       },
       "latestCandidateVersion": "0.4.7",
       "latestAttempt": {
-        "sourceCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
-        "runId": 47266798856,
+        "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+        "runId": 47282665988,
         "status": "PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP",
         "realAuthenticatedRequests": 16,
         "originalBRestored": true,
         "receipt": "PASS_NATIVE_RELEASE_RECEIPT",
         "binaryRetained": true,
-        "review": "evidence/m6/native-review/47266798856/win32-x64/review-checks.json",
+        "review": "evidence/m6/native-review/47282665988/win32-x64/review-checks.json",
         "automaticUpdateExecuted": false
       },
       "predependencyImportFix": {
@@ -834,7 +898,7 @@
         "originalNativeM4ReceiptReadbackPassed": true,
         "nativeFileReadbackExecuted": true
       },
-      "latestNativeRunId": 47266798856,
+      "latestNativeRunId": 47282665988,
       "applicationRoundtripPassed": true,
       "declaredDisabledPassed": true,
       "installerPreparationPassed": true,
@@ -858,6 +922,17 @@
       },
       "sharedHelperPinFixCommit": "30176a4",
       "latestAcceptedAttempt": {
+        "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+        "runId": 47282665988,
+        "status": "PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP",
+        "realAuthenticatedRequests": 16,
+        "originalBRestored": true,
+        "receipt": "PASS_NATIVE_RELEASE_RECEIPT",
+        "binaryRetained": true,
+        "review": "evidence/m6/native-review/47282665988/win32-x64/review-checks.json",
+        "automaticUpdateExecuted": false
+      },
+      "previousAcceptedAttempt": {
         "sourceCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
         "runId": 47266798856,
         "status": "PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP",
@@ -919,7 +994,7 @@
     "nativeFaultFramework": {
       "implementationCommit": "8028f066e313ad5ded178fef1d194c671b7a1503",
       "workflowCommit": "56b29a2",
-      "status": "FIRST_KF01_ARM_RECOVERY_VERIFIED_INTEL_NORMAL_PRECONDITION_FAILED",
+      "status": "NEW_SOURCE_KF01_RUNNING_AFTER_ACCEPTED_BOTH_NORMAL_K2A",
       "nativeExecuted": true,
       "businessEnabled": false,
       "prerequisite": "Both native Macs normal K2a on the same final complete source plus current-job A/B/D normal K2a and independent recovery",
@@ -952,16 +1027,27 @@
         "businessPrerequisiteQualified": false,
         "failureCause": "UNRESOLVED_INSUFFICIENT_NATIVE_PROCESS_DIAGNOSTICS",
         "review": "m6/review-47271744140.md"
+      },
+      "latestNativeAttempt": {
+        "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+        "prerequisiteRunId": 47282665988,
+        "runId": 47286866312,
+        "runAttempt": 1,
+        "caseId": "KF01-owner-after-seal",
+        "branch": "ci/xray-keychain-fault/47282665988/KF01-owner-after-seal",
+        "status": "RUNNING",
+        "faultAccepted": false,
+        "businessPrerequisiteQualified": false
       }
     },
     "latestLinuxCandidate": {
-      "sourceCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
-      "runId": 47266798639,
+      "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+      "runId": 47282666085,
       "productAndCompatibility": "PASS_BOTH_NATIVE_ARCHITECTURES_ORIGINAL_ADAPTER",
       "retainedReceipt": "PASS_NATIVE_RELEASE_RECEIPT_BOTH_TARGETS",
       "blocker": null,
       "cause": null,
-      "review": "evidence/m6/native-review/47266798639/review-summary.json",
+      "review": "evidence/m6/native-review/47282666085/review-summary.json",
       "apiRetryFixCommit": "67523d9",
       "apiRetryNativeVerified": true
     },
@@ -997,15 +1083,20 @@
       "independentExtraBoundaryChecksPassed": 11,
       "sdkNativeRunId": 47282181382,
       "bothNativeRechecksExercised": true,
-      "normalK2aRevalidation": "RUNNING",
+      "normalK2aRevalidation": "PASS_BOTH_ARCHITECTURES_INDEPENDENT_REVIEW",
       "firstIntelFailureCause": "UNCONFIRMED",
-      "review": "m6/compatibility/posix/keychain-process-observation-review.md"
+      "review": "m6/compatibility/posix/keychain-process-observation-review.md",
+      "normalK2aRunId": 47282665988,
+      "normalFixtureRecheckCounts": {
+        "darwin-arm64": 0,
+        "darwin-x64": 0
+      }
     }
   },
   "pendingValidationCandidate": {
     "ciCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
     "implementationSourceCommit": "162ab35a469a627c8fd6daef741917961b491dd9",
-    "status": "SDK_NATIVE_BOTH_PASS_NORMAL_RUNS_IN_PROGRESS",
+    "status": "NORMAL_K2A_BOTH_PASS_WINDOWS_LINUX_RECEIPTS_PASS_KF01_RUNNING",
     "scope": "Eight exact reviewed files add bounded process diagnostics, owned-child reaping and a single native recheck. The SDK and full validation branches share this exact candidate; prior source results cannot grant final acceptance.",
     "publicationManifest": "m6/.runtime/publication-7fa3e1f.json",
     "runs": {
@@ -1014,7 +1105,9 @@
       "linuxProduct": 47282666085,
       "windowsBaseline": 47282666020
     },
-    "faultRuns": {}
+    "faultRuns": {
+      "KF01-owner-after-seal": 47286866312
+    }
   },
   "previousValidationCandidate": {
     "ciCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
