@@ -1,0 +1,2493 @@
+{
+  "schemaVersion": 1,
+  "runId": "5c9f8b93-bd0b-4b10-ae9e-caaf227af5d0",
+  "startedAt": "2026-12-04T04:35:27.142Z",
+  "platformKey": "darwin-x64",
+  "scope": "Real unpacked product, public renderer IPC, ready-phase faults and supervised process identities; no browser launch or installation",
+  "result": "PASS",
+  "cases": [
+    {
+      "name": "core-crash",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+        "enabled": true,
+        "status": "ready",
+        "generation": "f4dbaa52-bd99-4c2e-adb7-18a76095bc44",
+        "port": 49345,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 19928,
+            "start": "1796358933809318",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19931,
+              19932
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 19931,
+            "start": "1796358933815125",
+            "ppid": 19928,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 19932,
+            "start": "1796358933817302",
+            "ppid": 19928,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "healthy": {
+        "id": "da1d9e98-5408-40b6-85eb-617d12afca33",
+        "enabled": true,
+        "status": "ready",
+        "generation": "1ed54adc-0f34-4f8b-95c0-c1e2b4eb40f5",
+        "port": 49348,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 19963,
+            "start": "1796358935041985",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19964,
+              19965
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 19964,
+            "start": "1796358935046584",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 19965,
+            "start": "1796358935047567",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "797d4620ecd572229371a246a2b596f5b0164ff419c5f5df7afc53d4e48b7044"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "589afc83920b9fb252c452b2872c2b0eea94498b238f8f701ca325aebef7138b"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "a1171a964a0c3e0447e611f5b7c68e62f7f3d13e4f3f5ab9a84d78972e735a01"
+        }
+      },
+      "faultAt": "2026-12-04T04:35:35.358Z",
+      "signal": {
+        "kind": "core",
+        "pid": 19931,
+        "start": "1796358933815125",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 108,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 19928,
+            "start": "1796358933809318",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19931,
+              19932
+            ],
+            "observation": {
+              "pid": 19928,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 19931,
+            "start": "1796358933815125",
+            "ppid": 19928,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19931,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 19932,
+            "start": "1796358933817302",
+            "ppid": 19928,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 19932,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 49345,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 8,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "fea563cce89accb9988b9171185e314858cfa7710d14b1af488e8c41b2ea46bb"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "49755a758aba69405ca96893e40d2b78b6f7a32994b58710dc8b9133eed0af9c"
+        }
+      },
+      "failed": {
+        "status": "failed",
+        "enabled": true,
+        "errorCode": "XRAY_CRASHED",
+        "generation": null
+      },
+      "healthyAfter": {
+        "generation": "1ed54adc-0f34-4f8b-95c0-c1e2b4eb40f5",
+        "port": 49348,
+        "payload": {
+          "bytes": 16384,
+          "sha256": "d3da98b2c1783638575d13ec8f74b4f582c44993a834e5ee877df6fc2095073a"
+        }
+      },
+      "recovered": {
+        "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+        "enabled": true,
+        "status": "ready",
+        "generation": "ad85716c-9fc2-4ab0-84dd-d160662c4446",
+        "port": 49367,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20062,
+            "start": "1796358936618358",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20063,
+              20064
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 20063,
+            "start": "1796358936625192",
+            "ppid": 20062,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 20064,
+            "start": "1796358936627395",
+            "ppid": 20062,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ],
+        "payload": {
+          "bytes": 16384,
+          "sha256": "35612a1d23bcc1f57a4ffad0bb957bcdf3dcadd5bbbf6b212d62f3f20412bc54"
+        },
+        "action": "restart"
+      }
+    },
+    {
+      "name": "host-kill",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+        "enabled": true,
+        "status": "ready",
+        "generation": "ad85716c-9fc2-4ab0-84dd-d160662c4446",
+        "port": 49367,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20062,
+            "start": "1796358936618358",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20063,
+              20064
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 20063,
+            "start": "1796358936625192",
+            "ppid": 20062,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 20064,
+            "start": "1796358936627395",
+            "ppid": 20062,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "healthy": {
+        "id": "da1d9e98-5408-40b6-85eb-617d12afca33",
+        "enabled": true,
+        "status": "ready",
+        "generation": "1ed54adc-0f34-4f8b-95c0-c1e2b4eb40f5",
+        "port": 49348,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 19963,
+            "start": "1796358935041985",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19964,
+              19965
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 19964,
+            "start": "1796358935046584",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 19965,
+            "start": "1796358935047567",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "5e1c23b3e7442de72e02bfcc4dc769708224ff47eb57d3ce188ee97d63e754ac"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "4bada5b542f3af65d671f9d8d104623f29204ef7c891c310faa8479ee1f17ef7"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "e3621bfd41db1fd132860490f55b37520e418aab04c28f6a333bf83e1b48bb8a"
+        }
+      },
+      "faultAt": "2026-12-04T04:35:37.009Z",
+      "signal": {
+        "kind": "host",
+        "pid": 20062,
+        "start": "1796358936618358",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 106,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20062,
+            "start": "1796358936618358",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20063,
+              20064
+            ],
+            "observation": {
+              "pid": 20062,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20063,
+            "start": "1796358936625192",
+            "ppid": 20062,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20063,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20064,
+            "start": "1796358936627395",
+            "ppid": 20062,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20064,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 49367,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 9,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "26c130ba79077efcf6a80a06ddb23fa40837e25135d46ca128ec74344bb39027"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "664ee6ab0df20bf22d12870d8db91dc5c44db6e9a12436725c4d909bfdcc2241"
+        }
+      },
+      "failed": {
+        "status": "failed",
+        "enabled": true,
+        "errorCode": "XRAY_CRASHED",
+        "generation": "ad85716c-9fc2-4ab0-84dd-d160662c4446"
+      },
+      "healthyAfter": {
+        "generation": "1ed54adc-0f34-4f8b-95c0-c1e2b4eb40f5",
+        "port": 49348,
+        "payload": {
+          "bytes": 16384,
+          "sha256": "6b0333cb24deceb85959f113e98d0b17f4a92a63973af3e7d3fe3245e6a3c9ab"
+        }
+      },
+      "recovered": {
+        "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+        "enabled": true,
+        "status": "ready",
+        "generation": "294d2586-bbcd-4077-9ee1-016a9daa1daa",
+        "port": 49391,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20161,
+            "start": "1796358938220563",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20162,
+              20163
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 20162,
+            "start": "1796358938225336",
+            "ppid": 20161,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 20163,
+            "start": "1796358938226253",
+            "ppid": 20161,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ],
+        "payload": {
+          "bytes": 16384,
+          "sha256": "f4fdd1512814d53cf486fb89c24a6d9d717a532f9d64b63aec58c8c01d8f50c2"
+        },
+        "action": "restart"
+      }
+    },
+    {
+      "name": "guardian-kill",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+        "enabled": true,
+        "status": "ready",
+        "generation": "294d2586-bbcd-4077-9ee1-016a9daa1daa",
+        "port": 49391,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20161,
+            "start": "1796358938220563",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20162,
+              20163
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 20162,
+            "start": "1796358938225336",
+            "ppid": 20161,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 20163,
+            "start": "1796358938226253",
+            "ppid": 20161,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "healthy": {
+        "id": "da1d9e98-5408-40b6-85eb-617d12afca33",
+        "enabled": true,
+        "status": "ready",
+        "generation": "1ed54adc-0f34-4f8b-95c0-c1e2b4eb40f5",
+        "port": 49348,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 19963,
+            "start": "1796358935041985",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19964,
+              19965
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 19964,
+            "start": "1796358935046584",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 19965,
+            "start": "1796358935047567",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "0879ca3cbb367760fd21079bc9449c544285ecf389627973dd11b7f3b5282324"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "2f5906f5f639eeedb38694978e220046da295259b8dcc4c894e2db0ace771e19"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "a6385721dc93f10b9aa9efb59e1b30713491d4cb96e125c91ace69c49f3ff6ae"
+        }
+      },
+      "faultAt": "2026-12-04T04:35:38.683Z",
+      "signal": {
+        "kind": "guardian",
+        "pid": 20163,
+        "start": "1796358938226253",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 89,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20161,
+            "start": "1796358938220563",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20162,
+              20163
+            ],
+            "observation": {
+              "pid": 20161,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20162,
+            "start": "1796358938225336",
+            "ppid": 20161,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20162,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20163,
+            "start": "1796358938226253",
+            "ppid": 20161,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20163,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 49391,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 10,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "59bfdf55ffc6b0d623105442d6805cb912f8b5419ba522f52ee7f0311a6753cb"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "0f06445ec473f1658a8426ce32c7c5970f79f4bd425e45d10e94474ac616d56f"
+        }
+      },
+      "failed": {
+        "status": "failed",
+        "enabled": true,
+        "errorCode": "XRAY_CRASHED",
+        "generation": null
+      },
+      "healthyAfter": {
+        "generation": "1ed54adc-0f34-4f8b-95c0-c1e2b4eb40f5",
+        "port": 49348,
+        "payload": {
+          "bytes": 16384,
+          "sha256": "2a4e742e9395ab30eb89acfe74092fe9b8240d878ad640eeef997fdede6af8d7"
+        }
+      },
+      "recovered": {
+        "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+        "enabled": true,
+        "status": "ready",
+        "generation": "e8351dab-3236-4ce0-9b31-435dfb04520e",
+        "port": 49415,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20378,
+            "start": "1796358939963241",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20379,
+              20380
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 20379,
+            "start": "1796358939970091",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 20380,
+            "start": "1796358939972218",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ],
+        "payload": {
+          "bytes": 16384,
+          "sha256": "e39019b1492ac52a83511e784421edcb3b7c6f120d2688ede500ab9fddbd2cbe"
+        },
+        "action": "restart"
+      }
+    },
+    {
+      "name": "app-kill-restore",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+        "enabled": true,
+        "status": "ready",
+        "generation": "e8351dab-3236-4ce0-9b31-435dfb04520e",
+        "port": 49415,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 20378,
+            "start": "1796358939963241",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20379,
+              20380
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 20379,
+            "start": "1796358939970091",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 20380,
+            "start": "1796358939972218",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "healthy": {
+        "id": "da1d9e98-5408-40b6-85eb-617d12afca33",
+        "enabled": true,
+        "status": "ready",
+        "generation": "1ed54adc-0f34-4f8b-95c0-c1e2b4eb40f5",
+        "port": 49348,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 19963,
+            "start": "1796358935041985",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19964,
+              19965
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 19964,
+            "start": "1796358935046584",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": []
+          },
+          {
+            "kind": "guardian",
+            "pid": 19965,
+            "start": "1796358935047567",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": []
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "0894929a0fe34f195349fcf9b9de75b6622a39b9d12b008e0489ccd78e509901"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "6faafc9fd236f6ab520021cbfec91e9cd69b56a849e91f98fd0598182ef26ac9"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "0a7d2da910b69d475233700b1e5295298aab80f246fef8abf98c25ee15993633"
+        }
+      },
+      "faultAt": "2026-12-04T04:35:40.316Z",
+      "signal": {
+        "kind": "product-main",
+        "pid": 19873,
+        "start": "1796358929389122",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 272,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 19873,
+            "start": "1796358929389122",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+            "children": [
+              19885,
+              19884
+            ],
+            "observation": {
+              "pid": 19873,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 20378,
+            "start": "1796358939963241",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20379,
+              20380
+            ],
+            "observation": {
+              "pid": 20378,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20379,
+            "start": "1796358939970091",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20379,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20380,
+            "start": "1796358939972218",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20380,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 19963,
+            "start": "1796358935041985",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19964,
+              19965
+            ],
+            "observation": {
+              "pid": 19963,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 19964,
+            "start": "1796358935046584",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19964,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 19965,
+            "start": "1796358935047567",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 19965,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 49415,
+            "bindable": true
+          },
+          {
+            "port": 49348,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 102,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "c2cf5fa5d60ae1beb02c79984e136e608452284f9d12805cce372329099d4659"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "43fb54fc9fc90edd27142ccf7772aaf8dbf027786a64650c86ad5e0bd0a76235"
+        }
+      },
+      "restored": {
+        "victim": {
+          "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+          "enabled": true,
+          "status": "ready",
+          "generation": "53100067-262d-4292-ab5d-9c5ccf8ae1e1",
+          "port": 49438,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 20503,
+              "start": "1796358942850833",
+              "ppid": 20466,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": [
+                20504,
+                20505
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 20504,
+              "start": "1796358942855573",
+              "ppid": 20503,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+              "children": []
+            },
+            {
+              "kind": "guardian",
+              "pid": 20505,
+              "start": "1796358942856613",
+              "ppid": 20503,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": []
+            }
+          ]
+        },
+        "healthy": {
+          "id": "da1d9e98-5408-40b6-85eb-617d12afca33",
+          "enabled": true,
+          "status": "ready",
+          "generation": "3f09ddfd-a88d-43eb-b652-5adbe502421a",
+          "port": 49441,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 20537,
+              "start": "1796358944011993",
+              "ppid": 20466,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": [
+                20538,
+                20539
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 20538,
+              "start": "1796358944017613",
+              "ppid": 20537,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+              "children": []
+            },
+            {
+              "kind": "guardian",
+              "pid": 20539,
+              "start": "1796358944018733",
+              "ppid": 20537,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": []
+            }
+          ]
+        },
+        "victimPayload": {
+          "bytes": 16384,
+          "sha256": "5686315dcc1f2f7829c54cec3c41a3dc0cb6b6da5a8062ac93515c00aa1543fb"
+        },
+        "healthyPayload": {
+          "bytes": 16384,
+          "sha256": "b75848a1122dd1b9aa8aa90bbf5b8227e69044101d490e773484eee3cd8d88fe"
+        }
+      }
+    },
+    {
+      "name": "normal-close",
+      "phase": "ready",
+      "result": "PASS",
+      "topologies": [
+        {
+          "id": "4bc12a9c-43e1-4fc4-8851-a3f47d78fd97",
+          "enabled": true,
+          "status": "ready",
+          "generation": "53100067-262d-4292-ab5d-9c5ccf8ae1e1",
+          "port": 49438,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 20503,
+              "start": "1796358942850833",
+              "ppid": 20466,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": [
+                20504,
+                20505
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 20504,
+              "start": "1796358942855573",
+              "ppid": 20503,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+              "children": []
+            },
+            {
+              "kind": "guardian",
+              "pid": 20505,
+              "start": "1796358942856613",
+              "ppid": 20503,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "da1d9e98-5408-40b6-85eb-617d12afca33",
+          "enabled": true,
+          "status": "ready",
+          "generation": "3f09ddfd-a88d-43eb-b652-5adbe502421a",
+          "port": 49441,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 20537,
+              "start": "1796358944011993",
+              "ppid": 20466,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": [
+                20538,
+                20539
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 20538,
+              "start": "1796358944017613",
+              "ppid": 20537,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+              "children": []
+            },
+            {
+              "kind": "guardian",
+              "pid": 20539,
+              "start": "1796358944018733",
+              "ppid": 20537,
+              "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+              "children": []
+            }
+          ]
+        }
+      ],
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 528,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 20466,
+            "start": "1796358940604508",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+            "children": [
+              20482,
+              20481
+            ],
+            "observation": {
+              "pid": 20466,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 20503,
+            "start": "1796358942850833",
+            "ppid": 20466,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20504,
+              20505
+            ],
+            "observation": {
+              "pid": 20503,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20504,
+            "start": "1796358942855573",
+            "ppid": 20503,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20504,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20505,
+            "start": "1796358942856613",
+            "ppid": 20503,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20505,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 20537,
+            "start": "1796358944011993",
+            "ppid": 20466,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20538,
+              20539
+            ],
+            "observation": {
+              "pid": 20537,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20538,
+            "start": "1796358944017613",
+            "ppid": 20537,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20538,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20539,
+            "start": "1796358944018733",
+            "ppid": 20537,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20539,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 49438,
+            "bindable": true
+          },
+          {
+            "port": 49441,
+            "bindable": true
+          }
+        ]
+      },
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19855,
+            "start": "1796358928390768",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19855,
+              "start": "1796358928390768",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 19860,
+            "start": "1796358928548253",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19860,
+              "start": "1796358928548253",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "fd7fd158196d9cb2b374cb33cb958bcd9b2ff4b3b91a20d897627c1db604515f"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "b7c3b8fdd96e8b910528a359e2a51be3bf0a21e045aee9c404e6b4acef0a2b0b"
+        }
+      }
+    }
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 19855,
+      "stopped": true,
+      "stdoutBytes": 371,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 157,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 5
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 19860,
+      "stopped": true,
+      "stdoutBytes": 212,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 76,
+      "exitCode": 0,
+      "signal": null,
+      "cleanupMs": 3
+    }
+  ],
+  "pageErrors": [],
+  "expectedTeardownPageErrors": [
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:35:45.301Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:35:45.303Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:35:45.403Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:35:45.518Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "cleanupErrors": [],
+  "boundaries": [
+    "No browser engine copying or downloading",
+    "Only exact saved owned PIDs are signalled after start, parent and executable revalidation",
+    "Prepared/config-send windows are covered by M2, not this product harness",
+    "External means foreign to product process tree, owned by this test runner"
+  ],
+  "candidate": {
+    "platformKey": "darwin-x64",
+    "executableSha256": "492d92386d794d775c978a9d7e32a4b85f70b8339230ad8b9013ced8d635b748",
+    "appAsarSha256": "b292161c2689f0734a113922893f1af83e2a7e67bb13768a8377cfa1c7f637c7",
+    "runtimeManifestSha256": "f22f449d58c73412c8fa425913947aaf52397eabf6b1f6e0a2ad2537d41c5112",
+    "coreSha256": "79a9d4f79f29b12b4e8d53cc90e18ad4311f17ae968f3d65c187c08d7f44560f",
+    "hostSha256": "a9c9a36fa5768ebd098328de70c81cca872ecf9976eb70966f3d442a7f0ef609",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "http",
+    "hostProtocolVersion": 2,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "faultHarness": "6fbfb26e0cf2ac967280aab1edbb36588b837f081bd022e631bdaeb2758ce287",
+    "processObserver": "94ba17f4fe5d205019039ecb416ad7221ae96ee7c106e318514a9e67a2054b7e",
+    "productHarnessSupport": "f0e35e5221f2e24bd5fd6cddd2cb0935294d29ef9ccfb59272ee9552511af2e6",
+    "appPeers": "9b14b1cb1006c0f04c5392e141eb6e9d4a564da9ccdb1b9ad9dad4b9c838ac2a",
+    "openTunnel": "b09b6a67f3553771580572edebe09c47952ca19857109bc3a9b51b6a01ee363e",
+    "networkServers": "c324a7c89207381e97c3b8699165d235fb8a6768fb573687cb4202bb5d2b2c18"
+  },
+  "nativeObserver": {
+    "compiler": "cc",
+    "compilerVersion": "Apple clang version 17.0.0 (clang-1700.0.13.5)\nTarget: x86_64-apple-darwin24.6.0\nThread model: posix\nInstalledDir: /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+    "flags": [
+      "-std=c11",
+      "-O2",
+      "-Wall",
+      "-Wextra",
+      "-Werror"
+    ],
+    "sha256": "3b516c85d406c3267646ea4fd8a30c8d6d2e5c7aa378693b686a3dd3b8836548"
+  },
+  "foreignSentinel": {
+    "ownerPid": 19710,
+    "port": 49317,
+    "scope": "Foreign to product, task-owned TCP echo server"
+  },
+  "applicationExecutable": "apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false,
+    "engineBootstrapSkipped": true
+  },
+  "finalReclamation": {
+    "confirmed": true,
+    "elapsedMs": 156,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 19873,
+        "start": "1796358929389122",
+        "ppid": 19710,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+        "children": [
+          19885,
+          19884
+        ],
+        "observation": {
+          "pid": 19873,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 19928,
+        "start": "1796358933809318",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          19931,
+          19932
+        ],
+        "observation": {
+          "pid": 19928,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 19931,
+        "start": "1796358933815125",
+        "ppid": 19928,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 19931,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 19932,
+        "start": "1796358933817302",
+        "ppid": 19928,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 19932,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 19963,
+        "start": "1796358935041985",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          19964,
+          19965
+        ],
+        "observation": {
+          "pid": 19963,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 19964,
+        "start": "1796358935046584",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 19964,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 19965,
+        "start": "1796358935047567",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 19965,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20062,
+        "start": "1796358936618358",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20063,
+          20064
+        ],
+        "observation": {
+          "pid": 20062,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20063,
+        "start": "1796358936625192",
+        "ppid": 20062,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20063,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20064,
+        "start": "1796358936627395",
+        "ppid": 20062,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20064,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20062,
+        "start": "1796358936618358",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20063,
+          20064
+        ],
+        "observation": {
+          "pid": 20062,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20063,
+        "start": "1796358936625192",
+        "ppid": 20062,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20063,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20064,
+        "start": "1796358936627395",
+        "ppid": 20062,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20064,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 19963,
+        "start": "1796358935041985",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          19964,
+          19965
+        ],
+        "observation": {
+          "pid": 19963,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 19964,
+        "start": "1796358935046584",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 19964,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 19965,
+        "start": "1796358935047567",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 19965,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20161,
+        "start": "1796358938220563",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20162,
+          20163
+        ],
+        "observation": {
+          "pid": 20161,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20162,
+        "start": "1796358938225336",
+        "ppid": 20161,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20162,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20163,
+        "start": "1796358938226253",
+        "ppid": 20161,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20163,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20161,
+        "start": "1796358938220563",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20162,
+          20163
+        ],
+        "observation": {
+          "pid": 20161,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20162,
+        "start": "1796358938225336",
+        "ppid": 20161,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20162,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20163,
+        "start": "1796358938226253",
+        "ppid": 20161,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20163,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 19963,
+        "start": "1796358935041985",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          19964,
+          19965
+        ],
+        "observation": {
+          "pid": 19963,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 19964,
+        "start": "1796358935046584",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 19964,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 19965,
+        "start": "1796358935047567",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 19965,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20378,
+        "start": "1796358939963241",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20379,
+          20380
+        ],
+        "observation": {
+          "pid": 20378,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20379,
+        "start": "1796358939970091",
+        "ppid": 20378,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20379,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20380,
+        "start": "1796358939972218",
+        "ppid": 20378,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20380,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20378,
+        "start": "1796358939963241",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20379,
+          20380
+        ],
+        "observation": {
+          "pid": 20378,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20379,
+        "start": "1796358939970091",
+        "ppid": 20378,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20379,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20380,
+        "start": "1796358939972218",
+        "ppid": 20378,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20380,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 19963,
+        "start": "1796358935041985",
+        "ppid": 19873,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          19964,
+          19965
+        ],
+        "observation": {
+          "pid": 19963,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 19964,
+        "start": "1796358935046584",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 19964,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 19965,
+        "start": "1796358935047567",
+        "ppid": 19963,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 19965,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "product-main",
+        "pid": 20466,
+        "start": "1796358940604508",
+        "ppid": 19710,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+        "children": [
+          20482,
+          20481
+        ],
+        "observation": {
+          "pid": 20466,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20503,
+        "start": "1796358942850833",
+        "ppid": 20466,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20504,
+          20505
+        ],
+        "observation": {
+          "pid": 20503,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20504,
+        "start": "1796358942855573",
+        "ppid": 20503,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20504,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20505,
+        "start": "1796358942856613",
+        "ppid": 20503,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20505,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20537,
+        "start": "1796358944011993",
+        "ppid": 20466,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20538,
+          20539
+        ],
+        "observation": {
+          "pid": 20537,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20538,
+        "start": "1796358944017613",
+        "ppid": 20537,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20538,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20539,
+        "start": "1796358944018733",
+        "ppid": 20537,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20539,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20503,
+        "start": "1796358942850833",
+        "ppid": 20466,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20504,
+          20505
+        ],
+        "observation": {
+          "pid": 20503,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20504,
+        "start": "1796358942855573",
+        "ppid": 20503,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20504,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20505,
+        "start": "1796358942856613",
+        "ppid": 20503,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20505,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 20537,
+        "start": "1796358944011993",
+        "ppid": 20466,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [
+          20538,
+          20539
+        ],
+        "observation": {
+          "pid": 20537,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 20538,
+        "start": "1796358944017613",
+        "ppid": 20537,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+        "children": [],
+        "observation": {
+          "pid": 20538,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "guardian",
+        "pid": 20539,
+        "start": "1796358944018733",
+        "ppid": 20537,
+        "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+        "children": [],
+        "observation": {
+          "pid": 20539,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ],
+    "ports": [
+      {
+        "port": 49345,
+        "bindable": true
+      },
+      {
+        "port": 49348,
+        "bindable": true
+      },
+      {
+        "port": 49367,
+        "bindable": true
+      },
+      {
+        "port": 49391,
+        "bindable": true
+      },
+      {
+        "port": 49415,
+        "bindable": true
+      },
+      {
+        "port": 49438,
+        "bindable": true
+      },
+      {
+        "port": 49441,
+        "bindable": true
+      }
+    ]
+  },
+  "applications": [
+    {
+      "roles": [
+        {
+          "kind": "product-main",
+          "pid": 19873,
+          "start": "1796358929389122",
+          "ppid": 19710,
+          "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+          "children": [
+            19885,
+            19884
+          ]
+        }
+      ],
+      "cleanup": {
+        "confirmed": true,
+        "elapsedMs": 272,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 19873,
+            "start": "1796358929389122",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+            "children": [
+              19885,
+              19884
+            ],
+            "observation": {
+              "pid": 19873,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 20378,
+            "start": "1796358939963241",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20379,
+              20380
+            ],
+            "observation": {
+              "pid": 20378,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20379,
+            "start": "1796358939970091",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20379,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20380,
+            "start": "1796358939972218",
+            "ppid": 20378,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20380,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 19963,
+            "start": "1796358935041985",
+            "ppid": 19873,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              19964,
+              19965
+            ],
+            "observation": {
+              "pid": 19963,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 19964,
+            "start": "1796358935046584",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 19964,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 19965,
+            "start": "1796358935047567",
+            "ppid": 19963,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 19965,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 49415,
+            "bindable": true
+          },
+          {
+            "port": 49348,
+            "bindable": true
+          }
+        ]
+      }
+    },
+    {
+      "roles": [
+        {
+          "kind": "product-main",
+          "pid": 20466,
+          "start": "1796358940604508",
+          "ppid": 19710,
+          "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+          "children": [
+            20482,
+            20481
+          ]
+        }
+      ],
+      "cleanup": {
+        "confirmed": true,
+        "elapsedMs": 528,
+        "roles": [
+          {
+            "kind": "product-main",
+            "pid": 20466,
+            "start": "1796358940604508",
+            "ppid": 19710,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/MacOS/MultiZen",
+            "children": [
+              20482,
+              20481
+            ],
+            "observation": {
+              "pid": 20466,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 20503,
+            "start": "1796358942850833",
+            "ppid": 20466,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20504,
+              20505
+            ],
+            "observation": {
+              "pid": 20503,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20504,
+            "start": "1796358942855573",
+            "ppid": 20503,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20504,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20505,
+            "start": "1796358942856613",
+            "ppid": 20503,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20505,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 20537,
+            "start": "1796358944011993",
+            "ppid": 20466,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [
+              20538,
+              20539
+            ],
+            "observation": {
+              "pid": 20537,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 20538,
+            "start": "1796358944017613",
+            "ppid": 20537,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray",
+            "children": [],
+            "observation": {
+              "pid": 20538,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "guardian",
+            "pid": 20539,
+            "start": "1796358944018733",
+            "ppid": 20537,
+            "executable": "<repo>/apps/desktop/release/xray-installation/108c79e1-a670-46e1-a21e-6369d7bc6a48/DMG \u5b89\u88c5 \u526f\u672c/MultiZen.app/Contents/Resources/xray/xray-host",
+            "children": [],
+            "observation": {
+              "pid": 20539,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 49438,
+            "bindable": true
+          },
+          {
+            "port": 49441,
+            "bindable": true
+          }
+        ]
+      }
+    }
+  ],
+  "finishedAt": "2026-12-04T04:35:45.967Z"
+}
