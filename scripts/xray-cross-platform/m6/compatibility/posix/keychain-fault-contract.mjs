@@ -15,7 +15,8 @@ export const FAULT_SOURCE_FILES=Object.freeze(['keychain-fault-contract.mjs','ke
   'keychain-fault-child.py','keychain-fault-worker.mjs','keychain-fault-admission.mjs','keychain-fault-admission.test.mjs','keychain-fault-ci.mjs','keychain-fault-ci.test.mjs',
   'keychain-fault-collect.mjs','keychain-fault-collect.test.mjs','keychain-fault-test-fixture.mjs','test_keychain_fault.py',
   'keychain-fault-intake.mjs','keychain-fault-intake.test.mjs','keychain-fault-archive.py','keychain-fault-native.mjs','keychain-fault-native.test.mjs',
-  'keychain-fault-reduce.mjs','keychain-fault-reduce.test.mjs','keychain-fault-archive.mjs','keychain-fault-io.mjs','keychain-fault-collection.mjs','keychain-fault-hardening.test.mjs']);
+  'keychain-fault-reduce.mjs','keychain-fault-reduce.test.mjs','keychain-fault-archive.mjs','keychain-fault-io.mjs','keychain-fault-collection.mjs','keychain-fault-hardening.test.mjs',
+  'keychain-fault-identity.mjs','keychain-fault-identity.test.mjs']);
 export const BUDGETS=Object.freeze({caseMs:900000,checkpointMs:30000,signalObservationMs:10000,guardianMs:120000,recoveryMs:300000});
 export const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const hash=value=>assert.match(value,/^[a-f0-9]{64}$/);

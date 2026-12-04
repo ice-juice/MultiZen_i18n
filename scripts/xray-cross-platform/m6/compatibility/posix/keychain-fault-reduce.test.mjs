@@ -7,7 +7,8 @@ import {PROOF_FILES} from './keychain-fault-admission.mjs';
 import {freshFaultConfig} from './keychain-fault-ci.mjs';
 import {RUN_ORIGINALS,EVIDENCE_ORIGINALS} from './keychain-fault-collect.mjs';
 import {CASES,caseSpec} from './keychain-fault-contract.mjs';
-import {normalK2aRaw,protocolFixture,recoveredReport,context,syntheticPlist} from './keychain-fault-test-fixture.mjs';
+import {normalK2aRaw,protocolFixture,recoveredReport,context,syntheticPlist,syntheticIdentityChain} from './keychain-fault-test-fixture.mjs';
+import {TRANSITION_FILES} from './keychain-fault-identity.mjs';
 import {digest} from './mac-keychain-compile.mjs';
 import {REPOSITORY,WORKFLOW,artifactName} from './keychain-fault-intake.mjs';
 function fixture(caseId){
@@ -31,9 +32,12 @@ function fixture(caseId){
   // Bind projectRoot before recalculating config digest; production configs already carry it.
   const {configSha256ForHooks:unused,...body}=config;config.configSha256ForHooks=digest((awaitStable(body)));
   const f=protocolFixture(caseId),journal=f.journal,cp=f.checkpoint;
+  const audit=structuredClone(current.graph.fixture.sealedAudit),privateId={...audit.keychain,path:config.keychainPath,apiPath:config.keychainPath};
+  audit.keychain=privateId;audit.firstMatchKeychain=privateId;audit.label=config.label;
+  for(const key of ['user','effective'])audit.snapshot[key]=[privateId];for(const key of ['userDefault','effectiveDefault'])audit.snapshot[key]=privateId;
   for(const actor of [journal.owner,journal.guardian])actor.executable=config.pythonIdentity.runtime.path;
   if(journal.actors['40:4000'])journal.actors['40:4000'].executable=config.nodeExecutable;
-  journal.privateIdentity.path=config.keychainPath;
+  journal.privateIdentity=privateId;
   Object.assign(cp,config.fault,{context,configSha256:config.configSha256ForHooks});put('fault-checkpoint-journal.json',journal);cp.journalSha256=digest(raw['fault-checkpoint-journal.json']);put('fault-checkpoint-ready.json',cp);
   const injections=caseSpec(caseId).victims.map(role=>{const actor=cp.actors[role],before=[1,2].map(monotonicMs=>({actor,imageSha256:role==='worker'?config.fault.nodeSha256:config.pythonIdentity.runtime.sha256,monotonicMs,completedMonotonicMs:monotonicMs}));
     const row={role,actor,signal:'SIGKILL',sent:true,imageSha256:before[0].imageSha256,before,actionMonotonicMs:2,
@@ -50,14 +54,13 @@ function fixture(caseId){
     actorObservations:Object.values(journal.actors).map(actor=>({pid:actor.pid,start:actor.start,observation:{pid:actor.pid,status:'absent'}}))};
   const environment={...current.graph.environment,configSha256:config.configSha256ForHooks,runDirectory:config.runDirectory};put('environment.json',environment);recovery.environmentSha256=digest(raw['environment.json']);
   put('recovery.json',recovery);put('cleanup.json',recovery.cleanup);put('original.json',original);put('journal.json',journal);
-  const audit=structuredClone(current.graph.fixture.sealedAudit),privateId={...audit.keychain,path:config.keychainPath};
-  audit.keychain=privateId;audit.firstMatchKeychain=privateId;audit.label=config.label;
-  for(const key of ['user','effective'])audit.snapshot[key]=[privateId];for(const key of ['userDefault','effectiveDefault'])audit.snapshot[key]=privateId;
   put('sealed.json',sealedPolicy(audit));put('sealed-ready.json',{status:'SEALED',configSha256:config.configSha256ForHooks,sealedSha256:digest(raw['sealed.json']),owner:journal.owner,guardian:journal.guardian});
-  put('fixture.json',{...current.graph.fixture,sealedAudit:audit,mode:'gate',status:caseSpec(caseId).victims.includes('owner')?'RUNNING':'FAIL',
+  const chain=syntheticIdentityChain(config,{...current.graph.fixture,sealedAudit:audit});Object.assign(raw,chain.raw);recovery.cleanup.creationPermissions=chain.cleanupPermissions;
+  put('cleanup.json',recovery.cleanup);put('recovery.json',recovery);
+  put('fixture.json',{...current.graph.fixture,sealedAudit:audit,creationPermissions:chain.creationPermissions,mode:'gate',status:caseSpec(caseId).victims.includes('owner')?'RUNNING':'FAIL',
     error:caseId==='KF03-guardian-before-worker'?'GUARDIAN_LOST_BEFORE_SIDE_EFFECT':'FAULT_INJECTION_CONFIRMED',nativeGate:{status:'NOT_EXECUTED',probes:[]}});
-  raw['fixture-before-recovery.json']=raw['fixture.json'];raw['keychain-create-intent.plist']=Buffer.from('synthetic intent plist');raw['created-keychain.plist']=Buffer.from('synthetic created plist');
-  decoded._localPlists=Object.fromEntries(['config.json','config.plist','fixture.json','keychain-create-intent.plist','created-keychain.plist'].map(name=>[name,digest(raw[name])]));
+  raw['fixture-before-recovery.json']=raw['fixture.json'];
+  decoded._localPlists=Object.fromEntries(['config.json','config.plist','fixture.json','keychain-create-intent.plist','created-keychain.plist',...TRANSITION_FILES].map(name=>[name,digest(raw[name])]));
   if(caseId==='KF01-owner-after-seal'||caseId==='KF02-worker-native-ready')put('guardian.json',{status:caseId==='KF01-owner-after-seal'?'OWNER_EXITED_RECOVERY_ONLY':'PASS_INDEPENDENT_RESTORE_OBSERVATION',cleanup:recovery.cleanup});
   if(caseId==='KF02-worker-native-ready'){put('probe-0-A.json',{status:'PAUSED_NATIVE_APPLICATION',requestCount:1,storage:{available:true,roundtrip:true},businessDataSaved:false});put('fault-worker-ready.json',{nonce:config.fault.nonce,configSha256:config.configSha256ForHooks});}
   const packages=Object.fromEntries(config.bundles.map(row=>[row.role,{evidence:{bundleInventorySha256:row.inventorySha256,executableSha256:'a'.repeat(64)},signature:{status:'PASS_MAC_ADHOC_SIGNATURE',

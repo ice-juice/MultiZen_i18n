@@ -4,7 +4,8 @@ import {readFile,lstat} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {digest} from './mac-keychain-compile.mjs';
-import {decodeFaultOriginals} from './keychain-fault-archive.mjs';
+import {decodeFaultOriginals,parseMetadataPlist} from './keychain-fault-archive.mjs';
+import {TRANSITION_FILES,validateCreationChain} from './keychain-fault-identity.mjs';
 import {stable,validateAudit,sealedPolicy} from './keychain-fixture-contract.mjs';
 import {PROOF_FILES,proofGraph,validateProofGraph} from './keychain-fault-admission.mjs';
 import {validateRun,selectArtifacts,validateExport,REPOSITORY} from './keychain-fault-intake.mjs';
@@ -20,7 +21,7 @@ export function reduceFaultOriginals(report,raw,decodedArchives){
   const bytes=name=>{assert.ok(Buffer.isBuffer(raw[name]),'FAULT_REQUIRED_ORIGINAL_MISSING:'+name);return raw[name];},json=name=>JSON.parse(bytes(name));
   const config=json('config.json'),path=pathTools(config.projectRoot),here=path.join(config.projectRoot,'scripts/xray-cross-platform/m6/compatibility/posix');
   validateFaultConfig(config,here);const {configSha256ForHooks,...body}=config;assert.equal(digest(stable(body)),configSha256ForHooks);
-  for(const name of ['config.json','config.plist','fixture.json','keychain-create-intent.plist','created-keychain.plist'])assert.equal(digest(bytes(name)),decodedArchives._localPlists[name],'FAULT_PLIST_ORIGINAL_CHANGED');
+  for(const name of ['config.json','config.plist','fixture.json','keychain-create-intent.plist','created-keychain.plist',...TRANSITION_FILES])assert.equal(digest(bytes(name)),decodedArchives._localPlists[name],'FAULT_PLIST_ORIGINAL_CHANGED');
   assert.equal(report.schemaVersion,1);assert.equal(report.kind,'M6_MAC_KEYCHAIN_FAULT_CASE');sameContext(report.context,config.context);
   assert.equal(report.caseId,config.fault.caseId);assert.equal(report.executionId,config.fault.executionId);assert.equal(report.expectedOutcome,'RESTORATION_VERIFIED');
   const manifest=json('intake-admission.json');assert.equal(digest(bytes('intake-admission.json')),config.fault.admissionSha256);assert.equal(manifest.repository,REPOSITORY);
@@ -60,6 +61,8 @@ export function reduceFaultOriginals(report,raw,decodedArchives){
   for(const key of ['caseId','executionId','nonce','checkpoint','sequence','journalSha256'])assert.equal(ack[key],checkpoint[key]);
   assert.equal(ack.checkpointSha256,digest(bytes('fault-checkpoint-ready.json')));assert.equal(ack.injectionSha256,digest(bytes('fault-injection.json')));
   const fixture=json('fixture.json');sameContext(fixture,config.context);assert.equal(fixture.mode,'gate');assert.equal(fixture.preprovisionedBeforeBusiness,true);assert.equal(fixture.nativeFixtureExecuted,true);
+  validateCreationChain(config,raw,parseMetadataPlist,parseMetadataPlist(bytes('created-keychain.plist')).identity,
+    {identities:fixture.identities,sealedAudit:fixture.sealedAudit,journalIdentity:journal.privateIdentity,permissions:json('cleanup.json').creationPermissions});
   assert.deepEqual(fixture.identities,current.fixture.identities);validateAudit(fixture.sealedAudit,fixture.identities,current.original,config.keychainPath,config.label);
   assert.deepEqual(json('sealed.json'),sealedPolicy(fixture.sealedAudit));const sealedReady=json('sealed-ready.json');assert.equal(sealedReady.configSha256,config.configSha256ForHooks);
   assert.equal(sealedReady.sealedSha256,digest(bytes('sealed.json')));assert.deepEqual(sealedReady.owner,journal.owner);assert.deepEqual(sealedReady.guardian,journal.guardian);

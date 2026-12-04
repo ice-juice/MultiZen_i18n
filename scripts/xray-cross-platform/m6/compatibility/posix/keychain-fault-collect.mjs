@@ -4,8 +4,9 @@ import {join} from 'node:path';
 import {digest} from './mac-keychain-compile.mjs';
 import {validateFaultConfig} from './keychain-fault-contract.mjs';
 import {PROOF_FILES} from './keychain-fault-admission.mjs';
+import {TRANSITION_FILES} from './keychain-fault-identity.mjs';
 export const RUN_ORIGINALS=Object.freeze(['config.json','config.plist','original.json','journal.json','sealed.json','sealed-ready.json','fixture-before-recovery.json',
-  'keychain-create-intent.plist','created-keychain.plist',
+  'keychain-create-intent.plist','created-keychain.plist',...TRANSITION_FILES,
   'cleanup.json','guardian.json','fault-checkpoint-ready.json','fault-checkpoint-journal.json','fault-injection.json','fault-release.json',
   'fault-release-consumed.json','fault-worker-ready.json','probe-0-A.json','intake-admission.json','intake-darwin-x64.zip','intake-darwin-arm64.zip',
   'packages-before.json','packages-after.json','packages-at-checkpoint.json','sources-before.json','sources-after.json',

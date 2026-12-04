@@ -15,12 +15,15 @@ node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-reduce.mj
 
 固定 case 是 `KF01-owner-after-seal`、`KF02-worker-native-ready`、`KF03-guardian-before-worker`、`KF04-owner-and-guardian`。执行入口不接受任意 PID、命令、信号或路径。离线 verify 只读取固定 evidence target/case/UUID，不启动产品、不访问 Keychain。
 
-第一次同 SHA 正常运行，在两个 Mac 的 gate/recover 成功后调用 export，上传 `evidence/keychain-fixture/<target>/k2a-proof/` 为 `xray-m6-keychain-k2a-<target>-<attempt>`。导出只有以下 12 个原件及 `proof.json`：
+第一次同 SHA 正常运行，在两个 Mac 的 gate/recover 成功后调用 export，上传 `evidence/keychain-fixture/<target>/k2a-proof/` 为 `xray-m6-keychain-k2a-<target>-<attempt>`。导出只有以下 18 个原件及 `proof.json`，共 19 文件：
 
 ```text
 fixture.json environment.json recovery.json config.json config.plist
 sealed-ready.json sealed.json original.json cleanup.json guardian.json
 keychain-create-intent.plist created-keychain.plist
+keychain-01-create-item-intent.plist keychain-01-create-item-complete.plist
+keychain-02-set-settings-intent.plist keychain-02-set-settings-complete.plist
+keychain-03-partition-intent.plist keychain-03-partition-complete.plist
 ```
 
 第二次同完整 SHA 的 fault dispatch，将正整数输入放入 `M6_KEYCHAIN_PREREQUISITE_RUN_ID`。先 intake，再对当前 job 实际新 A/B/D 包运行正常 gate/recover/export，最后运行选定 fault。跨架构证明约束实现与平台契约；当前机器只复用自己 job 的实际包路径和签名字节。四个 case 可同 SHA 顺序 dispatch。证明无需提交 Git，因此没有候选 SHA 循环。
@@ -29,7 +32,9 @@ keychain-create-intent.plist created-keychain.plist
 
 仅 intake 步骤提供 GH_TOKEN。所有 HTTP 为 GET；Authorization 只发送给 api.github.com，受限 GitHub artifact 存储跳转不转发凭据，不记录签名 URL。ZIP/XML 使用锁定 Node 依赖在进程内解析；intake/export/collect/离线 verify 不为解析元数据启动 Python。
 
-核验同仓库 `ice-juice/MultiZen_i18n`、固定 `.github/workflows/xray-product.yml`、push/workflow_dispatch、非 fork、完整候选 SHA、已完成 run、固定 attempt、两个精确 artifact 名、未过期、Actions SHA256。下载中 attempt 变化则拒绝。ZIP 只允许上述 13 个固定普通文件，拒绝路径穿越、重复、symlink、加密或额外 Keychain/包文件。配置 JSON/plist、创建 marker、原件 SHA、两架构正常 K2a/独立恢复和契约源码必须一致。旧三文件 fixture artifact 不足以准入。
+核验同仓库 `ice-juice/MultiZen_i18n`、固定 `.github/workflows/xray-product.yml`、push/workflow_dispatch、非 fork、完整候选 SHA、已完成 run、固定 attempt、两个精确 artifact 名、未过期、Actions SHA256。下载中 attempt 变化则拒绝。ZIP 只允许上述 19 个固定普通文件，拒绝路径穿越、重复、symlink、加密或额外 Keychain/包文件。配置 JSON/plist、创建 marker、原件 SHA、两架构正常 K2a/独立恢复和契约源码必须一致。旧三文件 fixture artifact 不足以准入。
+
+固定六份 transition 原件以原始字节 SHA 连成 01 create-item→02 set-settings→03 partition；初始 created-keychain 保持原字节。纯 validator 由 export/intake/原件 reducer 共用，验证意图/完成配对、前驱 identity、同 device/uid/path、0600/单链接、相同 inode 或旧 FD 已 unlink 的记录、item 持久引用/ACL 连续性和精确三份 partitions。sealed audit、checkpoint journal 和 cleanup 必须绑定最新完成身份。缺 completion、乱序、未知 inode 或重算摘要后的语义篡改仍拒绝；本次适配不新增 fault 窗口，也不把 API→completion 空窗改成恢复通过。
 
 API 元数据、原 ZIP 及摘要和原件均保留。run 在任何新租约/Keychain 前重新解码核对 archive、当前 job K2a 和实际包。执行进程拒绝继承 GH_TOKEN、GITHUB_TOKEN、XRAY_ENGINE_GITHUB_TOKEN。
 

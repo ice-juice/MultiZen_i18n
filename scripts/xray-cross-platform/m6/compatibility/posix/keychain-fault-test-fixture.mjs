@@ -5,6 +5,7 @@ import {syntheticSecurity} from './keychain-business-test-fixture.mjs';
 import {SCENARIO,stable,sealedPolicy} from './keychain-fixture-contract.mjs';
 import {digest} from './mac-keychain-compile.mjs';
 import {FIXTURE_SOURCE_FILES} from './keychain-fixture-hooks.mjs';
+import {TRANSITION_OPERATIONS,transitionName,itemFromAudit} from './keychain-fault-identity.mjs';
 export const root=resolve('synthetic-fault-protocol'),here=join(root,'scripts/xray-cross-platform/m6/compatibility/posix');
 export const context={sourceCommit:'a'.repeat(64),platformKey:'darwin-x64',runId:'123',runAttempt:'1',arch:'x64'};
 export const executionId='12345678-1234-4123-8123-123456789abc';
@@ -39,6 +40,7 @@ export function k2a(platformKey){
   const {identities,original,audit}=syntheticSecurity(),identity={...context,platformKey,arch:platformKey.slice(7)},sourceSha256=Object.fromEntries(
     [...new Set([...FIXTURE_SOURCE_FILES,...FAULT_SOURCE_FILES])].map(name=>['scripts/xray-cross-platform/m6/compatibility/posix/'+name,'f'.repeat(64)]));
   audit.persistentReferenceSha256??=digest('synthetic-keychain-item-reference');
+  Object.assign(audit.keychain,{apiPath:audit.keychain.path,uid:501,mode:0o600});
   const cleanup={restoreVerified:true,privateKeychainDeletionVerified:true,allOwnedActorsStopped:true,guardianObservedCompletion:true,restoredConfiguration:original};
   const fixture={...identity,status:'PASS_PREPROVISIONED_NATIVE_KEYCHAIN_GATE',mode:'gate',scenario:SCENARIO,preprovisionedBeforeBusiness:true,
     applicationFirstSystemItemCreateCovered:false,existingLoginItemUpgradeCovered:false,developerIdNoPromptCovered:false,identities,sealedAudit:audit,
@@ -72,19 +74,41 @@ export function syntheticPlist(value){
   return Buffer.from('<?xml version="1.0" encoding="UTF-8"?><plist version="1.0">'+xml(value)+'</plist>');
 }
 export function normalK2aRaw(platformKey='darwin-x64',runId='100',runAttempt='2'){
-  const graph=normalK2aProof(platformKey);
+  return rawNormalK2aGraph(normalK2aProof(platformKey),runId,runAttempt);
+}
+export function rawNormalK2aGraph(graph,runId=graph.config.context.runId,runAttempt=graph.config.context.runAttempt){
   for(const value of [graph.fixture,graph.environment,graph.recovery,graph.config.context])Object.assign(value,{runId,runAttempt});
   const {configSha256ForHooks:unused,...body}=graph.config;graph.config.configSha256ForHooks=digest(stable(body));
+  graph.sealedBytes=Buffer.from(JSON.stringify(sealedPolicy(graph.fixture.sealedAudit))+'\n');graph.ready.sealedSha256=digest(graph.sealedBytes);
   for(const row of [graph.environment,graph.recovery,graph.ready])row.configSha256=graph.config.configSha256ForHooks;
-  const identity={path:graph.config.keychainPath,apiPath:graph.config.keychainPath,dev:'1',ino:'2',uid:501,nlink:1,mode:420},
-    binding={schemaVersion:1,keychainPath:graph.config.keychainPath,uid:501,configSha256:graph.config.configSha256ForHooks,helperSha256:graph.config.helperSha256};
-  graph.fixture.creationPermissions={status:'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS',createdIdentity:identity,observedMode:420,securedMode:384};
+  const chain=syntheticIdentityChain(graph.config,graph.fixture);graph.fixture.creationPermissions=chain.creationPermissions;
+  for(const cleanup of [graph.cleanup,graph.fixture.cleanup,graph.fixture.guardianEvidence.cleanup,graph.guardian.cleanup,graph.recovery.cleanup])cleanup.creationPermissions=chain.cleanupPermissions;
   const json=value=>Buffer.from(JSON.stringify(value,null,2)+'\n');
   const raw={'fixture.json':json(graph.fixture),'environment.json':json(graph.environment),'config.json':json(graph.config),'config.plist':syntheticPlist(graph.config),
     'sealed-ready.json':json(graph.ready),'sealed.json':graph.sealedBytes,'original.json':json(graph.original),'cleanup.json':json(graph.cleanup),'guardian.json':json(graph.guardian),
-    'keychain-create-intent.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'}),
-    'created-keychain.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY',apiReturnedSuccess:true,identity})};
+    ...chain.raw};
   graph.recovery.environmentSha256=digest(raw['environment.json']);raw['recovery.json']=json(graph.recovery);
   raw['proof.json']=json({schemaVersion:1,kind:'M6_NORMAL_K2A_ORIGINALS',status:'PASS_EXPORTED_NORMAL_K2A',repository:'ice-juice/MultiZen_i18n',...graph.config.context,
     originals:Object.fromEntries(Object.entries(raw).map(([name,bytes])=>[name,digest(bytes)]))});return {raw,graph};
+}
+export function syntheticIdentityChain(config,fixture){
+  const finalIdentity={...fixture.sealedAudit.keychain,nlink:1},initialIdentity={...finalIdentity,ino:'10',mode:0o644},
+    binding={schemaVersion:1,keychainPath:config.keychainPath,uid:config.uid,configSha256:config.configSha256ForHooks,helperSha256:config.helperSha256},
+    raw={'keychain-create-intent.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'}),
+      'created-keychain.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY',apiReturnedSuccess:true,identity:initialIdentity})};
+  let previous={...initialIdentity,mode:0o600},parent='created-keychain.plist',item=itemFromAudit(fixture.sealedAudit);
+  item={...item,acl:{...item.acl,entries:item.acl.entries.filter(row=>row.authorizations[0]==='DECRYPT')}};
+  for(const [index,operation]of TRANSITION_OPERATIONS.entries()){
+    const step=index+1,common={...binding,step,operation,previousRecordSha256:digest(raw[parent]),previousIdentity:previous},
+      intent={...common,kind:'M6_PRIVATE_KEYCHAIN_TRANSITION_INTENT',...(step===1?{expectedAcl:item.acl}:{itemBefore:item}),
+        ...(step===3?{expectedPartitions:fixture.identities.map(row=>'cdhash:'+row.cdhash)}:{})},name=transitionName(step),completeName=transitionName(step,true);
+    raw[name]=syntheticPlist(intent);const next=step===3?finalIdentity:{...previous,ino:String(10+step)};
+    const observed=step===3?itemFromAudit(fixture.sealedAudit):item;
+    raw[completeName]=syntheticPlist({...common,kind:'M6_PRIVATE_KEYCHAIN_TRANSITION_COMPLETE',intentSha256:digest(raw[name]),identity:next,
+      apiSucceeded:true,semanticChecksPassed:true,previousFileState:previous.ino===next.ino?'same-inode':'unlinked',itemAfter:observed,
+      ...(step===2?{settingsAfter:{noTimeout:true,lockOnSleep:false}}:{})});previous=next;item=observed;parent=completeName;
+  }
+  const permission=identity=>({status:'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS',createdIdentity:identity,observedMode:identity.mode,securedMode:0o600,
+    keychain:Object.fromEntries(Object.entries({...identity,mode:0o600}).filter(([key])=>key!=='nlink'))});
+  return {raw,initialIdentity,finalIdentity,creationPermissions:permission(initialIdentity),cleanupPermissions:permission(finalIdentity)};
 }

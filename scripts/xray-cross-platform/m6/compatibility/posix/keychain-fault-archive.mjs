@@ -5,6 +5,7 @@ import {dirname,resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PROOF_FILES} from './keychain-fault-admission.mjs';
 import {digest} from './mac-keychain-compile.mjs';
+import {validateCreationChain,TRANSITION_FILES} from './keychain-fault-identity.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../../../..');
 const dependency=createRequire(join(root,'apps/desktop/package.json'));
 export function parseMetadataPlist(bytes){assert.ok(bytes&&bytes.length<=2*1024*1024);const text=bytes.toString('utf8');
@@ -12,6 +13,7 @@ export function parseMetadataPlist(bytes){assert.ok(bytes&&bytes.length<=2*1024*
 export function verifyConfigPlist(config,bytes){assert.deepEqual(parseMetadataPlist(bytes),config,'K2A_CONFIG_REPRESENTATION_CHANGED');}
 export function validateMetadataPlists(raw){
   const parse=parseMetadataPlist,config=JSON.parse(raw['config.json']);verifyConfigPlist(config,raw['config.plist']);
+  for(const name of ['keychain-create-intent.plist','created-keychain.plist'])assert.ok(raw[name]?.length>0&&raw[name].length<16384,'K2A_CREATION_MARKER_LIMIT');
   const intent=parse(raw['keychain-create-intent.plist']),created=parse(raw['created-keychain.plist']);
   for(const [value,kind]of [[intent,'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'],[created,'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY']]){
     assert.equal(value.kind,kind);assert.equal(value.schemaVersion,1);assert.equal(value.uid,config.uid);assert.equal(value.keychainPath,config.keychainPath);
@@ -19,8 +21,10 @@ export function validateMetadataPlists(raw){
   const identity=created.identity;assert.equal(created.apiReturnedSuccess,true);assert.equal(identity.path,config.keychainPath);assert.equal(identity.apiPath,config.keychainPath);
   assert.equal(identity.uid,config.uid);assert.equal(identity.nlink,1);assert.ok(Number.isInteger(identity.mode)&&identity.mode>=0&&identity.mode<=0o7777);
   for(const field of ['dev','ino'])assert.match(identity[field],/^(0|[1-9][0-9]*)$/);
-  const permissions=JSON.parse(raw['fixture.json']).creationPermissions;assert.equal(permissions.status,'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS');
-  assert.deepEqual(permissions.createdIdentity,identity);assert.equal(permissions.observedMode,identity.mode);assert.equal(permissions.securedMode,0o600);return config;
+  const fixture=JSON.parse(raw['fixture.json']),permissions=fixture.creationPermissions;assert.equal(permissions.status,'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS');
+  assert.deepEqual(permissions.createdIdentity,identity);assert.equal(permissions.observedMode,identity.mode);assert.equal(permissions.securedMode,0o600);
+  assert.deepEqual(permissions.keychain,Object.fromEntries(Object.entries({...identity,mode:0o600}).filter(([name])=>name!=='nlink')));
+  validateCreationChain(config,raw,parse,identity,{identities:fixture.identities,sealedAudit:fixture.sealedAudit,permissions:raw['cleanup.json']?JSON.parse(raw['cleanup.json']).creationPermissions:undefined});return config;
 }
 export async function decodeK2aArchive(bytes,{checkpoint=()=>{}}={}){
   checkpoint();assert.ok(bytes.length>0&&bytes.length<=24*1024*1024,'K2A_ARCHIVE_LIMIT');const yauzl=dependency('yauzl');
@@ -42,5 +46,5 @@ export async function decodeFaultOriginals(raw,options){
   const decoded={};for(const target of ['darwin-x64','darwin-arm64']){const archive=raw['intake-'+target+'.zip'],values=await decodeK2aArchive(archive,options);
     decoded[target]={archiveSha256:digest(archive),proofSha256:digest(values['proof.json']),proof:JSON.parse(values['proof.json']),
       originals:Object.fromEntries(PROOF_FILES.map(name=>[name,digest(values[name])]))};}
-  validateMetadataPlists(raw);decoded._localPlists=Object.fromEntries(['config.json','config.plist','fixture.json','keychain-create-intent.plist','created-keychain.plist'].map(name=>[name,digest(raw[name])]));return decoded;
+  validateMetadataPlists(raw);decoded._localPlists=Object.fromEntries(['config.json','config.plist','fixture.json','keychain-create-intent.plist','created-keychain.plist',...TRANSITION_FILES].map(name=>[name,digest(raw[name])]));return decoded;
 }

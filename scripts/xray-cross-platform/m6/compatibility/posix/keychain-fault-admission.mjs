@@ -9,7 +9,8 @@ import {FIXTURE_SOURCE_FILES,validateFixtureBinding} from './keychain-fixture-ho
 import {recoveryLayout,validateRecoveryBinding} from './keychain-fixture-ci.mjs';
 import {validateFinal,sealedPolicy} from './keychain-fixture-contract.mjs';
 import {inventory,inventoryHash} from './mac-package.mjs';
-export const PROOF_FILES=Object.freeze(['fixture.json','environment.json','recovery.json','config.json','config.plist','sealed-ready.json','sealed.json','original.json','cleanup.json','guardian.json','keychain-create-intent.plist','created-keychain.plist']);
+import {TRANSITION_FILES} from './keychain-fault-identity.mjs';
+export const PROOF_FILES=Object.freeze(['fixture.json','environment.json','recovery.json','config.json','config.plist','sealed-ready.json','sealed.json','original.json','cleanup.json','guardian.json','keychain-create-intent.plist','created-keychain.plist',...TRANSITION_FILES]);
 export async function privateBytes(path,limit=8*1024*1024){
   const before=await lstat(path);assert.ok(before.isFile()&&!before.isSymbolicLink()&&before.nlink===1&&before.size>0&&before.size<=limit,'FAULT_REGULAR_BOUNDED_FILE');
   assert.equal(before.uid,process.getuid());assert.equal(before.mode&0o077,0);assert.equal(await realpath(path),path);
@@ -109,6 +110,7 @@ export async function admitFault(context,here,{read=privateBytes,readImage=image
   assert.equal(dirname(run),layout.runParent);const raw={};
   for(const name of PROOF_FILES)raw[name]=await read(join(['fixture.json','environment.json','recovery.json'].includes(name)?layout.outputDir:run,name));
   const current=validateProofGraph(proofGraph(raw),context.sourceCommit,context.platformKey);sameContext(current.fixture,context);
+  const {validateMetadataPlists}=await import('./keychain-fault-archive.mjs');validateMetadataPlists(raw);
   validateRecoveryBinding(context,current.environment,current.config);assert.equal(current.recovery.environmentSha256,digest(raw['environment.json']));
   const sourceSha256=await freeze(Object.keys(current.config.sourceSha256),context);
   assert.deepEqual(sourceSha256,current.config.sourceSha256,'CURRENT_K2A_SOURCE_CHANGED');

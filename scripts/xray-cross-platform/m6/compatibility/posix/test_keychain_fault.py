@@ -183,7 +183,8 @@ console.log(JSON.stringify(Object.keys(CASES).map(id=>freshFaultConfig(admitted,
 
 class MetadataArchive(unittest.TestCase):
     def raw(self):
-        config = {'uid': 501, 'keychainPath': '/fixed/private.keychain-db', 'helperSha256': 'a' * 64, 'configSha256ForHooks': 'b' * 64}
+        config = {'uid': 501, 'keychainPath': '/fixed/private.keychain-db', 'label': 'm6-keychain-12345678-1234-4123-8123-123456789abc',
+                  'helperSha256': 'a' * 64, 'configSha256ForHooks': 'b' * 64}
         binding = {'schemaVersion': 1, 'uid': 501, 'keychainPath': config['keychainPath'], 'helperSha256': config['helperSha256'], 'configSha256': config['configSha256ForHooks']}
         identity = {'path': config['keychainPath'], 'apiPath': config['keychainPath'], 'uid': 501, 'dev': '1', 'ino': '2', 'nlink': 1, 'mode': 420}
         permissions = {'status': 'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS', 'createdIdentity': identity, 'observedMode': 420, 'securedMode': 384}
@@ -192,6 +193,30 @@ class MetadataArchive(unittest.TestCase):
                     'fixture.json': json.dumps({'creationPermissions': permissions}).encode(),
                     'keychain-create-intent.plist': plistlib.dumps({**binding, 'kind': 'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'}),
                     'created-keychain.plist': plistlib.dumps({**binding, 'kind': 'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY', 'apiReturnedSuccess': True, 'identity': identity})})
+        initial_item = {'service': 'MultiZen Safe Storage', 'account': 'MultiZen Key', 'label': config['label'], 'itemCount': 1, 'legacyItemCount': 0,
+                        'persistentReferenceSha256': 'c' * 64, 'acl': {'owner': {'delegate': False, 'subject': {'kind': 'PROMPT'}},
+                        'entries': [{'delegate': False, 'authorizations': ['DECRYPT'], 'subject': {'kind': 'THRESHOLD'}}]}}
+        partitions = ['cdhash:' + digit * 40 for digit in '123']
+        previous, item, parent = {**identity, 'mode': 0o600}, initial_item, 'created-keychain.plist'
+        for step, operation in enumerate(lease_module.TRANSITION_OPERATIONS, 1):
+            common = {**binding, 'step': step, 'operation': operation, 'previousRecordSha256': hashlib.sha256(raw[parent]).hexdigest(), 'previousIdentity': previous}
+            start = {**common, 'kind': 'M6_PRIVATE_KEYCHAIN_TRANSITION_INTENT', **({'expectedAcl': item['acl']} if step == 1 else {'itemBefore': item})}
+            if step == 3:
+                start['expectedPartitions'] = partitions
+            start_name, finish_name = lease_module.transition_name(step), lease_module.transition_name(step, True)
+            raw[start_name] = plistlib.dumps(start)
+            observed = copy.deepcopy(item)
+            if step == 3:
+                observed['acl']['entries'].append({'delegate': False, 'authorizations': ['PARTITION_ID'], 'subject': {'kind': 'PARTITION', 'payload': {'Partitions': partitions}}})
+            after = {**previous, 'ino': str(2 + step)}
+            finish = {**common, 'kind': 'M6_PRIVATE_KEYCHAIN_TRANSITION_COMPLETE', 'intentSha256': hashlib.sha256(raw[start_name]).hexdigest(),
+                      'identity': after, 'apiSucceeded': True, 'semanticChecksPassed': True, 'previousFileState': 'unlinked', 'itemAfter': observed}
+            if step == 2:
+                finish['settingsAfter'] = {'noTimeout': True, 'lockOnSleep': False}
+            raw[finish_name] = plistlib.dumps(finish)
+            previous, item, parent = after, observed, finish_name
+        raw['fixture.json'] = json.dumps({'creationPermissions': permissions, 'identities': [{'cdhash': digit * 40} for digit in '123'],
+                                         'sealedAudit': {**item, 'keychain': {key: value for key, value in previous.items() if key != 'nlink'}}}).encode()
         raw['proof.json'] = json.dumps({'originals': {name: hashlib.sha256(raw[name]).hexdigest() for name in archive_module.FILES}}).encode()
         return raw
 
