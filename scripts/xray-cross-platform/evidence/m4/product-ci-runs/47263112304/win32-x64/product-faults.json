@@ -1,0 +1,1907 @@
+{
+  "schemaVersion": 1,
+  "runId": "253afe96-ae3f-4612-a075-fd9f39984605",
+  "startedAt": "2026-12-04T04:03:06.920Z",
+  "platformKey": "win32-x64",
+  "scope": "Real unpacked product, public renderer IPC, ready-phase faults and supervised process identities; no browser launch or installation",
+  "result": "PASS",
+  "cases": [
+    {
+      "name": "core-crash",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "8109bbfd-4939-4031-9e57-446fd7b20e8f",
+        "enabled": true,
+        "status": "ready",
+        "generation": "2d824891-5e70-4954-b3ca-9b70674cf072",
+        "port": 61577,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 1896,
+            "start": "134408305919585048",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              6392,
+              8628
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 8628,
+            "start": "134408305920090615",
+            "ppid": 1896,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              5980
+            ]
+          }
+        ]
+      },
+      "healthy": {
+        "id": "74d03e61-b386-4cf2-9087-ecc23ba5ec07",
+        "enabled": true,
+        "status": "ready",
+        "generation": "204a4fe1-b210-47f2-8a4d-0eca56ff8f88",
+        "port": 61580,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 6576,
+            "start": "134408305926281372",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              5820,
+              6604
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 6604,
+            "start": "134408305926773542",
+            "ppid": 6576,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8252
+            ]
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "ddfe7508b28d31cbad128950c19359783bb9be4d32d04e1d2e78ba41c451f464"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 1276,
+            "start": "134408305874388038",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8548
+            ],
+            "observation": {
+              "pid": 1276,
+              "start": "134408305874388038",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 6836,
+            "start": "134408305875007432",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              6160
+            ],
+            "observation": {
+              "pid": 6836,
+              "start": "134408305875007432",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "4681ce2bc08c17530af23a7fd63289b4b102298f0d22adf609408d3f3145d6ca"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "9c8ec4f6c9d0c4b6ac6d2c6a8154107718e4465df04c264f0532bd9fd7a0b68c"
+        }
+      },
+      "faultAt": "2026-12-04T04:03:19.181Z",
+      "signal": {
+        "kind": "core",
+        "pid": 8628,
+        "start": "134408305920090615",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 68,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 1896,
+            "start": "134408305919585048",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              6392,
+              8628
+            ],
+            "observation": {
+              "pid": 1896,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 8628,
+            "start": "134408305920090615",
+            "ppid": 1896,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              5980
+            ],
+            "observation": {
+              "pid": 8628,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 61577,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 9,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 1276,
+            "start": "134408305874388038",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8548
+            ],
+            "observation": {
+              "pid": 1276,
+              "start": "134408305874388038",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 6836,
+            "start": "134408305875007432",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              6160
+            ],
+            "observation": {
+              "pid": 6836,
+              "start": "134408305875007432",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "96c04519571d3b13e92272ba95b422257c9ff250e25f45ac6b0e876a53f9406a"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "4dccbd0a6a0c340a330ed2ec3cf86a1b1aed22f9385e6b5e3b05039e395c224f"
+        }
+      },
+      "failed": {
+        "status": "failed",
+        "enabled": true,
+        "errorCode": "XRAY_CRASHED",
+        "generation": null
+      },
+      "healthyAfter": {
+        "generation": "204a4fe1-b210-47f2-8a4d-0eca56ff8f88",
+        "port": 61580,
+        "payload": {
+          "bytes": 16384,
+          "sha256": "6b9b2fa0d88d568112c7312477a1ee1b3f1daf2d022e2ee068e3e89de3dae7a3"
+        }
+      },
+      "recovered": {
+        "id": "8109bbfd-4939-4031-9e57-446fd7b20e8f",
+        "enabled": true,
+        "status": "ready",
+        "generation": "29b7ed1c-ec42-48e5-888d-6c0da386ee75",
+        "port": 61600,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7632,
+            "start": "134408306007922581",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              1208,
+              6856
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 6856,
+            "start": "134408306008416207",
+            "ppid": 7632,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              9168
+            ]
+          }
+        ],
+        "payload": {
+          "bytes": 16384,
+          "sha256": "f33f267386f6129683e9c0b00fc978f5c0f044244355e09d3ee1905a69008864"
+        },
+        "action": "restart"
+      }
+    },
+    {
+      "name": "host-kill",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "8109bbfd-4939-4031-9e57-446fd7b20e8f",
+        "enabled": true,
+        "status": "ready",
+        "generation": "29b7ed1c-ec42-48e5-888d-6c0da386ee75",
+        "port": 61600,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7632,
+            "start": "134408306007922581",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              1208,
+              6856
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 6856,
+            "start": "134408306008416207",
+            "ppid": 7632,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              9168
+            ]
+          }
+        ]
+      },
+      "healthy": {
+        "id": "74d03e61-b386-4cf2-9087-ecc23ba5ec07",
+        "enabled": true,
+        "status": "ready",
+        "generation": "204a4fe1-b210-47f2-8a4d-0eca56ff8f88",
+        "port": 61580,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 6576,
+            "start": "134408305926281372",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              5820,
+              6604
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 6604,
+            "start": "134408305926773542",
+            "ppid": 6576,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8252
+            ]
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "6971533a5998012d51b24ea4df2daed38f5ceef3047f5459ba69cd14e17dd9be"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 1276,
+            "start": "134408305874388038",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8548
+            ],
+            "observation": {
+              "pid": 1276,
+              "start": "134408305874388038",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 6836,
+            "start": "134408305875007432",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              6160
+            ],
+            "observation": {
+              "pid": 6836,
+              "start": "134408305875007432",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "1ac35662ccbe900dde21e2d0c2dcfc13b339c86566e5274a05719f0c295fcc16"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "2adbad2f0ac833044dd3411c651cf8a2205777c451631536453d3a007c915165"
+        }
+      },
+      "faultAt": "2026-12-04T04:03:28.819Z",
+      "signal": {
+        "kind": "host",
+        "pid": 7632,
+        "start": "134408306007922581",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 78,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 7632,
+            "start": "134408306007922581",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              1208,
+              6856
+            ],
+            "observation": {
+              "pid": 7632,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 6856,
+            "start": "134408306008416207",
+            "ppid": 7632,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              9168
+            ],
+            "observation": {
+              "pid": 6856,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 61600,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 10,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 1276,
+            "start": "134408305874388038",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8548
+            ],
+            "observation": {
+              "pid": 1276,
+              "start": "134408305874388038",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 6836,
+            "start": "134408305875007432",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              6160
+            ],
+            "observation": {
+              "pid": 6836,
+              "start": "134408305875007432",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "8a30fc8dee6c2917244d16a96ba16f2fa8b39c3710f8f63c5c8a8a5b36731d62"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "4f9523133bbcea5380bac8cfc53eaab36661225d3c008797b2167eab10a45204"
+        }
+      },
+      "failed": {
+        "status": "failed",
+        "enabled": true,
+        "errorCode": "XRAY_CRASHED",
+        "generation": null
+      },
+      "healthyAfter": {
+        "generation": "204a4fe1-b210-47f2-8a4d-0eca56ff8f88",
+        "port": 61580,
+        "payload": {
+          "bytes": 16384,
+          "sha256": "96ffff5bd9bdf9eba7cd5cf2794d0f3a3734f88d28f8bded2ad60ae7896e6a2b"
+        }
+      },
+      "recovered": {
+        "id": "8109bbfd-4939-4031-9e57-446fd7b20e8f",
+        "enabled": true,
+        "status": "ready",
+        "generation": "be907b04-bda0-4a81-a4e5-6c945de5b6f3",
+        "port": 61630,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 3880,
+            "start": "134408306104225941",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              8828,
+              7432
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7432,
+            "start": "134408306104718924",
+            "ppid": 3880,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              4488
+            ]
+          }
+        ],
+        "payload": {
+          "bytes": 16384,
+          "sha256": "65bf8598c87ca1a7d9bca78632963fb3c8f27d77c90cf92720da6492f05c531e"
+        },
+        "action": "restart"
+      }
+    },
+    {
+      "name": "app-kill-restore",
+      "phase": "ready",
+      "result": "PASS",
+      "victim": {
+        "id": "8109bbfd-4939-4031-9e57-446fd7b20e8f",
+        "enabled": true,
+        "status": "ready",
+        "generation": "be907b04-bda0-4a81-a4e5-6c945de5b6f3",
+        "port": 61630,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 3880,
+            "start": "134408306104225941",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              8828,
+              7432
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 7432,
+            "start": "134408306104718924",
+            "ppid": 3880,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              4488
+            ]
+          }
+        ]
+      },
+      "healthy": {
+        "id": "74d03e61-b386-4cf2-9087-ecc23ba5ec07",
+        "enabled": true,
+        "status": "ready",
+        "generation": "204a4fe1-b210-47f2-8a4d-0eca56ff8f88",
+        "port": 61580,
+        "roles": [
+          {
+            "kind": "host",
+            "pid": 6576,
+            "start": "134408305926281372",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              5820,
+              6604
+            ]
+          },
+          {
+            "kind": "core",
+            "pid": 6604,
+            "start": "134408305926773542",
+            "ppid": 6576,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8252
+            ]
+          }
+        ]
+      },
+      "activePayload": {
+        "bytes": 16384,
+        "sha256": "6cb51ac7e3179ed0dcec7bc7185d87fec4e2203986300c6d58574ba348a0efed"
+      },
+      "foreignBefore": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 1276,
+            "start": "134408305874388038",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8548
+            ],
+            "observation": {
+              "pid": 1276,
+              "start": "134408305874388038",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 6836,
+            "start": "134408305875007432",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              6160
+            ],
+            "observation": {
+              "pid": 6836,
+              "start": "134408305875007432",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "23a43c43f587068d1362831ad093f99d13eb1cf1fbccffdd2d57b648d23d579d"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "ef8ea21401cf9a5b42ef756deca4337030ac8e1572e3b01853bb36a742c87f24"
+        }
+      },
+      "faultAt": "2026-12-04T04:03:38.408Z",
+      "signal": {
+        "kind": "product-main",
+        "pid": 1724,
+        "start": "134408305890478293",
+        "signal": "SIGKILL"
+      },
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 303,
+        "roles": [
+          {
+            "kind": "launch-wrapper",
+            "pid": 2768,
+            "start": "134408305890359579",
+            "ppid": 6732,
+            "executable": "C:\\Windows\\system32\\cmd.exe",
+            "children": [
+              1724
+            ],
+            "observation": {
+              "pid": 2768,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "product-main",
+            "pid": 1724,
+            "start": "134408305890478293",
+            "ppid": 2768,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+            "children": [
+              7624,
+              2648,
+              4528
+            ],
+            "observation": {
+              "pid": 1724,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 3880,
+            "start": "134408306104225941",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              8828,
+              7432
+            ],
+            "observation": {
+              "pid": 3880,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7432,
+            "start": "134408306104718924",
+            "ppid": 3880,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              4488
+            ],
+            "observation": {
+              "pid": 7432,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 6576,
+            "start": "134408305926281372",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              5820,
+              6604
+            ],
+            "observation": {
+              "pid": 6576,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 6604,
+            "start": "134408305926773542",
+            "ppid": 6576,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8252
+            ],
+            "observation": {
+              "pid": 6604,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 61630,
+            "bindable": true
+          },
+          {
+            "port": 61580,
+            "bindable": true
+          }
+        ]
+      },
+      "activeTunnelClosedMs": 67,
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 1276,
+            "start": "134408305874388038",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8548
+            ],
+            "observation": {
+              "pid": 1276,
+              "start": "134408305874388038",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 6836,
+            "start": "134408305875007432",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              6160
+            ],
+            "observation": {
+              "pid": 6836,
+              "start": "134408305875007432",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "0b9c5ce2f89123c01acd46a7dd9c8a8bc2d858bb8d4dafd53938315f98dae28e"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "68ac68c3c24afe9c95ece75b90dcb9f92ab36cb91844ed480e69a025542d8a5f"
+        }
+      },
+      "restored": {
+        "victim": {
+          "id": "8109bbfd-4939-4031-9e57-446fd7b20e8f",
+          "enabled": true,
+          "status": "ready",
+          "generation": "91799d68-90ae-454c-8bf6-fce690de1f90",
+          "port": 61659,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 828,
+              "start": "134408306198559747",
+              "ppid": 5260,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+              "children": [
+                4168,
+                3220
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 3220,
+              "start": "134408306199096696",
+              "ppid": 828,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+              "children": [
+                7796
+              ]
+            }
+          ]
+        },
+        "healthy": {
+          "id": "74d03e61-b386-4cf2-9087-ecc23ba5ec07",
+          "enabled": true,
+          "status": "ready",
+          "generation": "6db1d1b7-e1a6-4466-b169-9a2542446bca",
+          "port": 61662,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 2060,
+              "start": "134408306206503199",
+              "ppid": 5260,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+              "children": [
+                6056,
+                5096
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 5096,
+              "start": "134408306207079893",
+              "ppid": 2060,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+              "children": [
+                4528
+              ]
+            }
+          ]
+        },
+        "victimPayload": {
+          "bytes": 16384,
+          "sha256": "22c890bd80b72f4b08275b2e08b872efab0023d1caf3e102fece33a296164238"
+        },
+        "healthyPayload": {
+          "bytes": 16384,
+          "sha256": "6956b6615f500ad543015c929c4f6fb1aae4de842a46b95d9a4ff31dabc45368"
+        }
+      }
+    },
+    {
+      "name": "normal-close",
+      "phase": "ready",
+      "result": "PASS",
+      "topologies": [
+        {
+          "id": "8109bbfd-4939-4031-9e57-446fd7b20e8f",
+          "enabled": true,
+          "status": "ready",
+          "generation": "91799d68-90ae-454c-8bf6-fce690de1f90",
+          "port": 61659,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 828,
+              "start": "134408306198559747",
+              "ppid": 5260,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+              "children": [
+                4168,
+                3220
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 3220,
+              "start": "134408306199096696",
+              "ppid": 828,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+              "children": [
+                7796
+              ]
+            }
+          ]
+        },
+        {
+          "id": "74d03e61-b386-4cf2-9087-ecc23ba5ec07",
+          "enabled": true,
+          "status": "ready",
+          "generation": "6db1d1b7-e1a6-4466-b169-9a2542446bca",
+          "port": 61662,
+          "roles": [
+            {
+              "kind": "host",
+              "pid": 2060,
+              "start": "134408306206503199",
+              "ppid": 5260,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+              "children": [
+                6056,
+                5096
+              ]
+            },
+            {
+              "kind": "core",
+              "pid": 5096,
+              "start": "134408306207079893",
+              "ppid": 2060,
+              "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+              "children": [
+                4528
+              ]
+            }
+          ]
+        }
+      ],
+      "reclamation": {
+        "confirmed": true,
+        "elapsedMs": 388,
+        "roles": [
+          {
+            "kind": "launch-wrapper",
+            "pid": 6688,
+            "start": "134408306187667850",
+            "ppid": 6732,
+            "executable": "C:\\Windows\\system32\\cmd.exe",
+            "children": [
+              5260
+            ],
+            "observation": {
+              "pid": 6688,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "product-main",
+            "pid": 5260,
+            "start": "134408306187775413",
+            "ppid": 6688,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+            "children": [
+              8620,
+              5116,
+              828,
+              2060,
+              4412
+            ],
+            "observation": {
+              "pid": 5260,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 828,
+            "start": "134408306198559747",
+            "ppid": 5260,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              4168,
+              3220
+            ],
+            "observation": {
+              "pid": 828,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 3220,
+            "start": "134408306199096696",
+            "ppid": 828,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              7796
+            ],
+            "observation": {
+              "pid": 3220,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 2060,
+            "start": "134408306206503199",
+            "ppid": 5260,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              6056,
+              5096
+            ],
+            "observation": {
+              "pid": 2060,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 5096,
+            "start": "134408306207079893",
+            "ppid": 2060,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              4528
+            ],
+            "observation": {
+              "pid": 5096,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 61659,
+            "bindable": true
+          },
+          {
+            "port": 61662,
+            "bindable": true
+          }
+        ]
+      },
+      "foreignAfter": {
+        "roles": [
+          {
+            "kind": "foreign-test-peer",
+            "pid": 1276,
+            "start": "134408305874388038",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8548
+            ],
+            "observation": {
+              "pid": 1276,
+              "start": "134408305874388038",
+              "status": "same-running"
+            }
+          },
+          {
+            "kind": "foreign-test-peer",
+            "pid": 6836,
+            "start": "134408305875007432",
+            "ppid": 6732,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              6160
+            ],
+            "observation": {
+              "pid": 6836,
+              "start": "134408305875007432",
+              "status": "same-running"
+            }
+          }
+        ],
+        "sentinel": {
+          "bytes": 16384,
+          "sha256": "a7b72dfc417e363e317ab4ebee3be646a29a5afcc1727d0192f6d38eb89e1dac"
+        },
+        "directCore": {
+          "bytes": 16384,
+          "sha256": "bf7655508a4694361370c77d10f4274e81b4835e165ef6b942f1fa75b0ae917b"
+        }
+      }
+    }
+  ],
+  "fixtureProcesses": [
+    {
+      "role": "test-peer-direct-core",
+      "pid": 1276,
+      "stopped": true,
+      "stdoutBytes": 374,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 60,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 5
+    },
+    {
+      "role": "test-peer-direct-core",
+      "pid": 6836,
+      "stopped": true,
+      "stdoutBytes": 214,
+      "stderrBytes": 0,
+      "credentialInArgvOrEnv": false,
+      "credentialInOutput": false,
+      "readyMs": 88,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "cleanupMs": 4
+    }
+  ],
+  "pageErrors": [],
+  "expectedTeardownPageErrors": [
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:03:47.315Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    },
+    {
+      "phase": "normal-close",
+      "at": "2026-12-04T04:03:47.316Z",
+      "message": "Error invoking remote method 'profiles:list': Error: Application is shutting down"
+    }
+  ],
+  "cleanupErrors": [],
+  "boundaries": [
+    "No browser engine copying or downloading",
+    "Only exact saved owned PIDs are signalled after start, parent and executable revalidation",
+    "Prepared/config-send windows are covered by M2, not this product harness",
+    "External means foreign to product process tree, owned by this test runner"
+  ],
+  "candidate": {
+    "platformKey": "win32-x64",
+    "executableSha256": "d65dd4fffa3c66a93bba7b8cb7004ede6ca79f2caa0b5b8263a9240c5a2a5490",
+    "appAsarSha256": "d94e4a6dfb21488a27a90eba221d40de4a108383c96ec446ad60aba1a46f963a",
+    "runtimeManifestSha256": "8ea09c0fb42d3697d6a233f29604b4c3ebcd65ea5c9054c072dba5e25e82b99d",
+    "coreSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+    "hostSha256": "5aa426ff1e48c7b5f9114152f9c67252204eb420bece4668da1c38b8fdf332f0",
+    "runtimeVersion": "26.11.9",
+    "entryProtocol": "socks5",
+    "hostProtocolVersion": 1,
+    "scope": "Actual unpacked product files; installation is separate"
+  },
+  "sourceSha256": {
+    "faultHarness": "fc11e38b7307bfedced18d80ccf0a6783d47bed7be5d4166876186ff17474892",
+    "processObserver": "4cf205d9667c7f675b78227ccbc9cac6013e2806a6c2c9774dcc16d8f64dc4a0",
+    "productHarnessSupport": "246ac3c10852985182d21505174f03da204972f7db0bd0e8e333d9aa44632e2c",
+    "appPeers": "67926fc1c8b9a39228209966d0b1807a5441fc14c3cd82c340c343609b2bd5e7",
+    "openTunnel": "5e5ba160b7ee95a74a164f40c59d19f86ccb867c8e910872ed1ac8c484f343a5",
+    "networkServers": "4823cc5f46472f940012faf6f820fe45cb21a356d885ef57ed14aef0ce5f96cd"
+  },
+  "foreignSentinel": {
+    "ownerPid": 6732,
+    "port": 61545,
+    "scope": "Foreign to product, task-owned TCP echo server"
+  },
+  "applicationExecutable": "apps/desktop/release/xray-product-ci/product-ci-47263112304-1/win32-x64/win-unpacked/MultiZen.exe",
+  "isolation": {
+    "userDataVerified": true,
+    "sessionDataVerified": true,
+    "userProfilesReused": false,
+    "engineBootstrapSkipped": true
+  },
+  "finalReclamation": {
+    "confirmed": true,
+    "elapsedMs": 496,
+    "roles": [
+      {
+        "kind": "launch-wrapper",
+        "pid": 2768,
+        "start": "134408305890359579",
+        "ppid": 6732,
+        "executable": "C:\\Windows\\system32\\cmd.exe",
+        "children": [
+          1724
+        ],
+        "observation": {
+          "pid": 2768,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "product-main",
+        "pid": 1724,
+        "start": "134408305890478293",
+        "ppid": 2768,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+        "children": [
+          7624,
+          2648,
+          4528
+        ],
+        "observation": {
+          "pid": 1724,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 1896,
+        "start": "134408305919585048",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          6392,
+          8628
+        ],
+        "observation": {
+          "pid": 1896,
+          "start": "134408306278095011",
+          "status": "different"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 8628,
+        "start": "134408305920090615",
+        "ppid": 1896,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          5980
+        ],
+        "observation": {
+          "pid": 8628,
+          "start": "134408306278188351",
+          "status": "different"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 6576,
+        "start": "134408305926281372",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          5820,
+          6604
+        ],
+        "observation": {
+          "pid": 6576,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 6604,
+        "start": "134408305926773542",
+        "ppid": 6576,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          8252
+        ],
+        "observation": {
+          "pid": 6604,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7632,
+        "start": "134408306007922581",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          1208,
+          6856
+        ],
+        "observation": {
+          "pid": 7632,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 6856,
+        "start": "134408306008416207",
+        "ppid": 7632,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          9168
+        ],
+        "observation": {
+          "pid": 6856,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 7632,
+        "start": "134408306007922581",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          1208,
+          6856
+        ],
+        "observation": {
+          "pid": 7632,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 6856,
+        "start": "134408306008416207",
+        "ppid": 7632,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          9168
+        ],
+        "observation": {
+          "pid": 6856,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 6576,
+        "start": "134408305926281372",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          5820,
+          6604
+        ],
+        "observation": {
+          "pid": 6576,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 6604,
+        "start": "134408305926773542",
+        "ppid": 6576,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          8252
+        ],
+        "observation": {
+          "pid": 6604,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 3880,
+        "start": "134408306104225941",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          8828,
+          7432
+        ],
+        "observation": {
+          "pid": 3880,
+          "start": "134408306278144387",
+          "status": "different"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7432,
+        "start": "134408306104718924",
+        "ppid": 3880,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          4488
+        ],
+        "observation": {
+          "pid": 7432,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 3880,
+        "start": "134408306104225941",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          8828,
+          7432
+        ],
+        "observation": {
+          "pid": 3880,
+          "start": "134408306278144387",
+          "status": "different"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 7432,
+        "start": "134408306104718924",
+        "ppid": 3880,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          4488
+        ],
+        "observation": {
+          "pid": 7432,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 6576,
+        "start": "134408305926281372",
+        "ppid": 1724,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          5820,
+          6604
+        ],
+        "observation": {
+          "pid": 6576,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 6604,
+        "start": "134408305926773542",
+        "ppid": 6576,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          8252
+        ],
+        "observation": {
+          "pid": 6604,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "launch-wrapper",
+        "pid": 6688,
+        "start": "134408306187667850",
+        "ppid": 6732,
+        "executable": "C:\\Windows\\system32\\cmd.exe",
+        "children": [
+          5260
+        ],
+        "observation": {
+          "pid": 6688,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "product-main",
+        "pid": 5260,
+        "start": "134408306187775413",
+        "ppid": 6688,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+        "children": [
+          8620,
+          5116,
+          828,
+          2060,
+          4412
+        ],
+        "observation": {
+          "pid": 5260,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 828,
+        "start": "134408306198559747",
+        "ppid": 5260,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          4168,
+          3220
+        ],
+        "observation": {
+          "pid": 828,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 3220,
+        "start": "134408306199096696",
+        "ppid": 828,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          7796
+        ],
+        "observation": {
+          "pid": 3220,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 2060,
+        "start": "134408306206503199",
+        "ppid": 5260,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          6056,
+          5096
+        ],
+        "observation": {
+          "pid": 2060,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 5096,
+        "start": "134408306207079893",
+        "ppid": 2060,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          4528
+        ],
+        "observation": {
+          "pid": 5096,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 828,
+        "start": "134408306198559747",
+        "ppid": 5260,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          4168,
+          3220
+        ],
+        "observation": {
+          "pid": 828,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 3220,
+        "start": "134408306199096696",
+        "ppid": 828,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          7796
+        ],
+        "observation": {
+          "pid": 3220,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "host",
+        "pid": 2060,
+        "start": "134408306206503199",
+        "ppid": 5260,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+        "children": [
+          6056,
+          5096
+        ],
+        "observation": {
+          "pid": 2060,
+          "start": null,
+          "status": "missing"
+        }
+      },
+      {
+        "kind": "core",
+        "pid": 5096,
+        "start": "134408306207079893",
+        "ppid": 2060,
+        "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+        "children": [
+          4528
+        ],
+        "observation": {
+          "pid": 5096,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ],
+    "ports": [
+      {
+        "port": 61577,
+        "bindable": true
+      },
+      {
+        "port": 61580,
+        "bindable": true
+      },
+      {
+        "port": 61600,
+        "bindable": true
+      },
+      {
+        "port": 61630,
+        "bindable": true
+      },
+      {
+        "port": 61659,
+        "bindable": true
+      },
+      {
+        "port": 61662,
+        "bindable": true
+      }
+    ]
+  },
+  "applications": [
+    {
+      "roles": [
+        {
+          "kind": "launch-wrapper",
+          "pid": 2768,
+          "start": "134408305890359579",
+          "ppid": 6732,
+          "executable": "C:\\Windows\\system32\\cmd.exe",
+          "children": [
+            1724
+          ]
+        },
+        {
+          "kind": "product-main",
+          "pid": 1724,
+          "start": "134408305890478293",
+          "ppid": 2768,
+          "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+          "children": [
+            7624,
+            2648,
+            4528
+          ]
+        }
+      ],
+      "cleanup": {
+        "confirmed": true,
+        "elapsedMs": 303,
+        "roles": [
+          {
+            "kind": "launch-wrapper",
+            "pid": 2768,
+            "start": "134408305890359579",
+            "ppid": 6732,
+            "executable": "C:\\Windows\\system32\\cmd.exe",
+            "children": [
+              1724
+            ],
+            "observation": {
+              "pid": 2768,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "product-main",
+            "pid": 1724,
+            "start": "134408305890478293",
+            "ppid": 2768,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+            "children": [
+              7624,
+              2648,
+              4528
+            ],
+            "observation": {
+              "pid": 1724,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 3880,
+            "start": "134408306104225941",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              8828,
+              7432
+            ],
+            "observation": {
+              "pid": 3880,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 7432,
+            "start": "134408306104718924",
+            "ppid": 3880,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              4488
+            ],
+            "observation": {
+              "pid": 7432,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 6576,
+            "start": "134408305926281372",
+            "ppid": 1724,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              5820,
+              6604
+            ],
+            "observation": {
+              "pid": 6576,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 6604,
+            "start": "134408305926773542",
+            "ppid": 6576,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              8252
+            ],
+            "observation": {
+              "pid": 6604,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 61630,
+            "bindable": true
+          },
+          {
+            "port": 61580,
+            "bindable": true
+          }
+        ]
+      }
+    },
+    {
+      "roles": [
+        {
+          "kind": "launch-wrapper",
+          "pid": 6688,
+          "start": "134408306187667850",
+          "ppid": 6732,
+          "executable": "C:\\Windows\\system32\\cmd.exe",
+          "children": [
+            5260
+          ]
+        },
+        {
+          "kind": "product-main",
+          "pid": 5260,
+          "start": "134408306187775413",
+          "ppid": 6688,
+          "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+          "children": [
+            8620,
+            5116,
+            828,
+            2060,
+            4412
+          ]
+        }
+      ],
+      "cleanup": {
+        "confirmed": true,
+        "elapsedMs": 388,
+        "roles": [
+          {
+            "kind": "launch-wrapper",
+            "pid": 6688,
+            "start": "134408306187667850",
+            "ppid": 6732,
+            "executable": "C:\\Windows\\system32\\cmd.exe",
+            "children": [
+              5260
+            ],
+            "observation": {
+              "pid": 6688,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "product-main",
+            "pid": 5260,
+            "start": "134408306187775413",
+            "ppid": 6688,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\MultiZen.exe",
+            "children": [
+              8620,
+              5116,
+              828,
+              2060,
+              4412
+            ],
+            "observation": {
+              "pid": 5260,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 828,
+            "start": "134408306198559747",
+            "ppid": 5260,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              4168,
+              3220
+            ],
+            "observation": {
+              "pid": 828,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 3220,
+            "start": "134408306199096696",
+            "ppid": 828,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              7796
+            ],
+            "observation": {
+              "pid": 3220,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "host",
+            "pid": 2060,
+            "start": "134408306206503199",
+            "ppid": 5260,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\XrayHost.exe",
+            "children": [
+              6056,
+              5096
+            ],
+            "observation": {
+              "pid": 2060,
+              "start": null,
+              "status": "missing"
+            }
+          },
+          {
+            "kind": "core",
+            "pid": 5096,
+            "start": "134408306207079893",
+            "ppid": 2060,
+            "executable": "<repo>\\apps\\desktop\\release\\xray-product-ci\\product-ci-47263112304-1\\win32-x64\\win-unpacked\\resources\\xray\\xray.exe",
+            "children": [
+              4528
+            ],
+            "observation": {
+              "pid": 5096,
+              "start": null,
+              "status": "missing"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "port": 61659,
+            "bindable": true
+          },
+          {
+            "port": 61662,
+            "bindable": true
+          }
+        ]
+      }
+    }
+  ],
+  "finishedAt": "2026-12-04T04:03:48.254Z"
+}

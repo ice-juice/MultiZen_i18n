@@ -274,3 +274,5 @@ macOS 13 继续保留为首版目标并暂列待验，后续补真实机器验�
 K2b 四项固定故障的执行器、同源双架构原件准入和独立复算已完成本地实现，并接入显式手动 fault 模式，默认仍为 gate。每个 fault job 必须先对自己新构建的 A/B/D 完成正常 K2a；两架构前置候选、当前源码和本 job 包均重新核对。恢复未知仍拒绝通过，故障原件不能替代 K3 业务。当前尚未运行原生 K2b，具体执行顺序与证据边界见[工作流接线](../scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-workflow.md)。
 
 `0bf5a47` 两种 Linux 和 Windows 的当前范围原生收据已通过；Mac ARM 在创建后确认缺少初始 PARTITION_ID ACL，Intel 则在普通浏览器矩阵的启动就绪检查失败。原失败与未知恢复保留。修复通过公开 API 在创建条目时设定精确 A/B/D 分区，随后要求受控更新前后分区、owner 和 DECRYPT 不变；两架构 SDK 编译已通过，但仍待完整原生运行。K3 新增双架构正常/四项故障原件准入、独立业务 closure 和发行 sidecar，已完成本地集成回归。执行顺序与收据要求见[K3 工作流](../scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-workflow.md)。
+
+后续 `6eea2a0` 已在两种 Mac 实际验证精确初始分区，Windows/Linux 原包收据亦通过；随后发现隐式搜索列表随默认项变化，需要先显式选择搜索列表。`11b9002` 已在两种 Mac 验证新顺序，以及受控失败后原配置恢复、私有文件删除和进程回收；封存审计仍在 settings 文本解析处失败，safeStorage 探针未执行。严格 parser 与公开工具输出格式不一致已修正并增加有界诊断。该轮 Windows 初次 NSIS 崩溃、WER 查询超时，原因未确定，M6 安装循环未执行；Linux 两架构继续通过原件复核。当前结果见[11b 原生复审](../scripts/xray-cross-platform/m6/review-47263112304.md)。新候选 `03eccf4` 同时纳入正式发行前置接线：显式五个同源 run ID、单次桌面调用中 Mac business/Windows gate，tag push 仅预检。当前仍先执行普通 gate；完整 K2a、四组故障和 K3 均须在最终同一 SHA 上验证，不从旧候选继承通过。

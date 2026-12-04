@@ -668,7 +668,7 @@
       "evidence": "evidence/m6/roundtrip-ci-runs/47186164575/verified-downloads.json",
       "sourceBinding": "evidence/m6/roundtrip-ci-runs/47186164575/source-binding-review.json"
     },
-    "latestReview": "m6/review-47259120445.md",
+    "latestReview": "m6/review-47263112304.md",
     "linuxRoundtripCandidate": {
       "status": "PASS_BOTH_NATIVE_LINUX_FOUR_STAGE_ROUNDTRIPS",
       "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
@@ -749,16 +749,17 @@
       "identityTransitionCommit": "d1338e8",
       "nativeTransitionVerified": false,
       "latestAttempt": {
-        "sourceCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
-        "runId": 47259120445,
-        "status": "BOTH_ARCHITECTURES_PARTITION_NATIVE_PASS_SELECTION_STATE_FAIL_RECOVERY_UNKNOWN",
+        "sourceCommit": "11b900275b93a0d8bdd7c4279d7b054ec5caf347ef0fffa79c9652c0c994924b",
+        "runId": 47263112304,
+        "status": "BOTH_ARCHITECTURES_SELECTION_AND_RESTORATION_PASS_SETTINGS_PARSE_FAIL",
         "partitionNativeVerified": true,
+        "selectionNativeVerified": true,
         "nativeProbesExecuted": false,
-        "independentRecovery": "FAIL_CLEANUP_UNKNOWN",
-        "error": "UNOWNED_ACCOUNT_SETTINGS_CHANGED",
-        "operation": "select-default",
-        "evidence": "evidence/m6/keychain-fixture-ci-runs/47259120445",
-        "review": "evidence/m6/native-review/47259120445/mac-selection-review.json"
+        "independentRecovery": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+        "error": "PRIVATE_TIMEOUT_SETTINGS_UNKNOWN",
+        "settingsRawOutputAvailable": false,
+        "evidence": "evidence/m6/keychain-fixture-ci-runs/47263112304",
+        "review": "evidence/m6/native-review/47263112304/mac-selection-restoration-review.json"
       },
       "selectionOrderFix": {
         "implementationCommit": "a26e9830552d594efb21cadde75766d0aeda3272",
@@ -772,8 +773,16 @@
         ],
         "pythonTestsPassed": 72,
         "pythonPosixOnlySkip": 1,
-        "nativeVerified": false,
-        "review": "m6/compatibility/posix/keychain-selection-order-review.md"
+        "nativeVerified": true,
+        "review": "m6/compatibility/posix/keychain-selection-order-review.md",
+        "nativeRunId": 47263112304
+      },
+      "settingsParserFix": {
+        "implementationCommit": "62e286960394579b1910624a3503e624dcaa4cb0",
+        "status": "LOCAL_VERIFIED_NATIVE_PENDING",
+        "pythonTestsPassed": 79,
+        "pythonPosixOnlySkip": 1,
+        "review": "m6/compatibility/posix/keychain-settings-readback-review.md"
       }
     },
     "normalPackageAndInstaller": {
@@ -793,15 +802,14 @@
       },
       "latestCandidateVersion": "0.4.7",
       "latestAttempt": {
-        "sourceCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
-        "runId": 47259120445,
-        "status": "PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP",
-        "realAuthenticatedRequests": 16,
-        "originalBRestored": true,
-        "receipt": "PASS_NATIVE_RELEASE_RECEIPT",
-        "binaryRetained": true,
-        "review": "evidence/m6/native-review/47259120445/win32-x64/review-checks.json",
-        "automaticUpdateExecuted": false
+        "sourceCommit": "11b900275b93a0d8bdd7c4279d7b054ec5caf347ef0fffa79c9652c0c994924b",
+        "runId": 47263112304,
+        "status": "NOT_EXECUTED_M4_NSIS_CRASH",
+        "nativeUpgradeExecuted": false,
+        "independentRetentionAccepted": false,
+        "installerExitCodeHex": "0xC0000005",
+        "crashEventQuery": "UNAVAILABLE_TIMEOUT",
+        "review": "m6/review-47263112304.md"
       },
       "predependencyImportFix": {
         "commit": "353dcd2",
@@ -844,7 +852,18 @@
         "nativeVerified": true,
         "review": "m6/review-47238435196-windows-retention.md"
       },
-      "sharedHelperPinFixCommit": "30176a4"
+      "sharedHelperPinFixCommit": "30176a4",
+      "latestAcceptedAttempt": {
+        "sourceCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
+        "runId": 47259120445,
+        "status": "PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP",
+        "realAuthenticatedRequests": 16,
+        "originalBRestored": true,
+        "receipt": "PASS_NATIVE_RELEASE_RECEIPT",
+        "binaryRetained": true,
+        "review": "evidence/m6/native-review/47259120445/win32-x64/review-checks.json",
+        "automaticUpdateExecuted": false
+      }
     },
     "linuxDisabled": {
       "implementationCommit": "06ccbf8",
@@ -889,13 +908,13 @@
       "isolationTriggerCandidate": "0bf5a47119ce4c52b2ef12195fa3e1a714cd9458e93ec1122159d3e6fbb2fa2d"
     },
     "latestLinuxCandidate": {
-      "sourceCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
-      "runId": 47259120332,
+      "sourceCommit": "11b900275b93a0d8bdd7c4279d7b054ec5caf347ef0fffa79c9652c0c994924b",
+      "runId": 47263112342,
       "productAndCompatibility": "PASS_BOTH_NATIVE_ARCHITECTURES_ORIGINAL_ADAPTER",
       "retainedReceipt": "PASS_NATIVE_RELEASE_RECEIPT_BOTH_TARGETS",
       "blocker": null,
       "cause": null,
-      "review": "evidence/m6/native-review/47259120332/review-summary.json",
+      "review": "evidence/m6/native-review/47263112342/review-summary.json",
       "apiRetryFixCommit": "67523d9",
       "apiRetryNativeVerified": true
     },
@@ -913,18 +932,26 @@
       "workflowSelectionCases": 21,
       "guide": "m6/compatibility/posix/keychain-business-workflow.md",
       "publicationAuthorized": false
+    },
+    "releasePrerequisiteOrchestration": {
+      "implementationCommit": "897b42e746bc1e1c6a72bd0637e31dd9a9bb21c3",
+      "status": "LOCAL_VERIFIED_NATIVE_RELEASE_NOT_EXECUTED",
+      "localNode22ChecksPassed": 47,
+      "singleDesktopCallee": true,
+      "tagPush": "PREFLIGHT_ONLY",
+      "publicationAuthorized": false
     }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "11b900275b93a0d8bdd7c4279d7b054ec5caf347ef0fffa79c9652c0c994924b",
-    "implementationSourceCommit": "a26e9830552d594efb21cadde75766d0aeda3272",
+    "ciCommit": "03eccf4252986472fb5093578d3c3a71f2501b0e7283d334a41847c36da54fff",
+    "implementationSourceCommit": "62e286960394579b1910624a3503e624dcaa4cb0",
     "status": "NATIVE_RUNNING_GATE_ONLY",
+    "scope": "10 exact committed paths: strict native settings readback, bounded diagnostics, and prerequisite-bound single-callee release orchestration. Normal gate only; no fault/business/tag/Release triggered.",
+    "publicationManifest": "m6/.runtime/publication-03eccf4.json",
     "runs": {
-      "macWindowsProduct": 47263112304,
-      "linuxProduct": 47263112342,
-      "windowsBaseline": 47263111995
-    },
-    "scope": "4 exact committed paths: pin owned search list before default; five behavior regressions; native failure explanation; release scope documentation. No C or ACL contract changes. No fault/business started.",
-    "publicationManifest": "m6/.runtime/publication-11b9002.json"
+      "macWindowsProduct": 47266798856,
+      "linuxProduct": 47266798639,
+      "windowsBaseline": 47266798662
+    }
   }
 }
