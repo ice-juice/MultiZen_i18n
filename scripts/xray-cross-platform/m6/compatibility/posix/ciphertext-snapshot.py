@@ -34,7 +34,9 @@ def files(database):
         if suffix in ('-wal', '-journal') and info.st_size:
             raise ValueError('UNMERGED_JOURNAL_REFUSED_NO_RESET_OR_CHECKPOINT')
         result.append({'suffix': suffix, 'exists': True, 'bytes': info.st_size, 'sha256': digest(path),
-                       'device': info.st_dev, 'inode': info.st_ino, 'mode': info.st_mode, 'mtimeNs': info.st_mtime_ns})
+                       # File IDs and nanoseconds exceed JavaScript's exact integer range.
+                       # Keep their full values through JSON.parse/stringify in runtime reports.
+                       'device': str(info.st_dev), 'inode': str(info.st_ino), 'mode': info.st_mode, 'mtimeNs': str(info.st_mtime_ns)})
     return result
 
 
@@ -63,7 +65,7 @@ def snapshot(database, ids):
     after = files(database)
     if before != after:
         raise ValueError('READ_ONLY_SNAPSHOT_OBSERVED_DATABASE_CHANGE')
-    return {'schemaVersion': 1, 'status': 'PASS_READ_ONLY_CIPHERTEXT_SNAPSHOT', 'credentials': credentials,
+    return {'schemaVersion': 2, 'status': 'PASS_READ_ONLY_CIPHERTEXT_SNAPSHOT', 'credentials': credentials,
             'databaseFiles': before, 'databaseUnchangedDuringRead': True, 'decryptionExecuted': False,
             'scope': 'Supplementary digest evidence for this no-secret-edit scenario; authenticated product traffic remains the credential compatibility oracle.'}
 

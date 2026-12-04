@@ -1,10 +1,14 @@
 """Read this native job's authenticated Actions identity; never build or publish."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
+import queue
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -58,6 +62,71 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ValueError('API_REDIRECT_REFUSED')
 
 
+def authenticated_request(token, opener=None, clock=time.monotonic, pause=time.sleep, budget_seconds=240):
+    """Retry only transient GET failures at the same origin, within one collection budget."""
+    need(isinstance(token, str) and token and '\n' not in token and '\r' not in token, 'SCOPED_ACTIONS_READ_TOKEN_REQUIRED')
+    opener = opener or urllib.request.build_opener(NoRedirect())
+    need(0 < budget_seconds <= 240, 'BOUNDED_ACTIONS_API_BUDGET_REQUIRED')
+    deadline = clock() + budget_seconds
+
+    def read_before_deadline(req, remaining):
+        # urllib's timeout only bounds socket inactivity. A daemon handles the entire
+        # GET so a slowly trickling body cannot keep this CLI alive past its budget.
+        result = queue.Queue(maxsize=1)
+
+        def read_response():
+            try:
+                with opener.open(req, timeout=min(30, remaining)) as response:
+                    need(response.status == 200, 'API_SUCCESS_REQUIRED')
+                    length = response.getheader('Content-Length')
+                    if length is not None:
+                        need(re.fullmatch('[0-9]+', length) and 0 < int(length) <= MAX_BYTES, 'BOUNDED_API_CONTENT_LENGTH_REQUIRED')
+                    raw = response.read(MAX_BYTES + 1)
+                    if length is not None and len(raw) < int(length):
+                        raise http.client.IncompleteRead(raw, int(length) - len(raw))
+                    need(0 < len(raw) <= MAX_BYTES and (length is None or len(raw) == int(length)), 'BOUNDED_COMPLETE_API_BODY_REQUIRED')
+                result.put((True, raw))
+            except Exception as error:
+                result.put((False, error))
+
+        threading.Thread(target=read_response, daemon=True).start()
+        try:
+            success, value = result.get(timeout=max(0, deadline - clock()))
+        except queue.Empty:
+            raise ValueError('ACTIONS_API_COLLECTION_DEADLINE') from None
+        need(clock() < deadline, 'ACTIONS_API_COLLECTION_DEADLINE')
+        if not success:
+            raise value
+        return value
+
+    def request(path):
+        need(path.startswith('/repos/' + REPOSITORY + '/actions/') and not any(c in path for c in '\r\n#'), 'FIXED_ACTIONS_API_PATH_REQUIRED')
+        for attempt in range(3):
+            remaining = deadline - clock()
+            need(remaining > 0, 'ACTIONS_API_COLLECTION_DEADLINE')
+            req = urllib.request.Request('https://api.github.com' + path, headers={
+                'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MultiZen-native-evidence'})
+            try:
+                return read_before_deadline(req, remaining)
+            except urllib.error.HTTPError as error:
+                code = 'ACTIONS_API_HTTP_' + str(error.code)
+                transient = error.code in (500, 502, 503, 504)
+                error.close()
+            except (urllib.error.URLError, TimeoutError, http.client.IncompleteRead, ConnectionError):
+                code, transient = 'ACTIONS_API_NETWORK_FAILURE', True
+            if not transient or attempt == 2:
+                raise ValueError(code) from None
+            delay = attempt + 1
+            need(deadline - clock() > delay, 'ACTIONS_API_COLLECTION_DEADLINE')
+            # No response bodies, headers, token, redirect or query URL is logged.
+            print(json.dumps({'status': 'RETRY_AUTHENTICATED_ACTIONS_GET', 'attempt': attempt + 1, 'reason': code}), flush=True)
+            pause(delay)
+        raise AssertionError('unreachable')
+
+    return request
+
+
 def collect(output, environment, request=None):
     expected = context(environment)
     output = Path(output).absolute()
@@ -67,22 +136,7 @@ def collect(output, environment, request=None):
     output.mkdir()
     evidence = []
     if request is None:
-        token = environment.get('GH_TOKEN')
-        need(token and '\n' not in token and '\r' not in token, 'SCOPED_ACTIONS_READ_TOKEN_REQUIRED')
-        opener = urllib.request.build_opener(NoRedirect())
-
-        def request(path):
-            req = urllib.request.Request('https://api.github.com' + path, headers={
-                'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
-                'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MultiZen-native-evidence'})
-            try:
-                with opener.open(req, timeout=30) as response:
-                    need(response.status == 200, 'API_SUCCESS_REQUIRED')
-                    return response.read(MAX_BYTES + 1)
-            except urllib.error.HTTPError as error:
-                raise ValueError('ACTIONS_API_HTTP_' + str(error.code)) from None
-            except urllib.error.URLError:
-                raise ValueError('ACTIONS_API_NETWORK_FAILURE') from None
+        request = authenticated_request(environment.get('GH_TOKEN'))
 
     def read(path, name):
         raw = request(path)

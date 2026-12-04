@@ -66,6 +66,14 @@ function validateAclShape(acl, identities, partitionRequired) {
 }
 
 export function validateAcl(acl,identities) {return validateAclShape(acl,identities,true);}
+export function validateTransitionAudit(audit, identities, config) {
+  validateIdentities(identities);validateAcl(audit.acl,identities);
+  assert.equal(audit.passwordDataRead,false);assert.equal(audit.itemCount,1);assert.equal(audit.legacyItemCount,0);
+  assert.equal(audit.service,'MultiZen Safe Storage');assert.equal(audit.account,'MultiZen Key');assert.equal(audit.label,config.label);
+  assert.equal(audit.keychain.path,config.keychainPath);assert.equal(audit.keychain.apiPath,config.keychainPath);
+  assert.equal(audit.keychain.uid,config.uid);assert.equal(audit.keychain.mode,0o600);
+  assert.match(audit.persistentReferenceSha256,/^[a-f0-9]{64}$/);
+}
 function validateTemplateShape(value,products) {
   assert.equal(value.status,products?'PASS_EXACT_NATIVE_ACCESS_TEMPLATE':'PASS_MEMORY_ACCESS_TEMPLATE_ONLY');
   assert.equal(value.productIdentitiesTested,products);assert.equal(value.keychainCreated,false);
@@ -109,6 +117,7 @@ export function validateAudit(audit, identities, original, privatePath, label) {
 export function sealedPolicy(audit) {
   // Integrity bookkeeping may legitimately change; never demand whole-file byte equality.
   return { service: audit.service, account: audit.account, label: audit.label, keychain: audit.keychain,
+    ...(audit.persistentReferenceSha256===undefined?{}:{persistentReferenceSha256:audit.persistentReferenceSha256}),
     firstMatchKeychain: audit.firstMatchKeychain, snapshot: audit.snapshot, owner: audit.acl.owner,
     entries: audit.acl.entries.filter(x => x.authorizations[0] !== 'INTEGRITY'), nativeSettings: audit.nativeSettings,
     itemCount: audit.itemCount, legacyItemCount: audit.legacyItemCount };

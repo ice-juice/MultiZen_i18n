@@ -1,6 +1,8 @@
 """Synthetic full raw-graph adapter tests; no install, registry, process or network."""
 import copy
 import importlib.util
+import json
+import os
 from pathlib import Path, PureWindowsPath
 import subprocess
 import tempfile
@@ -158,8 +160,12 @@ class InstallerFixture(T.Fixture):
                           'beforeInventorySha256': I.inventory_hash(previous), 'beforeAttributes': previous_attrs,
                           'registryBefore': registry(destination, package[previous_role]['version']), 'registryAfter': registry(destination, package[role]['version']),
                           'installerAddedFiles': self.additions[role], 'afterInventorySha256': I.inventory_hash(after), 'afterAttributes': attrs}
-            ciphertext = {'status': 'PASS_READ_ONLY_CIPHERTEXT_SNAPSHOT', 'databaseUnchangedDuringRead': True,
-                          'decryptionExecuted': False, 'credentials': copy.deepcopy(credentials)}
+            ciphertext = {'schemaVersion': 2, 'status': 'PASS_READ_ONLY_CIPHERTEXT_SNAPSHOT', 'databaseUnchangedDuringRead': True,
+                          'decryptionExecuted': False, 'credentials': copy.deepcopy(credentials),
+                          'databaseFiles': [{'suffix': '', 'exists': True, 'bytes': 53248, 'sha256': sha('database stage ' + str(index)),
+                                             'device': '7831860794061730932', 'inode': str(2**64 - 1), 'mode': 33206,
+                                             'mtimeNs': str(1796345962109311400 + index)}]
+                                          + [{'suffix': suffix, 'exists': False} for suffix in ('-wal', '-shm', '-journal')]}
             ciphertext_refs[name] = self.put(name + '-ciphertext.json', ciphertext)
             witness = {'roles': [{'pid': 100, 'start': 'stable-peer-start', 'observation': {'status': 'same-running'}}], 'sentinel': {'payloadBytes': 1024}}
             stage = {'name': name, 'packageRole': 'baseline' if role == 'A' else 'candidate', 'package': package[role], 'result': 'PASS_APPLICATION_STAGE',
@@ -205,6 +211,38 @@ class InstallerFixture(T.Fixture):
 
 
 class InstallerTests(unittest.TestCase):
+    def test_real_javascript_roundtrip_preserves_large_file_ids_and_strict_raw_graph(self):
+        script = 'let s="";process.stdin.on("data",x=>s+=x);process.stdin.on("end",()=>process.stdout.write(JSON.stringify(JSON.parse(s))));'
+        def serialize_runtime(name, value):
+            if name == 'runtime.json':
+                result = subprocess.run([os.environ.get('XRAY_TEST_NODE', 'node'), '-e', script], input=json.dumps(value),
+                                        text=True, capture_output=True, timeout=10, check=True)
+                value.clear()
+                value.update(json.loads(result.stdout))
+        with tempfile.TemporaryDirectory() as root:
+            f = InstallerFixture(root, mutate=serialize_runtime)
+            result = f.validate_reports()
+            self.assertEqual(result['status'], 'PASS_WINDOWS_MANUAL_NSIS_RAW_EVIDENCE')
+            for stage in f.values['runtime.json']['stages']:
+                row = stage['ciphertext']['databaseFiles'][0]
+                self.assertEqual(row['device'], '7831860794061730932')
+                self.assertEqual(row['inode'], str(2**64 - 1))
+
+    def test_database_identities_reject_numbers_noncanonical_strings_and_single_digit_changes(self):
+        for field in ('device', 'inode', 'mtimeNs'):
+            for invalid in (7831860794061730932, 1.0, True, '', '01', '+1', '1e18', '1.0', ' 1', '-0'):
+                with self.subTest(field=field, invalid=invalid):
+                    self.rejected('A-create-ciphertext.json', lambda v, field=field, invalid=invalid:
+                                  v['databaseFiles'][0].update({field: invalid}), 'EXACT_DECIMAL_DATABASE_IDENTITY')
+            self.rejected('runtime.json', lambda v, field=field: v['stages'][0]['ciphertext']['databaseFiles'][0].update(
+                {field: str(int(v['stages'][0]['ciphertext']['databaseFiles'][0][field]) + 1)}), 'ORIGINAL_ENCRYPTED_CREDENTIALS_CHANGED')
+        self.rejected('A-create-ciphertext.json', lambda v: v.update(schemaVersion=1), 'SNAPSHOT_SCHEMA_REQUIRED')
+        self.rejected('A-create-ciphertext.json', lambda v: v['databaseFiles'].pop(), 'COMPLETE_DATABASE')
+        self.rejected('runtime.json', lambda v: v['stages'][0]['ciphertext']['databaseFiles'][0].update(sha256='f' * 64),
+                      'ORIGINAL_ENCRYPTED_CREDENTIALS_CHANGED')
+        self.rejected('runtime.json', lambda v: v['stages'][0]['ciphertext']['databaseFiles'][0].update(bytes=53249),
+                      'ORIGINAL_ENCRYPTED_CREDENTIALS_CHANGED')
+
     def test_full_raw_cycle_and_actual_retained_nsis_have_different_results(self):
         with tempfile.TemporaryDirectory() as root:
             f = InstallerFixture(root)

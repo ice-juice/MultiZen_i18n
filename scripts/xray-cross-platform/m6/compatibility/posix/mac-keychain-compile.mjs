@@ -10,14 +10,16 @@ import {validateMemoryAccessProbe} from './keychain-fixture-contract.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
 export const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const safeEnvironment=()=>Object.fromEntries(Object.entries(process.env).filter(([k])=>!/(TOKEN|SECRET|PASSWORD)/i.test(k)&&!k.startsWith('GIT_')&&!['NODE_OPTIONS','ELECTRON_RUN_AS_NODE','ELECTRON_RENDERER_URL','MULTIZEN_XRAY_PREPARED_DIRECTORY'].includes(k)));
-export function bounded(command,args,{cwd=root,timeout=30000,max=1024*1024,env=safeEnvironment()}={}) {
+export function bounded(command,args,{cwd=root,timeout=30000,max=1024*1024,env=safeEnvironment(),signal}={}) {
+  if(signal?.aborted)return Promise.reject(Error('COMMAND_DEADLINE_ABORTED'));
   return new Promise((res,rej)=>{
     const child=spawn(command,args,{cwd,env,stdio:['ignore','pipe','pipe']});let out=[],err=[],size=0,failure,timer;
     const stop=code=>{failure??=Error(code);child.kill('SIGKILL');};
-    child.on('error',error=>{clearTimeout(timer);rej(error);});
+    const abort=()=>stop('COMMAND_DEADLINE_ABORTED');signal?.addEventListener('abort',abort,{once:true});
+    child.on('error',error=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);rej(error);});
     for(const [stream,into] of [[child.stdout,out],[child.stderr,err]])stream.on('data',bytes=>{size+=bytes.length;if(size>max)stop('COMMAND_OUTPUT_LIMIT');else into.push(bytes);});
     timer=setTimeout(()=>stop('COMMAND_TIMEOUT'),timeout);
-    child.on('close',(code,signal)=>{clearTimeout(timer);const result={code,signal,stdout:Buffer.concat(out).toString(),stderr:Buffer.concat(err).toString()};if(failure)rej(Object.assign(failure,{result}));else res(result);});
+    child.on('close',(code,exitSignal)=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);const result={code,signal:exitSignal,stdout:Buffer.concat(out).toString(),stderr:Buffer.concat(err).toString()};if(failure)rej(Object.assign(failure,{result}));else res(result);});
   });
 }
 export function nativeContext() {
@@ -29,9 +31,9 @@ export function nativeContext() {
   assert.match(process.env.GITHUB_SHA??'',/^[a-f0-9]{64}$/);for(const n of ['GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT'])assert.match(process.env[n]??'',/^[1-9][0-9]*$/);
   return {sourceCommit:process.env.GITHUB_SHA,platformKey:'darwin-'+process.arch,runId:process.env.GITHUB_RUN_ID,runAttempt:process.env.GITHUB_RUN_ATTEMPT};
 }
-export async function bindSources(names,context) {
+export async function bindSources(names,context,{execute=bounded}={}) {
   assert.equal(await realpath(process.env.GITHUB_WORKSPACE),root);
-  const git=async args=>{const r=await bounded('git',args);assert.equal(r.code,0);return r.stdout.trim();};
+  const git=async args=>{const r=await execute('git',args);assert.equal(r.code,0);return r.stdout.trim();};
   assert.equal(await git(['rev-parse','HEAD']),context.sourceCommit);
   const sourceSha256={};
   for(const name of [...new Set(names)].sort()) {

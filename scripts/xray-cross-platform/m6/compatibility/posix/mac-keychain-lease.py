@@ -22,6 +22,8 @@ import time
 HERE = Path(__file__).resolve().parent
 _identity_spec = importlib.util.spec_from_file_location('mac_python_identity', HERE / 'mac-python-identity.py')
 PYTHON_IDENTITY = importlib.util.module_from_spec(_identity_spec); _identity_spec.loader.exec_module(PYTHON_IDENTITY)
+_fault_spec = importlib.util.spec_from_file_location('keychain_fault_checkpoint', HERE / 'keychain-fault-checkpoint.py')
+FAULT_CHECKPOINT = importlib.util.module_from_spec(_fault_spec); _fault_spec.loader.exec_module(FAULT_CHECKPOINT)
 SCENARIO = 'm6-macos-preprovisioned-private-keychain-v1'
 RESTORE_LOCK_WAIT_SECONDS = 10
 PYTHON_BARRIER_SECONDS = 5
@@ -82,7 +84,7 @@ def private_plist(path, value):
         os.fsync(stream.fileno())
 
 
-def read_creation_marker(path):
+def creation_marker_bytes(path):
     """Bounded, non-following read of a private, singly linked durable record."""
     before = path.lstat()
     demand(stat.S_ISREG(before.st_mode) and before.st_uid == os.getuid() and before.st_nlink == 1 and
@@ -95,12 +97,133 @@ def read_creation_marker(path):
                'CREATION_MARKER_CHANGED')
         data = stream.read(16384)
         demand(len(data) == opened.st_size, 'CREATION_MARKER_SIZE_CHANGED')
-    value = plistlib.loads(data)
+    return data
+
+
+def read_creation_marker(path):
+    value = plistlib.loads(creation_marker_bytes(path))
     demand(type(value) is dict, 'CREATION_MARKER_DICTIONARY')
     return value
 
 
-def creation_record(config, run, journal_identity=None):
+TRANSITION_OPERATIONS = ('create-item', 'set-settings', 'partition')
+
+
+def transition_name(step, complete=False):
+    demand(type(step) is int and 1 <= step <= 3, 'TRANSITION_STEP')
+    return 'keychain-%02d-%s-%s.plist' % (step, TRANSITION_OPERATIONS[step - 1], 'complete' if complete else 'intent')
+
+
+def marker_hash(path):
+    return hashlib.sha256(creation_marker_bytes(path)).hexdigest()
+
+
+def transition_binding(config, kind):
+    return {'schemaVersion': 1, 'kind': kind, 'keychainPath': config['keychainPath'], 'uid': config['uid'],
+            'configSha256': config['configSha256ForHooks'], 'helperSha256': config['helperSha256']}
+
+
+def validate_item_proof(item, config):
+    fields = {'service', 'account', 'label', 'itemCount', 'legacyItemCount', 'persistentReferenceSha256', 'acl'}
+    demand(type(item) is dict and set(item) == fields and item['service'] == 'MultiZen Safe Storage' and
+           item['account'] == 'MultiZen Key' and item['label'] == config['label'] and
+           type(item['itemCount']) is int and item['itemCount'] == 1 and
+           type(item['legacyItemCount']) is int and item['legacyItemCount'] == 0 and
+           type(item['persistentReferenceSha256']) is str and re.fullmatch('[a-f0-9]{64}', item['persistentReferenceSha256']) and
+           type(item['acl']) is dict, 'TRANSITION_ITEM_PROOF_INVALID')
+
+
+def item_proof_from_audit(audit, config):
+    item = {key: audit[key] for key in ('service', 'account', 'label', 'itemCount', 'legacyItemCount', 'persistentReferenceSha256', 'acl')}
+    validate_item_proof(item, config)
+    return item
+
+
+def validate_partition_continuity(before, after, expected):
+    demand(type(expected) is list and len(expected) == len(set(expected)) == 3 and
+           all(type(value) is str and re.fullmatch('cdhash:[a-f0-9]{40}', value) for value in expected), 'TRANSITION_THREE_PARTITIONS')
+    demand({k: v for k, v in before.items() if k != 'acl'} == {k: v for k, v in after.items() if k != 'acl'}, 'TRANSITION_ITEM_IDENTITY_CHANGED')
+    old, new = before['acl'], after['acl']
+    demand(new.get('owner') == old.get('owner') and type(old.get('entries')) is list and len(old['entries']) == 1 and
+           type(new.get('entries')) is list and 2 <= len(new['entries']) <= 3, 'PARTITION_OWNER_OR_SHAPE_CHANGED')
+    decrypt, partition, integrity = [], [], []
+    for entry in new['entries']:
+        demand(entry.get('delegate') is False, 'PARTITION_DELEGATE_CHANGED')
+        rights = entry.get('authorizations')
+        if rights == ['DECRYPT']:
+            decrypt.append(entry)
+        elif rights == ['PARTITION_ID']:
+            partition.append(entry)
+            subject = entry.get('subject', {})
+            payload = subject.get('payload', {})
+            demand(subject.get('kind') == 'PARTITION' and set(payload) == {'Partitions'} and
+                   type(payload['Partitions']) is list and sorted(payload['Partitions']) == sorted(expected), 'PARTITION_VALUE_CHANGED')
+        else:
+            demand(rights == ['INTEGRITY'] and entry.get('subject', {}).get('kind') == 'INTEGRITY', 'PARTITION_UNKNOWN_RIGHT')
+            integrity.append(entry)
+    demand(decrypt == old['entries'] and len(partition) == 1 and len(integrity) <= 1, 'PARTITION_EXACT_ENTRIES')
+
+
+def transition_chain(config, run, initial_identity):
+    previous = {**initial_identity, 'mode': 0o600}
+    current, item, count, ended = initial_identity, None, 0, False
+    identities = [previous]
+    parent = run / 'created-keychain.plist'
+    for step, operation in enumerate(TRANSITION_OPERATIONS, 1):
+        start_path, finish_path = run / transition_name(step), run / transition_name(step, True)
+        has_start, has_finish = os.path.lexists(start_path), os.path.lexists(finish_path)
+        if not has_start and not has_finish:
+            ended = True
+            continue
+        demand(not ended and has_start and has_finish, 'PRIVATE_TRANSITION_DURABILITY_GAP_UNKNOWN')
+        start, finish = read_creation_marker(start_path), read_creation_marker(finish_path)
+        parent_hash = marker_hash(parent)
+        for value, kind in ((start, 'M6_PRIVATE_KEYCHAIN_TRANSITION_INTENT'), (finish, 'M6_PRIVATE_KEYCHAIN_TRANSITION_COMPLETE')):
+            expected = {**transition_binding(config, kind), 'step': step, 'operation': operation,
+                        'previousRecordSha256': parent_hash, 'previousIdentity': previous}
+            demand(all(type(value.get(k)) is type(v) and value[k] == v for k, v in expected.items()), 'TRANSITION_CHAIN_CHANGED')
+        demand(finish.get('intentSha256') == marker_hash(start_path) and finish.get('apiSucceeded') is True and
+               finish.get('semanticChecksPassed') is True, 'TRANSITION_COMPLETION_UNVERIFIED')
+        after = finish.get('identity')
+        demand(type(after) is dict and set(after) == set(previous) and all(after[k] == previous[k] for k in ('path', 'apiPath', 'dev', 'uid')) and
+               type(after['mode']) is int and after['mode'] == 0o600 and type(after['nlink']) is int and after['nlink'] == 1 and
+               type(after['ino']) is str and re.fullmatch(r'0|[1-9][0-9]*', after['ino']), 'TRANSITION_NEW_FILE_IDENTITY')
+        demand(finish.get('previousFileState') == ('same-inode' if previous['ino'] == after['ino'] else 'unlinked'), 'TRANSITION_OLD_FILE_STATE')
+        observed = finish.get('itemAfter')
+        validate_item_proof(observed, config)
+        if step == 1:
+            demand(observed['acl'] == start.get('expectedAcl'), 'CREATED_ITEM_ACL_CHANGED')
+        else:
+            demand(start.get('itemBefore') == item and observed['persistentReferenceSha256'] == item['persistentReferenceSha256'], 'TRANSITION_ITEM_IDENTITY_CHANGED')
+            if step == 2:
+                demand(observed == item and finish.get('settingsAfter') == {'noTimeout': True, 'lockOnSleep': False}, 'SETTINGS_CHANGED_ITEM_OR_TIMEOUT')
+            else:
+                validate_partition_continuity(item, observed, start.get('expectedPartitions'))
+        previous = current = after
+        identities.append(after)
+        item, count, parent = observed, step, finish_path
+    return {'identity': current, 'item': item, 'count': count, 'record': parent, 'identities': identities}
+
+
+def write_transition_marker(path, value):
+    data = plistlib.dumps(value, fmt=plistlib.FMT_XML, sort_keys=True)
+    demand(0 < len(data) < 16384, 'TRANSITION_MARKER_LIMIT')
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        info = os.fstat(stream.fileno())
+        demand(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1 and
+               stat.S_IMODE(info.st_mode) == 0o600, 'TRANSITION_MARKER_PRIVATE_FILE')
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    directory = os.open(path.parent, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def creation_record(config, run, journal_identity=None, allow_journal_ancestor=False):
     """No ownership inference from a directory, intent, or file existence alone."""
     intent_path, created_path = run / 'keychain-create-intent.plist', run / 'created-keychain.plist'
     intent_exists, created_exists = os.path.lexists(intent_path), os.path.lexists(created_path)
@@ -124,8 +247,11 @@ def creation_record(config, run, journal_identity=None):
            type(identity['mode']) is int and 0 <= identity['mode'] <= 0o7777 and
            all(type(identity[k]) is str and re.fullmatch(r'0|[1-9][0-9]*', identity[k]) for k in ('dev', 'ino')),
            'CREATION_IDENTITY_INVALID')
+    chain = transition_chain(config, run, identity)
+    identity = chain['identity']
     if journal_identity is not None:
-        demand(all(journal_identity.get(k) == identity[k] for k in ('path', 'apiPath', 'dev', 'ino', 'uid')) and
+        choices = chain['identities'] if allow_journal_ancestor else [identity]
+        demand(any(all(journal_identity.get(k) == candidate[k] for k in ('path', 'apiPath', 'dev', 'ino', 'uid')) for candidate in choices) and
                journal_identity.get('mode') == 0o600, 'CREATION_JOURNAL_IDENTITY_CHANGED')
     return identity
 
@@ -139,6 +265,27 @@ def verify_created_file(private, identity, uid):
            'PRIVATE_DELETE_IDENTITY_UNKNOWN')
     demand(stat.S_IMODE(info.st_mode) in (identity['mode'], 0o600), 'PRIVATE_CREATED_MODE_DRIFT')
     return info
+
+
+def stat_identity(path, info):
+    demand(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o600,
+           'TRANSITION_NEW_FILE_PERMISSIONS')
+    return {'path': str(path), 'apiPath': str(path), 'dev': str(info.st_dev), 'ino': str(info.st_ino),
+            'uid': info.st_uid, 'mode': stat.S_IMODE(info.st_mode), 'nlink': info.st_nlink}
+
+
+def verify_transition_predecessor(info, identity, links=1):
+    demand(stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == 0o600 and info.st_nlink == links and
+           info.st_uid == identity['uid'] and str(info.st_dev) == identity['dev'] and str(info.st_ino) == identity['ino'],
+           'TRANSITION_OLD_FD_CHANGED')
+
+
+def transition_file_state(previous, old_fd_stat, successor):
+    demand(all(successor[k] == previous[k] for k in ('path', 'apiPath', 'dev', 'uid')) and
+           successor['mode'] == 0o600 and successor['nlink'] == 1, 'TRANSITION_FILE_BINDING_CHANGED')
+    same = successor['ino'] == previous['ino']
+    verify_transition_predecessor(old_fd_stat, previous, 1 if same else 0)
+    return 'same-inode' if same else 'unlinked'
 
 
 def verify_creation_permissions(permissions, identity):
@@ -172,6 +319,7 @@ class Lease:
         body = {k: v for k, v in self.config.items() if k != 'configSha256ForHooks'}
         demand(hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest() ==
                self.config.get('configSha256ForHooks'), 'NORMALIZED_CONFIG_CHANGED')
+        FAULT_CHECKPOINT.validate(self.config, HERE)
         demand(plistlib.loads((self.config_path.parent / 'config.plist').read_bytes()) == self.config, 'CONFIG_REPRESENTATION_CHANGED')
         self.run = Path(self.config['runDirectory'])
         demand(self.config_path == self.run / 'config.json', 'CONFIG_LOCATION')
@@ -187,6 +335,8 @@ class Lease:
         self.native_failure = None
         self.contract_failure = None
         self.failed_probe = None
+        self.guardian_required = False
+        self.restoring = False
         self.env = {k: v for k, v in os.environ.items() if not any(x in k.upper() for x in ('TOKEN', 'SECRET', 'PASSWORD')) and
                     not k.startswith(('GIT_', 'NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'MULTIZEN_XRAY_PREPARED_DIRECTORY'))}
         self.env['M6_KEYCHAIN_FIXTURE_CONFIG'] = str(self.config_path)
@@ -235,6 +385,8 @@ class Lease:
             time.sleep(min(0.02, max(0, deadline - time.monotonic())))
 
     def helper_call(self, operation, secret=None, argument=None, process_timeout=None):
+        if operation != 'process':
+            self.require_guardian()
         demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
         demand(read(self.config_path) == self.config and plistlib.loads((self.run / 'config.plist').read_bytes()) == self.config, 'CONFIG_CHANGED')
         if self.tracking is not None and operation != 'process':
@@ -305,6 +457,14 @@ class Lease:
                current['executable'] in actor.get('allowedExecutables', [actor['executable']]), 'LIVE_ACTOR_IDENTITY_CHANGED')
         return True
 
+    def require_guardian(self):
+        # Restore must remain possible after a guardian fault. Setup never borrows this exemption.
+        if getattr(self, 'guardian_required', False) and not getattr(self, 'restoring', False):
+            demand(self.tracking and self.tracking.get('guardian') and self.same_actor(self.tracking['guardian']), 'GUARDIAN_LOST_BEFORE_SIDE_EFFECT')
+
+    def fault_checkpoint(self, phase, journal, worker=None):
+        return FAULT_CHECKPOINT.pause(self, phase, journal, durable, worker=worker)
+
     def observe_tree(self, initial, journal):
         pending, seen = [(initial['pid'], None)], set()
         while pending:
@@ -363,6 +523,8 @@ class Lease:
 
     def audit(self, name):
         value = self.helper_call('audit')
+        identity = creation_record(self.config, self.run, value['keychain'])
+        verify_created_file(Path(self.config['keychainPath']), identity, self.config['uid'])
         # Fixed read-only system metadata command; no password, unlock or item access.
         value['nativeSettings'] = self.helper_call('settings')
         path = self.run / ('audit-' + name + '.json')
@@ -371,33 +533,116 @@ class Lease:
         return value
 
     def mutate(self, operation, journal, expected_paths, secret=None):
+        if operation in ('select-default', 'select-search'):
+            identity = creation_record(self.config, self.run, journal.get('privateIdentity'))
+            verify_created_file(Path(self.config['keychainPath']), identity, self.config['uid'])
         before = self.helper_call('snapshot')
         owned_transition(journal['original'], before, self.config['keychainPath'], journal['allowedStates'])
         journal['intent'] = operation
-        if expected_paths not in journal['allowedStates']:
-            journal['allowedStates'].append(expected_paths)
+        expected_options = [expected_paths]
+        if operation == 'create':
+            # SecKeychainCreate may leave the user list unchanged. The only
+            # alternate allowed state is this call's explicitly appended path.
+            expected_options.append(state_paths(before))
+        for option in expected_options:
+            if option not in journal['allowedStates']:
+                journal['allowedStates'].append(option)
         durable(self.journal_path, journal)
         result = self.helper_call(operation, secret)
         if operation == 'create':
             identity = creation_record(self.config, self.run, result['keychain'])
             verify_created_file(Path(self.config['keychainPath']), identity, self.config['uid'])
-            verify_creation_permissions(result['creationPermissions'], identity)
+            initial = read_creation_marker(self.run / 'created-keychain.plist')['identity']
+            demand(transition_chain(self.config, self.run, initial)['count'] == 2, 'CREATE_TRANSITIONS_INCOMPLETE')
+            verify_creation_permissions(result['creationPermissions'], initial)
             # Persist returned identity before subsequent state/contract checks can fail.
             journal['privateIdentity'] = result['keychain']
             journal['creationPermissions'] = result['creationPermissions']
             durable(self.journal_path, journal)
         after = result['snapshot'] if operation == 'create' else result
         owned_transition(journal['original'], after, self.config['keychainPath'], journal['allowedStates'])
-        demand(state_paths(after) == expected_paths, 'MUTATION_POSTCONDITION_' + operation)
+        demand(state_paths(after) in expected_options, 'MUTATION_POSTCONDITION_' + operation)
         journal['intent'] = None
         journal['lastSnapshot'] = after
         journal['completed'].append(operation)
         durable(self.journal_path, journal)
         return result
 
+    def configure_partitions(self, journal, identities, password, module):
+        """Keep the predecessor FD alive through the registered child and audit."""
+        self.require_guardian()
+        current = creation_record(self.config, self.run, journal.get('privateIdentity'))
+        initial = read_creation_marker(self.run / 'created-keychain.plist')['identity']
+        chain = transition_chain(self.config, self.run, initial)
+        demand(chain['count'] == 2, 'PARTITION_TRANSITION_ORDER')
+        private = Path(self.config['keychainPath'])
+        info = verify_created_file(private, current, self.config['uid'])
+        demand(stat.S_IMODE(info.st_mode) == 0o600, 'PARTITION_PRIVATE_MODE')
+        fd = os.open(private, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            before = os.fstat(fd)
+            verify_transition_predecessor(before, current)
+            audit = self.helper_call('inspect-item')
+            item = item_proof_from_audit(audit, self.config)
+            demand(item == chain['item'] and audit['keychain'] == journal['privateIdentity'], 'PARTITION_BEFORE_ITEM_CHANGED')
+            verify_created_file(private, current, self.config['uid'])
+            partitions = sorted('cdhash:' + value['cdhash'] for value in identities)
+            start = {**transition_binding(self.config, 'M6_PRIVATE_KEYCHAIN_TRANSITION_INTENT'), 'step': 3,
+                     'operation': 'partition', 'previousRecordSha256': marker_hash(chain['record']),
+                     'previousIdentity': current, 'itemBefore': item, 'expectedPartitions': partitions}
+            write_transition_marker(self.run / transition_name(3), start)
+            journal['intent'] = 'configure-private-item-partitions'
+            journal['partitionLaunchPending'] = True
+            durable(self.journal_path, journal)
+
+            def register_partition(pid):
+                actor = self.python_barrier(pid, 'PARTITION_BARRIER')
+                actor['allowedExecutables'] = [self.config['pythonIdentity']['runtime']['path'], '/usr/bin/security']
+                journal.setdefault('ownedGroups', []).append(pid)
+                journal['actors'][str(pid) + ':' + actor['start']] = actor
+                journal['partitionLaunchPending'] = None
+                durable(self.journal_path, journal)
+
+            result = module.set_partitions(self.config['keychainPath'], self.config['label'],
+                                           [value['cdhash'] for value in identities], password, register_partition)
+            demand(result.get('status') == 'PASS_EXACT_PARTITION_COMMAND' and result.get('exitCode') == 0 and
+                   result.get('target') == self.config['keychainPath'], 'PARTITION_OPERATION_NOT_CONFIRMED')
+            after = self.helper_call('inspect-item')
+            observed = item_proof_from_audit(after, self.config)
+            validate_partition_continuity(item, observed, partitions)
+            # Reuse the independent exact native ACL validator, without requiring
+            # default/search selection that intentionally happens only afterward.
+            proof_path = self.run / 'partition-transition-audit.json'
+            durable(proof_path, after)
+            self.verify('partition-transition', proof_path)
+            successor = private.lstat()
+            successor_id = stat_identity(private, successor)
+            newfd = os.open(private, os.O_RDONLY | os.O_NOFOLLOW)
+            try:
+                verify_transition_predecessor(os.fstat(newfd), successor_id)
+                disposition = transition_file_state(current, os.fstat(fd), successor_id)
+                demand(after['keychain'] == {k: v for k, v in successor_id.items() if k != 'nlink'}, 'PARTITION_AUDIT_FILE_CHANGED')
+                verify_created_file(private, successor_id, self.config['uid'])
+                finish = {**transition_binding(self.config, 'M6_PRIVATE_KEYCHAIN_TRANSITION_COMPLETE'),
+                          **{key: start[key] for key in ('step', 'operation', 'previousRecordSha256', 'previousIdentity')},
+                          'intentSha256': marker_hash(self.run / transition_name(3)), 'identity': successor_id,
+                          'apiSucceeded': True, 'semanticChecksPassed': True, 'previousFileState': disposition,
+                          'itemAfter': observed}
+                write_transition_marker(self.run / transition_name(3, True), finish)
+            finally:
+                os.close(newfd)
+            demand(creation_record(self.config, self.run) == successor_id, 'PARTITION_COMPLETION_CHANGED')
+            journal['privateIdentity'] = after['keychain']
+            journal['intent'] = None
+            journal['completed'].append('configure-private-item-partitions')
+            durable(self.journal_path, journal)
+            return result
+        finally:
+            os.close(fd)
+
     def delete_created(self, journal, restored):
         private = Path(self.config['keychainPath'])
-        identity = creation_record(self.config, self.run, journal.get('privateIdentity'))
+        identity = creation_record(self.config, self.run, journal.get('privateIdentity'), allow_journal_ancestor=True)
         permissions = None
         if os.path.lexists(private):
             verify_created_file(private, identity, self.config['uid'])
@@ -418,6 +663,8 @@ class Lease:
     def restore(self, abnormal=False):
         import fcntl
         lock = os.open(self.run / 'restore.lock', os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        earlier_restoring = getattr(self, 'restoring', False)
+        self.restoring = True
         try:
             acquire_restore_lock(lock, time.monotonic() + RESTORE_LOCK_WAIT_SECONDS, fcntl)
             if (self.run / 'cleanup.json').exists():
@@ -452,10 +699,12 @@ class Lease:
             durable(self.run / 'cleanup.json', result)
             return result
         finally:
+            self.restoring = earlier_restoring
             os.close(lock)
 
     def start_worker(self, name, journal, role=None, sequence=0):
         """Durable intent -> blocked Python -> exact registration -> release to fixed Node."""
+        self.require_guardian()
         if name == 'probe':
             demand(type(sequence) is int and 0 <= sequence <= 3 and role == ('A', 'B', 'D', 'A')[sequence], 'WORKER_PROBE_ORDER_REFUSED')
             output = self.run / ('probe-' + str(sequence) + '-' + role + '.json')
@@ -474,7 +723,9 @@ class Lease:
         self.verify_python_binding()
         journal['workerLaunchPending'] = {'name': name, 'role': role, 'sequence': sequence, 'phase': 'before-spawn'}
         durable(self.journal_path, journal)
-        child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-child.py'),
+        fault_worker = self.config.get('fault', {}).get('caseId') == 'KF02-worker-native-ready' and name == 'probe' and role == 'A' and sequence == 0
+        launcher = 'keychain-fault-child.py' if fault_worker else 'mac-keychain-child.py'
+        child = subprocess.Popen([self.config['pythonExecutable'], '-B', str(HERE / launcher),
                                   str(self.config_path), 'worker-' + name, *extra], stdin=subprocess.PIPE,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env,
                                  start_new_session=True, cwd=self.config['projectRoot'])
@@ -499,10 +750,16 @@ class Lease:
     def worker(self, name, journal, role=None, sequence=0):
         self.audit('before-' + name + '-' + str(sequence))
         child, actor, output, timeout = self.start_worker(name, journal, role, sequence)
+        self.active_fault_child = child
         deadline = time.monotonic() + timeout
         while child.poll() is None and time.monotonic() < deadline:
             demand(self.same_actor(journal['guardian']), 'GUARDIAN_LOST')
             self.observe_tree(actor, journal)
+            if self.config.get('fault', {}).get('caseId') == 'KF02-worker-native-ready' and (self.run / 'fault-worker-ready.json').exists():
+                ready = json.loads(FAULT_CHECKPOINT.private_bytes(self.run / 'fault-worker-ready.json'))
+                demand(ready.get('status') == 'PAUSED_NATIVE_APPLICATION' and ready.get('nonce') == self.config['fault']['nonce'] and
+                       ready.get('configSha256') == self.config['configSha256ForHooks'], 'FAULT_WORKER_READY_CHANGED')
+                self.fault_checkpoint('worker.native-ready.after-actor-journal', journal, worker=actor)
             time.sleep(0.25)
         if child.poll() is None:
             self.stop_actors(journal, True)
@@ -556,6 +813,7 @@ def execute(config_path, mode):
     import fcntl
     lease = Lease(config_path)
     demand(mode in ('gate', 'business'), 'MODE_REFUSED')
+    demand('fault' not in lease.config or mode == 'gate', 'FAULT_BUSINESS_REFUSED')
     lock_path = Path(os.environ['HOME']) / 'Library/Keychains/.multizen-m6-keychain-fixture.lock'
     lock = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     info = os.fstat(lock)
@@ -582,6 +840,7 @@ def execute(config_path, mode):
     guard = subprocess.Popen([lease.config['pythonExecutable'], '-B', str(HERE / 'mac-keychain-lease.py'), 'guardian', str(lease.config_path)],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True, pass_fds=(lock,), env=lease.env)
+    lease.guardian_process = guard
     def interrupted(_signum, _frame):
         raise RuntimeError('LEASE_OWNER_INTERRUPTED')
     signal.signal(signal.SIGTERM, interrupted)
@@ -597,6 +856,7 @@ def execute(config_path, mode):
         demand(lease.same_actor(journal['guardian']), 'GUARDIAN_NOT_ARMED')
         durable(lease.journal_path, journal)
         lease.tracking = journal
+        lease.guardian_required = True
         ids = lease.helper_call('identities')
         durable(lease.run / 'identities.json', ids)
         lease.verify('identities', lease.run / 'identities.json')
@@ -608,6 +868,7 @@ def execute(config_path, mode):
         expected['effective'] = expected['dynamic'] + expected['user'] + expected['common']
         secret = struct.pack('!I', len(password)) + password + struct.pack('!I', len(key)) + key
         created = lease.mutate('create', journal, expected, secret)
+        expected = state_paths(created['snapshot'])
         report['nativeFixtureExecuted'] = True
         secret = None
         report['accessTemplate'] = created['accessTemplate']
@@ -617,20 +878,7 @@ def execute(config_path, mode):
         spec = importlib.util.spec_from_file_location('owned_partition_pty', HERE / 'mac-keychain-partition-pty.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        journal['intent'] = 'configure-private-item-partitions'
-        journal['partitionLaunchPending'] = True
-        durable(lease.journal_path, journal)
-        def register_partition(pid):
-            actor = lease.python_barrier(pid, 'PARTITION_BARRIER')
-            actor['allowedExecutables'] = [lease.config['pythonIdentity']['runtime']['path'], '/usr/bin/security']
-            journal.setdefault('ownedGroups', []).append(pid)
-            journal['actors'][str(pid) + ':' + actor['start']] = actor
-            journal['partitionLaunchPending'] = None
-            durable(lease.journal_path, journal)
-        report['partitionPreparation'] = module.set_partitions(lease.config['keychainPath'], lease.config['label'], [x['cdhash'] for x in ids], password, register_partition)
-        journal['intent'] = None
-        journal['completed'].append('configure-private-item-partitions')
-        durable(lease.journal_path, journal)
+        report['partitionPreparation'] = lease.configure_partitions(journal, ids, password, module)
         expected['userDefault'] = expected['effectiveDefault'] = lease.config['keychainPath']
         lease.mutate('select-default', journal, copy.deepcopy(expected))
         expected['user'] = [lease.config['keychainPath']]
@@ -641,6 +889,8 @@ def execute(config_path, mode):
                 'configSha256': lease.config['configSha256ForHooks'], 'sealedSha256': hashlib.sha256((lease.run / 'sealed.json').read_bytes()).hexdigest(),
                 'owner': journal['owner'], 'guardian': journal['guardian']})
         report['preprovisionedBeforeBusiness'] = True
+        durable(report_path, report)
+        lease.fault_checkpoint('sealed.ready.before-worker', journal)
         for index, role in enumerate(('A', 'B', 'D')):
             report['nativeGate']['probes'].append(lease.worker('probe', journal, role, index))
             durable(report_path, report)
