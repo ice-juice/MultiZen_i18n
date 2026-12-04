@@ -426,8 +426,9 @@ class CreationRecoveryDecisions(unittest.TestCase):
                   'keychain': permissions['keychain'], 'creationPermissions': permissions}
         self.instance.helper_call.side_effect = [original, result]
         self.journal.update(allowedStates=[lease.state_paths(original)], completed=[])
-        with self.assertRaisesRegex(RuntimeError, 'UNOWNED_KEYCHAIN_IDENTITY_CHANGED'):
-            self.instance.mutate('create', self.journal, lease.state_paths(original))
+        with patch.object(lease, 'transition_chain', return_value={'identity': self.identity, 'count': 2}):
+            with self.assertRaisesRegex(RuntimeError, 'UNOWNED_KEYCHAIN_IDENTITY_CHANGED'):
+                self.instance.mutate('create', self.journal, lease.state_paths(original))
         self.assertEqual(self.saved[-1]['privateIdentity'], result['keychain'])
         self.assertEqual(self.saved[-1]['creationPermissions'], permissions)
         self.assertEqual(self.saved[-1]['intent'], 'create')

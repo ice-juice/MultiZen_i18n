@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sha256, stable, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal,validateAccessTemplate,validateMemoryAccessProbe } from './keychain-fixture-contract.mjs';
+import { sha256, stable, validateIdentities, validateAcl, validateSelection, sealedPolicy, validateFinal,validateAccessTemplate,validateMemoryAccessProbe,validateTransitionAudit } from './keychain-fixture-contract.mjs';
 const identities = ['A','B','D'].map((role,i) => { const cdhash = String(i+1).repeat(40), requirementHex = 'abcd' + String(i+1).repeat(8);
   return { role, bundle: '/owned/'+role+'.app', signatureValid: true, adHoc: true, identifier: 'com.multizen.desktop', cdhash,
     requirementHex, requirementSha256: sha256(Buffer.from(requirementHex,'hex')), requirementText: `cdhash H"${cdhash}"` }; });
@@ -9,6 +9,19 @@ const threshold = rows => ({kind:'THRESHOLD',slots:[{word:1},{word:1},{word:rows
   slots:[{word:2},{word:1},{data:'11'.repeat(20)},{data:'2f4100'},{data:x.requirementHex}]}})), {list:prompt}]});
 const acl = () => ({owner:{delegate:false,subject:threshold([])},entries:[{delegate:false,authorizations:['DECRYPT'],subject:threshold(identities)},
   {delegate:false,authorizations:['PARTITION_ID'],subject:{kind:'PARTITION',slots:[],payload:{Partitions:identities.map(x=>'cdhash:'+x.cdhash)}}}]});
+test('partition transition verifies exact item and ACL before default/search selection and never treats it as a sealed audit',()=>{
+  const config={keychainPath:'/owned/private.keychain-db',label:'m6-keychain-fixture',uid:501};
+  const base={passwordDataRead:false,itemCount:1,legacyItemCount:0,service:'MultiZen Safe Storage',account:'MultiZen Key',label:config.label,
+    keychain:{path:config.keychainPath,apiPath:config.keychainPath,uid:501,mode:0o600},persistentReferenceSha256:'a'.repeat(64),acl:acl()};
+  validateTransitionAudit(base,identities,config);
+  for(const mutate of [v=>v.passwordDataRead=true,v=>v.itemCount=2,v=>v.legacyItemCount=1,v=>v.label='foreign',
+    v=>v.keychain.path='/foreign',v=>v.keychain.uid=502,v=>v.keychain.mode=0o644,v=>delete v.persistentReferenceSha256,
+    v=>v.acl.entries[1].subject.payload.Partitions.push('apple-tool:'),v=>v.acl.entries[0].authorizations=['ANY']]) {
+    const value=structuredClone(base);mutate(value);assert.throws(()=>validateTransitionAudit(value,identities,config));
+  }
+  const changed={...base,persistentReferenceSha256:'b'.repeat(64)};
+  assert.notEqual(stable(sealedPolicy(base)),stable(sealedPolicy(changed)),'sealed persistent identity may not drift');
+});
 function template(probe=false) {
   const narrowed=acl();narrowed.entries=narrowed.entries.slice(0,1);
   if(probe)narrowed.entries[0].subject=threshold([identities[0],identities[0],identities[0]]);
