@@ -759,6 +759,21 @@
         "operation": "select-default",
         "evidence": "evidence/m6/keychain-fixture-ci-runs/47259120445",
         "review": "evidence/m6/native-review/47259120445/mac-selection-review.json"
+      },
+      "selectionOrderFix": {
+        "implementationCommit": "a26e9830552d594efb21cadde75766d0aeda3272",
+        "selection": [
+          "select-search",
+          "select-default"
+        ],
+        "restoration": [
+          "restore-default",
+          "restore-search"
+        ],
+        "pythonTestsPassed": 72,
+        "pythonPosixOnlySkip": 1,
+        "nativeVerified": false,
+        "review": "m6/compatibility/posix/keychain-selection-order-review.md"
       }
     },
     "normalPackageAndInstaller": {
@@ -901,15 +916,15 @@
     }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "6eea2a0e4c7133d569f5c93214fbae2f9ee29f108ab5becdd7450b8eba511eda",
-    "implementationSourceCommit": "3ed8b9bc36dfa420a10bfc365cb716d9a070af11",
-    "status": "NATIVE_FINISHED_WINDOWS_LINUX_RECEIPTS_PASS_BOTH_MAC_SELECTION_STATE_FAILED",
+    "ciCommit": "11b900275b93a0d8bdd7c4279d7b054ec5caf347ef0fffa79c9652c0c994924b",
+    "implementationSourceCommit": "a26e9830552d594efb21cadde75766d0aeda3272",
+    "status": "NATIVE_RUNNING_GATE_ONLY",
     "runs": {
-      "macWindowsProduct": 47259120445,
-      "linuxProduct": 47259120332,
-      "windowsBaseline": 47259120346
+      "macWindowsProduct": 47263112304,
+      "linuxProduct": 47263112342,
+      "windowsBaseline": 47263111995
     },
-    "scope": "36 exact committed paths: initial native PARTITION_ID ACL, strict identity transitions, same-source K3 prerequisite admission and retained closure, isolated business workflow. No fault/business started. M3 product code unchanged; 0bf M3 results remain historical scope.",
-    "publicationManifest": "m6/.runtime/publication-6eea2a0.json"
+    "scope": "4 exact committed paths: pin owned search list before default; five behavior regressions; native failure explanation; release scope documentation. No C or ACL contract changes. No fault/business started.",
+    "publicationManifest": "m6/.runtime/publication-11b9002.json"
   }
 }
