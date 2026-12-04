@@ -242,7 +242,7 @@ Linux ARM64 需要明确可用的原生 runner 或自托管机器；不把当前
 
 实施前从最新已确认代码创建专用开发分支，复查当前测试分支与未提交文件，使用隔离构建/测试目录；不得复用用户正在运行的实例、模型、浏览器环境或外部 Xray。提交只包含本工作包的文件，合入与发布按后续明确指令执行。
 
-M0–M5已在各自报告限定的原生环境和候选范围内验收。M4包含Windows和两种macOS的安装及真实双浏览器矩阵；M5包含两种Linux的解包及真实挂载AppImage完整矩阵。M6继续要求同一最终候选的五平台证据与原始被测安装包闭合，不能将分阶段不同候选的通过合并为最终发行通过。Windows已通过真实旧A→新B→旧A应用数据往返，但同版本字符串不构成安装器语义版本升级验收。macOS13依用户决定暂列待验；Developer ID/公证、其余数据往返及平台禁用、安装器版本升级和完整发行仍须独立验收。最新失败、原因与调整见[原生兼容性进展](../scripts/xray-cross-platform/m6/review-47186164575.md)及[私有Keychain准入评审](../scripts/xray-cross-platform/m6/review-47197871295.md)。
+M0–M5已在各自报告限定的原生环境和候选范围内验收。M4包含Windows和两种macOS的安装及真实双浏览器矩阵；M5包含两种Linux的解包及真实挂载AppImage完整矩阵。M6继续要求同一最终候选的五平台证据与原始被测安装包闭合，不能将分阶段不同候选的通过合并为最终发行通过。最新 `0bf5a47` 已完成 Windows 真实 0.4.6→0.4.7→0.4.6→0.4.7 手动 NSIS、16 次认证请求、原 B 恢复和独立原包收据；Linux 两架构也取得独立原包收据。macOS13依用户决定暂列待验；Mac K2/K3、Developer ID/公证、其余平台安装升级、自动更新与完整发行仍须独立验收。最新结果、失败与修订见[原件审查](../scripts/xray-cross-platform/m6/review-47252182374.md)。
 
 
 ### M6 实测后的执行修订
@@ -272,3 +272,5 @@ macOS 13 继续保留为首版目标并暂列待验，后续补真实机器验�
 同候选 Linux 两架构的五项产品与兼容要求、原 AppImage 及 updater 都通过[独立复核](../scripts/xray-cross-platform/m5/review-47238435239.md)，发行收据因 GitHub 当前 attempt 的 jobs API 返回 HTTP 502 而缺少来源记录。为只读 API 增加有限重试与总时限；新原生候选必须重新取得真实来源，不回填原失败。旧 Linux 依赖安装停滞已限定为产品执行前，后续增加 12 分钟步骤上限及有限 APT 等待。
 
 K2b 四项固定故障的执行器、同源双架构原件准入和独立复算已完成本地实现，并接入显式手动 fault 模式，默认仍为 gate。每个 fault job 必须先对自己新构建的 A/B/D 完成正常 K2a；两架构前置候选、当前源码和本 job 包均重新核对。恢复未知仍拒绝通过，故障原件不能替代 K3 业务。当前尚未运行原生 K2b，具体执行顺序与证据边界见[工作流接线](../scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-workflow.md)。
+
+`0bf5a47` 两种 Linux 和 Windows 的当前范围原生收据已通过；Mac ARM 在创建后确认缺少初始 PARTITION_ID ACL，Intel 则在普通浏览器矩阵的启动就绪检查失败。原失败与未知恢复保留。修复通过公开 API 在创建条目时设定精确 A/B/D 分区，随后要求受控更新前后分区、owner 和 DECRYPT 不变；两架构 SDK 编译已通过，但仍待完整原生运行。K3 新增双架构正常/四项故障原件准入、独立业务 closure 和发行 sidecar，已完成本地集成回归。执行顺序与收据要求见[K3 工作流](../scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-workflow.md)。

@@ -1,0 +1,49 @@
+name: Xray prerequisite-bound Keychain business verification
+
+on:
+  push:
+    branches: ['ci/xray-keychain-business/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  select:
+    name: Validate immutable business prerequisite branch
+    if: ${{ github.event.created == true && github.event.deleted == false }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    outputs:
+      prerequisite: ${{ steps.selection.outputs.prerequisite }}
+      fault_runs: ${{ steps.selection.outputs.fault_runs }}
+    steps:
+      - id: selection
+        env:
+          SELECTED_REF: ${{ github.ref_name }}
+          SELECTED_SHA: ${{ github.sha }}
+          EVENT_SHA: ${{ github.event.after }}
+          SELECTED_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          assert os.environ['SELECTED_REPOSITORY'] == 'ice-juice/MultiZen_i18n'
+          assert re.fullmatch(r'[0-9a-f]{64}', os.environ['SELECTED_SHA'])
+          assert os.environ['EVENT_SHA'] == os.environ['SELECTED_SHA']
+          match = re.fullmatch(r'ci/xray-keychain-business/([1-9][0-9]*)/([1-9][0-9]*)/([1-9][0-9]*)/([1-9][0-9]*)/([1-9][0-9]*)', os.environ['SELECTED_REF'])
+          assert match, 'Exact K2a and ordered four fault run IDs required'
+          runs = match.groups()
+          assert len(set(runs)) == 5, 'Distinct native prerequisite runs required'
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write('prerequisite=' + runs[0] + '\n')
+              output.write('fault_runs=' + ','.join(runs[1:]) + '\n')
+          PY
+  verify:
+    name: KEYCHAIN BUSINESS
+    needs: select
+    uses: ./.github/workflows/xray-product.yml
+    with:
+      mac_keychain_validation: business
+      mac_keychain_prerequisite_run_id: ${{ needs.select.outputs.prerequisite }}
+      mac_keychain_fault_run_ids: ${{ needs.select.outputs.fault_runs }}

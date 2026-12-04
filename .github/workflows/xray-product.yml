@@ -32,9 +32,9 @@ on:
   workflow_dispatch:
     inputs:
       mac_keychain_validation:
-        description: Normal gate or one fault case after exact-source two-architecture K2a
+        description: Normal gate, one fixed fault, or business after same-source native prerequisites
         type: choice
-        options: [gate, fault]
+        options: [gate, fault, business]
         default: gate
       mac_keychain_fault_case:
         description: Fixed fault case; used only in fault mode
@@ -43,6 +43,10 @@ on:
         default: KF01-owner-after-seal
       mac_keychain_prerequisite_run_id:
         description: Completed same-source run containing both original normal K2a artifacts
+        type: string
+        default: ''
+      mac_keychain_fault_run_ids:
+        description: Business only; successful KF01,KF02,KF03,KF04 run IDs in fixed order
         type: string
         default: ''
 
@@ -58,6 +62,9 @@ on:
         type: string
         default: KF01-owner-after-seal
       mac_keychain_prerequisite_run_id:
+        type: string
+        default: ''
+      mac_keychain_fault_run_ids:
         type: string
         default: ''
 
@@ -79,13 +86,13 @@ jobs:
     # Mac adds 25+15 minutes for independent D preparation/runtime and 10 minutes for its admission/gates.
     # The separate preprovisioned Keychain gate adds up to 55 minutes on Mac.
     # Explicit fault dispatches add 35 minutes for intake, execution and independent recovery.
-    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 195 || (inputs.mac_keychain_validation == 'fault' && 285 || 250) }}
+    timeout-minutes: ${{ matrix.platform == 'win32-x64' && 195 || (inputs.mac_keychain_validation != 'gate' && inputs.mac_keychain_validation != '' && 285 || 250) }}
     strategy:
       fail-fast: false
       matrix:
-        # Fault dispatches use only the two fixed Macs; normal runs keep all three targets.
+        # Fault/business verification uses only the two fixed Macs; normal runs keep all three targets.
         # macOS 13 remains deferred for later real-machine validation.
-        include: ${{ fromJSON(inputs.mac_keychain_validation == 'fault' && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
+        include: ${{ fromJSON((inputs.mac_keychain_validation == 'fault' || inputs.mac_keychain_validation == 'business') && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
     defaults:
       run:
         shell: bash
@@ -99,10 +106,11 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # First validate the native fixture and restoration before enabling business mode.
-      M6_MAC_KEYCHAIN_MODE: gate
+      M6_MAC_KEYCHAIN_MODE: ${{ inputs.mac_keychain_validation == 'business' && 'business' || 'gate' }}
       M6_KEYCHAIN_VALIDATION: ${{ inputs.mac_keychain_validation || 'gate' }}
       M6_KEYCHAIN_FAULT_CASE: ${{ inputs.mac_keychain_fault_case || 'KF01-owner-after-seal' }}
       M6_KEYCHAIN_PREREQUISITE_RUN_ID: ${{ inputs.mac_keychain_prerequisite_run_id || '' }}
+      M6_KEYCHAIN_FAULT_RUN_IDS: ${{ inputs.mac_keychain_fault_run_ids || '' }}
     steps:
       - uses: actions/checkout@v5
         env:
@@ -122,11 +130,12 @@ jobs:
           "$PRODUCT_PYTHON" - <<'PY'
           import os, re
           mode = os.environ['M6_KEYCHAIN_VALIDATION']
-          assert mode in ('gate', 'fault'), 'Unknown Keychain validation mode'
+          assert mode in ('gate', 'fault', 'business'), 'Unknown Keychain validation mode'
           assert os.environ['M6_KEYCHAIN_FAULT_CASE'] in (
               'KF01-owner-after-seal', 'KF02-worker-native-ready',
               'KF03-guardian-before-worker', 'KF04-owner-and-guardian'), 'Unknown fault case'
           if mode == 'fault':
+              assert not os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'], 'Fault-run inputs are only valid for business'
               assert os.environ['PRODUCT_PLATFORM'] in ('darwin-arm64', 'darwin-x64')
               assert re.fullmatch(r'[1-9][0-9]*', os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID']), 'Prerequisite run required'
               if os.environ['WORKFLOW_EVENT'] == 'push':
@@ -135,8 +144,22 @@ jobs:
                   assert os.environ['WORKFLOW_REF_NAME'] == expected, 'Fault branch must bind the prerequisite and case'
               else:
                   assert os.environ['WORKFLOW_EVENT'] == 'workflow_dispatch'
+          elif mode == 'business':
+              assert os.environ['PRODUCT_PLATFORM'] in ('darwin-arm64', 'darwin-x64')
+              assert os.environ['M6_KEYCHAIN_FAULT_CASE'] == 'KF01-owner-after-seal', 'Business does not select a fault case'
+              assert re.fullmatch(r'[1-9][0-9]*', os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID']), 'Prerequisite run required'
+              runs = os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'].split(',')
+              assert len(runs) == len(set(runs)) == 4 and all(re.fullmatch(r'[1-9][0-9]*', run) for run in runs), 'Four distinct ordered fault runs required'
+              assert os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'] not in runs
+              if os.environ['WORKFLOW_EVENT'] == 'push':
+                  assert os.environ['WORKFLOW_CREATED'] == 'true'
+                  expected = 'ci/xray-keychain-business/' + '/'.join([os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], *runs])
+                  assert os.environ['WORKFLOW_REF_NAME'] == expected, 'Business branch must bind all native prerequisites'
+              else:
+                  assert os.environ['WORKFLOW_EVENT'] == 'workflow_dispatch'
           else:
-              assert not os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], 'Prerequisite input is only valid in fault mode'
+              assert not os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], 'Gate mode does not accept prerequisite input'
+              assert not os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'], 'Business-only fault-run input'
           PY
       - name: Record source and native toolchain before dependency install
         run: |
@@ -173,6 +196,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs intake
+      - name: Admit same-source normal K2a and all four native fault originals for business
+        id: mac_keychain_business_intake
+        if: ${{ env.M6_KEYCHAIN_VALIDATION == 'business' }}
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.mjs intake
       - name: Check original packaged updater configuration boundaries
         run: node --test scripts/xray-cross-platform/m4/installation/windows/updater-config.test.mjs
       - name: Check owned Windows installer transitions
@@ -396,11 +426,12 @@ jobs:
         timeout-minutes: 3
         run: |
           node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-hooks.test.mjs scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-gate.test.mjs
+          node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.test.mjs
           node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-*.test.mjs
           "$PRODUCT_PYTHON" -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/posix -p 'test_keychain*.py'
       - name: Validate real native Keychain access and restoration for exact A B D builds
         id: mac_keychain_fixture
-        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE != 'off' && steps.mac_keychain_test.outcome == 'success' }}
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE != 'off' && steps.mac_keychain_test.outcome == 'success' && (env.M6_MAC_KEYCHAIN_MODE != 'business' || steps.mac_keychain_business_intake.outcome == 'success') }}
         timeout-minutes: 60
         run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs "$M6_MAC_KEYCHAIN_MODE"
       - name: Independently recover or confirm the exact owned Keychain lease
@@ -484,6 +515,24 @@ jobs:
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_fixture.outcome == 'success' && steps.mac_keychain_recovery.outcome == 'success' && steps.m6_mac_disabled_gate.outcome == 'success' }}
         timeout-minutes: 3
         run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs business-gate
+      - name: Bind business proof to native prerequisites and complete identity-chain originals
+        id: mac_keychain_business_closure
+        if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_business_gate.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.mjs closure
+      - name: Retain bounded business prerequisite and closure metadata
+        if: ${{ !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_business_intake.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-business-admission-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-business-admission/${{ matrix.platform }}/admission.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-business-admission/${{ matrix.platform }}/closure.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-business-admission/${{ matrix.platform }}/identity/*.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-business-admission/${{ matrix.platform }}/identity/*.plist
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-business-admission/${{ matrix.platform }}/archives/*.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain only original private-Keychain business metadata
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_fixture.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
@@ -498,7 +547,8 @@ jobs:
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE == 'business' }}
         env:
           BUSINESS_GATE_OUTCOME: ${{ steps.mac_keychain_business_gate.outcome }}
-        run: test "$BUSINESS_GATE_OUTCOME" = success
+          BUSINESS_CLOSURE_OUTCOME: ${{ steps.mac_keychain_business_closure.outcome }}
+        run: test "$BUSINESS_GATE_OUTCOME" = success && test "$BUSINESS_CLOSURE_OUTCOME" = success
       - name: Select bounded Mac disabled-policy evidence
         id: m6_mac_disabled_collect
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && steps.m6_mac_disabled_record.outcome == 'success' }}
@@ -533,7 +583,7 @@ jobs:
           --output scripts/xray-cross-platform/evidence/m6/actions-context/${{ matrix.platform }}
       - name: Retain exact tested distribution bytes and produce scoped receipt
         id: native_receipt
-        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' && (matrix.platform != 'win32-x64' || steps.m6_windows_installer_gate.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' && (matrix.platform != 'win32-x64' || steps.m6_windows_installer_gate.outcome == 'success') && (env.M6_MAC_KEYCHAIN_MODE != 'business' || steps.mac_keychain_business_closure.outcome == 'success') }}
         continue-on-error: true
         timeout-minutes: 12
         run: >-
