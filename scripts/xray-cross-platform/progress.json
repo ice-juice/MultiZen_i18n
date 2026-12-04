@@ -668,7 +668,7 @@
       "evidence": "evidence/m6/roundtrip-ci-runs/47186164575/verified-downloads.json",
       "sourceBinding": "evidence/m6/roundtrip-ci-runs/47186164575/source-binding-review.json"
     },
-    "latestReview": "m6/review-47230134070.md",
+    "latestReview": "m6/review-47238435196.md",
     "linuxRoundtripCandidate": {
       "status": "PASS_BOTH_NATIVE_LINUX_FOUR_STAGE_ROUNDTRIPS",
       "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
@@ -702,13 +702,13 @@
       "currentPromotionAllowed": false
     },
     "macKeychainFixture": {
-      "status": "NATIVE_CREATE_PERMISSIONS_FAILED_CLEANUP_UNKNOWN_FIX_UNDER_NATIVE_RETEST",
+      "status": "INTEL_CREATE_PERMISSION_FIX_EXECUTED_INODE_CHANGED_CLEANUP_UNKNOWN_ARM_K2_NOT_EXECUTED",
       "planCommit": "fe00afef8869663810eeb66d7d5d02268dca2b7e",
       "scenario": "m6-macos-preprovisioned-private-keychain-v1",
       "originalLoginKeychainCompatibilityPassed": false,
       "firstSystemItemCreateCovered": false,
-      "ciCommit": "cb75f042ec39068cfecf4b77bcc77680e1e5fcc85060f37316613d9fce25e507",
-      "runId": 47230134070,
+      "ciCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
+      "runId": 47238435196,
       "mode": "gate",
       "businessModeEnabled": false,
       "sourceFilesBoundPerCompile": 2,
@@ -716,7 +716,7 @@
         "darwin-arm64",
         "darwin-x64"
       ],
-      "evidence": "evidence/m6/keychain-fixture-ci-runs/47230134070",
+      "evidence": "evidence/m6/keychain-fixture-ci-runs/47238435196",
       "admissionFailure": null,
       "admissionFixCommit": "074438d",
       "admissionFixLocalTests": 14,
@@ -727,11 +727,10 @@
       "nativeAdmissionStepsPassed": 10,
       "nativeFixtureGate": "NOT_EXECUTED",
       "sourcePathsBound": 376,
-      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47230134070/source-binding-review.json",
-      "cause": "PRIVATE_KEYCHAIN_PERMISSIONS after create/unlock/settings/item APIs; original mode/uid/nlink not reported; durable creation identity and FD permission correction in local commit 9b6693d",
-      "latestNativeRunId": 47230134070,
+      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47238435196/source-binding-review.json",
+      "cause": "CREATION_JOURNAL_IDENTITY_CHANGED after native create result; initial inode12888570642 observed mode0644 secured0600, final audit inode12888570645; no native probes; prior failed cleanup not retried",
+      "latestNativeRunId": 47238435196,
       "latestArchitectures": [
-        "darwin-arm64",
         "darwin-x64"
       ],
       "pythonIdentityFixCommit": "b99bfe4",
@@ -742,7 +741,7 @@
       "businessProofImplementationCommit": "a8e85fb",
       "privateKeychainCreated": true,
       "postCreationRestorationVerified": false,
-      "latestNativeRecoveryScope": "Failed private-file ownership recovery; preserve original nativeFixtureExecuted=false counter and explain partial C operation execution",
+      "latestNativeRecoveryScope": "Created-file permission correction observed on Intel; changed inode refuses cleanup; independent recovery UNKNOWN. ARM stopped in M4 before K2.",
       "creationApiCompletedBeforeFailure": true,
       "privateKeychainIdentityConfirmed": false,
       "creationIdentityFixCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
@@ -752,7 +751,7 @@
       "implementationCommit": "4f42508",
       "workflowCommit": "154cf4f",
       "crashDiagnosticsCommit": "d046b19",
-      "status": "TWO_NATIVE_NSIS_TRANSITIONS_ONE_APP_STAGE_PASS_ASAR_FIX_UNDER_NATIVE_RETEST",
+      "status": "NATIVE_FOUR_STAGE_NSIS_PASS_INDEPENDENT_RETENTION_REJECTED_UNSAFE_INTEGER_IDENTITY",
       "candidateVersion": "0.4.7",
       "baselineVersion": "0.4.6",
       "method": "NSIS_PER_USER_MANUAL",
@@ -765,12 +764,15 @@
       },
       "latestCandidateVersion": "0.4.7",
       "latestAttempt": {
-        "sourceCommit": "cb75f042ec39068cfecf4b77bcc77680e1e5fcc85060f37316613d9fce25e507",
-        "runId": 47230134070,
-        "phase": "B_AFTER_NSIS_UPGRADE_ASAR_INSPECTION",
-        "status": "FAILED_BEFORE_B_APPLICATION_START",
-        "evidence": "evidence/m6/installer-semver-ci-runs/47230134070",
-        "scope": "Two installation transitions passed; only A application completed; four-stage cycle and final B restoration incomplete"
+        "sourceCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
+        "runId": 47238435196,
+        "phase": "INDEPENDENT_BEFORE_RETENTION",
+        "status": "ORIGINAL_ENCRYPTED_CREDENTIALS_CHANGED_UNSAFE_INTEGER_SERIALIZATION",
+        "evidence": "evidence/m6/installer-semver-ci-runs/47238435196",
+        "rawGate": "PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP",
+        "realAuthenticatedRequests": 16,
+        "originalBRestored": true,
+        "binaryRetained": false
       },
       "predependencyImportFix": {
         "commit": "353dcd2",
@@ -791,16 +793,17 @@
         "originalNativeM4ReceiptReadbackPassed": true,
         "nativeFileReadbackExecuted": true
       },
-      "latestNativeRunId": 47230134070,
+      "latestNativeRunId": 47238435196,
       "applicationRoundtripPassed": true,
       "declaredDisabledPassed": true,
       "installerPreparationPassed": true,
-      "installerTransitionsPassed": 2,
-      "installedApplicationStagesPassed": 1,
-      "installerFinalBRestorationConfirmed": false,
+      "installerTransitionsPassed": 4,
+      "installedApplicationStagesPassed": 4,
+      "installerFinalBRestorationConfirmed": true,
       "asarInspectionFixCommit": "ec00bd3",
       "nativeUpgradeAccepted": false,
-      "nextRunId": 47238435196
+      "nextRunId": 47238435196,
+      "independentRetentionAccepted": false
     },
     "linuxDisabled": {
       "implementationCommit": "06ccbf8",
@@ -836,13 +839,14 @@
   "pendingValidationCandidate": {
     "ciCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
     "implementationSourceCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
-    "status": "CI_TRIGGER_CONFIRMED_NATIVE_RESULTS_PENDING",
+    "status": "NATIVE_RUN_FINISHED_WINDOWS_RETENTION_PRECISION_BLOCKER_MAC_ARM_UI_AND_INTEL_INODE_BLOCKERS",
     "runs": {
       "macWindowsProduct": 47238435196,
       "windowsBaseline": 47238435222,
       "linuxProduct": 47238435239
     },
     "scope": "Seven committed files for ASAR replacement inspection and durable Keychain creation identity; business remains gate; K2b excluded",
-    "publicationManifest": "m6/.runtime/publication-asar-and-creation.json"
+    "publicationManifest": "m6/.runtime/publication-asar-and-creation.json",
+    "productRunConclusion": "failure"
   }
 }
