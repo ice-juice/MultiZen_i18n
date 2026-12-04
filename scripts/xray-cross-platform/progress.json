@@ -475,7 +475,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "REGISTERED_DESCENDANT_OBSERVATION_FIX_IN_PROGRESS_NATIVE_BATCH_STILL_RUNNING",
+    "status": "DESCENDANT_RECHECK_IMPLEMENTED_KF02_CLEANUP_DIAGNOSTICS_AND_NATIVE_PROBE_PENDING",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
@@ -998,7 +998,7 @@
     "nativeFaultFramework": {
       "implementationCommit": "8028f066e313ad5ded178fef1d194c671b7a1503",
       "workflowCommit": "56b29a2",
-      "status": "A175_KF02_KF03_INTEL_NORMAL_PRECONDITION_FAILED_REMAINING_TARGETS_RUNNING",
+      "status": "A175_BATCH_COMPLETE_KF01_KF03_INTEL_PRECONDITION_FAIL_KF02_ARM_CLEANUP_FAIL_KF04_PASS",
       "nativeExecuted": true,
       "businessEnabled": false,
       "prerequisite": "Both native Macs normal K2a on the same final complete source plus current-job A/B/D normal K2a and independent recovery",
@@ -1082,30 +1082,39 @@
         "KF02-worker-native-ready": {
           "runId": 47321140547,
           "runAttempt": 1,
-          "status": "INTEL_NORMAL_PRECONDITION_FAILED_ARM_PENDING",
-          "originalsAccepted": false,
-          "businessApiIntakeVerified": false,
-          "intelFaultExecuted": false,
-          "intelNormalError": "NATIVE_HELPER_FAILED_process_1",
-          "intelIndependentRecovery": "PASS_WITH_ORIGINAL_NORMAL_FAIL_PRESERVED"
-        },
-        "KF03-guardian-before-worker": {
-          "runId": 47321140860,
-          "runAttempt": 1,
-          "status": "INTEL_NORMAL_PRECONDITION_FAILED_ARM_RUNNING",
+          "status": "ARM_CONFIRMED_INJECTION_CLEANUP_FAILED_INTEL_NORMAL_FAILED",
           "originalsAccepted": false,
           "businessApiIntakeVerified": false,
           "intelFaultExecuted": false,
           "intelNormalError": "NATIVE_HELPER_FAILED_process_1",
           "intelIndependentRecovery": "PASS_WITH_ORIGINAL_NORMAL_FAIL_PRESERVED",
-          "review": "m6/review-47321140860.md"
+          "armFaultExecuted": true,
+          "armCheckpointConfirmed": true,
+          "armOriginalAccepted": false,
+          "runConclusion": "failure",
+          "review": "m6/review-47321140547.md"
+        },
+        "KF03-guardian-before-worker": {
+          "runId": 47321140860,
+          "runAttempt": 1,
+          "status": "ARM_ORIGINAL_PASS_INTEL_NORMAL_FAILED",
+          "originalsAccepted": false,
+          "businessApiIntakeVerified": false,
+          "intelFaultExecuted": false,
+          "intelNormalError": "NATIVE_HELPER_FAILED_process_1",
+          "intelIndependentRecovery": "PASS_WITH_ORIGINAL_NORMAL_FAIL_PRESERVED",
+          "review": "m6/review-47321140860.md",
+          "armOriginalAccepted": true,
+          "runConclusion": "failure"
         },
         "KF04-owner-and-guardian": {
           "runId": 47321143342,
           "runAttempt": 1,
-          "status": "QUEUED",
-          "originalsAccepted": false,
-          "businessApiIntakeVerified": false
+          "status": "PASS_BOTH_ORIGINAL_CASES_AND_VISIBLE_RUN",
+          "originalsAccepted": true,
+          "businessApiIntakeVerified": false,
+          "runConclusion": "success",
+          "review": "m6/review-47321143342.md"
         }
       },
       "allCasesAccepted": false,
@@ -1167,7 +1176,7 @@
           "KF03-guardian-before-worker": 47321140860,
           "KF04-owner-and-guardian": 47321143342
         },
-        "status": "QUEUED_ALL_FOUR_CASES",
+        "status": "BATCH_COMPLETED_WITH_FAILURES_NO_K3_QUALIFICATION",
         "faultAccepted": false,
         "businessPrerequisiteQualified": false
       }
@@ -1243,7 +1252,7 @@
     "workerGroupOwnershipFix": {
       "implementationCommit": "e095ffeb9253aef50d417d770bfead025772357d",
       "sourceCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
-      "status": "NORMAL_PREREQUISITES_ACCEPTED_NATIVE_FAULTS_QUEUED",
+      "status": "ARM_CHECKPOINT_AND_INJECTION_VERIFIED_RECOVERY_FAILED",
       "pythonChecksPassed": 16,
       "nodeChecksPassed": 48,
       "independentReview": "No blocking findings in closed-tree, exact identity, group-leader, pre-signal and checkpoint-preservation checks",
@@ -1256,13 +1265,29 @@
         "KF02-worker-native-ready": 47321140547,
         "KF03-guardian-before-worker": 47321140860,
         "KF04-owner-and-guardian": 47321143342
-      }
+      },
+      "nativeCheckpointAndInjectionVerified": true,
+      "nativeAcceptanceScope": "KF02 ARM closed five-node tree, two proved process groups, real native-ready and single worker SIGKILL; cleanup failed, no complete fault acceptance"
+    },
+    "registeredDescendantObservationFix": {
+      "implementationCommit": "ee2bafe34a0bfd09a1ca1405d182e648e1c4c569",
+      "status": "LOCAL_CHECKS_PASS_NOT_PUBLISHED",
+      "pythonChecksPassed": 84,
+      "nodeChecksPassed": 12,
+      "nativeExecuted": false,
+      "nativeAccepted": false,
+      "historicalFailureRuns": [
+        47321139699,
+        47321140547,
+        47321140860
+      ],
+      "scope": "Only prior uniquely durably registered descendant read-only reobservation under unchanged live parent; does not establish repair of uninstrumented KF02 cleanup failure"
     }
   },
   "pendingValidationCandidate": {
     "ciCommit": "a17515d55731f78e006797ef976af0bc50749698e0f9ea1a0d56eb051e893491",
     "implementationSourceCommit": "e095ffeb9253aef50d417d770bfead025772357d",
-    "status": "KF02_KF03_INTEL_NORMAL_PRECONDITIONS_FAILED_FAULTS_NOT_EXECUTED_OTHER_TARGETS_RUNNING",
+    "status": "BATCH_COMPLETE_PARTIAL_ORIGINAL_PASSES_AND_UNRESOLVED_KF02_ARM_CLEANUP_FAILURE",
     "scope": "Eleven reviewed source/test files prove a stable registered worker tree across independent application process groups, durably record each proved group, recheck exact actors before signal and preserve checkpoint actors/groups through recovery. Old candidate first failures remain rejected.",
     "publicationManifest": "m6/.runtime/publication-a17515d.json",
     "runs": {
