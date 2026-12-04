@@ -1,0 +1,71 @@
+/** Local K2b framework. Native activation is deliberately absent pending K2a and shared-lease integration. */
+import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {join,dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {digest} from './mac-keychain-compile.mjs';
+import {stable} from './keychain-fixture-contract.mjs';
+import {BUDGETS,FAULT_SCENARIO,caseSpec,faultLayout,validateFaultConfig,classifyFaultResult,sameContext} from './keychain-fault-contract.mjs';
+import {controlCheckpoint} from './keychain-fault-controller.mjs';
+import {collectFault} from './keychain-fault-collect.mjs';
+const here=dirname(fileURLToPath(import.meta.url));
+export function freshFaultConfig(admission,context,caseId,{executionId=randomUUID(),nonce=randomBytes(32).toString('hex')}={}){
+  const spec=caseSpec(caseId),paths=faultLayout(here,context,caseId,executionId);
+  sameContext(admission.current.fixture,context);assert.equal(admission.current.fixture.status,'PASS_PREPROVISIONED_NATIVE_KEYCHAIN_GATE');
+  assert.ok(admission.pair.targets['darwin-x64']&&admission.pair.targets['darwin-arm64']);
+  assert.equal(admission.current.config.fault,undefined,'FRESH_CASE_REQUIRES_NORMAL_K2A');
+  const {configSha256ForHooks:unused,...normal}=admission.current.config;
+  const body={...structuredClone(normal),context,runDirectory:paths.run,keychainPath:join(paths.run,'private.keychain-db'),
+    output:join(paths.outputDir,'fixture.json'),label:'m6-keychain-fault-'+executionId,
+    fault:{schemaVersion:1,scenario:FAULT_SCENARIO,caseId,executionId,nonce,checkpoint:spec.checkpoint,victims:[...spec.victims],
+      expectedOutcome:'RESTORATION_VERIFIED',checkpointTimeoutMs:BUDGETS.checkpointMs,admissionSha256:admission.manifestSha256,
+      nodeSha256:admission.nodeSha256,currentJobK2aVerified:true,twoArchitectureK2aVerified:true,businessAllowed:false}};
+  const config={...body,configSha256ForHooks:digest(stable(body))};validateFaultConfig(config,here);return config;
+}
+export function parseFaultArguments(argv){
+  assert.equal(argv.length,3,'FAULT_FIXED_ARGUMENTS_REQUIRED');assert.ok(['run','recover','collect'].includes(argv[0]));
+  assert.equal(argv[1],'--case');caseSpec(argv[2]);return {mode:argv[0],caseId:argv[2]};
+}
+/** Testable state machine. No production adapter is exported and no ambient environment can activate it. */
+export async function runFaultFramework(context,caseId,io){
+  caseSpec(caseId);const caseDeadline=io.now()+BUDGETS.caseMs;
+  // This must derive claims from raw originals and fresh package/source inspections.
+  // An adapter that merely accepts the booleans in a supplied config is invalid.
+  const admission=await io.admit(context);const config=freshFaultConfig(admission,context,caseId),{paths}=validateFaultConfig(config,here);
+  const report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FAULT_CASE',scenario:FAULT_SCENARIO,caseId,context,
+    executionId:config.fault.executionId,expectedOutcome:'RESTORATION_VERIFIED',status:'NOT_EXECUTED',checkpointConfirmed:false,faultObserved:false,
+    originalFixtureModified:false,restoreVerified:false,businessAcceptanceGranted:false,publicationAuthorized:false,
+    writeIntentApiWindowsCovered:false,unregisteredActorSeen:false};
+  let prepared=false,launched=false;
+  try{
+    await io.prepareFresh(config,admission);prepared=true;
+    await io.verifySources(config);await io.verifyPackages(config,admission);await io.launchOwner(config);launched=true;
+    Object.assign(report,await controlCheckpoint(config,here,io.controller(config,admission),caseDeadline));
+  }catch(error){report.error=String(error.message).slice(0,200);report.status=report.faultObserved?'FAIL_RECOVERY_UNKNOWN':'FAIL_INJECTION_NOT_CONFIRMED';}
+  finally{
+    if(launched){
+      try{
+        // Never recover concurrently with either owner or guardian. One case deadline.
+        await io.waitStopped(config,Math.min(BUDGETS.guardianMs,caseDeadline-io.now()));
+        const before=await io.readPrivate(config.output),original=JSON.parse(before);report.originalFixtureStatus=original.status;
+        report.recovery=await io.recover(config,Math.min(BUDGETS.recoveryMs,caseDeadline-io.now()));
+        report.originalFixtureModified=!Buffer.from(before).equals(await io.readPrivate(config.output));
+        await io.verifySources(config);report.sourcesUnchanged=true;await io.verifyPackages(config,admission);report.packagesUnchanged=true;
+        report.originalConfigurationMatched=io.originalMatches(admission.current.original,report.recovery.cleanup?.restoredConfiguration);
+        report.guardianLossBeforeNextSideEffect=original.error==='GUARDIAN_LOST_BEFORE_SIDE_EFFECT'&&original.nativeGate?.probes?.length===0;
+        Object.assign(report,classifyFaultResult(report));
+      }catch(error){report.recoveryError=String(error.message).slice(0,200);report.status='FAIL_RECOVERY_UNKNOWN';}
+      if(report.status==='FAIL_RECOVERY_UNKNOWN')await io.haltAccount(config);
+    }
+    if(prepared){const collection=await collectFault(config,here,io);Object.assign(report,collection);await io.writeExclusive(join(paths.outputDir,'case-report.json'),JSON.stringify(report,null,2)+'\n');}
+  }
+  return report;
+}
+export function main(argv){
+  parseFaultArguments(argv);
+  // The cross-architecture intake producer and native adapter are a separate
+  // prerequisite. Refuse BEFORE a directory, lease, process or Keychain action.
+  throw Error('FAULT_NATIVE_ENTRY_NOT_ACTIVATED_K2A_AND_SHARED_INTEGRATION_REQUIRED');
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{main(process.argv.slice(2));}
+catch(error){console.error(JSON.stringify({status:'NOT_EXECUTED',error:String(error.message).slice(0,200),nativeFaultExecuted:false,businessAcceptanceGranted:false}));process.exitCode=1;}
