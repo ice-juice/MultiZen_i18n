@@ -1,0 +1,27 @@
+2026-12-04T01:03:14.6455032Z ##[group]Run python3 -B scripts/xray-cross-platform/m6/collect-actions-context.py --output scripts/xray-cross-platform/evidence/m6/actions-context/linux-x64
+2026-12-04T01:03:14.6456431Z [36;1mpython3 -B scripts/xray-cross-platform/m6/collect-actions-context.py --output scripts/xray-cross-platform/evidence/m6/actions-context/linux-x64[0m
+2026-12-04T01:03:14.6519865Z shell: /usr/bin/bash -e {0}
+2026-12-04T01:03:14.6520155Z env:
+2026-12-04T01:03:14.6520394Z   PRODUCT_PHASE: m5
+2026-12-04T01:03:14.6520658Z   PRODUCT_PLATFORM: linux-x64
+2026-12-04T01:03:14.6520956Z   PRODUCT_MACHINE: x86_64
+2026-12-04T01:03:14.6521234Z   XRAY_M5_APPIMAGE_MODE: dual-browser
+2026-12-04T01:03:14.6521546Z   XRAY_M6_LINUX_ROUNDTRIP: 1
+2026-12-04T01:03:14.6521816Z   XRAY_M6_LINUX_DISABLED: 1
+2026-12-04T01:03:14.6522091Z   PYTHONDONTWRITEBYTECODE: 1
+2026-12-04T01:03:14.6522356Z   YARN_ENABLE_SCRIPTS: false
+2026-12-04T01:03:14.6522627Z   YARN_ENABLE_GLOBAL_CACHE: false
+2026-12-04T01:03:14.6522957Z   GIT_OPTIONAL_LOCKS: 0
+2026-12-04T01:03:14.6526328Z   GH_TOKEN: ***
+2026-12-04T01:03:14.6526605Z ##[endgroup]
+2026-12-04T01:03:25.9287127Z Traceback (most recent call last):
+2026-12-04T01:03:25.9288403Z   File "/home/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/collect-actions-context.py", line 124, in <module>
+2026-12-04T01:03:25.9289477Z     result = collect(args.output, os.environ)
+2026-12-04T01:03:25.9290573Z   File "/home/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/collect-actions-context.py", line 102, in collect
+2026-12-04T01:03:25.9296078Z     values = read(attempt_path + f'/jobs?per_page=100&page={page}', f'jobs-page-{page}.json')
+2026-12-04T01:03:25.9297389Z   File "/home/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/collect-actions-context.py", line 88, in read
+2026-12-04T01:03:25.9298295Z     raw = request(path)
+2026-12-04T01:03:25.9299306Z   File "/home/runner/work/MultiZen_i18n/MultiZen_i18n/scripts/xray-cross-platform/m6/collect-actions-context.py", line 83, in request
+2026-12-04T01:03:25.9300440Z     raise ValueError('ACTIONS_API_HTTP_' + str(error.code)) from None
+2026-12-04T01:03:25.9301096Z ValueError: ACTIONS_API_HTTP_502
+2026-12-04T01:03:25.9430714Z ##[error]Process completed with exit code 1.

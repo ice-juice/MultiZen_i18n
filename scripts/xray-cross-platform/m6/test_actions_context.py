@@ -1,9 +1,12 @@
 """Identity/admission tests with synthetic HTTP bodies, without network or tokens."""
 import importlib.util
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+import urllib.error
 
 spec = importlib.util.spec_from_file_location('actions_context', Path(__file__).with_name('collect-actions-context.py'))
 M = importlib.util.module_from_spec(spec)
@@ -67,6 +70,63 @@ class ContextTests(unittest.TestCase):
                 M.context({**self.env, key: value})
         with self.assertRaisesRegex(ValueError, 'API_REDIRECT_REFUSED'):
             M.NoRedirect().redirect_request(None, None, 302, 'Found', {}, 'https://example.invalid')
+
+
+class TransportTests(unittest.TestCase):
+    def transport(self, outcomes):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, limit): return b'{"raw": "unchanged"}\r\n'
+        state = {'time': 0, 'calls': [], 'delays': []}
+        class Opener:
+            def open(self, request, timeout):
+                state['calls'].append((request.full_url, request.get_header('Authorization'), timeout))
+                value = outcomes.pop(0)
+                if isinstance(value, BaseException): raise value
+                return Response()
+        def pause(delay):
+            state['delays'].append(delay)
+            state['time'] += delay
+        return M.authenticated_request('synthetic-token', Opener(), lambda: state['time'], pause), state
+
+    def http(self, code):
+        return urllib.error.HTTPError('https://api.github.com/synthetic', code, 'synthetic', {}, None)
+
+    def test_transient_get_retries_same_origin_without_changing_raw_response(self):
+        request, state = self.transport([self.http(502), urllib.error.URLError('synthetic'), True])
+        with contextlib.redirect_stdout(io.StringIO()) as captured:
+            result = request('/repos/' + M.REPOSITORY + '/actions/runs/123/attempts/2/jobs?per_page=100&page=1')
+        self.assertEqual(result, b'{"raw": "unchanged"}\r\n')
+        self.assertEqual(state['delays'], [1, 2])
+        self.assertEqual(len(set(state['calls'])), 1)
+        self.assertNotIn('synthetic-token', captured.getvalue())
+        self.assertNotIn('https://', captured.getvalue())
+
+    def test_denials_and_redirects_do_not_retry_and_transient_attempts_are_bounded(self):
+        for code in (301, 401, 403, 404, 429):
+            request, state = self.transport([self.http(code)])
+            with self.assertRaisesRegex(ValueError, 'ACTIONS_API_HTTP_' + str(code)):
+                request('/repos/' + M.REPOSITORY + '/actions/runs/123')
+            self.assertEqual(len(state['calls']), 1)
+        request, state = self.transport([self.http(502)] * 3)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'ACTIONS_API_HTTP_502'):
+            request('/repos/' + M.REPOSITORY + '/actions/runs/123')
+        self.assertEqual(len(state['calls']), 3)
+        request, state = self.transport([ValueError('API_REDIRECT_REFUSED')])
+        with self.assertRaisesRegex(ValueError, 'API_REDIRECT_REFUSED'):
+            request('/repos/' + M.REPOSITORY + '/actions/runs/123')
+        self.assertEqual(len(state['calls']), 1)
+
+    def test_collection_deadline_is_shared_and_external_paths_are_rejected(self):
+        request, state = self.transport([True])
+        for path in ('https://example.invalid', '/repos/other/repo/actions/runs/123'):
+            with self.assertRaisesRegex(ValueError, 'FIXED_ACTIONS_API_PATH_REQUIRED'): request(path)
+        state['time'] = 240
+        with self.assertRaisesRegex(ValueError, 'ACTIONS_API_COLLECTION_DEADLINE'):
+            request('/repos/' + M.REPOSITORY + '/actions/runs/123')
+        self.assertEqual(state['calls'], [])
 
 
 if __name__ == '__main__':
