@@ -1,5 +1,7 @@
 # K2b 本地框架交付边界
 
+更新：完整 intake、生产 adapter 和原件独立复算现已实现，当前状态及工作流契约见 [keychain-fault-execution.md](keychain-fault-execution.md)。下文保留早期模块交付边界记录，其中“入口未激活/缺 production adapter”的描述已被新文档取代；原生 fault/business 仍未执行。
+
 本文件记录 `keychain-fault-plan.md` 第 2–3 步的独立模块实现，不是原生故障通过记录。当前原生入口明确返回 `NOT_EXECUTED / FAULT_NATIVE_ENTRY_NOT_ACTIVATED_K2A_AND_SHARED_INTEGRATION_REQUIRED`，且在创建目录、租约、进程或访问 Keychain 前拒绝。工作流没有增加 fault 激活；正常 gate/business、发布资格与已有原始失败不变。
 
 ## 已有模块

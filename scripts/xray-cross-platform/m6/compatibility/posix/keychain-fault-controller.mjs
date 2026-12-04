@@ -22,6 +22,7 @@ export async function controlCheckpoint(config,here,io,caseDeadline){
   const victims=validateCheckpoint(ready,config,journal,here);assert.equal(digest(journalBytes),ready.journalSha256);
   assert.deepEqual(await io.readPrivate(journalPath),journalBytes,'FAULT_JOURNAL_NOT_STABLE');
   assert.match(ready.monotonicDeadlineNs,/^[1-9][0-9]*$/);
+  assert.ok(BigInt(ready.monotonicDeadlineNs)-io.hostMonotonicNs()<=31000000000n,'FAULT_MONOTONIC_ORIGIN_NOT_SHARED');
   const pauseAlive=()=>assert.ok(BigInt(ready.monotonicDeadlineNs)-io.hostMonotonicNs()>1000000000n,'FAULT_BARRIER_EXPIRED');
   pauseAlive();
   const controller=await io.controllerActor();assert.equal(controller.status,'running');assert.equal(controller.uid,config.uid);

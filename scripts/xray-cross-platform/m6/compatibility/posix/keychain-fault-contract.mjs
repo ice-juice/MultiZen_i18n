@@ -1,6 +1,6 @@
 /** Fixed K2b protocol. No process, Keychain, filesystem or network operations. */
 import assert from 'node:assert/strict';
-import {join,resolve} from 'node:path';
+import {join,resolve,posix,win32} from 'node:path';
 import {validateFinal} from './keychain-fixture-contract.mjs';
 
 export const FAULT_SCENARIO='m6-macos-keychain-recovery-faults-v1';
@@ -13,10 +13,13 @@ export const CASES=Object.freeze({
 export const FAULT_SOURCE_FILES=Object.freeze(['keychain-fault-contract.mjs','keychain-fault-contract.test.mjs',
   'keychain-fault-controller.mjs','keychain-fault-controller.test.mjs','keychain-fault-checkpoint.py',
   'keychain-fault-child.py','keychain-fault-worker.mjs','keychain-fault-admission.mjs','keychain-fault-admission.test.mjs','keychain-fault-ci.mjs','keychain-fault-ci.test.mjs',
-  'keychain-fault-collect.mjs','keychain-fault-collect.test.mjs','keychain-fault-test-fixture.mjs','test_keychain_fault.py']);
+  'keychain-fault-collect.mjs','keychain-fault-collect.test.mjs','keychain-fault-test-fixture.mjs','test_keychain_fault.py',
+  'keychain-fault-intake.mjs','keychain-fault-intake.test.mjs','keychain-fault-archive.py','keychain-fault-native.mjs','keychain-fault-native.test.mjs',
+  'keychain-fault-reduce.mjs','keychain-fault-reduce.test.mjs']);
 export const BUDGETS=Object.freeze({caseMs:900000,checkpointMs:30000,signalObservationMs:10000,guardianMs:120000,recoveryMs:300000});
 export const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const hash=value=>assert.match(value,/^[a-f0-9]{64}$/);
+export const pathTools=path=>path.startsWith('/')?posix:win32;
 export function validateFaultContext(context){
   hash(context.sourceCommit);assert.ok(['darwin-x64','darwin-arm64'].includes(context.platformKey));assert.equal(context.arch,context.platformKey.slice(7));
   for(const name of ['runId','runAttempt'])assert.match(context[name],/^[1-9][0-9]*$/);return context;
@@ -25,20 +28,20 @@ export function caseSpec(caseId){assert.ok(Object.hasOwn(CASES,caseId),'FIXED_FA
 export function sameContext(value,context){for(const key of ['sourceCommit','platformKey','runId','runAttempt',...(context.arch?['arch']:[])])assert.equal(value[key],context[key],'FAULT_CONTEXT_CHANGED:'+key);}
 export function faultLayout(here,context,caseId,executionId){
   caseSpec(caseId);assert.match(executionId,UUID);validateFaultContext(context);
-  const runParent=join(here,'.runtime/keychain-fault',context.platformKey,caseId),run=join(runParent,executionId);
-  return {runParent,run,outputDir:join(here,'evidence/keychain-fault',context.platformKey,caseId,executionId)};
+  const path=pathTools(here),runParent=path.join(here,'.runtime/keychain-fault',context.platformKey,caseId),run=path.join(runParent,executionId);
+  return {runParent,run,outputDir:path.join(here,'evidence/keychain-fault',context.platformKey,caseId,executionId)};
 }
 export function validateFaultConfig(config,here){
   const fault=config.fault;assert.equal(fault?.schemaVersion,1);assert.equal(fault.scenario,FAULT_SCENARIO);
   const spec=caseSpec(fault.caseId);assert.match(fault.executionId,UUID);assert.match(fault.nonce,/^[a-f0-9]{64}$/);
-  const paths=faultLayout(here,config.context,fault.caseId,fault.executionId);
-  assert.equal(config.runDirectory,paths.run);assert.equal(config.output,join(paths.outputDir,'fixture.json'));
-  assert.equal(config.keychainPath,join(paths.run,'private.keychain-db'));assert.equal(fault.checkpoint,spec.checkpoint);
+  const paths=faultLayout(here,config.context,fault.caseId,fault.executionId),path=pathTools(here);
+  assert.equal(config.runDirectory,paths.run);assert.equal(config.output,path.join(paths.outputDir,'fixture.json'));
+  assert.equal(config.keychainPath,path.join(paths.run,'private.keychain-db'));assert.equal(fault.checkpoint,spec.checkpoint);
   assert.equal(fault.expectedOutcome,'RESTORATION_VERIFIED');assert.equal(fault.checkpointTimeoutMs,BUDGETS.checkpointMs);
   assert.deepEqual(fault.victims,spec.victims);hash(fault.admissionSha256);assert.equal(fault.currentJobK2aVerified,true);
   assert.equal(fault.twoArchitectureK2aVerified,true);assert.equal(fault.businessAllowed,false);
   hash(fault.nodeSha256);
-  assert.ok(Number.isSafeInteger(config.uid)&&config.uid>0);assert.equal(resolve(config.nodeExecutable),config.nodeExecutable);
+  assert.ok(Number.isSafeInteger(config.uid)&&config.uid>0);assert.equal(pathTools(config.nodeExecutable).resolve(config.nodeExecutable),config.nodeExecutable);
   return {spec,paths};
 }
 export function exactActor(actual,expected){
@@ -47,7 +50,7 @@ export function exactActor(actual,expected){
   assert.ok(actual.pid>1);assert.match(actual.start,/^[1-9][0-9]*$/);
   for(const field of ['pid','start','uid','executable'])assert.equal(actual[field],expected[field],'FAULT_ACTOR_IDENTITY_CHANGED:'+field);
   for(const field of ['ppid','pgid'])if(expected[field]!==undefined)assert.equal(actual[field],expected[field],'FAULT_ACTOR_RELATION_CHANGED:'+field);
-  assert.equal(resolve(actual.executable),actual.executable,'FAULT_ACTOR_CANONICAL_IMAGE_REQUIRED');
+  assert.equal(pathTools(actual.executable).resolve(actual.executable),actual.executable,'FAULT_ACTOR_CANONICAL_IMAGE_REQUIRED');
   return actual;
 }
 export function validateCheckpoint(checkpoint,config,journal,here){

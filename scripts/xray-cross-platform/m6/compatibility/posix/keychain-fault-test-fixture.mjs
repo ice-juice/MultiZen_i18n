@@ -2,7 +2,9 @@
 import {join,resolve} from 'node:path';
 import {caseSpec,faultLayout,FAULT_SCENARIO,BUDGETS,FAULT_SOURCE_FILES} from './keychain-fault-contract.mjs';
 import {syntheticSecurity} from './keychain-business-test-fixture.mjs';
-import {SCENARIO} from './keychain-fixture-contract.mjs';
+import {SCENARIO,stable,sealedPolicy} from './keychain-fixture-contract.mjs';
+import {digest} from './mac-keychain-compile.mjs';
+import {FIXTURE_SOURCE_FILES} from './keychain-fixture-hooks.mjs';
 export const root=resolve('synthetic-fault-protocol'),here=join(root,'scripts/xray-cross-platform/m6/compatibility/posix');
 export const context={sourceCommit:'a'.repeat(64),platformKey:'darwin-x64',runId:'123',runAttempt:'1',arch:'x64'};
 export const executionId='12345678-1234-4123-8123-123456789abc';
@@ -19,7 +21,7 @@ export function protocolFixture(caseId='KF01-owner-after-seal'){
   const workerCase=spec.victims.includes('worker');
   const journal={owner,guardian,ownedGroups:workerCase?[40]:[],privateIdentity:{path:config.keychainPath,dev:'1',ino:'2'},completed:['create','select-default','select-search'],intent:null,
     workerLaunchPending:null,nativeHelperLaunchPending:null,partitionLaunchPending:null,actors:workerCase?{'40:4000':worker,'50:5000':application}:{}};
-  const checkpoint={schemaVersion:1,kind:'M6_KEYCHAIN_FAULT_CHECKPOINT',context,...config.fault,sequence:1,state:'PAUSED',monotonicDeadlineNs:'999999999999999999',
+  const checkpoint={schemaVersion:1,kind:'M6_KEYCHAIN_FAULT_CHECKPOINT',context,...config.fault,sequence:1,state:'PAUSED',monotonicDeadlineNs:'30000000001',
     configSha256:config.configSha256ForHooks,journalSha256:'e'.repeat(64),privateIdentityKnown:true,actors:workerCase?{owner,guardian,worker}:{owner,guardian},workerNativeReady:workerCase,workerActors:workerCase?[application]:[]};
   return {config,journal,checkpoint,paths};
 }
@@ -34,7 +36,7 @@ export function recoveredReport(caseId){
 }
 export function k2a(platformKey){
   const {identities,original,audit}=syntheticSecurity(),identity={...context,platformKey,arch:platformKey.slice(7)},sourceSha256=Object.fromEntries(
-    ['mac-keychain-fixture.c','mac-keychain-lease.py',...FAULT_SOURCE_FILES].map(name=>['scripts/xray-cross-platform/m6/compatibility/posix/'+name,'f'.repeat(64)]));
+    [...new Set([...FIXTURE_SOURCE_FILES,...FAULT_SOURCE_FILES])].map(name=>['scripts/xray-cross-platform/m6/compatibility/posix/'+name,'f'.repeat(64)]));
   const cleanup={restoreVerified:true,privateKeychainDeletionVerified:true,allOwnedActorsStopped:true,guardianObservedCompletion:true,restoredConfiguration:original};
   const fixture={...identity,status:'PASS_PREPROVISIONED_NATIVE_KEYCHAIN_GATE',mode:'gate',scenario:SCENARIO,preprovisionedBeforeBusiness:true,
     applicationFirstSystemItemCreateCovered:false,existingLoginItemUpgradeCovered:false,developerIdNoPromptCovered:false,identities,sealedAudit:audit,
@@ -43,4 +45,44 @@ export function k2a(platformKey){
     guardianEvidence:{status:'PASS_INDEPENDENT_RESTORE_OBSERVATION',cleanup},sourceSha256};
   return {fixture,environment:{...identity,status:'PASS_NATIVE_IDENTITY',sourceSha256},recovery:{...identity,status:'PASS_INDEPENDENT_KEYCHAIN_RECOVERY',fixtureStatusModified:false,
     originalConfigurationVerified:true,privateKeychainAbsenceVerified:true,ownedActorsStoppedVerified:true,guardianStoppedVerified:true,sourceSha256}};
+}
+
+export function normalK2aProof(platformKey='darwin-x64'){
+  const result=k2a(platformKey),fixture=result.fixture;fixture.nativeFixtureExecuted=true;
+  const run='/synthetic-runner-'+platformKey+'/normal-K2a',original=fixture.originalKeychainConfiguration,cleanup=structuredClone(fixture.cleanup),
+    guardian=structuredClone(fixture.guardianEvidence),pythonIdentity={runtime:{path:'/native/python',sha256:'1'.repeat(64)}};
+  const body={context:{...context,platformKey,arch:platformKey.slice(7)},runDirectory:run,keychainPath:fixture.sealedAudit.keychain.path,label:fixture.sealedAudit.label,
+    bundles:fixture.identities.map(row=>({role:row.role,bundle:row.bundle,executable:row.bundle+'/Contents/MacOS/MultiZen',inventorySha256:'2'.repeat(64)})),
+    uid:501,nodeExecutable:resolve('synthetic-fault-native-node'),sourceSha256:fixture.sourceSha256,receiptSha256:{a:'3'.repeat(64)},helperSha256:'4'.repeat(64),pythonIdentity};
+  const config={...body,configSha256ForHooks:digest(stable(body))},sealedBytes=Buffer.from(JSON.stringify(sealedPolicy(fixture.sealedAudit))+'\n');
+  const ready={status:'SEALED',scenario:SCENARIO,configSha256:config.configSha256ForHooks,sealedSha256:digest(sealedBytes),
+    owner:{pid:20,start:'200',uid:501,executable:'/native/python'},guardian:{pid:30,start:'300',uid:501,executable:'/native/python'}};
+  Object.assign(result.environment,{kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',configSha256:config.configSha256ForHooks,runDirectory:run,
+    receiptSha256:config.receiptSha256,pythonIdentity,helper:{binarySha256:config.helperSha256}});
+  Object.assign(result.recovery,{runDirectory:run,configSha256:config.configSha256ForHooks,helperSha256:config.helperSha256,cleanup});
+  return {...result,config,ready,sealedBytes,original,cleanup,guardian};
+}
+
+export function syntheticPlist(value){
+  const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const xml=v=>Array.isArray(v)?'<array>'+v.map(xml).join('')+'</array>':typeof v==='object'&&v!==null?'<dict>'+Object.entries(v).map(([k,x])=>'<key>'+escape(k)+'</key>'+xml(x)).join('')+'</dict>':
+    typeof v==='boolean'?(v?'<true/>':'<false/>'):typeof v==='number'?'<integer>'+v+'</integer>':'<string>'+escape(v)+'</string>';
+  return Buffer.from('<?xml version="1.0" encoding="UTF-8"?><plist version="1.0">'+xml(value)+'</plist>');
+}
+export function normalK2aRaw(platformKey='darwin-x64',runId='100',runAttempt='2'){
+  const graph=normalK2aProof(platformKey);
+  for(const value of [graph.fixture,graph.environment,graph.recovery,graph.config.context])Object.assign(value,{runId,runAttempt});
+  const {configSha256ForHooks:unused,...body}=graph.config;graph.config.configSha256ForHooks=digest(stable(body));
+  for(const row of [graph.environment,graph.recovery,graph.ready])row.configSha256=graph.config.configSha256ForHooks;
+  const identity={path:graph.config.keychainPath,apiPath:graph.config.keychainPath,dev:'1',ino:'2',uid:501,nlink:1,mode:420},
+    binding={schemaVersion:1,keychainPath:graph.config.keychainPath,uid:501,configSha256:graph.config.configSha256ForHooks,helperSha256:graph.config.helperSha256};
+  graph.fixture.creationPermissions={status:'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS',createdIdentity:identity,observedMode:420,securedMode:384};
+  const json=value=>Buffer.from(JSON.stringify(value,null,2)+'\n');
+  const raw={'fixture.json':json(graph.fixture),'environment.json':json(graph.environment),'config.json':json(graph.config),'config.plist':syntheticPlist(graph.config),
+    'sealed-ready.json':json(graph.ready),'sealed.json':graph.sealedBytes,'original.json':json(graph.original),'cleanup.json':json(graph.cleanup),'guardian.json':json(graph.guardian),
+    'keychain-create-intent.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'}),
+    'created-keychain.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY',apiReturnedSuccess:true,identity})};
+  graph.recovery.environmentSha256=digest(raw['environment.json']);raw['recovery.json']=json(graph.recovery);
+  raw['proof.json']=json({schemaVersion:1,kind:'M6_NORMAL_K2A_ORIGINALS',status:'PASS_EXPORTED_NORMAL_K2A',repository:'ice-juice/MultiZen_i18n',...graph.config.context,
+    originals:Object.fromEntries(Object.entries(raw).map(([name,bytes])=>[name,digest(bytes)]))});return {raw,graph};
 }

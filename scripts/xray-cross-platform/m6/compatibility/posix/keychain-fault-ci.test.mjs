@@ -1,8 +1,8 @@
 /** Entire local state machine uses in-memory files/actors; no production native adapter exists. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {join} from 'node:path';
-import {runFaultFramework} from './keychain-fault-ci.mjs';
+import {join,dirname} from 'node:path';
+import {runFaultFramework,collectFaultOriginals} from './keychain-fault-ci.mjs';
 import {CASES,BUDGETS} from './keychain-fault-contract.mjs';
 import {protocolFixture,recoveredReport,context} from './keychain-fault-test-fixture.mjs';
 import {digest} from './mac-keychain-compile.mjs';
@@ -38,6 +38,7 @@ function harness(caseId){
     recover:async(_config,ms)=>{assert.ok(ms>0&&ms<=BUDGETS.recoveryMs);assert.equal(actors.size,0);calls.push('recover');
       const result=recoveredReport(caseId).report.recovery;result.cleanup.restoredConfiguration=original;return result;},
     originalMatches:(a,b)=>JSON.stringify(a)===JSON.stringify(b),haltAccount:async()=>{calls.push('halt');}};
+  io.reduce=async(_config,report)=>({status:report.status,restoreVerified:report.status==='PASS_RECOVERY_VERIFIED',reportStatusTrusted:false});
   return {io,files,calls,getConfig:()=>config,getOriginal:()=>originalFixture};
 }
 test('all four simulated complete cases preserve original FAIL/RUNNING and scope success to actual recovery',async()=>{
@@ -61,4 +62,16 @@ test('a recovery adapter that changes the original fixture cannot manufacture PA
   assert.equal(report.originalFixtureModified,true);assert.equal(h.calls.filter(x=>x==='halt').length,1);
   assert.deepEqual(h.files.get(join(h.getConfig().runDirectory,'fixture-before-recovery.json')),h.getOriginal());
   assert.equal(report.originalFixtureSha256,digest(h.getOriginal()));
+});
+test('later collection takes recovery originals absent at first collection without rewriting earlier run UNKNOWN',async()=>{
+  const h=harness('KF04-owner-and-guardian');h.io.recover=async()=>{throw Error('RECOVERY_NOT_STARTED_BEFORE_ENTRY_EXIT');};
+  await runFaultFramework(context,'KF04-owner-and-guardian',h.io);const config=h.getConfig(),casePath=config.output.replace('fixture.json','case-report.json'),prior=Buffer.from(h.files.get(casePath));
+  const recovery=Buffer.from('{"status":"PASS_INDEPENDENT_KEYCHAIN_RECOVERY","fixtureStatusModified":false}\n');
+  h.files.set(config.output.replace('fixture.json','recovery.json'),recovery);
+  h.io.writeExclusive=async(path,bytes)=>{if(h.files.has(path))assert.deepEqual(h.files.get(path),Buffer.from(bytes));else h.files.set(path,Buffer.from(bytes));};
+  h.io.writeCollection=h.io.writeExclusive;
+  h.io.reduce=async(_config,report)=>{assert.equal(report.originals['recovery.json'].sha256,digest(recovery));return {status:'PASS_RECOVERY_VERIFIED',restoreVerified:true};};
+  await collectFaultOriginals(context,config,h.io);assert.deepEqual(h.files.get(casePath),prior);
+  assert.deepEqual(h.files.get(join(dirname(config.output),'originals/recovery.json')),recovery);
+  assert.ok(h.files.has(config.output.replace('fixture.json','collection.json')));
 });

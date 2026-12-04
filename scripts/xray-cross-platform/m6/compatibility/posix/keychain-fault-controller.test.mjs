@@ -67,10 +67,10 @@ test('stalled observations share the absolute case budget and never reach the si
   const h=harness('KF01-owner-after-seal');h.io.observe=async()=>new Promise(()=>{});
   await assert.rejects(controlCheckpoint(h.f.config,here,h.io,20),/FAULT_CASE_TIMEOUT/);assert.deepEqual(h.signals,[]);
 });
-test('missing cross-architecture originals refuse before package/lease execution; CLI remains unactivated',async()=>{
+test('missing cross-architecture originals refuse before package/lease execution; malformed CLI never reaches native context',async()=>{
   let calls=0;
   await assert.rejects(admitFault(context,here,{read:async()=>{throw Error('ADMISSION_ORIGINALS_ABSENT');},freeze:async()=>{calls++;},inspect:async()=>{calls++;}}),/ADMISSION_ORIGINALS_ABSENT/);
   await assert.rejects(runFaultFramework(context,'KF01-owner-after-seal',{now:()=>0,admit:async()=>{throw Error('K2A_NOT_ADMITTED');},prepareFresh:async()=>{calls++;},launchOwner:async()=>{calls++;}}),/K2A_NOT_ADMITTED/);
-  assert.equal(calls,0);assert.throws(()=>main(['run','--case','KF01-owner-after-seal']),/NOT_ACTIVATED/);
+  assert.equal(calls,0);await assert.rejects(main(['run','--pid','5']));
   for(const argv of [['run','--pid','5'],['run','--case','shell'],['run','--case','KF01-owner-after-seal','--signal','SIGTERM'],['run','--path','/tmp']])assert.throws(()=>parseFaultArguments(argv));
 });

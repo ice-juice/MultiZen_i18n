@@ -1,24 +1,40 @@
 /** Two-architecture originals + this job's normal K2a; never admits another runner's package paths. */
 import assert from 'node:assert/strict';
-import {readFile,lstat,realpath} from 'node:fs/promises';
+import {readFile,lstat,realpath,open} from 'node:fs/promises';
+import {constants} from 'node:fs';
 import {join,dirname,relative} from 'node:path';
-import {digest,bindSources} from './mac-keychain-compile.mjs';
+import {digest,bindSources,bounded} from './mac-keychain-compile.mjs';
 import {validateK2aPair,sameContext,FAULT_SOURCE_FILES,validateFaultContext} from './keychain-fault-contract.mjs';
 import {FIXTURE_SOURCE_FILES,validateFixtureBinding} from './keychain-fixture-hooks.mjs';
 import {recoveryLayout,validateRecoveryBinding} from './keychain-fixture-ci.mjs';
 import {validateFinal,sealedPolicy} from './keychain-fixture-contract.mjs';
 import {inspectCurrentMac} from '../disabled-macos/package-contract.mjs';
-export const PROOF_FILES=Object.freeze(['fixture.json','environment.json','recovery.json','config.json','sealed-ready.json','sealed.json','original.json','cleanup.json','guardian.json']);
+import {inspectMacPackage} from './mac-package.mjs';
+export const PROOF_FILES=Object.freeze(['fixture.json','environment.json','recovery.json','config.json','config.plist','sealed-ready.json','sealed.json','original.json','cleanup.json','guardian.json','keychain-create-intent.plist','created-keychain.plist']);
 export async function privateBytes(path,limit=8*1024*1024){
   const before=await lstat(path);assert.ok(before.isFile()&&!before.isSymbolicLink()&&before.nlink===1&&before.size>0&&before.size<=limit,'FAULT_REGULAR_BOUNDED_FILE');
   assert.equal(before.uid,process.getuid());assert.equal(before.mode&0o077,0);assert.equal(await realpath(path),path);
-  const data=await readFile(path),after=await lstat(path);for(const key of ['dev','ino','size','mtimeMs'])assert.equal(after[key],before[key],'FAULT_FILE_CHANGED_WHILE_READ');
+  const handle=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);let data;
+  try{const opened=await handle.stat();for(const key of ['dev','ino','size','mtimeMs','uid','mode','nlink'])assert.equal(opened[key],before[key],'FAULT_OPENED_FILE_CHANGED');data=await handle.readFile();}
+  finally{await handle.close();}
+  const after=await lstat(path);for(const key of ['dev','ino','size','mtimeMs','uid','mode','nlink'])assert.equal(after[key],before[key],'FAULT_FILE_CHANGED_WHILE_READ');
   assert.equal(data.length,before.size);return data;
 }
 export async function imageBytes(path){
   const before=await lstat(path);assert.ok(before.isFile()&&!before.isSymbolicLink()&&before.size>0&&before.size<=128*1024*1024,'FAULT_IMAGE_FILE');
   assert.equal(before.mode&0o022,0);assert.equal(await realpath(path),path);const data=await readFile(path),after=await lstat(path);
   for(const key of ['dev','ino','size','mtimeMs'])assert.equal(after[key],before[key],'FAULT_IMAGE_CHANGED_WHILE_READ');return data;
+}
+export async function inspectFaultPackage(row,config,here){
+  if(row.role!=='A')return inspectCurrentMac(row.executable,config.runDirectory);
+  const bytes=await readFile(join(here,'evidence/ci',config.context.platformKey,'baseline-build.json'));assert.ok(bytes.length<2*1024*1024);
+  assert.equal(digest(bytes),config.receiptSha256.a,'CURRENT_A_PREPARATION_CHANGED');const build=JSON.parse(bytes);
+  assert.equal(build.app,row.bundle);const value=await inspectMacPackage(row.bundle,join(build.staging.value.sourceDirectory,'apps/desktop'),config.context.arch);
+  assert.equal(value.executable,row.executable);
+  const verify=await bounded('/usr/bin/codesign',['--verify','--deep','--strict',row.bundle],{timeout:90000,max:65536});assert.equal(verify.code,0,'FAULT_A_SIGNATURE_INVALID');
+  const details=await bounded('/usr/bin/codesign',['--display','--verbose=4',row.bundle],{max:65536});assert.equal(details.code,0);
+  assert.match(details.stdout+details.stderr,/^Signature=adhoc\r?$/m);assert.match(details.stdout+details.stderr,/^Identifier=com\.multizen\.desktop\r?$/m);
+  return {...value,bundle:row.bundle,signature:{status:'PASS_MAC_ADHOC_SIGNATURE',adHoc:true,verified:true}};
 }
 export function validateProofGraph(proof,sourceCommit,platformKey){
   const {fixture,environment,recovery,config,ready,sealedBytes,original,cleanup,guardian}=proof;
@@ -41,21 +57,29 @@ export function validateProofGraph(proof,sourceCommit,platformKey){
   for(const key of ['originalConfigurationVerified','privateKeychainAbsenceVerified','ownedActorsStoppedVerified','guardianStoppedVerified'])assert.equal(recovery[key],true);
   return proof;
 }
-function graph(raw){return {fixture:JSON.parse(raw['fixture.json']),environment:JSON.parse(raw['environment.json']),recovery:JSON.parse(raw['recovery.json']),
+export function proofGraph(raw){return {fixture:JSON.parse(raw['fixture.json']),environment:JSON.parse(raw['environment.json']),recovery:JSON.parse(raw['recovery.json']),
   config:JSON.parse(raw['config.json']),ready:JSON.parse(raw['sealed-ready.json']),sealedBytes:raw['sealed.json'],original:JSON.parse(raw['original.json']),
   cleanup:JSON.parse(raw['cleanup.json']),guardian:JSON.parse(raw['guardian.json'])};}
-export async function admitFault(context,here,{read=privateBytes,readImage=imageBytes,freeze=bindSources,inspect=inspectCurrentMac}={}){
+export async function admitFault(context,here,{read=privateBytes,readImage=imageBytes,freeze=bindSources,inspect=inspectFaultPackage,inspectPackages=true}={}){
   validateFaultContext(context);
   const layout=recoveryLayout(context),intake=join(here,'.runtime/keychain-fault-admission',context.sourceCommit),manifestBytes=await read(join(intake,'admission.json'));
   const manifest=JSON.parse(manifestBytes);assert.equal(manifest.kind,'M6_TWO_ARCHITECTURE_K2A_ORIGINALS');assert.equal(manifest.schemaVersion,1);
   assert.equal(manifest.sourceCommit,context.sourceCommit);assert.deepEqual(Object.keys(manifest.targets).sort(),['darwin-arm64','darwin-x64']);
-  // No artifact downloader or workflow producer is installed by this framework.
-  // A separately reviewed intake must place immutable originals at these fixed names.
-  const pair={schemaVersion:1,kind:'M6_TWO_ARCHITECTURE_K2A_ADMISSION',sourceCommit:context.sourceCommit,targets:{}};
+  assert.equal(manifest.repository,'ice-juice/MultiZen_i18n');assert.match(manifest.prerequisiteRunId,/^[1-9][0-9]*$/);assert.match(manifest.prerequisiteRunAttempt,/^[1-9][0-9]*$/);
+  assert.equal(manifest.status,'PASS_AUTHENTICATED_K2A_INTAKE');
+  const {validateRun,selectArtifacts}=await import('./keychain-fault-intake.mjs');
+  assert.equal(validateRun(manifest.apiRun,context.sourceCommit,manifest.prerequisiteRunId),manifest.prerequisiteRunAttempt);
+  assert.equal(digest(JSON.stringify(manifest.apiRun)),manifest.runApiSha256);
+  const authenticated=selectArtifacts(manifest.apiArtifacts,manifest.prerequisiteRunId,manifest.prerequisiteRunAttempt,context.sourceCommit);
+  const pair={schemaVersion:1,kind:'M6_TWO_ARCHITECTURE_K2A_ADMISSION',sourceCommit:context.sourceCommit,targets:{}},crossRaw={},archives={};
   for(const target of ['darwin-x64','darwin-arm64']){
     const references=manifest.targets[target];assert.deepEqual(Object.keys(references).sort(),[...PROOF_FILES].sort());const raw={};
     for(const name of PROOF_FILES){assert.match(references[name],/^[a-f0-9]{64}$/);raw[name]=await read(join(intake,target,name));assert.equal(digest(raw[name]),references[name],'K2A_ORIGINAL_HASH_CHANGED');}
-    pair.targets[target]=validateProofGraph(graph(raw),context.sourceCommit,target);
+    pair.targets[target]=validateProofGraph(proofGraph(raw),context.sourceCommit,target);
+    crossRaw[target]=raw;
+    archives[target]=await read(join(intake,target+'.zip'),24*1024*1024);assert.equal(digest(archives[target]),manifest.artifacts[target].sha256);
+    assert.equal(manifest.artifacts[target].id,authenticated[target].id);assert.equal(manifest.artifacts[target].sha256,authenticated[target].digest.slice(7));
+    assert.equal(pair.targets[target].fixture.runId,manifest.prerequisiteRunId);assert.equal(pair.targets[target].fixture.runAttempt,manifest.prerequisiteRunAttempt);
     assert.equal(pair.targets[target].recovery.environmentSha256,digest(raw['environment.json']));
   }
   const sourceNames=[...new Set([...FIXTURE_SOURCE_FILES,...FAULT_SOURCE_FILES])].map(name=>relative(layout.root,join(here,name)).split('\\').join('/'));
@@ -64,7 +88,7 @@ export async function admitFault(context,here,{read=privateBytes,readImage=image
   // validateRecoveryBinding rejects a cross-job/cross-layout config before package inspection.
   assert.equal(dirname(run),layout.runParent);const raw={};
   for(const name of PROOF_FILES)raw[name]=await read(join(['fixture.json','environment.json','recovery.json'].includes(name)?layout.outputDir:run,name));
-  const current=validateProofGraph(graph(raw),context.sourceCommit,context.platformKey);sameContext(current.fixture,context);
+  const current=validateProofGraph(proofGraph(raw),context.sourceCommit,context.platformKey);sameContext(current.fixture,context);
   validateRecoveryBinding(context,current.environment,current.config);assert.equal(current.recovery.environmentSha256,digest(raw['environment.json']));
   const sourceSha256=await freeze(Object.keys(current.config.sourceSha256),context);
   assert.deepEqual(sourceSha256,current.config.sourceSha256,'CURRENT_K2A_SOURCE_CHANGED');
@@ -72,10 +96,10 @@ export async function admitFault(context,here,{read=privateBytes,readImage=image
   const config=current.config;assert.equal(config.uid,process.getuid());assert.equal(config.nodeExecutable,await realpath(process.execPath));
   assert.equal(digest(await readImage(join(config.runDirectory,'mac-keychain-fixture'))),config.helperSha256);
   const packages={};
-  for(const row of config.bundles){assert.ok(['A','B','D'].includes(row.role));assert.ok(!Object.hasOwn(packages,row.role));
-    const value=await inspect(row.executable,config.runDirectory);assert.equal(value.bundle,row.bundle);assert.equal(value.evidence.bundleInventorySha256,row.inventorySha256,'CURRENT_K2A_PACKAGE_CHANGED');
-    packages[row.role]=value.evidence;}
-  assert.deepEqual(Object.keys(packages).sort(),['A','B','D']);
-  return {current,pair,packages,manifestSha256:digest(manifestBytes),sourceSha256,nodeSha256:digest(await readImage(config.nodeExecutable)),
+  if(inspectPackages)for(const row of config.bundles){assert.ok(['A','B','D'].includes(row.role));assert.ok(!Object.hasOwn(packages,row.role));
+    const value=await inspect(row,config,here);assert.equal(value.bundle,row.bundle);assert.equal(value.evidence.bundleInventorySha256,row.inventorySha256,'CURRENT_K2A_PACKAGE_CHANGED');
+    packages[row.role]={evidence:value.evidence,signature:value.signature};}
+  if(inspectPackages)assert.deepEqual(Object.keys(packages).sort(),['A','B','D']);
+  return {current,pair,packages,manifest,manifestBytes,crossRaw,archives,currentRaw:raw,manifestSha256:digest(manifestBytes),sourceSha256,nodeSha256:digest(await readImage(config.nodeExecutable)),
     currentOriginalSha256:Object.fromEntries(PROOF_FILES.map(name=>[name,digest(raw[name])])),intake};
 }

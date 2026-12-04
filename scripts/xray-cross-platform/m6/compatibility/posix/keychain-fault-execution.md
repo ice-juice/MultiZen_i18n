@@ -1,0 +1,58 @@
+# K2b 完整执行与原件契约
+
+状态：固定入口、可信 intake、生产 adapter 和独立原件 reducer 已实现；仅本地协议、模拟 I/O 和元数据测试，未执行 Mac 原生 fault/business。最终源码候选必须先通过两个架构正常 K2a；旧候选证明不能用于新源码。macOS 13 仍待实机验证。本文取代 framework 文档中早期“入口未激活”的状态描述。
+
+## 固定入口与两次运行
+
+```text
+node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs export
+node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs intake
+node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs run --case <固定case>
+node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs recover --case <固定case>
+node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs collect --case <固定case>
+node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-reduce.mjs verify <darwin-x64或darwin-arm64> <固定case> <UUID>
+```
+
+固定 case 是 `KF01-owner-after-seal`、`KF02-worker-native-ready`、`KF03-guardian-before-worker`、`KF04-owner-and-guardian`。执行入口不接受任意 PID、命令、信号或路径。离线 verify 只读取固定 evidence target/case/UUID，不启动产品、不访问 Keychain。
+
+第一次同 SHA 正常运行，在两个 Mac 的 gate/recover 成功后调用 export，上传 `evidence/keychain-fixture/<target>/k2a-proof/` 为 `xray-m6-keychain-k2a-<target>-<attempt>`。导出只有以下 12 个原件及 `proof.json`：
+
+```text
+fixture.json environment.json recovery.json config.json config.plist
+sealed-ready.json sealed.json original.json cleanup.json guardian.json
+keychain-create-intent.plist created-keychain.plist
+```
+
+第二次同完整 SHA 的 fault dispatch，将正整数输入放入 `M6_KEYCHAIN_PREREQUISITE_RUN_ID`。先 intake，再对当前 job 实际新 A/B/D 包运行正常 gate/recover/export，最后运行选定 fault。跨架构证明约束实现与平台契约；当前机器只复用自己 job 的实际包路径和签名字节。四个 case 可同 SHA 顺序 dispatch。证明无需提交 Git，因此没有候选 SHA 循环。
+
+## intake 的信任边界
+
+仅 intake 步骤提供 GH_TOKEN。所有 HTTP 为 GET；Authorization 只发送给 api.github.com，受限 GitHub artifact 存储跳转不转发凭据，不记录签名 URL；固定 Python ZIP parser 使用去凭据环境。
+
+核验同仓库 `ice-juice/MultiZen_i18n`、固定 `.github/workflows/xray-product.yml`、push/workflow_dispatch、非 fork、完整候选 SHA、已完成 run、固定 attempt、两个精确 artifact 名、未过期、Actions SHA256。下载中 attempt 变化则拒绝。ZIP 只允许上述 13 个固定普通文件，拒绝路径穿越、重复、symlink、加密或额外 Keychain/包文件。配置 JSON/plist、创建 marker、原件 SHA、两架构正常 K2a/独立恢复和契约源码必须一致。旧三文件 fixture artifact 不足以准入。
+
+API 元数据、原 ZIP 及摘要和原件均保留。run 在任何新租约/Keychain 前重新解码核对 archive、当前 job K2a 和实际包。执行进程拒绝继承 GH_TOKEN、GITHUB_TOKEN、XRAY_ENGINE_GITHUB_TOKEN。
+
+## 生产执行与预算
+
+每 case 独立 UUID/nonce/private Keychain/userData。复制并验签当前 job 已验证 helper，保留当前 A/B/D 包。A 使用旧版完整包格式，B/D 使用新版资源检查。完整 inventory/签名在启动前和恢复后核验；30 秒暂停点再次检查应用入口字节/签名和冻结源码，不重复构建。
+
+owner/guardian/worker 固定命令；两个检查点默认关闭。controller 不在受害者组内，从 journal/检查点推导 victim，动作前两次检查 PID/start/UID/精确映像与 SHA，仅发送 SIGKILL 并确认退出。KF04 固定 guardian→owner；KF02 真实 A/safeStorage/后代已启动并登记后暂停，不能用 Python 登记代替原生 readiness。未知 actor 不发信号，恢复也不能按名称/组清理未知对象。
+
+run 共 900 秒；checkpoint 30 秒；退出观察 10 秒；owner/guardian 等待最多 120 秒；独立恢复最多 300 秒，受总剩余预算约束。步骤建议 intake 5 分钟、export 2 分钟、run 17 分钟、recover 6 分钟、collect 3 分钟。未证明 Python/Node monotonic 共同原点时拒绝信号；真实预算需两架构验证。
+
+## 中断、恢复和独立复算
+
+run 失败后可执行 recover/collect。已有 UNKNOWN/FAIL recovery 不删除、不重试；已有 PASS 只重新核对 actor/组、私有文件缺失、原 snapshot、源码和包。恢复前保存 fixture 原字节；原 fixture 缺失则拒绝，不能补成功原件。
+
+collect 每次重新按固定名单采集，写独立 collection/reduction，不重写原 case-report 或 fixture。如果首次采集记录 NOT_GENERATED，后续恢复合法产生原件，则新 collection 收入这些原件，原 run UNKNOWN 保留。已保存 originals 字节变化则拒绝覆盖。工作流仍要求原 run/recover/collect 三步成功，不能用后续清理结果抹去运行失败。
+
+reducer 不信任 case-report.status：从 Actions/原 ZIP/原件摘要、同 SHA/run/attempt/架构、当前 job A/B/D、配置/创建身份、封存策略、checkpoint journal、两次动作前身份、SIGKILL 后退出、恢复前 fixture、cleanup、owner/guardian/actor/组独立观察重算。缺原件、摘要/来源漂移、未知恢复和原 fixture 改写均拒绝。结果只授予该 case 的 `PASS_RECOVERY_VERIFIED`，业务/发布资格固定 false。
+
+上传只含 `evidence/keychain-fault/<target>/<case>/<UUID>/*.json`，以及该 UUID 下 `originals/*.json`、`originals/*.plist`、`originals/intake-darwin-*.zip`。ZIP 仅为已验证 K2a 元数据，不是测试包。JSON/XML 单文件 2 MiB、创建 marker 16 KiB、ZIP 24 MiB、总采集 80 MiB。禁止递归上传 `.runtime`、私有 Keychain、业务数据库、包、密码/密钥/原始 PTY。
+
+## 验证范围
+
+本地测试覆盖四个 controller/完整状态机、两架构 intake 与坏来源/摘要、GET 凭据隔离、固定生产命令/信号、metadata ZIP/plist、独立原件 reducer、晚到恢复采集及正常 fixture/业务资格回归。没有原生 Mac fault/business 执行，也没有编造有效双平台凭据。
+
+API-success→durable creation identity 空窗、十个 write-intent/API windows、partition/PTY/delete 扩展和未知启动的原生矩阵仍未覆盖，`writeIntentApiWindowsCovered=false`。KF02 后代稳定性、暂停 reaping、实际账户/权限和预算都待实机。原创建修复和原始 FAIL/UNKNOWN 不变；本任务没有修改 C/创建权限实现，也不修改工作流。

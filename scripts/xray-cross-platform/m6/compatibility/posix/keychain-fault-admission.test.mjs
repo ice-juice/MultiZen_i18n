@@ -3,24 +3,9 @@ import assert from 'node:assert/strict';
 import {join,resolve} from 'node:path';
 import {validateProofGraph} from './keychain-fault-admission.mjs';
 import {freshFaultConfig} from './keychain-fault-ci.mjs';
-import {k2a,context} from './keychain-fault-test-fixture.mjs';
+import {normalK2aProof as proof,context} from './keychain-fault-test-fixture.mjs';
 import {stable,sealedPolicy,SCENARIO} from './keychain-fixture-contract.mjs';
 import {digest} from './mac-keychain-compile.mjs';
-function proof(platformKey='darwin-x64'){
-  const result=k2a(platformKey),fixture=result.fixture;fixture.nativeFixtureExecuted=true;
-  const run='/synthetic-runner-'+platformKey+'/normal-K2a',original=fixture.originalKeychainConfiguration,cleanup=structuredClone(fixture.cleanup),
-    guardian=structuredClone(fixture.guardianEvidence),pythonIdentity={runtime:{path:'/native/python',sha256:'1'.repeat(64)}};
-  const body={context:{...context,platformKey,arch:platformKey.slice(7)},runDirectory:run,keychainPath:fixture.sealedAudit.keychain.path,label:fixture.sealedAudit.label,
-    bundles:fixture.identities.map(row=>({role:row.role,bundle:row.bundle,executable:row.bundle+'/Contents/MacOS/MultiZen',inventorySha256:'2'.repeat(64)})),
-    uid:501,nodeExecutable:resolve('synthetic-fault-native-node'),sourceSha256:fixture.sourceSha256,receiptSha256:{a:'3'.repeat(64)},helperSha256:'4'.repeat(64),pythonIdentity};
-  const config={...body,configSha256ForHooks:digest(stable(body))},sealedBytes=Buffer.from(JSON.stringify(sealedPolicy(fixture.sealedAudit))+'\n');
-  const ready={status:'SEALED',scenario:SCENARIO,configSha256:config.configSha256ForHooks,sealedSha256:digest(sealedBytes),
-    owner:{pid:20,start:'200',uid:501,executable:'/native/python'},guardian:{pid:30,start:'300',uid:501,executable:'/native/python'}};
-  Object.assign(result.environment,{kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',configSha256:config.configSha256ForHooks,runDirectory:run,
-    receiptSha256:config.receiptSha256,pythonIdentity,helper:{binarySha256:config.helperSha256}});
-  Object.assign(result.recovery,{runDirectory:run,configSha256:config.configSha256ForHooks,helperSha256:config.helperSha256,cleanup});
-  return {...result,config,ready,sealedBytes,original,cleanup,guardian};
-}
 test('normal K2a raw graph binds sealed policy, actual packages, original configuration and independent recovery',()=>{
   const good=proof();validateProofGraph(good,context.sourceCommit,context.platformKey);
   const mutations=[p=>p.fixture.nativeFixtureExecuted=false,p=>p.config.fault={businessAllowed:false},p=>p.recovery.cleanup.restoreVerified=false,

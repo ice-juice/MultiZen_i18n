@@ -167,8 +167,10 @@ async function runRecovery(context,io,scope,budgetMs) {
       report.actorObservations.push({pid:actor.pid,start:actor.start,observation:observed});}
     const groups=new Set(journal.ownedGroups??[]);for(const group of groups)assert.ok(Number.isSafeInteger(group)&&group>1);
     const listing=await command('/bin/ps',['-axo','pid=,pgid=,uid='],10000);assert.ok(listing.trim(),'RECOVERY_GROUP_OBSERVATION_EMPTY');
+    report.ownedGroupObservation={groups:[...groups].sort((a,b)=>a-b),matchingActors:[],completeListingParsed:false,listingSha256:digest(listing)};
     for(const line of listing.trim().split('\n').filter(Boolean)){assert.match(line.trim(),/^\d+\s+\d+\s+\d+$/);const [pid,pgid,uid]=line.trim().split(/\s+/).map(Number);
       assert.ok(!(groups.has(pgid)&&uid===config.uid),'RECOVERY_PRIVATE_GROUP_STILL_OCCUPIED:'+pid);}
+    report.ownedGroupObservation.completeListingParsed=true;
     const restored=JSON.parse(await command(binding.helper,['snapshot',join(run,'config.plist')],20000));assert.deepEqual(restored,original,'RECOVERY_ORIGINAL_CONFIGURATION_NOT_RESTORED');
     assert.deepEqual(journal.guardian,guardian,'RECOVERY_GUARDIAN_IDENTITY_CHANGED');
     report.guardianFinalObservation=await observe(guardian);

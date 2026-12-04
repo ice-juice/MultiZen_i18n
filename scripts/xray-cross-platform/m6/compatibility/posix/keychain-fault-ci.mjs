@@ -1,9 +1,10 @@
-/** Local K2b framework. Native activation is deliberately absent pending K2a and shared-lease integration. */
+/** Fixed K2b entry. Native execution requires authenticated two-target and this-job K2a originals. */
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {join,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {digest} from './mac-keychain-compile.mjs';
+import {digest,nativeContext} from './mac-keychain-compile.mjs';
+import {privateBytes} from './keychain-fault-admission.mjs';
 import {stable} from './keychain-fixture-contract.mjs';
 import {BUDGETS,FAULT_SCENARIO,caseSpec,faultLayout,validateFaultConfig,classifyFaultResult,sameContext} from './keychain-fault-contract.mjs';
 import {controlCheckpoint} from './keychain-fault-controller.mjs';
@@ -26,7 +27,7 @@ export function parseFaultArguments(argv){
   assert.equal(argv.length,3,'FAULT_FIXED_ARGUMENTS_REQUIRED');assert.ok(['run','recover','collect'].includes(argv[0]));
   assert.equal(argv[1],'--case');caseSpec(argv[2]);return {mode:argv[0],caseId:argv[2]};
 }
-/** Testable state machine. No production adapter is exported and no ambient environment can activate it. */
+/** Production and simulated adapters share the same protocol and independent reduction step. */
 export async function runFaultFramework(context,caseId,io){
   caseSpec(caseId);const caseDeadline=io.now()+BUDGETS.caseMs;
   // This must derive claims from raw originals and fresh package/source inspections.
@@ -58,15 +59,38 @@ export async function runFaultFramework(context,caseId,io){
       }catch(error){report.recoveryError=String(error.message).slice(0,200);report.status='FAIL_RECOVERY_UNKNOWN';}
       if(report.status==='FAIL_RECOVERY_UNKNOWN')await io.haltAccount(config);
     }
-    if(prepared){const collection=await collectFault(config,here,io);Object.assign(report,collection);await io.writeExclusive(join(paths.outputDir,'case-report.json'),JSON.stringify(report,null,2)+'\n');}
+    if(prepared){
+      try{const collection=await collectFault(config,here,io);Object.assign(report,collection);
+        const independent=await io.reduce(config,report);report.status=independent.status;report.restoreVerified=independent.restoreVerified;report.independentReduction=independent;
+      }catch(error){report.reductionError=String(error.message).slice(0,200);report.restoreVerified=false;
+        report.status=report.faultObserved?'FAIL_RECOVERY_UNKNOWN':'FAIL_INJECTION_NOT_CONFIRMED';await io.haltAccount(config);}
+      await io.writeExclusive(join(paths.outputDir,'case-report.json'),JSON.stringify(report,null,2)+'\n');}
   }
   return report;
 }
-export function main(argv){
-  parseFaultArguments(argv);
-  // The cross-architecture intake producer and native adapter are a separate
-  // prerequisite. Refuse BEFORE a directory, lease, process or Keychain action.
-  throw Error('FAULT_NATIVE_ENTRY_NOT_ACTIVATED_K2A_AND_SHARED_INTEGRATION_REQUIRED');
+/** A later collection owns a new wrapper; the run's FAIL/UNKNOWN report stays immutable. */
+export async function collectFaultOriginals(context,config,io){
+  const caseId=config.fault.caseId,report={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FAULT_CASE',context,caseId,
+    executionId:config.fault.executionId,expectedOutcome:'RESTORATION_VERIFIED',...await collectFault(config,here,io)};
+  const output=join(dirname(config.output),'collection.json');
+  try{const result=await io.reduce(config,report);await io.writeCollection(output,JSON.stringify({...report,status:result.status,independentReduction:result},null,2)+'\n');return result;}
+  catch(error){await io.writeCollection(output,JSON.stringify({...report,status:'FAIL_RECOVERY_UNKNOWN',restoreVerified:false,
+    businessAcceptanceGranted:false,publicationAuthorized:false,error:String(error.message).slice(0,160)},null,2)+'\n');throw error;}
 }
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{main(process.argv.slice(2));}
-catch(error){console.error(JSON.stringify({status:'NOT_EXECUTED',error:String(error.message).slice(0,200),nativeFaultExecuted:false,businessAcceptanceGranted:false}));process.exitCode=1;}
+export async function main(argv){
+  const {mode,caseId}=parseFaultArguments(argv),context={...nativeContext(),arch:process.arch};
+  const budget=mode==='recover'?BUDGETS.recoveryMs:mode==='collect'?160000:BUDGETS.caseMs,deadline=performance.now()+budget,
+    remaining=()=>{const left=deadline-performance.now();assert.ok(left>0,'FAULT_ENTRY_DEADLINE');return left;};
+  const {nativeAdapter,loadActiveFault}=await import('./keychain-fault-native.mjs');const io=nativeAdapter(context,{existingCase:mode!=='run',collectionOnly:mode==='collect',budgetMs:budget});
+  if(mode==='run')return runFaultFramework(context,caseId,io);
+  const config=await loadActiveFault(context,caseId);await io.admit(context);await io.verifySources(config);
+  if(mode==='recover'){
+    if(await io.recoveryExists(config))return io.acceptRecordedRecovery(config);
+    await io.waitStopped(config,Math.min(BUDGETS.guardianMs,remaining()));await io.preserveBeforeRecovery(config);
+    const result=await io.recover(config,Math.min(BUDGETS.recoveryMs,remaining()));await io.verifySources(config);await io.verifyPackages(config);return result;
+  }
+  return collectFaultOriginals(context,config,io);
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{const result=await main(process.argv.slice(2));
+  console.log(JSON.stringify({status:result.status,businessAcceptanceGranted:false,publicationAuthorized:false}));assert.ok(['PASS_RECOVERY_VERIFIED','PASS_INDEPENDENT_KEYCHAIN_RECOVERY'].includes(result.status));}
+catch(error){console.error(JSON.stringify({status:'FAIL_FAULT_ENTRY',error:String(error.message).slice(0,160),businessAcceptanceGranted:false,publicationAuthorized:false}));process.exitCode=1;}

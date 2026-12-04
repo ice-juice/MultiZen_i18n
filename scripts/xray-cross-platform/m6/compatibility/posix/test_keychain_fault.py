@@ -1,11 +1,14 @@
 """Synthetic barrier decisions only; no native signals, Keychain or application access."""
 import copy
 import hashlib
+import io
 import importlib.util
 import json
+import plistlib
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
@@ -15,6 +18,9 @@ spec.loader.exec_module(fault)
 lease_spec = importlib.util.spec_from_file_location('fault_integrated_lease', HERE / 'mac-keychain-lease.py')
 lease_module = importlib.util.module_from_spec(lease_spec)
 lease_spec.loader.exec_module(lease_module)
+archive_spec = importlib.util.spec_from_file_location('fault_archive', HERE / 'keychain-fault-archive.py')
+archive_module = importlib.util.module_from_spec(archive_spec)
+archive_spec.loader.exec_module(archive_module)
 
 
 def fixture(case_id='KF03-guardian-before-worker'):
@@ -145,6 +151,47 @@ class FixedBarriers(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.run_barrier(f, f.wait)
             self.assertNotIn(f.lease.run / 'fault-checkpoint-ready.json', f.files)
+
+
+class MetadataArchive(unittest.TestCase):
+    def raw(self):
+        config = {'uid': 501, 'keychainPath': '/fixed/private.keychain-db', 'helperSha256': 'a' * 64, 'configSha256ForHooks': 'b' * 64}
+        binding = {'schemaVersion': 1, 'uid': 501, 'keychainPath': config['keychainPath'], 'helperSha256': config['helperSha256'], 'configSha256': config['configSha256ForHooks']}
+        identity = {'path': config['keychainPath'], 'apiPath': config['keychainPath'], 'uid': 501, 'dev': '1', 'ino': '2', 'nlink': 1, 'mode': 420}
+        permissions = {'status': 'PASS_EXACT_CREATED_KEYCHAIN_PERMISSIONS', 'createdIdentity': identity, 'observedMode': 420, 'securedMode': 384}
+        raw = {name: b'{}' for name in archive_module.FILES}
+        raw.update({'config.json': json.dumps(config).encode(), 'config.plist': plistlib.dumps(config),
+                    'fixture.json': json.dumps({'creationPermissions': permissions}).encode(),
+                    'keychain-create-intent.plist': plistlib.dumps({**binding, 'kind': 'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'}),
+                    'created-keychain.plist': plistlib.dumps({**binding, 'kind': 'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY', 'apiReturnedSuccess': True, 'identity': identity})})
+        raw['proof.json'] = json.dumps({'originals': {name: hashlib.sha256(raw[name]).hexdigest() for name in archive_module.FILES}}).encode()
+        return raw
+
+    def archive(self, raw, rename=lambda name: name, symlink=None):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for name, data in raw.items():
+                entry = zipfile.ZipInfo(rename(name))
+                entry.external_attr = ((0o120777 if name == symlink else 0o100600) << 16)
+                archive.writestr(entry, data)
+        return buffer.getvalue()
+
+    def test_fixed_archive_roundtrip_checks_originals_and_plist_semantics(self):
+        raw = self.raw()
+        self.assertEqual(archive_module.decode_archive(self.archive(raw)), raw)
+
+    def test_path_escape_extra_keychain_symlink_and_rehashed_binding_reject(self):
+        raw = self.raw()
+        for data in [self.archive(raw, rename=lambda name: '../' + name), self.archive(raw, symlink='config.json'),
+                     self.archive({**raw, 'private.keychain-db': b'secret bytes'}), self.archive({**raw, 'fixture.json': b'changed'})]:
+            with self.assertRaises((ValueError, KeyError)):
+                archive_module.decode_archive(data)
+        changed = plistlib.loads(raw['created-keychain.plist'])
+        changed['uid'] = 502
+        raw['created-keychain.plist'] = plistlib.dumps(changed)
+        raw['proof.json'] = json.dumps({'originals': {name: hashlib.sha256(raw[name]).hexdigest() for name in archive_module.FILES}}).encode()
+        with self.assertRaisesRegex(ValueError, 'MARKER_BINDING'):
+            archive_module.decode_archive(self.archive(raw))
 
 
 if __name__ == '__main__':
