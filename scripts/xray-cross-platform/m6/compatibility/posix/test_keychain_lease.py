@@ -593,6 +593,270 @@ class NativeProcessObservation(unittest.TestCase):
         child.wait.assert_called_once_with(timeout=3);child.kill.assert_not_called()
 
 
+class RegisteredDescendantObservation(unittest.TestCase):
+    """Real lease read-only decisions; all process observations are simulated."""
+    def setUp(self):
+        NativeSettingsReadback.setUp(self)
+        self.root = {'status': 'running', 'pid': 100, 'ppid': 50, 'pgid': 100, 'uid': 501,
+                     'start': '1000', 'executable': '/owned/node', 'children': [200]}
+        self.parent = {**self.root, 'pid': 200, 'ppid': 100, 'pgid': 200, 'start': '2000',
+                       'executable': '/owned/application', 'children': [1234]}
+        self.actor = {**self.parent, 'pid': 1234, 'ppid': 200, 'start': '5678', 'executable': '/owned/renderer', 'children': []}
+        self.chain = [self.root, self.parent]
+        self.journal = {'actors': {str(x['pid']) + ':' + x['start']: copy.deepcopy(x) for x in [*self.chain, self.actor]}, 'intent': None}
+        self.instance.journal_path = self.run / 'journal.json'
+        self.instance.tracking = self.journal
+        self.save()
+        self.instance.active_fault_child = SimpleNamespace(pid=100, poll=Mock(return_value=None))
+
+    def save(self):
+        self.instance.journal_path.write_text(json.dumps(self.journal))
+
+    def failure(self, **values):
+        return NativeProcessObservation.failure(self, **values)
+
+    def live(self, actor):
+        return SimpleNamespace(returncode=0, stdout=json.dumps(actor).encode(), stderr=b'')
+
+    def absent(self, evidence=True):
+        return NativeProcessObservation.result(self, evidence=evidence)
+
+    def observe(self, **values):
+        return self.instance.observe_process(1234, 'observe-tree', self.actor, parent_chain=self.chain, **values)
+
+    def responses(self, running=False):
+        parent = self.parent if running else {**self.parent, 'children': []}
+        return [self.failure(), self.live(parent), self.live(self.actor) if running else self.absent(), self.live(parent)]
+
+    def test_exact_registered_grandchild_can_reobserve_absent_or_same_live_identity_without_reaping_or_signals(self):
+        for running in (False, True):
+            self.command.reset_mock();self.command.side_effect = self.responses(running)
+            with patch.object(lease.os, 'kill', side_effect=AssertionError('no signals')), patch.object(lease.os, 'waitpid', side_effect=AssertionError('no waitpid'), create=True):
+                result = self.observe()
+            self.assertEqual(result['status'], 'running' if running else 'absent')
+            self.assertEqual([int(call.args[0][-1]) for call in self.command.call_args_list], [1234, 200, 1234, 200])
+            record = self.instance.process_rechecks[-1]
+            self.assertTrue(record['resolved']);self.assertEqual(record['first']['exitCode'], 1)
+            self.assertEqual(record['first']['native']['killResult'], 0)
+            self.assertLessEqual(record['deadline'] - record['startedMonotonic'], 1)
+            self.assertEqual(record['parentBefore']['result']['start'], '2000')
+            self.assertEqual(record['parentAfter']['result']['start'], '2000')
+            self.assertIsNone(self.instance.active_fault_child.poll())
+
+    def test_observe_tree_carries_actual_root_chain_and_never_retries_a_child_first_seen_this_walk(self):
+        self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
+        with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
+            self.instance.observe_tree(self.root, self.journal)
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+        self.assertEqual([x['pid'] for x in self.instance.process_rechecks[-1]['authorization']['parentChain']], [100, 200])
+        del self.journal['actors']['1234:5678'];self.save()
+        self.command.reset_mock();self.command.side_effect = [self.live(self.root), self.live(self.parent), self.failure()]
+        with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.observe_tree(self.root, self.journal)
+        self.assertEqual(self.command.call_count, 3)
+
+    def test_permission_partial_other_phase_or_malformed_native_failure_never_authorizes_retry(self):
+        failures = [self.failure(error=errno.EPERM), self.failure(error=errno.EACCES), self.failure(size=8),
+                    self.failure(phase='path'), self.failure(error=0), self.failure(error=errno.EINTR), self.failure(pid=4321)]
+        failures.extend([SimpleNamespace(returncode=1, stdout=b'{}', stderr=self.failure().stderr),
+                         SimpleNamespace(returncode=1, stdout=b'', stderr=b'extra\n' + self.failure().stderr)])
+        for failed in failures:
+            self.command.reset_mock();self.command.side_effect = [failed]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()
+            self.assertEqual(self.command.call_count, 1)
+
+    def test_durable_identity_parent_edge_pending_intent_and_duplicate_pid_block_before_more_native_reads(self):
+        changes = [lambda j: j['actors'].pop('1234:5678'), lambda j: j['actors']['1234:5678'].update(start='5679'),
+                   lambda j: j['actors']['200:2000'].update(executable='/foreign'),
+                   lambda j: j['actors'].update({'1234:other': {**self.actor, 'start': '9999'}}),
+                   lambda j: j.update(intent='create'), lambda j: j.update(workerLaunchPending={'pid': 99}),
+                   lambda j: j.update(nativeHelperLaunchPending={'pid': 99}), lambda j: j.update(partitionLaunchPending={'pid': 99})]
+        original = copy.deepcopy(self.journal)
+        for change in changes:
+            self.journal = copy.deepcopy(original);self.instance.tracking = self.journal;change(self.journal);self.save()
+            self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()
+            self.assertEqual(self.command.call_count, 1)
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+        self.journal = original;self.instance.tracking = original;self.save()
+        self.chain = [self.root, {**self.parent, 'children': []}]
+        self.command.reset_mock();self.command.side_effect = [self.failure()]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()
+        self.assertEqual(self.command.call_count, 1)
+
+    def test_child_reuse_or_reparent_parent_change_unknown_or_unproven_absence_preserves_original_failure(self):
+        variants = []
+        for fields in [{'pid': 4321}, {'start': '9999'}, {'uid': 502}, {'ppid': 300}, {'pgid': 300}, {'executable': '/foreign'}]:
+            values = self.responses(True);values[2] = self.live({**self.actor, **fields});variants.append(values)
+        for index in (1, 3):
+            values = self.responses(True);values[index] = self.live({**self.parent, 'start': '2001'});variants.append(values)
+        for result in [self.failure(), self.absent(False), self.live({'pid': 1234, 'status': 'unknown'})]:
+            values = self.responses();values[2] = result;variants.append(values)
+        values = self.responses(True);values[3] = self.live({**self.parent, 'children': []});variants.append(values)
+        values = self.responses();values[3] = self.live({**self.parent, 'children': [999]});variants.append(values)
+        values = self.responses();values[3] = self.live(self.parent);variants.append(values)
+        for values in variants:
+            self.command.reset_mock();self.command.side_effect = values
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+            self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
+            self.assertLessEqual(self.command.call_count, 4)
+
+    def test_shared_deadline_prevents_late_retry_or_parent_after_and_never_overwrites_first_error(self):
+        for timeout, late_at, advance, expected_calls in [(20, 2, 1.01, 2), (20, 3, 1.01, 3), (0.5, 2, 0.51, 2)]:
+            clock = [10.0];values = self.responses();calls = []
+            def command(*args, **options):
+                calls.append(options['timeout'])
+                result = values[len(calls) - 1]
+                if len(calls) == late_at: clock[0] += advance
+                return result
+            self.command.reset_mock();self.command.side_effect = command
+            with patch.object(lease.time, 'monotonic', side_effect=lambda: clock[0]):
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe(process_timeout=timeout)
+            self.assertEqual(len(calls), expected_calls)
+            self.assertLessEqual(max(calls[1:]), min(1, timeout))
+            self.assertIn('DEADLINE_UNKNOWN', self.instance.process_rechecks[-1]['failure'])
+
+    def test_changed_helper_or_private_config_during_retry_preserves_original_failure(self):
+        for kind in ('helper', 'config', 'plist', 'journal'):
+            self.instance.helper.write_bytes(b'inert');self.instance.config_path.write_text(json.dumps(self.instance.config))
+            (self.run / 'config.plist').write_bytes(lease.plistlib.dumps(self.instance.config));self.save()
+            failed = self.failure()
+            def command(*_args, **_options):
+                if kind == 'helper': self.instance.helper.write_bytes(b'changed')
+                elif kind == 'config': self.instance.config_path.write_text('{}')
+                elif kind == 'plist': (self.run / 'config.plist').write_bytes(lease.plistlib.dumps({}))
+                else: self.instance.journal_path.write_text('{}')
+                return failed
+            self.command.reset_mock();self.command.side_effect = command
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()
+            self.assertEqual(self.command.call_count, 1)
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+
+
+class DescendantProbeProtocol(unittest.TestCase):
+    def test_fixed_parent_releases_and_reaps_only_its_held_child_then_exits_on_eof(self):
+        spec = importlib.util.spec_from_file_location('descendant_probe_protocol', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
+        probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
+        events = []
+        pipe = BarrierPipe(events)
+        child = SimpleNamespace(pid=1234, stdin=pipe, stdout=SimpleNamespace(fileno=lambda: 12, close=Mock()), wait=Mock(return_value=37))
+        with (patch.object(probe.subprocess, 'Popen', return_value=child) as spawn,
+              patch.object(probe.select, 'select', side_effect=lambda readers, *_args: (readers, [], [])),
+              patch.object(probe.os, 'read', side_effect=[b'1', b'e', b'r', b'']), patch.object(probe.os, 'write') as output,
+              patch.object(probe.os, 'kill', side_effect=AssertionError('no signals')),
+              patch.object(probe.os, 'waitpid', side_effect=AssertionError('no arbitrary waitpid'), create=True)):
+            probe.descendant_parent()
+        self.assertEqual(spawn.call_args.args[0][-1], 'child')
+        self.assertEqual(pipe.sent, b'1');self.assertTrue(pipe.closed)
+        self.assertEqual(child.wait.call_count, 2)
+        messages = [json.loads(call.args[1]) for call in output.call_args_list]
+        self.assertEqual(messages, [{'pid': 1234}, {'reapedPid': 1234, 'returnCode': 37}])
+
+    def test_parent_pipe_rejects_early_reap_or_unknown_commands_and_closes_held_child_on_failure(self):
+        spec = importlib.util.spec_from_file_location('descendant_probe_failure', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
+        probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
+        for command in (b'r', b'x'):
+            pipe = BarrierPipe([])
+            child = SimpleNamespace(pid=1234, stdin=pipe, stdout=SimpleNamespace(fileno=lambda: 12, close=Mock()), wait=Mock(return_value=37))
+            with (patch.object(probe.subprocess, 'Popen', return_value=child),
+                  patch.object(probe.select, 'select', side_effect=lambda readers, *_args: (readers, [], [])),
+                  patch.object(probe.os, 'read', side_effect=[b'1', command]), patch.object(probe.os, 'write'),
+                  patch.object(probe.os, 'kill', side_effect=AssertionError('no signals'))):
+                with self.assertRaisesRegex(RuntimeError, 'DESCENDANT_REAP_BEFORE_RELEASE|DESCENDANT_FIXED_COMMAND'):
+                    probe.descendant_parent()
+            self.assertTrue(pipe.closed);child.wait.assert_called_once_with(timeout=3)
+
+
+class CleanupProcessDiagnostics(unittest.TestCase):
+    def setUp(self):
+        NativeSettingsReadback.setUp(self)
+        self.actor = {'status': 'running', 'pid': 1234, 'ppid': 100, 'pgid': 1234, 'uid': 501,
+                      'start': '5678', 'executable': '/owned/application'}
+        self.journal = {'actors': {'1234:5678': self.actor}, 'ownedGroups': []}
+        patcher = patch.object(lease.signal, 'SIGKILL', SimpleNamespace(name='SIGKILL'), create=True)
+        patcher.start();self.addCleanup(patcher.stop)
+
+    def test_each_stop_subphase_and_actual_signal_success_or_errno_are_distinct(self):
+        failure = RuntimeError('NATIVE_HELPER_FAILED_process_1')
+        for responses, phase, sent in [([failure], 'pre-signal-SIGTERM', 0),
+            ([True, failure], 'post-signal-SIGTERM-wait', 1),
+            ([True, False, failure], 'pre-signal-SIGKILL', 1),
+            ([True, False, True, failure], 'post-signal-SIGKILL-wait', 2),
+            ([False, False, False, False, failure], 'final-stop-verification', 0)]:
+            self.instance.same_actor = Mock(side_effect=responses)
+            with patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.instance.stop_actors(self.journal, True)
+            result = self.instance.cleanup_process_diagnostics()
+            self.assertEqual(result['phase'], phase);self.assertEqual(result['actor']['pid'], 1234)
+            self.assertEqual(result['signalAttemptCount'], sent);self.assertEqual(signal.call_count, sent)
+            self.assertTrue(all(row['planned'] and row['sent'] for row in result['signals']))
+        self.instance.same_actor = Mock(return_value=True)
+        with patch.object(lease.os, 'kill', side_effect=OSError(errno.EPERM, 'denied')):
+            with self.assertRaises(OSError): self.instance.stop_actors(self.journal, True)
+        result = self.instance.cleanup_process_diagnostics()
+        self.assertEqual(result['signalAttemptCount'], 1);self.assertEqual(result['signals'][0]['errorErrno'], errno.EPERM)
+        self.assertTrue(result['signals'][0]['planned']);self.assertFalse(result['signals'][0]['sent'])
+
+    def test_owned_group_failure_is_recorded_before_any_signal(self):
+        self.command.return_value = SimpleNamespace(returncode=0, stdout=b'1234 1234 501\n', stderr=b'')
+        self.instance.observe_process = Mock(side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1'))
+        with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease.os, 'kill') as signal:
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.stop_actors({**self.journal, 'ownedGroups': [1234]}, True)
+        result = self.instance.cleanup_process_diagnostics()
+        self.assertEqual(result['phase'], 'owned-group-scan');self.assertEqual(result['actor']['pid'], 1234)
+        self.assertEqual(result['signals'], []);signal.assert_not_called()
+
+    def test_snapshot_is_bounded_process_only_and_does_not_invent_old_recheck_resolution(self):
+        observation = {'pid': 1234, 'phase': 'same-actor', 'exitCode': 0, 'expected': self.actor,
+                       'result': self.actor, 'parentChain': [{'secret': 'FORBIDDEN_CONTENT'}] * 200,
+                       'children': list(range(500)), 'keychain': 'FORBIDDEN_CONTENT'}
+        self.instance.process_observations = [observation] * 20
+        self.instance.process_rechecks = [{'first': observation, 'second': observation}, {'first': observation, 'resolved': False}]
+        self.instance.last_observation = {'keychain': 'FORBIDDEN_CONTENT'}
+        self.instance.native_failure = {'diagnostic': 'FORBIDDEN_CONTENT'}
+        with patch.object(self.instance, 'poll_owned_children', side_effect=AssertionError('no poll')):
+            result = self.instance.cleanup_process_diagnostics()
+        self.assertEqual(len(result['processObservations']), 8)
+        self.assertNotIn('FORBIDDEN_CONTENT', json.dumps(result));self.assertNotIn('resolved', result['processRechecks'][0])
+        self.assertFalse(result['processRechecks'][1]['resolved'])
+        self.actor['start'] = 'changed';self.assertEqual(result['processObservations'][0]['expected']['start'], '5678')
+        self.command.assert_not_called()
+
+    def test_first_cleanup_failure_persists_process_snapshot_and_is_not_replaced_by_later_restore(self):
+        self.instance.journal_path = self.run / 'journal.json';self.instance.journal_path.write_text(json.dumps(self.journal))
+        self.instance.cleanup_process_context = {'phase': 'post-signal-SIGTERM-wait', 'actor': self.actor}
+        self.instance.process_observations = [{'pid': 1234, 'phase': 'same-actor', 'exitCode': 1,
+            'native': {'phase': 'bsd', 'pid': 1234, 'bytes': 0, 'errno': 3, 'expected': 136, 'killResult': 0, 'killErrno': 0}}]
+        self.instance.stop_actors = Mock(side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1'))
+        with (patch.dict(sys.modules, {'fcntl': SimpleNamespace()}), patch.object(lease, 'acquire_restore_lock'),
+              patch.object(lease, 'durable', side_effect=lambda path, value: Path(path).write_text(json.dumps(value))),
+              patch.object(lease.os, 'open', return_value=99), patch.object(lease.os, 'close'),
+              patch.object(lease.os, 'O_NOFOLLOW', 0x20000, create=True)):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.restore(abnormal=True)
+            raw = (self.run / 'cleanup.json').read_bytes();value = json.loads(raw)
+            self.assertEqual(value['error'], 'NATIVE_HELPER_FAILED_process_1')
+            self.assertEqual(value['processDiagnostics']['phase'], 'post-signal-SIGTERM-wait')
+            self.assertEqual(value['processDiagnostics']['processObservations'][0]['native']['pid'], 1234)
+            self.assertFalse(value['allOwnedActorsStopped'])
+            with self.assertRaisesRegex(RuntimeError, 'EARLIER_CLEANUP_FAILED'): self.instance.restore(abnormal=True)
+            self.assertEqual((self.run / 'cleanup.json').read_bytes(), raw)
+        self.command.assert_not_called()
+
+    def test_expired_process_cleanup_probe_never_launches_or_uses_fallback_to_claim_success(self):
+        spec = importlib.util.spec_from_file_location('cleanup_probe_deadline', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
+        probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
+        with patch.object(probe.time, 'monotonic', return_value=10), patch.object(probe.subprocess, 'Popen') as spawn:
+            result = probe.cleanup_probe(self.instance.helper, lease, 9)
+        spawn.assert_not_called();self.assertEqual(result['status'], 'FAIL_NATIVE_OWNED_TREE_CLEANUP')
+        self.assertFalse(result['productionCleanupSucceeded']);self.assertEqual(result['error'], 'CLEANUP_PROBE_DEADLINE')
+        self.assertEqual(result['fallback']['status'], 'EOF_DELIVERED')
+
+
 class AccountSelectionOrder(unittest.TestCase):
     """Actual lease logic with the public API's implicit-default list behavior."""
     def setUp(self):

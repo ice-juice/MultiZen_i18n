@@ -27,6 +27,7 @@ FAULT_CHECKPOINT = importlib.util.module_from_spec(_fault_spec); _fault_spec.loa
 SCENARIO = 'm6-macos-preprovisioned-private-keychain-v1'
 RESTORE_LOCK_WAIT_SECONDS = 10
 PYTHON_BARRIER_SECONDS = 5
+PROCESS_IDENTITY_FIELDS = ('pid', 'start', 'uid', 'ppid', 'pgid', 'executable')
 
 
 def demand(value, code):
@@ -424,12 +425,14 @@ class Lease:
         self.owned_popen_polls = rows
         return rows
 
-    def observe_process(self, pid, phase, expected=None, process_timeout=None):
+    def observe_process(self, pid, phase, expected=None, process_timeout=None, parent_chain=None):
         previous = getattr(self, 'process_query', None)
         self.process_query = {'pid': pid, 'phase': phase}
         if expected is not None:
             self.process_query['expected'] = {key: expected[key] for key in
                 ('pid', 'start', 'uid', 'ppid', 'pgid', 'executable') if key in expected}
+        if parent_chain is not None:
+            self.process_query['parentChain'] = copy.deepcopy(parent_chain)
         try:
             options = {'argument': pid}
             if process_timeout is not None:
@@ -462,6 +465,119 @@ class Lease:
                 ('status', 'pid', 'start', 'uid', 'ppid', 'pgid', 'executable') if key in result}
         self.process_observations = (getattr(self, 'process_observations', []) + [observation])[-8:]
         return observation
+
+    def recheck_registered_descendant(self, args, pid, deadline, first, observation):
+        """One read-only retry of an existing descendant; never infer absence."""
+        native, expected = observation.get('native', {}), observation.get('expected', {})
+        chain = observation.get('parentChain')
+        if not (observation.get('phase') == 'observe-tree' and chain and first.returncode == 1 and not first.stdout and
+                native == {'phase': 'bsd', 'pid': pid, 'bytes': 0, 'errno': errno.ESRCH, 'expected': 136,
+                           'killResult': 0, 'killErrno': 0} and
+                first.stderr.decode('ascii', errors='replace').splitlines() == [
+                    f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
+                    'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0']):
+            return first
+        started = time.monotonic()
+        retry_deadline = min(deadline, started + 1.0)
+        record = {'kind': 'registered-descendant', 'first': observation, 'resolved': False,
+                  'startedMonotonic': started, 'originalDeadline': deadline, 'deadline': retry_deadline}
+        self.process_rechecks = (getattr(self, 'process_rechecks', []) + [record])[-8:]
+
+        def remaining():
+            left = retry_deadline - time.monotonic()
+            demand(left > 0, 'DESCENDANT_RECHECK_DEADLINE_UNKNOWN')
+            return left
+
+        def core(actor):
+            PYTHON_IDENTITY.actor_identity({'status': 'running', **actor})
+            demand(all(key in actor for key in PROCESS_IDENTITY_FIELDS), 'DESCENDANT_IDENTITY_INCOMPLETE')
+            demand(actor['pid'] > 1 and actor['pgid'] > 1 and actor['uid'] > 0 and
+                   actor['executable'].startswith('/') and '..' not in actor['executable'].split('/'), 'DESCENDANT_IDENTITY_INCOMPLETE')
+            return {key: actor[key] for key in PROCESS_IDENTITY_FIELDS}
+
+        def binding():
+            remaining()
+            demand(args == [str(self.helper), 'process', str(pid)], 'DESCENDANT_FIXED_HELPER_REQUIRED')
+            demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
+            demand(read(self.config_path) == self.config and plistlib.loads((self.run / 'config.plist').read_bytes()) == self.config, 'CONFIG_CHANGED')
+            journal = read(self.journal_path)
+            for state in (journal, self.tracking or {}):
+                demand(not any(state.get(key) for key in ('intent', 'workerLaunchPending', 'nativeHelperLaunchPending', 'partitionLaunchPending')),
+                       'DESCENDANT_UNREGISTERED_INTENT')
+            demand(0 < len(chain) <= 128, 'DESCENDANT_PARENT_CHAIN_LIMIT')
+            seen = set()
+            for actor in [*chain, expected]:
+                identity = core(actor)
+                demand(identity['pid'] not in seen and identity['uid'] == self.config['uid'], 'DESCENDANT_PARENT_CHAIN_CHANGED')
+                seen.add(identity['pid'])
+                matches = [value for value in journal['actors'].values() if value.get('pid') == identity['pid']]
+                demand(len(matches) == 1 and core(matches[0]) == identity, 'DESCENDANT_DURABLE_IDENTITY_CHANGED')
+                demand(journal['actors'].get(str(identity['pid']) + ':' + identity['start']) == matches[0], 'DESCENDANT_REGISTRATION_KEY_CHANGED')
+            for parent, child in zip(chain, [*chain[1:], expected]):
+                demand(isinstance(parent.get('children'), list) and all(type(value) is int and value > 1 for value in parent['children']) and
+                       len(parent['children']) == len(set(parent['children'])) and
+                       child['ppid'] == parent['pid'] and parent['children'].count(child['pid']) == 1, 'DESCENDANT_PARENT_EDGE_CHANGED')
+            remaining()
+
+        def query(actor, label, attempt):
+            binding()
+            before = time.monotonic()
+            result = subprocess.run([str(self.helper), 'process', str(actor['pid'])], input=None,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env, timeout=remaining())
+            # Keep each full parent snapshot and its own PID/phase diagnostics.
+            previous = self.process_query
+            self.process_query = {'pid': actor['pid'], 'phase': label, 'expected': core(actor)}
+            try:
+                row = self.record_process_observation(actor['pid'], result, attempt)
+            finally:
+                self.process_query = previous
+            record[label] = row
+            row.update(startedMonotonic=before, completedMonotonic=time.monotonic())
+            remaining()
+            demand(result.returncode == 0, 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
+            value = json.loads(result.stdout)
+            if value.get('status') == 'running':
+                demand(core(value) == core(actor), 'DESCENDANT_RECHECK_IDENTITY_CHANGED')
+                demand(isinstance(value.get('children'), list), 'DESCENDANT_CHILDREN_UNKNOWN')
+                row['children'] = value['children']
+            return result, value, row
+
+        try:
+            binding()
+            demand(expected['pid'] == pid, 'DESCENDANT_PID_CHANGED')
+            record['authorization'] = {'child': core(expected), 'parentChain': copy.deepcopy(chain)}
+            parent = chain[-1]
+            _, before_parent, _ = query(parent, 'parentBefore', 1)
+            demand(before_parent.get('status') == 'running', 'DESCENDANT_PARENT_NOT_LIVE')
+            value, actual, row = query(expected, 'second', 2)
+            if actual.get('status') == 'absent':
+                demand(actual == {'pid': pid, 'status': 'absent'} and row.get('native') == {
+                    'phase': 'bsd', 'pid': pid, 'bytes': 0, 'errno': errno.ESRCH, 'expected': 136,
+                    'killResult': -1, 'killErrno': errno.ESRCH} and value.stderr.decode('ascii').splitlines() == [
+                        f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={pid} bytes=0 errno=3 expected=136 killResult=-1 killErrno=3'],
+                       'DESCENDANT_ABSENCE_UNPROVEN')
+            else:
+                demand(actual.get('status') == 'running', 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
+            _, after_parent, _ = query(parent, 'parentAfter', 1)
+            demand(after_parent.get('status') == 'running', 'DESCENDANT_PARENT_NOT_LIVE')
+            # Only this child's disappearance may change the observed parent list.
+            others = sorted(child for child in parent['children'] if child != pid)
+            for current in (before_parent, after_parent):
+                demand(sorted(child for child in current['children'] if child != pid) == others and current['children'].count(pid) <= 1,
+                       'DESCENDANT_PARENT_CHILDREN_CHANGED')
+                if actual['status'] == 'running':
+                    demand(current['children'].count(pid) == 1, 'DESCENDANT_PARENT_EDGE_CHANGED')
+            if actual['status'] == 'absent':
+                demand(pid not in after_parent['children'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
+            binding()
+            completed = time.monotonic()
+            demand(completed < retry_deadline, 'DESCENDANT_RECHECK_DEADLINE_UNKNOWN')
+            record.update(resolved=True, completedMonotonic=completed)
+            return value
+        except Exception as error:
+            # Preserve the original native failure; subsequent reads never erase it.
+            record.update(failure=str(error)[:160], completedMonotonic=time.monotonic())
+            return first
 
     def query_process(self, args, pid, timeout):
         deadline = time.monotonic() + timeout
@@ -501,7 +617,7 @@ class Lease:
                   any(old['slot'] == row['slot'] and old['pid'] == pid and old.get('returnCode') is None for old in before) and
                   handles[row['slot']] is getattr(self, row['slot'], None)]
         if not eligible or not reaped:
-            return value
+            return self.recheck_registered_descendant(args, pid, deadline, value, observation)
         recheck_started = time.monotonic()
         remaining = deadline - recheck_started
         demand(remaining > 0, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
@@ -626,6 +742,8 @@ class Lease:
         return FAULT_CHECKPOINT.pause(self, phase, journal, durable, worker=worker)
 
     def observe_tree(self, initial, journal):
+        prior = copy.deepcopy(journal.get('actors', {}))
+        chains = {initial['pid']: []}
         pending, seen = [(initial['pid'], None)], set()
         while pending:
             pid, parent = pending.pop()
@@ -633,7 +751,10 @@ class Lease:
                 continue
             seen.add(pid)
             demand(len(seen) <= 128, 'OWNED_PROCESS_TREE_LIMIT')
-            actor = self.observe_process(pid, 'observe-tree', initial if pid == initial['pid'] else None)
+            registered = [value for value in prior.values() if value.get('pid') == pid]
+            expected = initial if pid == initial['pid'] else registered[0] if len(registered) == 1 else None
+            options = {'parent_chain': chains[pid]} if parent is not None and expected is not None else {}
+            actor = self.observe_process(pid, 'observe-tree', expected, **options)
             if actor['status'] == 'absent':
                 continue
             if pid == initial['pid']:
@@ -649,10 +770,67 @@ class Lease:
                 demand(actor['ppid'] == parent, 'OBSERVED_CHILD_PARENT_CHANGED')
             demand(actor['uid'] == os.getuid(), 'OWNED_PROCESS_UID_CHANGED')
             journal['actors'][str(pid) + ':' + actor['start']] = actor
+            for child in actor['children']:
+                chains[child] = [*chains[pid], actor]
             pending.extend((child, pid) for child in actor['children'])
         durable(self.journal_path, journal)
 
+    def cleanup_process_diagnostics(self):
+        """Copy bounded process fields only; never observe, poll or access Keychains."""
+        def identity(value):
+            if not isinstance(value, dict):
+                return {}
+            result = {key: value[key] for key in ('pid', 'ppid', 'pgid', 'uid') if type(value.get(key)) is int}
+            for key, limit in (('start', 32), ('executable', 512), ('status', 16)):
+                if isinstance(value.get(key), str):
+                    result[key] = value[key][:limit]
+            return result
+
+        def observation(value):
+            if not isinstance(value, dict):
+                return {}
+            result = {key: value[key] for key in ('pid', 'attempt', 'exitCode', 'stdoutBytes', 'stderrBytes') if type(value.get(key)) is int}
+            for key in ('stdoutSha256', 'stderrSha256'):
+                if isinstance(value.get(key), str) and re.fullmatch(r'[a-f0-9]{64}', value[key]):
+                    result[key] = value[key]
+            for key in ('phase', 'errorLabel'):
+                if isinstance(value.get(key), str) and re.fullmatch(r'[A-Za-z0-9_-]{1,80}', value[key]):
+                    result[key] = value[key]
+            for key in ('expected', 'result'):
+                if key in value:
+                    result[key] = identity(value[key])
+            native = value.get('native', {})
+            if isinstance(native, dict) and native.get('phase') in ('bsd', 'path', 'children'):
+                result['native'] = {'phase': native['phase'], **{key: native[key] for key in
+                    ('pid', 'bytes', 'errno', 'expected', 'killResult', 'killErrno') if type(native.get(key)) is int}}
+            return result
+
+        context = getattr(self, 'cleanup_process_context', {})
+        phase = context.get('phase')
+        allowed = ('owned-group-scan', 'pre-signal-SIGTERM', 'post-signal-SIGTERM-wait',
+                   'pre-signal-SIGKILL', 'post-signal-SIGKILL-wait', 'final-stop-verification', 'actors-stopped')
+        ledger = getattr(self, 'cleanup_signal_ledger', [])
+        rechecks = getattr(self, 'process_rechecks', [])
+        return {'schemaVersion': 1, 'phase': phase if phase in allowed else 'unknown', 'actor': identity(context.get('actor')),
+                'processObservations': [observation(value) for value in getattr(self, 'process_observations', [])[-8:]],
+                'processRechecks': [{'first': observation(value.get('first')), 'second': observation(value.get('second')),
+                                     **({'resolved': value['resolved']} if type(value.get('resolved')) is bool else {})} for value in rechecks[-8:]],
+                'ownedPopenPolls': [{key: value[key] for key in ('slot', 'pid', 'returnCode', 'errorErrno')
+                                    if key in value and (key == 'slot' and value[key] in ('guardian_process', 'active_fault_child', 'active_native_child') or
+                                                        key != 'slot' and (type(value[key]) is int or value[key] is None))}
+                                   for value in getattr(self, 'owned_popen_polls', [])[:3]],
+                'signals': [{'signal': value['signal'], 'planned': True, 'sent': value.get('sent') is True,
+                             **({'errorErrno': value['errorErrno']} if type(value.get('errorErrno')) is int else {}),
+                             'actor': identity(value.get('actor'))} for value in ledger[-8:] if value.get('signal') in ('SIGTERM', 'SIGKILL')],
+                'signalAttemptCount': getattr(self, 'cleanup_signal_count', 0),
+                'signalLedgerTruncated': getattr(self, 'cleanup_signal_count', 0) > 8}
+
+    def send_owned_signal(self, pid, sig):
+        os.kill(pid, sig)
+
     def stop_actors(self, journal, force):
+        self.cleanup_process_context = {'phase': 'owned-group-scan'}
+        self.cleanup_signal_ledger, self.cleanup_signal_count = [], 0
         self.poll_owned_children()
         demand(not journal.get('workerLaunchPending'), 'UNREGISTERED_WORKER_IDENTITY_UNKNOWN')
         demand(not journal.get('nativeHelperLaunchPending') and not journal.get('partitionLaunchPending'), 'UNREGISTERED_NATIVE_IDENTITY_UNKNOWN')
@@ -666,6 +844,7 @@ class Lease:
                 if group not in groups or uid != os.getuid():
                     continue
                 registered = [actor for actor in journal.get('actors', {}).values() if actor['pid'] == pid]
+                self.cleanup_process_context = {'phase': 'owned-group-scan', 'actor': registered[0] if len(registered) == 1 else {'pid': pid}}
                 current = self.observe_process(pid, 'stop-owned-group', registered[0] if len(registered) == 1 else None)
                 if current['status'] == 'absent':
                     continue
@@ -674,14 +853,30 @@ class Lease:
         if force:
             for sig in (signal.SIGTERM, signal.SIGKILL):
                 for actor in reversed(rows):
+                    self.cleanup_process_context = {'phase': 'pre-signal-' + sig.name, 'actor': actor}
                     if self.same_actor(actor):
-                        os.kill(actor['pid'], sig)
+                        entry = {'actor': actor, 'signal': sig.name, 'sent': False}
+                        self.cleanup_signal_count += 1
+                        self.cleanup_signal_ledger = (self.cleanup_signal_ledger + [entry])[-8:]
+                        try:
+                            self.send_owned_signal(actor['pid'], sig)
+                            entry['sent'] = True
+                        except OSError as error:
+                            entry['errorErrno'] = error.errno
+                            raise
                 deadline = time.monotonic() + 3
                 while time.monotonic() < deadline:
-                    if not any(self.same_actor(x) for x in rows):
+                    def still_running(actor):
+                        self.cleanup_process_context = {'phase': 'post-signal-' + sig.name + '-wait', 'actor': actor}
+                        return self.same_actor(actor)
+                    if not any(still_running(x) for x in rows):
                         break
                     time.sleep(0.1)
-        demand(not any(self.same_actor(x) for x in rows), 'OWNED_ACTOR_STILL_RUNNING')
+        def final_running(actor):
+            self.cleanup_process_context = {'phase': 'final-stop-verification', 'actor': actor}
+            return self.same_actor(actor)
+        demand(not any(final_running(x) for x in rows), 'OWNED_ACTOR_STILL_RUNNING')
+        self.cleanup_process_context = {'phase': 'actors-stopped'}
 
     def audit(self, name):
         value = self.helper_call('audit')
@@ -877,6 +1072,7 @@ class Lease:
                 result['privateKeychainDeletionVerified'] = True
             except Exception as error:
                 result['error'] = str(error)[:160]
+                result['processDiagnostics'] = self.cleanup_process_diagnostics()
                 durable(self.run / 'cleanup.json', result)
                 raise
             durable(self.run / 'cleanup.json', result)
