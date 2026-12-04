@@ -1,0 +1,68 @@
+{
+  "status": "PASS_LINUX_SANDBOX_PREFLIGHT",
+  "globalPolicyChanged": false,
+  "profileInstalled": false,
+  "scope": "Actual user namespace capability or verified need for a later per-copy AppArmor lease",
+  "platformKey": "linux-x64",
+  "sourceCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
+  "runId": "47238435239",
+  "runAttempt": "1",
+  "capabilitiesSha256": "16fd8400992ae26557857a3ddc0ad818c987c3e4b501fe377380689f481773ee",
+  "usernsRoute": "not-restricted-by-recorded-sysctls",
+  "policyBefore": {
+    "unprivilegedUsernsClone": {
+      "status": "readable",
+      "value": "1"
+    },
+    "apparmorRestrictUserns": {
+      "status": "readable",
+      "value": "0"
+    },
+    "maxUserNamespaces": {
+      "status": "readable",
+      "value": "63848"
+    },
+    "apparmorEnabled": {
+      "status": "readable",
+      "value": "Y"
+    },
+    "apparmorHashPolicy": {
+      "status": "unreadable",
+      "errno": 13
+    }
+  },
+  "engineStrategy": "native-userns",
+  "usernsProbe": {
+    "status": "PASS_REAL_UNPRIVILEGED_USERNS",
+    "parentNamespace": {
+      "device": 4,
+      "inode": 4026531837
+    },
+    "child": {
+      "uid": 0,
+      "euid": 0,
+      "gid": 0,
+      "userNamespace": {
+        "device": 4,
+        "inode": 4026532254
+      },
+      "uidMap": [
+        "0",
+        "1001",
+        "1"
+      ],
+      "gidMap": [
+        "0",
+        "1001",
+        "1"
+      ],
+      "setgroups": "deny"
+    },
+    "probeSourceSha256": "962a51e7757d5947f35d65ef9b7d9e1f2292de3b88e5c47b38f5806142e3af92",
+    "namespaceExited": true
+  },
+  "sourceSha256": {
+    "preflight": "853bb70493ddda58beafc81f622b28edfe201f66e6e8c865865a0e070d29561f",
+    "capabilities": "5dff61889d3bf2d17c195b7e57a4222e873d14944d1ddf406d2fb6553930808c"
+  }
+}
