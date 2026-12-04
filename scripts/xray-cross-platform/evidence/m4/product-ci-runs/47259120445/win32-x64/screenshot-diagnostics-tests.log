@@ -1,0 +1,64 @@
+TAP version 13
+# Subtest: only the exact terminal fonts-ready TimeoutError is classified as recoverable
+ok 1 - only the exact terminal fonts-ready TimeoutError is classified as recoverable
+  ---
+  duration_ms: 1.2392
+  type: 'test'
+  ...
+# Subtest: normal screenshot keeps its normal path and never invokes Electron fallback
+ok 2 - normal screenshot keeps its normal path and never invokes Electron fallback
+  ---
+  duration_ms: 7.9738
+  type: 'test'
+  ...
+# Subtest: known font timeout records diagnostics and captures the exact page through public Electron API
+ok 3 - known font timeout records diagnostics and captures the exact page through public Electron API
+  ---
+  duration_ms: 5.1747
+  type: 'test'
+  ...
+# Subtest: unknown primary screenshot errors propagate unchanged without diagnostic recovery
+ok 4 - unknown primary screenshot errors propagate unchanged without diagnostic recovery
+  ---
+  duration_ms: 2.0305
+  type: 'test'
+  ...
+# Subtest: unknown native capture failure is recorded and rethrown without hiding it
+ok 5 - unknown native capture failure is recorded and rethrown without hiding it
+  ---
+  duration_ms: 2.8559
+  type: 'test'
+  ...
+# Subtest: native capture timeout returns within the shared budget and a late result cannot write or mutate evidence
+ok 6 - native capture timeout returns within the shared budget and a late result cannot write or mutate evidence
+  ---
+  duration_ms: 53.8252
+  type: 'test'
+  ...
+# Subtest: a late BrowserWindow handle is released without beginning another capture
+ok 7 - a late BrowserWindow handle is released without beginning another capture
+  ---
+  duration_ms: 46.7193
+  type: 'test'
+  ...
+# Subtest: primary elapsed time reduces the native allowance instead of adding a second timeout
+ok 8 - primary elapsed time reduces the native allowance instead of adding a second timeout
+  ---
+  duration_ms: 110.3258
+  type: 'test'
+  ...
+# Subtest: original capture budget cannot be increased and malformed native images are not accepted
+ok 9 - original capture budget cannot be increased and malformed native images are not accepted
+  ---
+  duration_ms: 2.4567
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 308.5796
