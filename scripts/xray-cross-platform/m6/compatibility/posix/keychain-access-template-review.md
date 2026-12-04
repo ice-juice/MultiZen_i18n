@@ -18,3 +18,5 @@ The early SDK probe executes the same in-memory construction using three explici
 Bounded diagnostics now emit separate `KEYCHAIN_ACL_OBSERVATION` fields for index, nullness, actual application count, rights mask and prompt flags. They contain no secret, raw item data or application path.
 
 Local validation covers the JavaScript contracts and rejection cases, plus Python lease regression. Windows cannot validate Security.framework behavior. Native SDK compilation and the new early memory probe, followed by the original K2 gate, remain required on both Mac architectures. Original failed artifacts must not be rewritten or retrospectively marked passed.
+
+Later ARM run `47252182374` exposed a separate partition-seeding requirement: the system command only edits an existing PARTITION_ID ACL. The current template therefore reconstructs the same owner and DECRYPT entry plus one exact partition entry, as detailed in [the partition seed review](keychain-partition-seed-review.md). The earlier one-entry template and its successful in-memory checks remain historical evidence only; the current SDK probe also validates its exact self partition without creating a Keychain.

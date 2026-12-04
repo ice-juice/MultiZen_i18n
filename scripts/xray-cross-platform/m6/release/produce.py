@@ -99,7 +99,8 @@ def validate_api(run, job, environment, target):
 
 class Producer:
     def __init__(self, repository, reports, output, target, artifacts=None, run_record=None, job_record=None,
-                 roundtrip=None, disabled=None, disabled_preparation=None, installer_roundtrip=None, mac_keychain=None):
+                 roundtrip=None, disabled=None, disabled_preparation=None, installer_roundtrip=None, mac_keychain=None,
+                 mac_keychain_closure=None):
         self.repository, self.reports, self.output = Path(repository).resolve(strict=True), Path(reports).resolve(strict=True), Path(output).absolute()
         need(target in A.CONTRACT['targets'], 'EXPLICIT_RELEASE_TARGET_REQUIRED')
         need(not self.output.exists(), 'NEW_RELEASE_BUNDLE_REQUIRED')
@@ -110,6 +111,7 @@ class Producer:
         self.disabled_preparation = Path(disabled_preparation).resolve(strict=True) if disabled_preparation else None
         self.installer_roundtrip = Path(installer_roundtrip).resolve(strict=True) if installer_roundtrip else None
         self.mac_keychain = Path(mac_keychain).resolve(strict=True) if mac_keychain else None
+        self.mac_keychain_closure = Path(mac_keychain_closure).resolve(strict=True) if mac_keychain_closure else None
         self.refs = {}; self.blockers = []; self.output.mkdir(parents=True)
 
     def put(self, name, value):
@@ -173,6 +175,14 @@ class Producer:
                 return {k: keep(v, 'commandLogs' if parent == 'commandLogs' or k == 'commandLogs' else k) for k, v in value.items()}
             return value
         return keep(proof)
+
+    def mac_keychain_closure_proof(self):
+        need(self.mac_keychain_closure is not None and self.mac_keychain is not None, 'MAC_K3_CLOSURE_ORIGINALS_NOT_PROVIDED')
+        prefix = 'raw/mac-keychain-closure/'
+        files = {name: self.keep_text(A.owned_file(self.mac_keychain_closure, name), prefix + name,
+                                      A.MAC_KEYCHAIN_CLOSURE.limit(name)) for name in A.MAC_KEYCHAIN_CLOSURE.FILES}
+        original = self.keep(A.owned_file(self.mac_keychain, 'proof.json'), 'raw/mac-keychain/proof.json')
+        return {'schemaVersion': 1, 'kind': 'M6_MAC_BUSINESS_CLOSURE_RETAINED', 'files': files, 'businessProof': original}
 
     def execute(self):
         implementation = None
@@ -262,6 +272,12 @@ class Producer:
             if self.target.startswith('darwin-'):
                 try: report['macKeychain'] = self.mac_keychain_proof()
                 except Exception as error: self.blocked('mac-keychain-proof', error)
+                if A.MAC_KEYCHAIN_CLOSURE.required(report, source):
+                    try:
+                        report['macKeychainClosure'] = self.mac_keychain_closure_proof()
+                        report['macKeychainClosureValidation'] = A.MAC_KEYCHAIN_CLOSURE.validate(
+                            self.output, report['macKeychainClosure'], report, source, A)
+                    except Exception as error: self.blocked('mac-keychain-closure', error)
             for name in A.requirement_names(self.target):
                 proof = {'status': 'NOT_RUN', 'sourceCommit': common['sourceCommit'], 'run': report['run'], 'subject': subject,
                          'artifactSha256': hashes, 'cleanupConfirmed': False}
@@ -296,7 +312,8 @@ class Producer:
             if not self.blockers:
                 report['producer'] = {'sourceSha256': implementation}
                 report['status'] = 'PASS_NATIVE_RELEASE_RECEIPT'
-                A.validate_target(self.output, self.target, report, common, set(), source)
+                result = A.validate_target(self.output, self.target, report, common, set(), source)
+                need(result['status'] == 'PASS', 'FINAL_RETAINED_VALIDATION_BLOCKED:' + ','.join(result['blockedRequirements']))
         except Exception as error: self.blocked('producer', error)
         after = {name: A.digest(HERE / name) for name in A.IMPLEMENTATION_FILES}
         if implementation is not None and after != implementation: self.blocked('producer-source', 'PRODUCER_IMPLEMENTATION_CHANGED_DURING_RETENTION')
@@ -318,11 +335,13 @@ def main():
     parser.add_argument('--disabled-preparation', type=Path)
     parser.add_argument('--installer-roundtrip', type=Path)
     parser.add_argument('--mac-keychain', type=Path)
+    parser.add_argument('--mac-keychain-closure', type=Path)
     args = parser.parse_args(); artifacts = {}
     for item in args.artifact:
         role, path = item.split('=', 1); need(role not in artifacts, 'DUPLICATE_ARTIFACT_ROLE'); artifacts[role] = Path(path)
     value = Producer(args.source_repository, args.reports, args.output, args.target, artifacts, args.run_record, args.job_record,
-                     args.roundtrip, args.disabled, args.disabled_preparation, args.installer_roundtrip, args.mac_keychain).execute()
+                     args.roundtrip, args.disabled, args.disabled_preparation, args.installer_roundtrip,
+                     args.mac_keychain, args.mac_keychain_closure).execute()
     print(json.dumps({'status': value['status'], 'platformKey': value['platformKey'], 'blockers': value['blockers']}, ensure_ascii=False))
     return 0 if value['status'] == 'PASS_NATIVE_RELEASE_RECEIPT' else 2
 

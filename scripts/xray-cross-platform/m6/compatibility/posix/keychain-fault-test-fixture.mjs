@@ -97,7 +97,7 @@ export function syntheticIdentityChain(config,fixture){
     raw={'keychain-create-intent.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATE_INTENT'}),
       'created-keychain.plist':syntheticPlist({...binding,kind:'M6_PRIVATE_KEYCHAIN_CREATED_IDENTITY',apiReturnedSuccess:true,identity:initialIdentity})};
   let previous={...initialIdentity,mode:0o600},parent='created-keychain.plist',item=itemFromAudit(fixture.sealedAudit);
-  item={...item,acl:{...item.acl,entries:item.acl.entries.filter(row=>row.authorizations[0]==='DECRYPT')}};
+  item={...item,acl:{...item.acl,entries:item.acl.entries.filter(row=>row.authorizations[0]!=='INTEGRITY')}};
   for(const [index,operation]of TRANSITION_OPERATIONS.entries()){
     const step=index+1,common={...binding,step,operation,previousRecordSha256:digest(raw[parent]),previousIdentity:previous},
       intent={...common,kind:'M6_PRIVATE_KEYCHAIN_TRANSITION_INTENT',...(step===1?{expectedAcl:item.acl}:{itemBefore:item}),

@@ -242,7 +242,7 @@ Linux ARM64 需要明确可用的原生 runner 或自托管机器；不把当前
 
 实施前从最新已确认代码创建专用开发分支，复查当前测试分支与未提交文件，使用隔离构建/测试目录；不得复用用户正在运行的实例、模型、浏览器环境或外部 Xray。提交只包含本工作包的文件，合入与发布按后续明确指令执行。
 
-M0–M5已在各自报告限定的原生环境和候选范围内验收。M4包含Windows和两种macOS的安装及真实双浏览器矩阵；M5包含两种Linux的解包及真实挂载AppImage完整矩阵。M6继续要求同一最终候选的五平台证据与原始被测安装包闭合，不能将分阶段不同候选的通过合并为最终发行通过。Windows已通过真实旧A→新B→旧A应用数据往返，但同版本字符串不构成安装器语义版本升级验收。macOS13依用户决定暂列待验；Developer ID/公证、其余数据往返及平台禁用、安装器版本升级和完整发行仍须独立验收。最新失败、原因与调整见[原生兼容性进展](../scripts/xray-cross-platform/m6/review-47186164575.md)及[私有Keychain准入评审](../scripts/xray-cross-platform/m6/review-47197871295.md)。
+M0–M5已在各自报告限定的原生环境和候选范围内验收。M4包含Windows和两种macOS的安装及真实双浏览器矩阵；M5包含两种Linux的解包及真实挂载AppImage完整矩阵。M6继续要求同一最终候选的五平台证据与原始被测安装包闭合，不能将分阶段不同候选的通过合并为最终发行通过。最新 `0bf5a47` 已完成 Windows 真实 0.4.6→0.4.7→0.4.6→0.4.7 手动 NSIS、16 次认证请求、原 B 恢复和独立原包收据；Linux 两架构也取得独立原包收据。macOS13依用户决定暂列待验；Mac K2/K3、Developer ID/公证、其余平台安装升级、自动更新与完整发行仍须独立验收。最新结果、失败与修订见[原件审查](../scripts/xray-cross-platform/m6/review-47252182374.md)。
 
 
 ### M6 实测后的执行修订
@@ -261,4 +261,16 @@ macOS 13 继续保留为首版目标并暂列待验，后续补真实机器验�
 
 同候选 Mac 两架构产品、A/D 准备及 10 项准入检查通过，但 fixture 在配置序列化时失败；Windows 在依赖安装前的源码冻结入口提前加载 npm 包而失败。原始错误、修复和源码绑定见[Mac/Windows 审查](../scripts/xray-cross-platform/m6/review-47213254024.md)。新候选 `4b59930` 已越过这两处实现缺陷；两种 Mac 在 SecKeychainCreate 之前的 ACL 模板检查失败；独立复核确认原配置一致、私有文件不存在和所属进程回收，尚未验证已创建或已选定 Keychain 后的恢复。Windows 的 sanitized Git 读取缺失 EOL 配置已在隔离仓库复现，须在不放宽源码一致性检查的前提下修复并重验。
 
-后续顺序仍为：完成 K2 原生访问与恢复 → 两种 Mac 架构 K3 业务及故障注入 → 完成 Windows 手动 NSIS 升降级与原 B 恢复 → 对最终同源五目标及被测原包汇总。K3 采集和只读聚合已实现：绑定原 fixture、独立 recovery、原始 sealed/final 审计、18 份业务审计以及 ABAB/BDB raw，单独复核实际网络请求、签名、账户、密文和清理。工作流保留 gate 模式，只有 K2 原生成功后才启用 business；失败后恢复成功不能改写原业务失败。
+后续顺序仍为：完成 K2a 正常原生访问与恢复 → 在包含故障执行器的同一候选上复验两种 Mac 的 K2a → K2b 所需故障恢复与 K3 业务 → 对最终同源五目标及被测原包汇总。Windows 手动 NSIS 升降级与原 B 恢复可同步推进。K3 采集和只读聚合已实现：绑定原 fixture、独立 recovery、原始 sealed/final 审计、18 份业务审计以及 ABAB/BDB raw，单独复核实际网络请求、签名、账户、密文和清理。工作流保留 gate 模式，只有所需 K2 原生证据完整后才启用 business；失败后恢复成功不能改写原业务失败。
+
+候选 `cb75f04` 的 [run 47230134070 原件审查](../scripts/xray-cross-platform/m6/review-47230134070.md)确认 Windows 应用 A-B-A/B-D-B 通过；真实 NSIS 完成两次安装转换，但只完成 A 应用阶段，随后 B 的 ASAR 元数据读取失败，未取得四阶段及最终 B 恢复资格。问题已在两个不同布局的真实 ASAR 中复现，修复仅清除当前归档路径的缓存，保留解析失败拒绝行为。
+
+该轮两种 Mac 已执行创建、解锁、设置和条目创建 API，随后因私有文件权限审计失败而退出；原始 mode/uid/nlink 未记录，不能推定具体权限值。Python 的 `nativeFixtureExecuted=false` 保持原样，但不能据此声称没有创建副作用。清理和独立恢复仍为 UNKNOWN。新实现先持久化实际文件身份，再对验证过的文件描述符修正权限；API 成功到身份记录持久化之间仍存在明确未覆盖窗口。该修复已通过[两架构 SDK 检查](../scripts/xray-cross-platform/m6/review-sdk-47236955346.md)，完整原生复验候选 `a11960e`、run `47238435196` 已启动，尚无通过结论。
+
+`a11960e` 的[完整原件复审](../scripts/xray-cross-platform/m6/review-47238435196.md)进一步修订执行重点：Windows 原运行门禁完成真实 NSIS 四阶段、16 次认证请求与原 B 恢复，但独立 Python 校验发现跨语言 JSON 中的高位文件身份整数精度丢失，未保留安装包；须使用精确字符串重验，不能按原 JS gate 单独授予发行资格。ARM Mac 的保存代理回执竞态已确定性复现并修复；Intel Mac 已原生修正 0644→0600，但后续固定创建流程出现 inode 变化，恢复仍未知。需为合法系统写入建立明确的身份过渡证据，并继续拒绝无法解释的替换。
+
+同候选 Linux 两架构的五项产品与兼容要求、原 AppImage 及 updater 都通过[独立复核](../scripts/xray-cross-platform/m5/review-47238435239.md)，发行收据因 GitHub 当前 attempt 的 jobs API 返回 HTTP 502 而缺少来源记录。为只读 API 增加有限重试与总时限；新原生候选必须重新取得真实来源，不回填原失败。旧 Linux 依赖安装停滞已限定为产品执行前，后续增加 12 分钟步骤上限及有限 APT 等待。
+
+K2b 四项固定故障的执行器、同源双架构原件准入和独立复算已完成本地实现，并接入显式手动 fault 模式，默认仍为 gate。每个 fault job 必须先对自己新构建的 A/B/D 完成正常 K2a；两架构前置候选、当前源码和本 job 包均重新核对。恢复未知仍拒绝通过，故障原件不能替代 K3 业务。当前尚未运行原生 K2b，具体执行顺序与证据边界见[工作流接线](../scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-workflow.md)。
+
+`0bf5a47` 两种 Linux 和 Windows 的当前范围原生收据已通过；Mac ARM 在创建后确认缺少初始 PARTITION_ID ACL，Intel 则在普通浏览器矩阵的启动就绪检查失败。原失败与未知恢复保留。修复通过公开 API 在创建条目时设定精确 A/B/D 分区，随后要求受控更新前后分区、owner 和 DECRYPT 不变；两架构 SDK 编译已通过，但仍待完整原生运行。K3 新增双架构正常/四项故障原件准入、独立业务 closure 和发行 sidecar，已完成本地集成回归。执行顺序与收据要求见[K3 工作流](../scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-workflow.md)。

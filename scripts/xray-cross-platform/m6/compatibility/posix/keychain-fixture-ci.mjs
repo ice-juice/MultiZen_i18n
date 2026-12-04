@@ -288,11 +288,21 @@ export async function postAdmissionStage(report,name,work,persist) {
     if(error.safeDiagnostic)row.diagnostic=error.safeDiagnostic;throw error;}
   finally{await persist(report);}
 }
+export async function prepareFixtureDirectory(mode,context,{verify,make=mkdir,list=readdir}={}) {
+  assert.ok(['gate','business'].includes(mode));let businessPrerequisites;
+  if(mode==='business') {
+    const admission=await import('./keychain-business-admission.mjs');
+    businessPrerequisites=admission.admissionBinding(await (verify??admission.verifyBusinessAdmission)(context));
+  }
+  const outputDir=join(here,'evidence/keychain-fixture',context.platformKey);
+  await make(outputDir,{recursive:true});assert.deepEqual(await list(outputDir),[],'FRESH_FIXTURE_EVIDENCE_REQUIRED');
+  return {outputDir,businessPrerequisites};
+}
 export async function main(mode) {
   assert.ok(['gate','business','recover','business-gate'].includes(mode));const context={...nativeContext(),arch:process.arch};
   if(mode==='recover')return recoverFixture(context);
   if(mode==='business-gate')return createBusinessGate(context);
-  const outputDir=join(here,'evidence/keychain-fixture',context.platformKey);await mkdir(outputDir,{recursive:true});assert.deepEqual(await readdir(outputDir),[],'FRESH_FIXTURE_EVIDENCE_REQUIRED');
+  const {outputDir,businessPrerequisites}=await prepareFixtureDirectory(mode,context);
   const output=join(outputDir,'fixture.json'),run=join(here,'.runtime/keychain-fixture',randomUUID());await mkdir(dirname(run),{recursive:true});await mkdir(run,{mode:0o700});
   const early={schemaVersion:1,kind:'M6_MAC_PREPROVISIONED_KEYCHAIN_FIXTURE',...context,status:'ADMITTING',nativeFixtureExecuted:false};
   await atomicJson(output,early);
@@ -310,6 +320,7 @@ export async function main(mode) {
       pythonIdentity=await post('bind-native-python-images',()=>discoverPythonIdentity(process.env.PRODUCT_PYTHON??'python3',helper,context)),pythonExecutable=pythonIdentity.launcher.path;
     const body={schemaVersion:1,runDirectory:run,projectRoot:root,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID(),
       uid:process.getuid(),nodeExecutable:await realpath(process.execPath),pythonExecutable,pythonIdentity,context,sourceSha256,bundles:prepared.bundles,receiptSha256:prepared.receiptSha256,
+      ...(businessPrerequisites?{businessPrerequisites}:{}),
       helperSha256:helper.binarySha256,output,roundtripOutput:join(here,'evidence/keychain-roundtrip',context.platformKey,'roundtrip.json'),
       disabledOutput:join(here,'../disabled-macos/evidence',context.platformKey,'runtime.json')};
     const config={...body,configSha256ForHooks:digest(stable(body))},configPath=join(run,'config.json');await post('write-bound-config-json',()=>atomicJson(configPath,config));
@@ -317,6 +328,10 @@ export async function main(mode) {
       if(plist.code!==0)throw Object.assign(Error('CONFIG_PLIST_SERIALIZATION_FAILED'),{safeDiagnostic:plistFailureDiagnostic(plist)});});
     await post('write-frozen-fixture-environment',()=>atomicJson(join(outputDir,'environment.json'),{schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',status:'PASS_NATIVE_IDENTITY',...context,sourceSha256,
       receiptSha256:prepared.receiptSha256,helper,pythonIdentity,configSha256:config.configSha256ForHooks,runDirectory:run,admission:prepared.diagnostics,nativeFixtureExecuted:false}));
+    if(mode==='business')await post('recheck-business-prerequisites-before-lease',async()=>{
+      const admission=await import('./keychain-business-admission.mjs');
+      assert.deepEqual(admission.admissionBinding(await admission.verifyBusinessAdmission(context)),businessPrerequisites,'K3_PREREQUISITES_CHANGED_BEFORE_LEASE');
+    });
     early.phase='execute-native-fixture';await persist(early);
     // Output is deliberately bounded and contains no password, Keychain, userData or raw PTY stream.
     const execution=await bounded(pythonExecutable,['-B',join(here,'mac-keychain-lease.py'),'execute',configPath,mode],{timeout:55*60*1000,max:65536,env:safeEnvironment()});

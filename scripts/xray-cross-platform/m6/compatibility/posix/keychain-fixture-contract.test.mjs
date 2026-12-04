@@ -23,30 +23,33 @@ test('partition transition verifies exact item and ACL before default/search sel
   assert.notEqual(stable(sealedPolicy(base)),stable(sealedPolicy(changed)),'sealed persistent identity may not drift');
 });
 function template(probe=false) {
-  const narrowed=acl();narrowed.entries=narrowed.entries.slice(0,1);
-  if(probe)narrowed.entries[0].subject=threshold([identities[0],identities[0],identities[0]]);
+  const narrowed=acl(),partitionIds=(probe?[identities[0]]:identities).map(x=>'cdhash:'+x.cdhash);
+  if(probe){narrowed.entries[0].subject=threshold([identities[0],identities[0],identities[0]]);narrowed.entries[1].subject.payload.Partitions=partitionIds;}
   return {status:probe?'PASS_MEMORY_ACCESS_TEMPLATE_ONLY':'PASS_EXACT_NATIVE_ACCESS_TEMPLATE',productIdentitiesTested:!probe,keychainCreated:false,
-    ownerUnchanged:true,unlimitedEncryptRemoved:true,decryptOnly:true,initialComponents:[
+    ownerUnchanged:true,unlimitedEncryptRemoved:true,decryptOnly:true,exactPartitionList:true,partitionIds,...(probe?{selfCdhash:identities[0].cdhash}:{}),initialComponents:[
       {index:0,role:'owner',appsNull:false,appCount:0,rightsMask:1,promptFlags:0},
       {index:1,role:'remove-encrypt',appsNull:true,appCount:0,rightsMask:2,promptFlags:0},
       {index:2,role:'limited',appsNull:false,appCount:3,rightsMask:252,promptFlags:0}],acl:narrowed};
 }
-test('the prompt-only owner is preserved while only the three exact product DRs receive DECRYPT',()=>{
+test('the prompt-only owner and DECRYPT rights are preserved with exactly the three product partitions',()=>{
   validateAccessTemplate(template(),identities);
   for(const mutate of [v=>v.initialComponents[0].appsNull=true,v=>v.initialComponents[0].appCount=3,v=>v.initialComponents[2].appCount=0,
     v=>v.initialComponents[2].appsNull=true,v=>v.initialComponents[2].rightsMask|=256,v=>v.initialComponents[1].role='owner',
     v=>v.initialComponents[0].promptFlags=1,v=>v.ownerUnchanged=false,v=>v.acl.entries.push(v.acl.entries[0]),
     v=>v.acl.entries[0].authorizations=['ANY'],v=>v.acl.entries[0].subject.slots[3].list.slots[4].data=identities[1].requirementHex,
-    v=>v.acl.owner.subject=threshold([identities[0]])]) {
+    v=>v.acl.owner.subject=threshold([identities[0]]),v=>v.acl.entries.pop(),v=>v.exactPartitionList=false,
+    v=>v.acl.entries[1].subject.payload.Partitions.push('apple-tool:'),v=>v.partitionIds=['cdhash:'+'0'.repeat(40)]]) {
     const value=template();mutate(value);assert.throws(()=>validateAccessTemplate(value,identities));
   }
-  assert.throws(()=>validateAcl(template().acl,identities),'A pre-partition template is never a sealed business ACL');
+  const unseeded=template();unseeded.acl.entries=unseeded.acl.entries.slice(0,1);
+  assert.throws(()=>validateAccessTemplate(unseeded,identities),'The updater command cannot create a missing partition entry');
 });
 test('early memory-only API probing uses explicit self references and never grants product identity or K2 acceptance',()=>{
   const value=template(true);assert.deepEqual(validateMemoryAccessProbe(value),{status:'PASS_MEMORY_ACCESS_TEMPLATE_ONLY',productIdentitiesTested:false,keychainCreated:false});
   assert.throws(()=>validateAccessTemplate(value,identities));
   for(const mutate of [v=>v.productIdentitiesTested=true,v=>v.keychainCreated=true,v=>v.status='PASS_NATIVE_FIXTURE_GATE',
-    v=>v.acl.entries[0].subject.slots[4].list.slots[4].data=identities[1].requirementHex,v=>v.acl.owner.subject.kind='ANY']) {
+    v=>v.acl.entries[0].subject.slots[4].list.slots[4].data=identities[1].requirementHex,v=>v.acl.owner.subject.kind='ANY',
+    v=>v.acl.entries.pop(),v=>v.partitionIds.push('apple-tool:'),v=>v.selfCdhash='0'.repeat(40)]) {
     const bad=template(true);mutate(bad);assert.throws(()=>validateMemoryAccessProbe(bad));
   }
 });

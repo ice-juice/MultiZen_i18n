@@ -56,14 +56,15 @@ export function githubTransport(token,fetcher=fetch){
     const response=await fetcher('https://api.github.com'+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(30000),
       headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'}});
     assert.equal(response.status,200,'GITHUB_GET_FAILED');return JSON.parse(await responseBytes(response,4*1024*1024));};
-  const archive=async id=>{
+  const archive=async (id,maxBytes=24*1024*1024)=>{
+    assert.ok(Number.isSafeInteger(maxBytes)&&maxBytes>0&&maxBytes<=96*1024*1024,'GITHUB_ARCHIVE_BOUND');
     assert.ok(Number.isSafeInteger(id)&&id>0);const response=await fetcher('https://api.github.com/repos/'+REPOSITORY+'/actions/artifacts/'+id+'/zip',
       {method:'GET',redirect:'manual',signal:AbortSignal.timeout(30000),headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token}});
     assert.equal(response.status,302,'GITHUB_ARCHIVE_REDIRECT_REQUIRED');const location=new URL(response.headers.get('location'));
     assert.equal(location.protocol,'https:');assert.equal(location.username,'');assert.equal(location.password,'');
     assert.ok(location.hostname.endsWith('.blob.core.windows.net')||location.hostname.endsWith('.actions.githubusercontent.com'),'GITHUB_ARCHIVE_HOST_REFUSED');
     const download=await fetcher(location.href,{method:'GET',redirect:'error',signal:AbortSignal.timeout(60000),headers:{Accept:'application/zip'}});
-    assert.equal(download.status,200,'GITHUB_ARCHIVE_GET_FAILED');return responseBytes(download,24*1024*1024);
+    assert.equal(download.status,200,'GITHUB_ARCHIVE_GET_FAILED');return responseBytes(download,maxBytes);
   };return {api,archive};
 }
 export async function intakeK2a(context,runId,io){
