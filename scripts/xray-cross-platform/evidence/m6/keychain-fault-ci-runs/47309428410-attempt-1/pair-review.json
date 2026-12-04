@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_INDEPENDENT_KF04_PAIR_ORIGINAL_REVIEW",
+  "status": "PASS_ORIGINAL_CASES_RUN_FAILED_NOT_K3_ELIGIBLE",
+  "sourceCommit": "18a40a70170865096c4d5735cd8fc709a0aae033634449fc99e17f2dd823dbdd",
+  "runId": "47309428410",
+  "runAttempt": "1",
+  "caseId": "KF04-owner-and-guardian",
+  "prerequisiteRunId": "47296148974",
+  "targets": {
+    "darwin-arm64": {
+      "artifact": {
+        "id": 15827154510,
+        "path": "artifact.zip",
+        "bytes": 1027463,
+        "sha256": "d75e57a0e647397c62074c3a6cbe40ee84a213224198a32aa1bf83c60a1f10bd"
+      },
+      "executionId": "b90ae543-187b-4512-8e54-c41c0ab79f99",
+      "originalCaseStatus": "PASS_RECOVERY_VERIFIED",
+      "firstExecutionPassed": true,
+      "qualifiedByLaterCollection": false,
+      "productionDecoderAccepted": true,
+      "independentCaseAndCollectionReductionMatch": true,
+      "signalPids": [
+        74246,
+        74243
+      ],
+      "signalOrder": [
+        "guardian",
+        "owner"
+      ],
+      "registeredActorsStopped": 20,
+      "ownedGroupsEmpty": 20,
+      "jobUrl": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47309428410/job/144960728821",
+      "jobVisibleConclusion": "success",
+      "fixedFaultSteps": [
+        {
+          "name": "Execute the selected fixed fault with fresh owned resources",
+          "visibleStatus": "success",
+          "durationText": "46s"
+        },
+        {
+          "name": "Independently confirm or recover only the selected fault lease",
+          "visibleStatus": "success",
+          "durationText": "27s"
+        },
+        {
+          "name": "Independently reduce the original selected fault evidence",
+          "visibleStatus": "success",
+          "durationText": "1s"
+        },
+        {
+          "name": "Require selected fault injection and independent restoration",
+          "visibleStatus": "success",
+          "durationText": "0s"
+        }
+      ],
+      "reviewPath": "darwin-arm64/independent-review.json",
+      "originalFixtureStatus": "RUNNING",
+      "sourceFileCount": 411,
+      "reviewerSourceMode": "candidate-matching-working-copy-before-subsequent-source-fix"
+    },
+    "darwin-x64": {
+      "artifact": {
+        "id": 15832940924,
+        "path": "artifact.zip",
+        "bytes": 1027554,
+        "sha256": "90398ba02b916a1f4b89ef4693f1a3430b441d58279109db80f72e58b2eb9631"
+      },
+      "executionId": "d1a2b1ae-f553-43fe-8e43-5d949174e833",
+      "originalCaseStatus": "PASS_RECOVERY_VERIFIED",
+      "firstExecutionPassed": true,
+      "qualifiedByLaterCollection": false,
+      "productionDecoderAccepted": true,
+      "independentCaseAndCollectionReductionMatch": true,
+      "signalPids": [
+        16014,
+        16003
+      ],
+      "signalOrder": [
+        "guardian",
+        "owner"
+      ],
+      "registeredActorsStopped": 20,
+      "ownedGroupsEmpty": 20,
+      "jobUrl": "https://github.com/ice-juice/MultiZen_i18n/actions/runs/47309428410/job/144960729256",
+      "jobVisibleConclusion": "failure",
+      "fixedFaultSteps": [
+        {
+          "name": "Execute the selected fixed fault with fresh owned resources",
+          "visibleStatus": "success",
+          "durationText": "4m 57s"
+        },
+        {
+          "name": "Independently confirm or recover only the selected fault lease",
+          "visibleStatus": "success",
+          "durationText": "2m 19s"
+        },
+        {
+          "name": "Independently reduce the original selected fault evidence",
+          "visibleStatus": "success",
+          "durationText": "2s"
+        },
+        {
+          "name": "Require selected fault injection and independent restoration",
+          "visibleStatus": "success",
+          "durationText": "0s"
+        }
+      ],
+      "reviewPath": "darwin-x64/independent-review.json",
+      "originalFixtureStatus": "RUNNING",
+      "sourceFileCount": 411,
+      "reviewerSourceMode": "isolated-exact-candidate-git-bytes"
+    }
+  },
+  "run": {
+    "visibleConclusion": "failure",
+    "visibleDuration": "1h 6m 2s",
+    "metadataPath": "run-final-ui-metadata.json",
+    "metadataSha256": "e4cbfed1f38c663318fb522f726f5e160119617d36867ff51f7b6d7cdc0091d1"
+  },
+  "failedStep": {
+    "target": "darwin-x64",
+    "name": "Upload candidate bytes and raw evidence even when release gates are incomplete",
+    "error": "Failed to CreateArtifact: Unable to make request: ENOTFOUND",
+    "durationText": "3s",
+    "scope": "Candidate bytes and raw evidence upload; distinct from the retained fixed fault artifact and its four successful steps",
+    "metadataPath": "darwin-x64/upload-failure-ui-metadata.json",
+    "metadataSha256": "d9a5a96a72eed009e979036a9f0ab41d0e22baf73d0f542aed998122f07b3fbf"
+  },
+  "qualification": {
+    "bothOriginalFixedFaultCasesVerified": true,
+    "entireFaultRunEligibleForK3": false,
+    "businessAcceptanceGranted": false,
+    "publicationAuthorized": false,
+    "reason": "Original workflow and Intel job are failed. Successful fault originals cannot replace the required successful run/job.",
+    "contracts": [
+      "keychain-business-prerequisites.mjs validateFaultRun: K3_ORIGINAL_FAULT_RUN_NOT_SUCCESS",
+      "keychain-business-prerequisites.mjs validateFaultJobs: K3_FAULT_JOB_NOT_SUCCESS"
+    ],
+    "freshAuthenticatedApiIntakePerformed": false,
+    "apiObjectsSynthesizedFromUi": false
+  },
+  "nativeActionsPerformedByReviewer": false,
+  "networkRequestsPerformedByReviewer": false,
+  "sourceChangesRequiredByThisDiagnosis": false
+}
