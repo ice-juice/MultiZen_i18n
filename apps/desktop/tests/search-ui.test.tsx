@@ -213,7 +213,7 @@ describe("existing profile search settings", () => {
     await mount(<ProfileEditSheet profile={f.profile()} isLaunching />);
     fireEvent.click(screen.getByRole("button", { name: "Browser", exact: true })); await act(async () => {});
     expect((screen.getByRole("button", { name: /CloakBrowser/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: /Camoufox Firefox/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Camoufox", exact: true }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("combobox", { name: "Default search engine" }) as HTMLSelectElement).disabled).toBe(false);
     expect(screen.getByText(resources.en.profiles.search.launching)).toBeTruthy();
   });

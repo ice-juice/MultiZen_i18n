@@ -51,6 +51,10 @@ test('failed manifest finalization prevents the outer signing callback from cont
 test('all public desktop development and build scripts route through the controlled entry', async () => {
   const pkg = JSON.parse(await readFile(join(DESKTOP_ROOT, 'package.json'), 'utf8'));
   for (const [name, command] of Object.entries(pkg.scripts)) {
+    if (name.endsWith(':publish')) {
+      assert.equal(command, 'node ../../scripts/app-release/direct-publish-disabled.mjs', name);
+      continue;
+    }
     if (name === 'dev' || name === 'preview' || name === 'build' || name.startsWith('build:')) {
       assert(command.includes('scripts/xray/entry.mjs'), name); assert(command.includes('--target '), name);
       assert(!command.includes('strip-workspace-symlinks'), name);

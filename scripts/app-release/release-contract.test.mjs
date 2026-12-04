@@ -70,6 +70,8 @@ test('current workflow and public build commands cannot publish a premature rele
   const workflow = yaml.load(await readFile(join(repositoryRoot, '.github/workflows/release.yml'), 'utf8'));
   assert.equal(workflow.permissions.contents, 'read');
   const steps = workflow.jobs.admission.steps;
+  assert.equal(workflow.jobs.preflight.needs, 'admission');
+  assert.ok(steps.some(step => step.run === 'node scripts/app-release/check-source.mjs'));
   assert.ok(steps.some(step => step.run === 'node scripts/app-release/check-readiness.mjs'));
   const pkg = JSON.parse(await readFile(join(repositoryRoot, 'apps/desktop/package.json'), 'utf8'));
   for (const name of ['build', 'build:mac', 'build:win', 'build:linux']) assert.match(pkg.scripts[name], /--publish never$/);

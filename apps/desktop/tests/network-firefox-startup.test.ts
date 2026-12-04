@@ -1,7 +1,12 @@
 import { EventEmitter } from "node:events";
 import { expect, it, vi } from "vitest";
 const f = vi.hoisted(() => ({ launch: vi.fn() }));
-vi.mock("camoufox-js", () => ({ launchOptions: vi.fn(async () => ({})) }));
+vi.mock("camoufox-js", () => ({ launchOptions: vi.fn(async () => ({ executablePath: "fixture/camoufox.exe" })) }));
+vi.mock("../src/main/search/camoufoxSearch", () => ({
+  prepareCamoufoxSearch: vi.fn(async () => ({ result: { state: "unmanaged" }, finish: async () => ({ state: "unmanaged" }) })),
+  resolveAdoptedCamoufoxSearchCandidate: vi.fn(async () => undefined),
+  assertCamoufoxSearchLaunchPath: vi.fn(),
+}));
 vi.mock("playwright-core", () => ({ firefox: { launchPersistentContext: f.launch } }));
 import { FirefoxBrowserDriver } from "../src/main/FirefoxBrowserDriver";
 function fixture() {

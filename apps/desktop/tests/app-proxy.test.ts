@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { SettingsStore, normalizeAppProxyUrl, type AppSettings } from "../../../packages/settings-store/src/index";
 
 const network = vi.hoisted(() => ({ setProxy: vi.fn().mockResolvedValue(undefined), fetch: vi.fn() }));
+vi.mock("electron", () => ({ net: {}, session: {} }));
 vi.mock("electron-updater", () => ({ default: { autoUpdater: { netSession: network } } }));
 import { applyAppProxy, appFetch, appProxyConfig, initializeAppProxy, testAppProxy, setAppProxyCatalogResolver, applicationProxyEndpoint } from "../src/main/AppNetwork";
 
