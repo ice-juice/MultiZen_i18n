@@ -1,14 +1,14 @@
 # M6 发行收口：先验收候选，最后发布同一批字节
 
-本目录提供原生报告 adapter、只复制受测发行字节的 producer、五目标收集器和只读聚合器。现有原生工作流继续承担产品测试；本目录不构建、不运行产品、不安装、不联网，也不创建 Release/tag 或修改 Git。producer 已以实际下载的 Windows、Intel Mac 和两架构 Linux 报告验证适配；完整发行字节与 authenticated run/job API 尚未保留，所得 receipt 明确未完成。工作流接入和最终 publisher 由主负责人另行处理。
+本目录提供原生报告 adapter、只复制受测发行字节的 producer、五目标收集器和只读聚合器。现有原生工作流继续承担产品测试；本目录不构建、不运行产品、不安装、不联网，也不创建 Release/tag 或修改 Git。候选 `0bf5a47` 的 Windows 与两种 Linux 已保留受测原包及 authenticated run/job API，三份当前范围收据经独立复核通过；两种 Mac 的 K2/K3 仍未通过。证据见[原件审查](../review-47252182374.md)。工作流接线和独立 publisher 已实现，真实发布尚未执行。
 
 当前完整发行仍被五目标同候选的发行字节/API 留存与 M6 兼容性等未完成项阻断。macOS 13 按用户 2026-12-03 的明确安排保留目标、延后真实机器验证；它不阻止其它开发和原生 CI，也不能被标记为已通过或自动改成 macOS 15。具体决策见 [开发方案](../../../../docs/xray-cross-platform-development-plan.md)。
 
-## 现有 release.yml 的问题
+## 原始 release.yml 的审查记录
 
-只读审查摘要及输入 SHA 见 [source-audit.json](source-audit.json)。当前流程先创建公开 Release，正文是 `Build in progress…`，随后各平台 builder 直接上传。任一构建失败都可能留下公开的部分版本；release-notes 还会在未取消但构建失败时更新正文。预创建曾解决并行 POST 的 422 冲突，但没有解决验收和公开的顺序。
+只读审查摘要及原始输入 SHA 见 [source-audit.json](source-audit.json)。原流程先创建公开 Release，正文是 `Build in progress…`，随后各平台 builder 直接上传。任一构建失败都可能留下公开的部分版本；release-notes 还会在未取消但构建失败时更新正文。预创建曾解决并行 POST 的 422 冲突，但没有解决验收和公开的顺序。以下问题属于该历史输入，开发分支的新接线已改为验收后再执行授权发布。
 
-发布矩阵只有四个目标，缺 Linux ARM64；Node 使用浮动 24，Ubuntu 使用浮动 latest，与原生验收的 Node 22.23.5、Ubuntu 22.04 x64 / 24.04 ARM64 不一致。构建使用发布脚本且依赖安装允许运行 native scripts，也没有复用当前隔离构建/原生 ABI 保护和产品门禁。Release 名称从 package.version 生成，却不核对它与触发 tag 相同；不相同时 `--target` 还可能为另一个版本创建 tag。`gh release view` 任意错误均被当成不存在，不能区分 404 与权限/网络失败。
+原发布矩阵只有四个目标，缺 Linux ARM64；Node 使用浮动 24，Ubuntu 使用浮动 latest，与原生验收的 Node 22.23.5、Ubuntu 22.04 x64 / 24.04 ARM64 不一致。构建使用发布脚本且依赖安装允许运行 native scripts，也没有复用隔离构建/原生 ABI 保护和产品门禁。Release 名称从 package.version 生成，却不核对它与触发 tag 相同；不相同时 `--target` 还可能为另一个版本创建 tag。`gh release view` 任意错误均被当成不存在，不能区分 404 与权限/网络失败。
 
 ## 最小工作流重构顺序
 
@@ -18,7 +18,9 @@
 4. 用同一调用 workflow 收集五个目标。制品 intake 复用既有“按确切 run/attempt、GitHub artifact ID/API digest、下载字节摘要、源提交”核验方式；保留原始 run API 响应与安全解包结果。汇总器消费实际 JSON 和本地发行文件，缺一个目标、缺原始报告、字节变化、错 run/commit/工具链/安装路径都返回 blocker。GitHub conclusion 不参与产品 PASS 判定。
 5. 发行版本与触发 tag 必须先相等；已有 tag 解析出的完整 commit/object format 必须等于候选。候选验证阶段只需仓库读取和同次 Actions 制品读取；仅最终单个 publisher job 声明 `contents: write`，使用现有 `GITHUB_TOKEN`。不假设新证书、额外 secret 或未配置的 Environment。
 6. 后续得到既定发行授权并完成该版本必选门槛后，publisher 才创建**一个 draft**，使用已有 tag 与 `--verify-tag`，不使用会隐式创建 tag 的 `--target`。上传已验字节，重新比对服务器资产名称/数量/大小/摘要，最后才公开。禁止 builder 再构建一遍，禁止并行创建 Release，禁止 `--clobber` 覆盖同名不同字节。重跑仅可跳过已经完全相同的 draft 资产；既有公开版本、不同摘要或查询失败应停止并保留现场。
-7. notes 在公开前生成到文件，以 `--notes-file` 提交，包含确切候选、五目标结果、SHA256SUMS、实际签名边界和 macOS 13 待验说明。失败任务仅保留 CI 证据，不修改公开版本。`latest*.yml`、blockmap 等 updater 资产需统一收集并检查版本、包名、大小/SHA512 与本次已验文件；Mac 双架构可能竞争同名更新描述，不能把任一 builder 的最后上传结果当成完整描述。元数据合并/检查及 publisher 本轮尚未实现。
+7. notes 在公开前生成到文件，以 `--notes-file` 提交，包含确切候选、五目标结果、SHA256SUMS、实际签名边界和 macOS 13 待验说明。失败任务仅保留 CI 证据，不修改公开版本。`latest*.yml`、blockmap 等 updater 资产统一收集并检查版本、包名、大小/SHA512 与本次已验文件；Mac 双架构共同生成更新描述。元数据派生/检查及 publisher 已有本地实现与 mock 验证，当前边界见[发布方案](../publish/README.md)。
+
+当前 release 调度仍默认使用正常 `gate`，没有传入 K3 的正常/故障前置 ID。因此它尚不能取得 Mac 完整业务收据；不能仅因 publisher 代码存在而称最终发行流程已验收。先完成[K3 同源验证](../compatibility/posix/keychain-business-workflow.md)，再将已验证的前置选择纳入最终发行调度，最后验证五目标原包汇总。此待办不放宽任何现有门禁，也不授予 tag、草稿或正式发布授权。
 
 上述步骤不新增自动发布授权。汇总通过、最低系统验收、用户/既定发布流程的授权是三件事，不能互相替代。
 
