@@ -133,12 +133,13 @@ static void transition_identity(CFDictionaryRef before,CFDictionaryRef after,CFT
 static void partition_continuity(CFDictionaryRef before,CFDictionaryRef after,CFArrayRef expected) {
   require(CFGetTypeID(expected)==CFArrayGetTypeID()&&CFArrayGetCount(expected)==3,"TRANSITION_THREE_PARTITIONS");
   for(CFIndex i=0;i<3;i++){char value[64];stringbuf(CFArrayGetValueAtIndex(expected,i),value,sizeof(value));require(strlen(value)==47&&!strncmp(value,"cdhash:",7)&&strspn(value+7,"0123456789abcdef")==40,"TRANSITION_EXACT_PARTITION");for(CFIndex j=0;j<i;j++)require(!CFEqual(CFArrayGetValueAtIndex(expected,i),CFArrayGetValueAtIndex(expected,j)),"TRANSITION_UNIQUE_PARTITIONS");}
-  CFDictionaryRef old=get(before,"acl"),next=get(after,"acl");require(CFEqual(get(old,"owner"),get(next,"owner")),"PARTITION_OWNER_CHANGED");CFArrayRef oldEntries=get(old,"entries"),entries=get(next,"entries");require(CFGetTypeID(oldEntries)==CFArrayGetTypeID()&&CFArrayGetCount(oldEntries)==1&&CFGetTypeID(entries)==CFArrayGetTypeID()&&CFArrayGetCount(entries)>=2&&CFArrayGetCount(entries)<=3,"PARTITION_ACL_SHAPE");unsigned decrypt=0,partition=0,integrity=0;
+  CFDictionaryRef old=get(before,"acl"),next=get(after,"acl");require(CFEqual(get(old,"owner"),get(next,"owner")),"PARTITION_OWNER_CHANGED");CFDictionaryRef previousDecrypt=NULL;CFDictionaryRef sides[]={old,next};
+  for(unsigned side=0;side<2;side++){CFArrayRef entries=get(sides[side],"entries");require(CFGetTypeID(entries)==CFArrayGetTypeID()&&CFArrayGetCount(entries)>=2&&CFArrayGetCount(entries)<=3,"PARTITION_ACL_SHAPE");unsigned decrypt=0,partition=0,integrity=0;
   for(CFIndex i=0;i<CFArrayGetCount(entries);i++){CFDictionaryRef e=CFArrayGetValueAtIndex(entries,i);CFArrayRef rights=get(e,"authorizations");require(CFEqual(get(e,"delegate"),kCFBooleanFalse)&&CFGetTypeID(rights)==CFArrayGetTypeID()&&CFArrayGetCount(rights)==1,"PARTITION_ENTRY_SHAPE");char name[32];stringbuf(CFArrayGetValueAtIndex(rights,0),name,sizeof(name));CFDictionaryRef subject=get(e,"subject");
-    if(!strcmp(name,"DECRYPT")){require(CFEqual(e,CFArrayGetValueAtIndex(oldEntries,0)),"PARTITION_DECRYPT_CHANGED");decrypt++;}
+    if(!strcmp(name,"DECRYPT")){if(side==0)previousDecrypt=e;else require(previousDecrypt&&CFEqual(e,previousDecrypt),"PARTITION_DECRYPT_CHANGED");decrypt++;}
     else if(!strcmp(name,"PARTITION_ID")){partition++;char kind[32];stringbuf(get(subject,"kind"),kind,sizeof(kind));require(!strcmp(kind,"PARTITION"),"PARTITION_SUBJECT_CHANGED");CFDictionaryRef payload=get(subject,"payload");require(CFGetTypeID(payload)==CFDictionaryGetTypeID()&&CFDictionaryGetCount(payload)==1,"PARTITION_PAYLOAD_CHANGED");CFArrayRef actual=get(payload,"Partitions");require(CFGetTypeID(actual)==CFArrayGetTypeID()&&CFArrayGetCount(actual)==3,"PARTITION_COUNT_CHANGED");for(CFIndex j=0;j<3;j++){unsigned found=0;for(CFIndex k=0;k<3;k++)if(CFEqual(CFArrayGetValueAtIndex(actual,k),CFArrayGetValueAtIndex(expected,j)))found++;require(found==1,"PARTITION_VALUE_CHANGED");}}
     else{require(!strcmp(name,"INTEGRITY"),"PARTITION_UNKNOWN_RIGHT");char kind[32];stringbuf(get(subject,"kind"),kind,sizeof(kind));require(!strcmp(kind,"INTEGRITY"),"PARTITION_INTEGRITY_SUBJECT");integrity++;}}
-  require(decrypt==1&&partition==1&&integrity<=1,"PARTITION_EXACT_ENTRIES");
+  require(decrypt==1&&partition==1&&integrity<=1,"PARTITION_EXACT_ENTRIES");}
 }
 static CFDictionaryRef creation_record(void) {
   CFDictionaryRef intent=bound_marker("keychain-create-intent.plist","M6_PRIVATE_KEYCHAIN_CREATE_INTENT");CFRelease(intent);
@@ -259,9 +260,17 @@ static void template_subject(const CSSM_LIST *list,CFArrayRef expected) {
   CSSM_ACL_KEYCHAIN_PROMPT_SELECTOR selector;memcpy(&selector,flags->Element.Word.Data,sizeof(selector));require(selector.version==CSSM_ACL_KEYCHAIN_PROMPT_CURRENT_VERSION&&selector.flags==0,"TEMPLATE_DEFAULT_PROMPT_ONLY");
   require(description->ElementType==CSSM_LIST_ELEMENT_DATUM&&description->Element.Word.Length>0&&description->Element.Word.Length<=4096,"TEMPLATE_PROMPT_DESCRIPTION");
 }
-static SecAccessRef narrow_template(CFArrayRef trusted,CFArrayRef expected,int probe,CFDictionaryRef *evidence) {
+static void template_partition(const CSSM_LIST *list,CFDictionaryRef expected) {
+  require(list_count(list)==2,"TEMPLATE_PARTITION_SHAPE");subject_word(list,0,CSSM_ACL_SUBJECT_TYPE_PARTITION);CSSM_LIST_ELEMENT *payload=list_slot(list,1);
+  require(payload->ElementType==CSSM_LIST_ELEMENT_DATUM&&payload->Element.Word.Length>0&&payload->Element.Word.Length<4096,"TEMPLATE_PARTITION_PAYLOAD");
+  CFDataRef data=CFDataCreate(NULL,payload->Element.Word.Data,(CFIndex)payload->Element.Word.Length);CFPropertyListRef actual=CFPropertyListCreateWithData(NULL,data,kCFPropertyListImmutable,NULL,NULL);CFRelease(data);
+  require(actual&&CFGetTypeID(actual)==CFDictionaryGetTypeID()&&CFEqual(actual,expected),"TEMPLATE_EXACT_PARTITION_PAYLOAD");CFRelease(actual);
+}
+static SecAccessRef narrow_template(CFArrayRef trusted,CFArrayRef expected,CFArrayRef partitions,int probe,CFDictionaryRef *evidence) {
   const unsigned limitedMask=R_DECRYPT|R_SIGN|R_MAC|R_DERIVE|R_CLEAR|R_WRAPPED;
   require(trusted&&CFArrayGetCount(trusted)==3&&CFArrayGetCount(expected)==3,"TEMPLATE_THREE_EXPLICIT_APPLICATIONS");
+  require(partitions&&CFArrayGetCount(partitions)==(probe?1:3),"TEMPLATE_EXACT_PARTITION_COUNT");
+  for(CFIndex i=0;i<CFArrayGetCount(partitions);i++){char value[64];stringbuf(CFArrayGetValueAtIndex(partitions,i),value,sizeof(value));require(strlen(value)==47&&!strncmp(value,"cdhash:",7)&&strspn(value+7,"0123456789abcdef")==40,"TEMPLATE_PARTITION_CDHASH");for(CFIndex j=0;j<i;j++)require(!CFEqual(CFArrayGetValueAtIndex(partitions,i),CFArrayGetValueAtIndex(partitions,j)),"TEMPLATE_DISTINCT_PARTITIONS");}
   if(!probe)for(CFIndex i=0;i<3;i++)for(CFIndex j=i+1;j<3;j++)require(!CFEqual(CFArrayGetValueAtIndex(expected,i),CFArrayGetValueAtIndex(expected,j)),"TEMPLATE_THREE_DISTINCT_REQUIREMENTS");
   SecAccessRef access=NULL;CFStringRef descriptor=str(label);ok(SecAccessCreate(descriptor,trusted,&access),"CREATE_ACCESS");
   CFArrayRef acls=NULL;ok(SecAccessCopyACLList(access,&acls),"LIST_INITIAL_ACL");require(acls!=NULL,"INITIAL_COMPONENT_LIST_REQUIRED");
@@ -281,31 +290,38 @@ static SecAccessRef narrow_template(CFArrayRef trusted,CFArrayRef expected,int p
   require(ownerCount==1&&encryptCount==1&&limitedCount==1,"INITIAL_EXACT_COMPONENT_SET");CFRelease(acls);CFRelease(descriptor);
   CSSM_ACL_OWNER_PROTOTYPE *owner=NULL;CSSM_ACL_ENTRY_INFO *entries=NULL;uint32 entryCount=0;ok(SecAccessGetOwnerAndACL(access,&owner,&entryCount,&entries),"INITIAL_RAW_OWNER_AND_ACL");
   require(owner&&entries&&!owner->Delegate&&entryCount==2,"INITIAL_RAW_COMPONENT_SET");CFArrayRef empty=array();template_subject(&owner->TypedSubject,empty);CFRelease(empty);
-  CSSM_ACL_ENTRY_INFO *limited=NULL;unsigned rawEncrypt=0;
+  CSSM_ACL_ENTRY_INFO *limited=NULL,*encrypt=NULL;unsigned rawEncrypt=0;
   for(uint32 i=0;i<entryCount;i++){CSSM_ACL_ENTRY_PROTOTYPE *entry=&entries[i].EntryPublicInfo;require(!entry->Delegate,"INITIAL_NO_DELEGATION");unsigned mask=rights_mask(entry->Authorization.AuthTags,entry->Authorization.NumberOfAuthTags);
-    if(mask==limitedMask){require(limited==NULL,"INITIAL_DUPLICATE_LIMITED");limited=&entries[i];template_subject(&entry->TypedSubject,expected);}else{require(mask==R_ENCRYPT,"INITIAL_UNKNOWN_RAW_AUTHORIZATION");rawEncrypt++;}}
-  require(limited&&rawEncrypt==1,"INITIAL_RAW_LIMITED_AND_ENCRYPT_REQUIRED");
-  /* Reconstruct only the exact owner and one DECRYPT entry. SecACLRemove marks
-   * a row deleted but leaves it in the access map; serializing that invalid
-   * row with GetOwnerAndACL is not a valid post-removal check. */
-  CSSM_ACL_ENTRY_INFO single=*limited;CSSM_ACL_AUTHORIZATION_TAG decrypt=CSSM_ACL_AUTHORIZATION_DECRYPT;single.EntryPublicInfo.Authorization.NumberOfAuthTags=1;single.EntryPublicInfo.Authorization.AuthTags=&decrypt;
-  SecAccessRef narrowed=NULL;ok(SecAccessCreateFromOwnerAndACL(owner,1,&single,&narrowed),"CREATE_NARROW_OWNER_AND_DECRYPT");
+    if(mask==limitedMask){require(limited==NULL,"INITIAL_DUPLICATE_LIMITED");limited=&entries[i];template_subject(&entry->TypedSubject,expected);}else{require(mask==R_ENCRYPT,"INITIAL_UNKNOWN_RAW_AUTHORIZATION");encrypt=&entries[i];rawEncrypt++;}}
+  require(limited&&encrypt&&rawEncrypt==1&&limited->EntryHandle!=encrypt->EntryHandle,"INITIAL_RAW_LIMITED_AND_ENCRYPT_REQUIRED");
+  /* security set-*-partition-list only edits an existing partition ACL. Seed
+   * its exact IDs in memory using the public raw-owner/ACL constructor. The
+   * removed ENCRYPT entry supplies a distinct handle, never its old subject. */
+  CFMutableDictionaryRef partitionPayload=dict();set(partitionPayload,"Partitions",partitions);CFDataRef partitionBytes=CFPropertyListCreateData(NULL,partitionPayload,kCFPropertyListXMLFormat_v1_0,0,NULL);require(partitionBytes&&CFDataGetLength(partitionBytes)>0&&CFDataGetLength(partitionBytes)<4096,"TEMPLATE_PARTITION_XML");
+  CSSM_LIST_ELEMENT head={0},tail={0};head.ElementType=CSSM_LIST_ELEMENT_WORDID;head.WordID=CSSM_ACL_SUBJECT_TYPE_PARTITION;head.NextElement=&tail;tail.ElementType=CSSM_LIST_ELEMENT_DATUM;tail.Element.Word.Data=(uint8*)CFDataGetBytePtr(partitionBytes);tail.Element.Word.Length=(uint32)CFDataGetLength(partitionBytes);
+  CSSM_ACL_ENTRY_INFO exact[2]={*limited,*encrypt};CSSM_ACL_AUTHORIZATION_TAG decrypt=CSSM_ACL_AUTHORIZATION_DECRYPT,partition=CSSM_ACL_AUTHORIZATION_PARTITION_ID;
+  exact[0].EntryPublicInfo.Authorization.NumberOfAuthTags=1;exact[0].EntryPublicInfo.Authorization.AuthTags=&decrypt;
+  exact[1].EntryPublicInfo.TypedSubject=(CSSM_LIST){.ListType=CSSM_LIST_TYPE_SEXPR,.Head=&head,.Tail=&tail};exact[1].EntryPublicInfo.Delegate=CSSM_FALSE;exact[1].EntryPublicInfo.Authorization.NumberOfAuthTags=1;exact[1].EntryPublicInfo.Authorization.AuthTags=&partition;
+  SecAccessRef narrowed=NULL;ok(SecAccessCreateFromOwnerAndACL(owner,2,exact,&narrowed),"CREATE_NARROW_OWNER_DECRYPT_PARTITION");CFRelease(partitionBytes);
   subject_nodes=0;CFDictionaryRef originalOwner=subject(&owner->TypedSubject,0,0);free(owner);free(entries);CFRelease(access);
-  owner=NULL;entries=NULL;entryCount=0;ok(SecAccessGetOwnerAndACL(narrowed,&owner,&entryCount,&entries),"VERIFY_NARROW_OWNER_AND_ACL");require(owner&&entries&&!owner->Delegate&&entryCount==1,"NARROW_NO_EXTRA_ACL");
+  owner=NULL;entries=NULL;entryCount=0;ok(SecAccessGetOwnerAndACL(narrowed,&owner,&entryCount,&entries),"VERIFY_NARROW_OWNER_AND_ACL");require(owner&&entries&&!owner->Delegate&&entryCount==2,"NARROW_NO_EXTRA_ACL");
   empty=array();template_subject(&owner->TypedSubject,empty);CFRelease(empty);subject_nodes=0;CFDictionaryRef finalOwner=subject(&owner->TypedSubject,0,0);require(CFEqual(originalOwner,finalOwner),"NARROW_OWNER_CHANGED");CFRelease(originalOwner);CFRelease(finalOwner);
-  require(!entries[0].EntryPublicInfo.Delegate&&rights_mask(entries[0].EntryPublicInfo.Authorization.AuthTags,entries[0].EntryPublicInfo.Authorization.NumberOfAuthTags)==R_DECRYPT,"NARROW_DECRYPT_ONLY");
-  template_subject(&entries[0].EntryPublicInfo.TypedSubject,expected);free(owner);free(entries);
+  unsigned decryptCount=0,partitionCount=0;for(uint32 i=0;i<entryCount;i++){CSSM_ACL_ENTRY_PROTOTYPE *entry=&entries[i].EntryPublicInfo;require(!entry->Delegate&&entry->Authorization.NumberOfAuthTags==1,"NARROW_SINGLE_AUTHORIZATION");
+    if(entry->Authorization.AuthTags[0]==CSSM_ACL_AUTHORIZATION_DECRYPT){template_subject(&entry->TypedSubject,expected);decryptCount++;}
+    else{require(entry->Authorization.AuthTags[0]==CSSM_ACL_AUTHORIZATION_PARTITION_ID,"NARROW_DECRYPT_AND_PARTITION_ONLY");template_partition(&entry->TypedSubject,partitionPayload);partitionCount++;}}
+  require(decryptCount==1&&partitionCount==1,"NARROW_EXACT_AUTHORIZATION_SET");CFRelease(partitionPayload);free(owner);free(entries);
   CFMutableDictionaryRef result=dict();textv(result,"status",probe?"PASS_MEMORY_ACCESS_TEMPLATE_ONLY":"PASS_EXACT_NATIVE_ACCESS_TEMPLATE");set(result,"initialComponents",observed);CFRelease(observed);
-  boolean(result,"ownerUnchanged",1);boolean(result,"unlimitedEncryptRemoved",1);boolean(result,"decryptOnly",1);boolean(result,"keychainCreated",0);boolean(result,"productIdentitiesTested",!probe);
+  boolean(result,"ownerUnchanged",1);boolean(result,"unlimitedEncryptRemoved",1);boolean(result,"decryptOnly",1);boolean(result,"exactPartitionList",1);set(result,"partitionIds",partitions);boolean(result,"keychainCreated",0);boolean(result,"productIdentitiesTested",!probe);
   CFDictionaryRef raw=access_acl(narrowed);set(result,"acl",raw);CFRelease(raw);*evidence=result;return narrowed;
 }
 static CFDictionaryRef memory_template(void) {
   char path[PATH_MAX];snprintf(path,sizeof(path),"%s/mac-keychain-fixture",root);char current[PROC_PIDPATHINFO_MAXSIZE];require(proc_pidpath(getpid(),current,sizeof(current))>0&&!strcmp(path,current),"PROBE_EXACT_SELF_IMAGE");
   CFURLRef url=CFURLCreateFromFileSystemRepresentation(NULL,(const UInt8*)path,(CFIndex)strlen(path),false);SecStaticCodeRef code=NULL;ok(SecStaticCodeCreateWithPath(url,kSecCSDefaultFlags,&code),"PROBE_SELF_CODE");CFRelease(url);
   ok(SecStaticCodeCheckValidity(code,kSecCSStrictValidate|kSecCSCheckAllArchitectures,NULL),"PROBE_SELF_SIGNATURE");SecRequirementRef req=NULL;ok(SecCodeCopyDesignatedRequirement(code,0,&req),"PROBE_SELF_REQUIREMENT");CFDataRef bytes=NULL;ok(SecRequirementCopyData(req,0,&bytes),"PROBE_SELF_REQUIREMENT_BYTES");
-  CFStringRef hex=hexstr(CFDataGetBytePtr(bytes),(size_t)CFDataGetLength(bytes));CFMutableArrayRef trusted=array(),expected=array();
+  CFStringRef hex=hexstr(CFDataGetBytePtr(bytes),(size_t)CFDataGetLength(bytes));CFMutableArrayRef trusted=array(),expected=array(),partitions=array();
+  CFDictionaryRef info=NULL;ok(SecCodeCopySigningInformation(code,kSecCSSigningInformation,&info),"PROBE_SELF_SIGNING_INFO");CFDataRef cd=CFDictionaryGetValue(info,kSecCodeInfoUnique);require(cd&&CFGetTypeID(cd)==CFDataGetTypeID()&&CFDataGetLength(cd)==20,"PROBE_SELF_CDHASH");CFStringRef cdhex=hexstr(CFDataGetBytePtr(cd),20);char cdbuf[41],partitionText[64];stringbuf(cdhex,cdbuf,sizeof(cdbuf));snprintf(partitionText,sizeof(partitionText),"cdhash:%s",cdbuf);CFStringRef part=str(partitionText);CFArrayAppendValue(partitions,part);CFRelease(part);CFRelease(info);
   for(int i=0;i<3;i++){SecTrustedApplicationRef app=NULL;ok(SecTrustedApplicationCreateFromPath(path,&app),"PROBE_SELF_TRUSTED_REFERENCE");CFArrayAppendValue(trusted,app);CFArrayAppendValue(expected,hex);CFRelease(app);}
-  CFDictionaryRef result=NULL;SecAccessRef access=narrow_template(trusted,expected,1,&result);CFRelease(access);CFRelease(trusted);CFRelease(expected);CFRelease(hex);CFRelease(bytes);CFRelease(req);CFRelease(code);return result;
+  CFDictionaryRef evidence=NULL;SecAccessRef access=narrow_template(trusted,expected,partitions,1,&evidence);CFMutableDictionaryRef result=CFDictionaryCreateMutableCopy(NULL,0,evidence);set(result,"selfCdhash",cdhex);CFRelease(cdhex);CFRelease(evidence);CFRelease(access);CFRelease(trusted);CFRelease(expected);CFRelease(partitions);CFRelease(hex);CFRelease(bytes);CFRelease(req);CFRelease(code);return result;
 }
 static unsigned items(SecKeychainRef kc,const char *account,int with_label,SecKeychainItemRef *first) {
   char service[]="MultiZen Safe Storage";SecKeychainAttribute attrs[]={{kSecServiceItemAttr,(UInt32)strlen(service),service},{kSecAccountItemAttr,(UInt32)strlen(account),(void*)account},{kSecLabelItemAttr,(UInt32)strlen(label),label}};
@@ -349,8 +365,8 @@ static CFDictionaryRef audit_private(int lookup) {
 static void secret(unsigned char *b,uint32_t *length) { uint32_t n=0;require(fread(&n,1,4,stdin)==4,"SECRET_FRAME");n=ntohl(n);require(n>=16&&n<=128,"SECRET_LENGTH");require(fread(b,1,n,stdin)==n,"SECRET_READ");for(uint32_t i=0;i<n;i++)require(b[i]>=32&&b[i]<127,"SECRET_CHAR");*length=n; }
 static CFDictionaryRef create(void) {
   struct stat st;require(lstat(kcpath,&st)!=0&&errno==ENOENT,"KEYCHAIN_MUST_BE_NEW");unsigned char password[129]={0},key[129]={0};uint32_t plen=0,klen=0;secret(password,&plen);secret(key,&klen);require(getchar()==EOF,"SECRET_EXTRA_BYTES");require(klen==24,"SYNTHETIC_KEY_FORMAT");
-  CFArrayRef ids=identities();CFArrayRef bundles=get(config,"bundles");CFMutableArrayRef trusted=array(),expected=array();for(CFIndex i=0;i<3;i++){char path[PATH_MAX];stringbuf(get(CFArrayGetValueAtIndex(bundles,i),"bundle"),path,sizeof(path));SecTrustedApplicationRef app=NULL;ok(SecTrustedApplicationCreateFromPath(path,&app),"TRUSTED_APPLICATION");CFArrayAppendValue(trusted,app);CFRelease(app);CFArrayAppendValue(expected,get(CFArrayGetValueAtIndex(ids,i),"requirementHex"));}
-  CFDictionaryRef templateEvidence=NULL;SecAccessRef access=narrow_template(trusted,expected,0,&templateEvidence);CFRelease(trusted);CFRelease(expected);CFRelease(ids);
+  CFArrayRef ids=identities();CFArrayRef bundles=get(config,"bundles");CFMutableArrayRef trusted=array(),expected=array(),partitions=array();for(CFIndex i=0;i<3;i++){char path[PATH_MAX];stringbuf(get(CFArrayGetValueAtIndex(bundles,i),"bundle"),path,sizeof(path));SecTrustedApplicationRef app=NULL;ok(SecTrustedApplicationCreateFromPath(path,&app),"TRUSTED_APPLICATION");CFArrayAppendValue(trusted,app);CFRelease(app);CFArrayAppendValue(expected,get(CFArrayGetValueAtIndex(ids,i),"requirementHex"));char cd[41],part[64];stringbuf(get(CFArrayGetValueAtIndex(ids,i),"cdhash"),cd,sizeof(cd));snprintf(part,sizeof(part),"cdhash:%s",cd);CFStringRef value=str(part);CFArrayAppendValue(partitions,value);CFRelease(value);}
+  CFDictionaryRef templateEvidence=NULL;SecAccessRef access=narrow_template(trusted,expected,partitions,0,&templateEvidence);CFRelease(trusted);CFRelease(expected);CFRelease(partitions);CFRelease(ids);
   CFMutableDictionaryRef intent=marker_binding("M6_PRIVATE_KEYCHAIN_CREATE_INTENT");write_marker("keychain-create-intent.plist",intent);CFRelease(intent);
   SecKeychainRef kc=NULL;ok(SecKeychainCreate(kcpath,plen,password,false,NULL,&kc),"CREATE_PRIVATE_KEYCHAIN");
   char actual[PATH_MAX];UInt32 pathSize=sizeof(actual);ok(SecKeychainGetPath(kc,&pathSize,actual),"CREATED_API_PATH");require(pathSize<sizeof(actual),"CREATED_API_PATH_LIMIT");actual[pathSize]=0;require(!strcmp(actual,kcpath),"CREATED_API_PATH_CHANGED");
