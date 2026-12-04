@@ -87,3 +87,26 @@ test('sealed admission rejects an ancestor journal and cleanup permissions for a
   cleanup.options.permissions.createdIdentity.ino='999999999999';
   assert.throws(()=>cleanup.verify(),assert.AssertionError);
 });
+test('creation requires the exact seeded partition ACL and cannot rely on a later command to create it',()=>{
+  const valid=fixture(),first=parseMetadataPlist(valid.raw[transitionName(1,true)]);
+  assert.deepEqual(first.itemAfter.acl.entries.map(row=>row.authorizations[0]),['DECRYPT','PARTITION_ID']);
+  for(const mutate of [acl=>{acl.entries=acl.entries.filter(row=>row.authorizations[0]!=='PARTITION_ID');},
+    acl=>{acl.entries.find(row=>row.authorizations[0]==='PARTITION_ID').subject.payload.Partitions[0]='apple:';},
+    acl=>{acl.entries.find(row=>row.authorizations[0]==='PARTITION_ID').subject.payload.Partitions.pop();},
+    acl=>{acl.entries.find(row=>row.authorizations[0]==='DECRYPT').authorizations=['ANY'];}]){
+    const f=fixture();edit(f,transitionName(1),value=>mutate(value.expectedAcl));edit(f,transitionName(1,true),value=>mutate(value.itemAfter.acl));rehash(f);
+    assert.throws(()=>f.verify(),assert.AssertionError);
+  }
+});
+test('partition XML serialization may change while exact rights, owner, slot structure and parsed three-identity policy remain fixed',()=>{
+  const f=fixture(),payload={Partitions:f.graph.fixture.identities.map(row=>'cdhash:'+row.cdhash)},xml=syntheticPlist(payload),
+    before=[{word:42},{data:xml.toString('hex')}],after=[{word:42},{data:Buffer.from(xml.toString().replace('</plist>','\n</plist>')).toString('hex')}];
+  const slots=(acl,value)=>{acl.entries.find(row=>row.authorizations[0]==='PARTITION_ID').subject.slots=structuredClone(value);};
+  for(const step of [1,2,3]){
+    edit(f,transitionName(step),row=>slots(step===1?row.expectedAcl:row.itemBefore.acl,before));
+    edit(f,transitionName(step,true),row=>slots(row.itemAfter.acl,step===3?after:before));
+  }
+  slots(f.options.sealedAudit.acl,after);rehash(f);assert.equal(f.verify().count,3);
+  edit(f,transitionName(3,true),row=>row.itemAfter.acl.entries.find(entry=>entry.authorizations[0]==='PARTITION_ID').subject.slots.push({word:99}));
+  rehash(f);assert.throws(()=>f.verify(),/PARTITION_UPDATE_CHANGED_SEEDED_POLICY/);
+});

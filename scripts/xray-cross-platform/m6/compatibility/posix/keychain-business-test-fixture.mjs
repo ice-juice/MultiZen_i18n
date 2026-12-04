@@ -19,11 +19,11 @@ export function syntheticSecurity() {
     ...rows.map(x=>({list:{kind:'CODE_SIGNATURE',requirementValid:true,signatureTypeSupported:true,slots:[{word:2},{word:1},{data:'11'.repeat(20)},{data:'2f4100'},{data:x.requirementHex}]}})),{list:prompt}]});
   const acl={owner:{delegate:false,subject:threshold([])},entries:[{delegate:false,authorizations:['DECRYPT'],subject:threshold(identities)},
     {delegate:false,authorizations:['PARTITION_ID'],subject:{kind:'PARTITION',slots:[],payload:{Partitions:identities.map(x=>'cdhash:'+x.cdhash)}}}]};
-  const privateItem={path:'/native/run/private.keychain-db',dev:'1',ino:'2'},login={path:'/login.keychain-db',dev:'1',ino:'3'},
+  const privateItem={path:'/native/run/private.keychain-db',apiPath:'/native/run/private.keychain-db',dev:'1',ino:'2',uid:501,mode:0o600},login={path:'/login.keychain-db',dev:'1',ino:'3'},
     original={dynamic:[],common:[],system:[],user:[login],effective:[login],userDefault:login,effectiveDefault:login};
   const audit={passwordDataRead:false,itemCount:1,legacyItemCount:0,service:'MultiZen Safe Storage',account:'MultiZen Key',label:'m6-synthetic',keychain:privateItem,
     firstMatchKeychain:privateItem,snapshot:{...original,user:[privateItem],effective:[privateItem],userDefault:privateItem,effectiveDefault:privateItem},acl,
-    nativeSettings:{noTimeout:true,lockOnSleep:false,exitCode:0,rawTextSha256:hash('no-timeout')}};
+    persistentReferenceSha256:hash('synthetic-keychain-item-reference'),nativeSettings:{noTimeout:true,lockOnSleep:false,exitCode:0,rawTextSha256:hash('no-timeout')}};
   return {identities,original,audit};
 }
 const account={uid:501,euid:501,homeSha256:hash('owned-home'),applicationName:'MultiZen',appId:'com.multizen.desktop'};
@@ -82,7 +82,7 @@ export async function writeSyntheticProof(directory,{mutate=()=>{},includeGate=t
   }
   const security=syntheticSecurity(),nativeRoot='/native/repo',nativeHere=nativeRoot+'/scripts/xray-cross-platform/m6/compatibility/posix',
     nativeRun=nativeHere+'/.runtime/keychain-fixture/12345678-1234-4123-8123-123456789abc';
-  security.audit.keychain.path=nativeRun+'/private.keychain-db';security.audit.label='m6-keychain-12345678-1234-4123-8123-123456789abc';
+  security.audit.keychain.path=nativeRun+'/private.keychain-db';security.audit.keychain.apiPath=security.audit.keychain.path;security.audit.label='m6-keychain-12345678-1234-4123-8123-123456789abc';
   const packages={};for(const role of ['A','B','D'])packages[role]={platformKey,version:role==='A'?'0.4.6':'0.4.7',productName:'MultiZen',appId:'com.multizen.desktop',
     mainSha256:hash(role+' main'),appAsarSha256:hash(role+' asar'),bundleInventorySha256:hash(role+' inventory'),manifestSourceCommit:role==='A'?BASELINE:role==='B'?context.sourceCommit:'d'.repeat(64),
     ...Object.fromEntries(['executableSha256','runtimeManifestSha256','coreSha256','hostSha256','packagedSqliteSha256'].map(key=>[key,hash(role+key)]))};

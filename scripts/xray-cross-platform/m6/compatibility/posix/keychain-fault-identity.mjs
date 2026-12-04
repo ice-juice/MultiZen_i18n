@@ -19,8 +19,15 @@ function item(value,config){keys(value,ITEM_FIELDS);assert.equal(value.service,'
 function partition(before,after,expected,identities){
   assert.deepEqual(expected.slice().sort(),identities.map(value=>'cdhash:'+value.cdhash).sort());assert.equal(new Set(expected).size,3);
   const {acl:old,...oldItem}=before,{acl:next,...nextItem}=after;assert.deepEqual(nextItem,oldItem);assert.deepEqual(next.owner,old.owner);
-  assert.equal(old.entries.length,1);assert.deepEqual(old.entries[0].authorizations,['DECRYPT']);validateAcl(next,identities);
-  assert.deepEqual(next.entries.filter(entry=>entry.authorizations[0]==='DECRYPT'),old.entries);
+  validateAcl(old,identities);validateAcl(next,identities);
+  assert.deepEqual(next.entries.filter(entry=>entry.authorizations[0]==='DECRYPT'),old.entries.filter(entry=>entry.authorizations[0]==='DECRYPT'));
+  const normalized=acl=>{const entry=structuredClone(acl.entries.find(row=>row.authorizations[0]==='PARTITION_ID'));
+    // security reserializes the partition XML. Compare its parsed exact policy and
+    // slot structure, not formatting bytes; owner and DECRYPT remain byte-exact metadata.
+    entry.subject.slots=entry.subject.slots.map(slot=>{if(!Object.hasOwn(slot,'data'))return slot;
+      assert.match(slot.data,/^(?:[a-f0-9]{2})+$/);assert.ok(slot.data.length<=131072);return {...slot,data:'parsed-partition-payload'};});
+    entry.subject.payload.Partitions.sort();return entry;};
+  assert.deepEqual(normalized(next),normalized(old),'PARTITION_UPDATE_CHANGED_SEEDED_POLICY');
 }
 export function validateCreationChain(config,raw,parse,initialIdentity,{identities,sealedAudit,journalIdentity,permissions}={}){
   validateChainIdentity(initialIdentity,config,{secured:false});let previous={...initialIdentity,mode:0o600},previousItem,parent='created-keychain.plist';
@@ -36,7 +43,7 @@ export function validateCreationChain(config,raw,parse,initialIdentity,{identiti
     assert.equal(complete.intentSha256,hash(raw[intentName]));assert.equal(complete.apiSucceeded,true);assert.equal(complete.semanticChecksPassed,true);
     const next=validateChainIdentity(complete.identity,config);assert.equal(next.dev,previous.dev);assert.equal(complete.previousFileState,previous.ino===next.ino?'same-inode':'unlinked');
     const observed=complete.itemAfter;item(observed,config);
-    if(step===1){assert.deepEqual(observed.acl,intent.expectedAcl);assert.equal(observed.acl.entries.length,1);assert.deepEqual(observed.acl.entries[0].authorizations,['DECRYPT']);}
+    if(step===1){assert.deepEqual(observed.acl,intent.expectedAcl);assert.equal(observed.acl.entries.length,2);validateAcl(observed.acl,identities);}
     else{assert.deepEqual(intent.itemBefore,previousItem);assert.equal(observed.persistentReferenceSha256,previousItem.persistentReferenceSha256);
       if(step===2){assert.deepEqual(observed,previousItem);assert.deepEqual(complete.settingsAfter,{noTimeout:true,lockOnSleep:false});}
       else partition(previousItem,observed,intent.expectedPartitions,identities);}

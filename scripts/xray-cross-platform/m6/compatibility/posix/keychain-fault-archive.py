@@ -67,6 +67,8 @@ def validate_plists(raw):
         CHAIN_RULES.validate_item_proof(observed, config)
         if step == 1:
             require(observed['acl'] == start['expectedAcl'], 'CREATED_ITEM_ACL_CHANGED')
+            require(len(observed['acl']['entries']) == 2, 'CREATED_ITEM_EXACT_SEEDED_ENTRIES')
+            CHAIN_RULES.validate_partition_continuity(observed, observed, ['cdhash:' + row['cdhash'] for row in fixture['identities']])
         else:
             require(start['itemBefore'] == previous_item, 'TRANSITION_ITEM_IDENTITY_CHANGED')
             if step == 2:

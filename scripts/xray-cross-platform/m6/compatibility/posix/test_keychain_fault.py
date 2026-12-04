@@ -197,6 +197,7 @@ class MetadataArchive(unittest.TestCase):
                         'persistentReferenceSha256': 'c' * 64, 'acl': {'owner': {'delegate': False, 'subject': {'kind': 'PROMPT'}},
                         'entries': [{'delegate': False, 'authorizations': ['DECRYPT'], 'subject': {'kind': 'THRESHOLD'}}]}}
         partitions = ['cdhash:' + digit * 40 for digit in '123']
+        initial_item['acl']['entries'].append({'delegate': False, 'authorizations': ['PARTITION_ID'], 'subject': {'kind': 'PARTITION', 'payload': {'Partitions': partitions}}})
         previous, item, parent = {**identity, 'mode': 0o600}, initial_item, 'created-keychain.plist'
         for step, operation in enumerate(lease_module.TRANSITION_OPERATIONS, 1):
             common = {**binding, 'step': step, 'operation': operation, 'previousRecordSha256': hashlib.sha256(raw[parent]).hexdigest(), 'previousIdentity': previous}
@@ -206,8 +207,6 @@ class MetadataArchive(unittest.TestCase):
             start_name, finish_name = lease_module.transition_name(step), lease_module.transition_name(step, True)
             raw[start_name] = plistlib.dumps(start)
             observed = copy.deepcopy(item)
-            if step == 3:
-                observed['acl']['entries'].append({'delegate': False, 'authorizations': ['PARTITION_ID'], 'subject': {'kind': 'PARTITION', 'payload': {'Partitions': partitions}}})
             after = {**previous, 'ino': str(2 + step)}
             finish = {**common, 'kind': 'M6_PRIVATE_KEYCHAIN_TRANSITION_COMPLETE', 'intentSha256': hashlib.sha256(raw[start_name]).hexdigest(),
                       'identity': after, 'apiSucceeded': True, 'semanticChecksPassed': True, 'previousFileState': 'unlinked', 'itemAfter': observed}
@@ -232,6 +231,22 @@ class MetadataArchive(unittest.TestCase):
     def test_fixed_archive_roundtrip_checks_originals_and_plist_semantics(self):
         raw = self.raw()
         self.assertEqual(archive_module.decode_archive(self.archive(raw)), raw)
+
+    def test_creation_without_exact_seeded_partition_rejects_before_later_transitions(self):
+        for missing in (True, False):
+            raw = self.raw()
+            intent_name, complete_name = lease_module.transition_name(1), lease_module.transition_name(1, True)
+            intent, complete = plistlib.loads(raw[intent_name]), plistlib.loads(raw[complete_name])
+            for acl in (intent['expectedAcl'], complete['itemAfter']['acl']):
+                if missing:
+                    acl['entries'] = [entry for entry in acl['entries'] if entry['authorizations'] != ['PARTITION_ID']]
+                else:
+                    next(entry for entry in acl['entries'] if entry['authorizations'] == ['PARTITION_ID'])['subject']['payload']['Partitions'][0] = 'apple:'
+            raw[intent_name] = plistlib.dumps(intent)
+            complete['intentSha256'] = hashlib.sha256(raw[intent_name]).hexdigest()
+            raw[complete_name] = plistlib.dumps(complete)
+            with self.assertRaisesRegex((ValueError, RuntimeError), 'CREATED_ITEM_EXACT_SEEDED_ENTRIES|PARTITION_VALUE_CHANGED'):
+                archive_module.validate_plists(raw)
 
     def test_path_escape_extra_keychain_symlink_and_rehashed_binding_reject(self):
         raw = self.raw()
