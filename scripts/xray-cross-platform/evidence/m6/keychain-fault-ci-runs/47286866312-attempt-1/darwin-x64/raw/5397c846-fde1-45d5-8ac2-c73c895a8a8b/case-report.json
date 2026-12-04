@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "kind": "M6_MAC_KEYCHAIN_FAULT_CASE",
+  "scenario": "m6-macos-keychain-recovery-faults-v1",
+  "caseId": "KF01-owner-after-seal",
+  "context": {
+    "sourceCommit": "7fa3e1fb53b0dbec708087fc891b9b827ee82dd886a237899475ef494e432e8e",
+    "platformKey": "darwin-x64",
+    "runId": "47286866312",
+    "runAttempt": "1",
+    "arch": "x64"
+  },
+  "executionId": "5397c846-fde1-45d5-8ac2-c73c895a8a8b",
+  "expectedOutcome": "RESTORATION_VERIFIED",
+  "status": "FAIL_RECOVERY_UNKNOWN",
+  "checkpointConfirmed": true,
+  "faultObserved": true,
+  "originalFixtureModified": false,
+  "restoreVerified": false,
+  "businessAcceptanceGranted": false,
+  "publicationAuthorized": false,
+  "writeIntentApiWindowsCovered": false,
+  "unregisteredActorSeen": false,
+  "checkpointSha256": "4173894fa0b276aac72593fb865b0ddd03ea02c9cdef4f8a32d41b459372df36",
+  "injectionSha256": "c618d794bf5853fc5c3d3d21ae38e6338fc930d8856291ea70f062931ffb2536",
+  "injections": [
+    {
+      "role": "owner",
+      "actor": {
+        "children": [
+          99087,
+          98693
+        ],
+        "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+        "pgid": 98689,
+        "pid": 98689,
+        "ppid": 79908,
+        "start": "1796370058843018",
+        "status": "running",
+        "uid": 501
+      },
+      "signal": "SIGKILL",
+      "sent": true,
+      "imageSha256": "d7c315b36e6a00aa5d28dc4b71afccd45a35ad929c62d061cb9c87bf52dc89cc",
+      "before": [
+        {
+          "actor": {
+            "status": "running",
+            "uid": 501,
+            "ppid": 79908,
+            "pgid": 98689,
+            "start": "1796370058843018",
+            "children": [
+              98693
+            ],
+            "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+            "pid": 98689
+          },
+          "imageSha256": "d7c315b36e6a00aa5d28dc4b71afccd45a35ad929c62d061cb9c87bf52dc89cc",
+          "monotonicMs": 97863.607607,
+          "completedMonotonicMs": 97876.403039
+        },
+        {
+          "actor": {
+            "status": "running",
+            "uid": 501,
+            "ppid": 79908,
+            "pgid": 98689,
+            "start": "1796370058843018",
+            "children": [
+              98693
+            ],
+            "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+            "pid": 98689
+          },
+          "imageSha256": "d7c315b36e6a00aa5d28dc4b71afccd45a35ad929c62d061cb9c87bf52dc89cc",
+          "monotonicMs": 97877.893775,
+          "completedMonotonicMs": 97891.648193
+        }
+      ],
+      "actionMonotonicMs": 97915.469698,
+      "finalObservation": {
+        "actor": {
+          "status": "running",
+          "uid": 501,
+          "ppid": 79908,
+          "pgid": 98689,
+          "start": "1796370058843018",
+          "children": [
+            98693
+          ],
+          "executable": "/usr/local/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python",
+          "pid": 98689
+        },
+        "imageSha256": "d7c315b36e6a00aa5d28dc4b71afccd45a35ad929c62d061cb9c87bf52dc89cc",
+        "monotonicMs": 97904.136538
+      },
+      "after": {
+        "pid": 98689,
+        "status": "absent"
+      }
+    }
+  ],
+  "recoveryError": "FAULT_FILE_CHANGED_WHILE_READ\n+ actual - expected\n\n+ 12888576416\n- 12888576415\n            ^\n",
+  "reductionError": "FAULT_FILE_CHANGED_WHILE_READ\n+ actual - expected\n\n+ 12888576423\n- 12888576422\n            ^\n"
+}
