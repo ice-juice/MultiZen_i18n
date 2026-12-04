@@ -475,7 +475,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "WINDOWS_A_B_A_PASS_MAC_CRYPTO_OBSERVATION_DIAGNOSIS_LINUX_BASELINE_AND_DISABLED_PREPARED",
+    "status": "IN_PROGRESS_WINDOWS_APPLICATION_AND_LINUX_SCOPED_PASS_INSTALLER_AND_MAC_K2_PENDING",
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
     "runtimeAcceptance": false,
@@ -668,7 +668,7 @@
       "evidence": "evidence/m6/roundtrip-ci-runs/47186164575/verified-downloads.json",
       "sourceBinding": "evidence/m6/roundtrip-ci-runs/47186164575/source-binding-review.json"
     },
-    "latestReview": "m6/review-47213254024.md",
+    "latestReview": "m6/review-47230134070.md",
     "linuxRoundtripCandidate": {
       "status": "PASS_BOTH_NATIVE_LINUX_FOUR_STAGE_ROUNDTRIPS",
       "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
@@ -702,13 +702,13 @@
       "currentPromotionAllowed": false
     },
     "macKeychainFixture": {
-      "status": "NATIVE_ADMISSION_PASS_PYTHON_ACTOR_IDENTITY_FAIL_CLEANUP_UNKNOWN",
+      "status": "NATIVE_CREATE_PERMISSIONS_FAILED_CLEANUP_UNKNOWN_FIX_UNDER_NATIVE_RETEST",
       "planCommit": "fe00afef8869663810eeb66d7d5d02268dca2b7e",
       "scenario": "m6-macos-preprovisioned-private-keychain-v1",
       "originalLoginKeychainCompatibilityPassed": false,
       "firstSystemItemCreateCovered": false,
-      "ciCommit": "d98c2bbabdd519fcd61121e27907737380ee631a6a4f97339236cc7f0e5f16aa",
-      "runId": 47202464745,
+      "ciCommit": "cb75f042ec39068cfecf4b77bcc77680e1e5fcc85060f37316613d9fce25e507",
+      "runId": 47230134070,
       "mode": "gate",
       "businessModeEnabled": false,
       "sourceFilesBoundPerCompile": 2,
@@ -716,20 +716,20 @@
         "darwin-arm64",
         "darwin-x64"
       ],
-      "evidence": "evidence/m6/keychain-compile-ci-runs/47197871295",
-      "admissionFailure": "Incorrect direct comparison of M4 Python inventory and M6 JS inventory schemas",
+      "evidence": "evidence/m6/keychain-fixture-ci-runs/47230134070",
+      "admissionFailure": null,
       "admissionFixCommit": "074438d",
       "admissionFixLocalTests": 14,
       "nativeFixtureExecuted": false,
-      "independentRecoveryStatus": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
-      "nextCiCommit": "cb75f042ec39068cfecf4b77bcc77680e1e5fcc85060f37316613d9fce25e507",
-      "nextRunId": 47230134070,
+      "independentRecoveryStatus": "FAIL_CLEANUP_UNKNOWN",
+      "nextCiCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
+      "nextRunId": 47238435196,
       "nativeAdmissionStepsPassed": 10,
       "nativeFixtureGate": "NOT_EXECUTED",
       "sourcePathsBound": 376,
-      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47219574523/source-binding-review.json",
-      "cause": "Native create rejected INITIAL_APP_COUNT; owner ACL included in SecAccessCopyACLList was classified as the A/B/D entry; exact ACL template fix in progress",
-      "latestNativeRunId": 47219574523,
+      "sourceBinding": "evidence/m6/keychain-fixture-ci-runs/47230134070/source-binding-review.json",
+      "cause": "PRIVATE_KEYCHAIN_PERMISSIONS after create/unlock/settings/item APIs; original mode/uid/nlink not reported; durable creation identity and FD permission correction in local commit 9b6693d",
+      "latestNativeRunId": 47230134070,
       "latestArchitectures": [
         "darwin-arm64",
         "darwin-x64"
@@ -740,19 +740,23 @@
       "businessExecuted": false,
       "accessTemplateFixCommit": "e72e245",
       "businessProofImplementationCommit": "a8e85fb",
-      "privateKeychainCreated": false,
+      "privateKeychainCreated": true,
       "postCreationRestorationVerified": false,
-      "latestNativeRecoveryScope": "Failure before SecKeychainCreate; original configuration equality, private file absence and actor reclamation verified, not restoration after creation or selection"
+      "latestNativeRecoveryScope": "Failed private-file ownership recovery; preserve original nativeFixtureExecuted=false counter and explain partial C operation execution",
+      "creationApiCompletedBeforeFailure": true,
+      "privateKeychainIdentityConfirmed": false,
+      "creationIdentityFixCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
+      "rawNativeFixtureExecutedMeaning": "Python completion flag remains false because native create failed after SecKeychainCreate; not evidence of absence of side effects"
     },
     "normalPackageAndInstaller": {
       "implementationCommit": "4f42508",
       "workflowCommit": "154cf4f",
       "crashDiagnosticsCommit": "d046b19",
-      "status": "IMPLEMENTED_LOCAL_NATIVE_PENDING",
+      "status": "TWO_NATIVE_NSIS_TRANSITIONS_ONE_APP_STAGE_PASS_ASAR_FIX_UNDER_NATIVE_RETEST",
       "candidateVersion": "0.4.7",
       "baselineVersion": "0.4.6",
       "method": "NSIS_PER_USER_MANUAL",
-      "nativeUpgradeExecuted": false,
+      "nativeUpgradeExecuted": true,
       "actualAutomaticUpdateExecuted": false,
       "latestUnmodifiedWindowsFailure": {
         "runId": 47202464745,
@@ -761,11 +765,12 @@
       },
       "latestCandidateVersion": "0.4.7",
       "latestAttempt": {
-        "sourceCommit": "0c974da70460d664865c738906b44a992d49a65837d842e265761c3aeba218cb",
-        "runId": 47225546654,
-        "phase": "M4_INSTALLED_B_ADMISSION",
-        "status": "FAIL_LEGACY_INSTALLER_PATH_ASSUMPTION",
-        "log": "evidence/m6/windows-admission-ci-runs/47225546654/admit-step-16.log"
+        "sourceCommit": "cb75f042ec39068cfecf4b77bcc77680e1e5fcc85060f37316613d9fce25e507",
+        "runId": 47230134070,
+        "phase": "B_AFTER_NSIS_UPGRADE_ASAR_INSPECTION",
+        "status": "FAILED_BEFORE_B_APPLICATION_START",
+        "evidence": "evidence/m6/installer-semver-ci-runs/47230134070",
+        "scope": "Two installation transitions passed; only A application completed; four-stage cycle and final B restoration incomplete"
       },
       "predependencyImportFix": {
         "commit": "353dcd2",
@@ -784,8 +789,18 @@
         "commit": "b906ace",
         "localChecksPassed": 6,
         "originalNativeM4ReceiptReadbackPassed": true,
-        "nativeFileReadbackExecuted": false
-      }
+        "nativeFileReadbackExecuted": true
+      },
+      "latestNativeRunId": 47230134070,
+      "applicationRoundtripPassed": true,
+      "declaredDisabledPassed": true,
+      "installerPreparationPassed": true,
+      "installerTransitionsPassed": 2,
+      "installedApplicationStagesPassed": 1,
+      "installerFinalBRestorationConfirmed": false,
+      "asarInspectionFixCommit": "ec00bd3",
+      "nativeUpgradeAccepted": false,
+      "nextRunId": 47238435196
     },
     "linuxDisabled": {
       "implementationCommit": "06ccbf8",
@@ -802,8 +817,8 @@
     },
     "sdkValidationCandidate": {
       "branch": "ci/xray-keychain-sdk",
-      "ciCommit": "040a0317875dcdac24cd1bf063b2dd5333649ceac0c0f84e4ea3d264abb6941b",
-      "runId": 47228187655,
+      "ciCommit": "c7223aebc4dae716084a5bd39e61fa62a21590ab742e058ca79a87232ff55595",
+      "runId": 47236955346,
       "status": "PASS_BOTH_NATIVE_ARCHITECTURES",
       "scope": "Exact SDK compilation and in-memory access template only; no private Keychain creation or K2 acceptance",
       "earlierRun": {
@@ -811,20 +826,23 @@
         "status": "SETUP_NODE_YARN_CACHE_FAILED_BEFORE_NATIVE_EXECUTION"
       },
       "sourcePathsBound": 3,
-      "evidence": "evidence/m6/keychain-compile-ci-runs/47228187655",
-      "review": "m6/review-sdk-47228187655.md",
+      "evidence": "evidence/m6/keychain-compile-ci-runs/47236955346",
+      "review": "m6/review-sdk-47236955346.md",
       "nativeKeychainCreated": false,
-      "productIdentitiesTested": false
+      "productIdentitiesTested": false,
+      "helperSourceSha256": "0648fb0c8d6589e2e08ede1126ceffdf159adb1dbde89472a76bc82a3515a7c4"
     }
   },
   "pendingValidationCandidate": {
-    "ciCommit": "cb75f042ec39068cfecf4b77bcc77680e1e5fcc85060f37316613d9fce25e507",
-    "implementationSourceCommit": "b906ace023199cf94e38d2ae7ffc2bab57a7935a",
-    "status": "RUNNING_NATIVE_NORMAL_NSIS_ADMISSION_AND_FULL_KEYCHAIN_GATE",
+    "ciCommit": "a11960e1ded350aced7d30f758c4532ad17075f7b460607e14ab5c5462d660fa",
+    "implementationSourceCommit": "9b6693d1b8eb3c9af7e3b15bdd3796a4a11b07ce",
+    "status": "CI_TRIGGER_CONFIRMED_NATIVE_RESULTS_PENDING",
     "runs": {
-      "macWindowsProduct": 47230134070
+      "macWindowsProduct": 47238435196,
+      "windowsBaseline": 47238435222,
+      "linuxProduct": 47238435239
     },
-    "scope": "8 committed paths; original same-run normal NSIS admission and native-verified Mac SDK type correction; business mode remains gate",
-    "publicationManifest": "m6/.runtime/publication-nsis-admission-and-sdk.json"
+    "scope": "Seven committed files for ASAR replacement inspection and durable Keychain creation identity; business remains gate; K2b excluded",
+    "publicationManifest": "m6/.runtime/publication-asar-and-creation.json"
   }
 }

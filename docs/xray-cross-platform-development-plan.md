@@ -261,4 +261,8 @@ macOS 13 继续保留为首版目标并暂列待验，后续补真实机器验�
 
 同候选 Mac 两架构产品、A/D 准备及 10 项准入检查通过，但 fixture 在配置序列化时失败；Windows 在依赖安装前的源码冻结入口提前加载 npm 包而失败。原始错误、修复和源码绑定见[Mac/Windows 审查](../scripts/xray-cross-platform/m6/review-47213254024.md)。新候选 `4b59930` 已越过这两处实现缺陷；两种 Mac 在 SecKeychainCreate 之前的 ACL 模板检查失败；独立复核确认原配置一致、私有文件不存在和所属进程回收，尚未验证已创建或已选定 Keychain 后的恢复。Windows 的 sanitized Git 读取缺失 EOL 配置已在隔离仓库复现，须在不放宽源码一致性检查的前提下修复并重验。
 
-后续顺序仍为：完成 K2 原生访问与恢复 → 两种 Mac 架构 K3 业务及故障注入 → 完成 Windows 手动 NSIS 升降级与原 B 恢复 → 对最终同源五目标及被测原包汇总。K3 采集和只读聚合已实现：绑定原 fixture、独立 recovery、原始 sealed/final 审计、18 份业务审计以及 ABAB/BDB raw，单独复核实际网络请求、签名、账户、密文和清理。工作流保留 gate 模式，只有 K2 原生成功后才启用 business；失败后恢复成功不能改写原业务失败。
+后续顺序仍为：完成 K2a 正常原生访问与恢复 → 在包含故障执行器的同一候选上复验两种 Mac 的 K2a → K2b 所需故障恢复与 K3 业务 → 对最终同源五目标及被测原包汇总。Windows 手动 NSIS 升降级与原 B 恢复可同步推进。K3 采集和只读聚合已实现：绑定原 fixture、独立 recovery、原始 sealed/final 审计、18 份业务审计以及 ABAB/BDB raw，单独复核实际网络请求、签名、账户、密文和清理。工作流保留 gate 模式，只有所需 K2 原生证据完整后才启用 business；失败后恢复成功不能改写原业务失败。
+
+候选 `cb75f04` 的 [run 47230134070 原件审查](../scripts/xray-cross-platform/m6/review-47230134070.md)确认 Windows 应用 A-B-A/B-D-B 通过；真实 NSIS 完成两次安装转换，但只完成 A 应用阶段，随后 B 的 ASAR 元数据读取失败，未取得四阶段及最终 B 恢复资格。问题已在两个不同布局的真实 ASAR 中复现，修复仅清除当前归档路径的缓存，保留解析失败拒绝行为。
+
+该轮两种 Mac 已执行创建、解锁、设置和条目创建 API，随后因私有文件权限审计失败而退出；原始 mode/uid/nlink 未记录，不能推定具体权限值。Python 的 `nativeFixtureExecuted=false` 保持原样，但不能据此声称没有创建副作用。清理和独立恢复仍为 UNKNOWN。新实现先持久化实际文件身份，再对验证过的文件描述符修正权限；API 成功到身份记录持久化之间仍存在明确未覆盖窗口。该修复已通过[两架构 SDK 检查](../scripts/xray-cross-platform/m6/review-sdk-47236955346.md)，完整原生复验候选 `a11960e`、run `47238435196` 已启动，尚无通过结论。
