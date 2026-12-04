@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {lstat,realpath,readFile} from 'node:fs/promises';
-import {join,dirname,resolve} from 'node:path';
+import {join,dirname,resolve,basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as wait} from 'node:timers/promises';
 import {admitFault,privateBytes,imageBytes,inspectFaultPackage,PROOF_FILES,verifyPythonImages} from './keychain-fault-admission.mjs';
 import {nativeContext,bindSources,bounded,safeEnvironment,digest} from './mac-keychain-compile.mjs';
 import {recoverFaultFixture} from './keychain-fixture-ci.mjs';
 import {stable} from './keychain-fixture-contract.mjs';
-import {validateFaultConfig,faultLayout,caseSpec,sameContext,actorStopped,exactActor,BUDGETS,validateSignalObservations} from './keychain-fault-contract.mjs';
+import {validateFaultConfig,faultLayout,caseSpec,sameContext,actorStopped,exactActor,BUDGETS,validateSignalObservations,validateCheckpoint} from './keychain-fault-contract.mjs';
 import {reduceFaultOriginals} from './keychain-fault-reduce.mjs';
 import {deadlineBudget,ownedDirectory,writeOwnedFile,preserveOwnedFile} from './keychain-fault-io.mjs';
 import {decodeK2aArchive,decodeFaultOriginals,verifyConfigPlist} from './keychain-fault-archive.mjs';
@@ -47,6 +47,95 @@ export async function loadActiveFault(context,caseId){
   const config=JSON.parse(await privateBytes(join(paths.run,'config.json')));validateFaultConfig(config,here);assert.equal(config.configSha256ForHooks,marker.configSha256);
   sameContext(config.context,context);assert.equal(config.projectRoot,root);
   const {configSha256ForHooks,...body}=config;assert.equal(digest(stable(body)),configSha256ForHooks);return config;
+}
+async function readForStop(read,path,phase){
+  try{return await read(path);}catch(error){
+    const first=String(error.message??'').split('\n')[0],label=/^FAULT_[A-Z0-9_]+$/.test(first)?first:
+      /^[A-Z_]+$/.test(error.code??'')?error.code:'READ_ERROR';
+    const failure=Error('FAULT_STOP_READ_FAILED:'+phase+':'+basename(path)+':'+label,{cause:error});
+    if(error.code!==undefined)failure.code=error.code;
+    throw failure; // Only a fixed basename/phase/error label; no file contents.
+  }
+}
+export async function readStopWitness(config,directory,{readPrivate=privateBytes,ownerPid,checkpointConfirmed=false}={}){
+  const {paths}=validateFaultConfig(config,directory);
+  const read=(path,phase='witness')=>readForStop(readPrivate,path,phase);
+  const optionalPath=async path=>{try{return await read(path);}catch(error){if(error.code==='ENOENT')return null;throw error;}};
+  const optional=name=>optionalPath(join(paths.run,name));
+  const readyBytes=await optional('fault-checkpoint-ready.json'),journalBytes=await optional('fault-checkpoint-journal.json');
+  let journal,source;
+  if(readyBytes!==null||journalBytes!==null){
+    assert.ok(readyBytes!==null&&journalBytes!==null,'FAULT_STOP_CHECKPOINT_PAIR_INCOMPLETE');
+    const ready=JSON.parse(readyBytes);journal=JSON.parse(journalBytes);
+    assert.equal(digest(journalBytes),ready.journalSha256,'FAULT_STOP_CHECKPOINT_JOURNAL_HASH');validateCheckpoint(ready,config,journal,directory);
+    const injectionBytes=await optional('fault-injection.json');
+    if(injectionBytes!==null){const injection=JSON.parse(injectionBytes);sameContext(injection.context,config.context);
+      assert.equal(injection.kind,'M6_KEYCHAIN_FAULT_INJECTION');assert.equal(injection.schemaVersion,1);
+      for(const key of ['caseId','executionId','nonce'])assert.equal(injection[key],config.fault[key],'FAULT_STOP_INJECTION_BINDING:'+key);
+      assert.equal(injection.checkpointSha256,digest(readyBytes),'FAULT_STOP_INJECTION_CHECKPOINT_HASH');
+      assert.equal(injection.journalSha256,ready.journalSha256,'FAULT_STOP_INJECTION_JOURNAL_HASH');}
+    source='immutable-checkpoint-journal';
+  }else{
+    assert.equal(checkpointConfirmed,false,'FAULT_STOP_CONFIRMED_CHECKPOINT_MISSING');
+    const caseBytes=await optionalPath(join(paths.outputDir,'case-report.json'));
+    if(caseBytes!==null){const report=JSON.parse(caseBytes);sameContext(report.context,config.context);
+      assert.equal(report.schemaVersion,1);assert.equal(report.kind,'M6_MAC_KEYCHAIN_FAULT_CASE');
+      assert.equal(report.caseId,config.fault.caseId);assert.equal(report.executionId,config.fault.executionId);
+      assert.equal(report.checkpointConfirmed,false,'FAULT_STOP_RECORDED_CHECKPOINT_MISSING');assert.equal(report.faultObserved,false,'FAULT_STOP_RECORDED_INJECTION_MISSING');
+      assert.equal(report.checkpointSha256,undefined);assert.equal(report.injectionSha256,undefined);
+      if(report.injections!==undefined)assert.deepEqual(report.injections,[],'FAULT_STOP_RECORDED_SIGNAL_WITHOUT_CHECKPOINT');}
+    const signals=['fault-injection.json','fault-release.json','fault-release-consumed.json',
+      ...['owner','guardian','worker'].flatMap(role=>['fault-action-'+role+'.json','fault-stopped-'+role+'.json'])];
+    for(const name of signals)assert.equal(await optional(name),null,'FAULT_STOP_SIGNAL_WITHOUT_CHECKPOINT:'+name);
+    // Setup may fail before a checkpoint exists. Keep the existing strict read;
+    // no retry or missing-file assumption can manufacture registered actors.
+    journal=JSON.parse(await read(join(paths.run,'journal.json'),'early-journal'));source='strict-early-journal';
+  }
+  const original=JSON.parse(await read(join(paths.run,'original.json'),'original-snapshot'));
+  assert.ok(original&&typeof original==='object'&&!Array.isArray(original),'FAULT_STOP_ORIGINAL_REQUIRED');
+  const identities=[];
+  for(const key of ['userDefault','effectiveDefault']){assert.ok(original[key]&&typeof original[key]==='object'&&!Array.isArray(original[key]),'FAULT_STOP_ORIGINAL_DEFAULT_REQUIRED');identities.push(original[key]);}
+  for(const key of ['user','effective','common','system','dynamic']){assert.ok(Array.isArray(original[key]),'FAULT_STOP_ORIGINAL_LIST_REQUIRED:'+key);identities.push(...original[key]);}
+  for(const identity of identities){assert.ok(identity&&typeof identity==='object'&&!Array.isArray(identity));
+    for(const key of ['path','apiPath'])assert.ok(typeof identity[key]==='string'&&identity[key].startsWith('/'));
+    for(const key of ['dev','ino'])assert.match(identity[key],/^(0|[1-9][0-9]*)$/);
+    assert.ok(Number.isSafeInteger(identity.uid)&&identity.uid>=0);assert.ok(Number.isSafeInteger(identity.mode)&&identity.mode>=0&&identity.mode<=0o7777);}
+  assert.deepEqual(journal.original,original,'FAULT_STOP_WITNESS_ORIGINAL_CHANGED');
+  for(const role of ['owner','guardian']){const actor=journal[role];assert.ok(actor,'FAULT_STOP_REGISTERED_ACTOR_REQUIRED:'+role);exactActor(actor,actor);
+    assert.equal(actor.uid,config.uid);assert.equal(actor.executable,config.pythonIdentity.runtime.path);}
+  assert.notEqual(journal.owner.pid,journal.guardian.pid);
+  if(ownerPid!==undefined)assert.equal(journal.owner.pid,ownerPid,'FAULT_STOP_OWNER_PID_CHANGED');
+  return {source,journal};
+}
+export async function waitForStoppedActors(config,directory,maximumMs,{now,readPrivate=privateBytes,observe,wait:pause=wait,ownerPid,checkpointConfirmed=false}){
+  assert.ok(Number.isFinite(maximumMs)&&maximumMs>0&&maximumMs<=BUDGETS.guardianMs);
+  const deadline=now()+maximumMs,remaining=()=>{const left=deadline-now();assert.ok(left>0,'FAULT_OWNER_OR_GUARDIAN_STOP_UNKNOWN');return left;};
+  const within=async work=>{let timer;try{const left=remaining();const result=await Promise.race([
+    Promise.resolve().then(()=>{remaining();return work();}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('FAULT_OWNER_OR_GUARDIAN_STOP_UNKNOWN')),left);})]);
+    remaining();return result;}finally{clearTimeout(timer);}};
+  const read=path=>within(()=>readPrivate(path)),witness=await readStopWitness(config,directory,{readPrivate:read,ownerPid,checkpointConfirmed});
+  while(remaining()>0){let stopped=true;
+    for(const role of ['owner','guardian']){
+      const actor=witness.journal[role];let observed;
+      try{observed=await within(()=>observe(actor.pid,remaining()));}catch{remaining();stopped=false;continue;}
+      if(!actorStopped(observed,actor)){
+        stopped=false;
+        if(observed.status==='running')for(const key of ['pid','start','uid','executable'])assert.equal(observed[key],actor[key],'FAULT_STOP_LIVE_IDENTITY_CHANGED:'+key);
+      }
+    }
+    remaining();
+    if(stopped){
+      const final=JSON.parse(await readForStop(read,join(config.runDirectory,'journal.json'),'final-journal'));
+      // Children/owned groups legitimately evolve during guardian restoration.
+      // Full final actor/group auditing remains the independent recovery's job.
+      for(const role of ['owner','guardian'])exactActor(final[role],witness.journal[role]);
+      assert.deepEqual(final.original,witness.journal.original,'FAULT_STOP_ORIGINAL_CONFIGURATION_CHANGED');
+      assert.ok(!final.workerLaunchPending&&!final.nativeHelperLaunchPending&&!final.partitionLaunchPending,'FAULT_STOP_UNREGISTERED_ACTOR_UNKNOWN');
+      remaining();
+      return {source:witness.source,owner:witness.journal.owner,guardian:witness.journal.guardian};
+    }
+    await within(()=>pause(Math.min(50,remaining())));
+  }
 }
 export function nativeAdapter(context,{existingCase=false,collectionOnly=false,budgetMs=BUDGETS.caseMs,budget=deadlineBudget(budgetMs)}={}){
   assert.equal(collectionOnly,false,'FAULT_USE_METADATA_COLLECTOR');
@@ -148,13 +237,8 @@ export function nativeAdapter(context,{existingCase=false,collectionOnly=false,b
         assert.ok(BigInt(checkpoint.monotonicDeadlineNs)-process.hrtime.bigint()>1000000000n,'FAULT_BARRIER_EXPIRED');remaining();
         process.kill(action.pid,action.signal);signalIndex++;return {sent:true,actionMonotonicMs,finalObservation:{actor:actual,imageSha256,monotonicMs}};}
     }),
-    waitStopped:async(config,budget)=>{
-      assert.ok(budget>0&&budget<=BUDGETS.guardianMs);const deadline=performance.now()+budget;
-      while(performance.now()<deadline){const journal=JSON.parse(await privateBytes(join(config.runDirectory,'journal.json')));let stopped=true;
-        for(const role of ['owner','guardian']){const actor=journal[role];assert.ok(actor);assert.equal(actor.uid,config.uid);assert.equal(actor.executable,config.pythonIdentity.runtime.path);
-          if(role==='owner'&&owner)assert.equal(actor.pid,owner.pid);try{if(!actorStopped(await observe(config,actor.pid,deadline-performance.now()),actor))stopped=false;}catch{stopped=false;}}
-        assert.ok(performance.now()<deadline,'FAULT_OWNER_OR_GUARDIAN_STOP_UNKNOWN');if(stopped)return;await wait(Math.min(50,deadline-performance.now()));}throw Error('FAULT_OWNER_OR_GUARDIAN_STOP_UNKNOWN');
-    },
+    waitStopped:(config,maximumMs,options={})=>waitForStoppedActors(config,here,maximumMs,{now:()=>performance.now(),readPrivate:privateBytes,
+      observe:(pid,left)=>observe(config,pid,left),wait,ownerPid:owner?.pid,checkpointConfirmed:options.checkpointConfirmed??false}),
     recover:async(config,budget)=>{const result=await recoverFaultFixture(context,{caseId:config.fault.caseId,executionId:config.fault.executionId},budget);recovered=true;return result;},
     reduce:async(config,report)=>{
       const raw={};for(const [name,ref]of Object.entries(report.originals))if(ref.path)raw[name]=await privateBytes(join(dirname(config.output),ref.path),name.endsWith('.zip')?24*1024*1024:2*1024*1024);

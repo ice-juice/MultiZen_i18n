@@ -30,7 +30,7 @@ function harness(caseId){
       observe:async pid=>structuredClone(actors.get(pid)??{status:'absent',pid}),hashImage:async()=> 'f'.repeat(64),
       groupActors:async()=>[...actors.values()].filter(actor=>actor.pgid===40),verifySources:io.verifySources,verifyPackages:io.verifyPackages,
       killExact:async(actor,guard)=>{calls.push('kill:'+actor.pid);actors.delete(actor.pid);return {sent:true,actionMonotonicMs:clock,finalObservation:{actor,imageSha256:guard.imageSha256,monotonicMs:clock}};}}),
-    waitStopped:async(_config,ms)=>{assert.ok(ms>0&&ms<=BUDGETS.guardianMs);calls.push('stopped');actors.clear();
+    waitStopped:async(_config,ms,options)=>{assert.ok(ms>0&&ms<=BUDGETS.guardianMs);assert.equal(options.checkpointConfirmed,true,'confirmed injection must require the immutable witness');calls.push('stopped');actors.clear();
       const ownerKilled=CASES[caseId].victims.includes('owner');put(config.output,{status:ownerKilled?'RUNNING':'FAIL',
         error:caseId==='KF03-guardian-before-worker'?'GUARDIAN_LOST_BEFORE_SIDE_EFFECT':'FAULT_INJECTION_CONFIRMED',nativeGate:{probes:[]}});
       originalFixture=Buffer.from(files.get(config.output));},
