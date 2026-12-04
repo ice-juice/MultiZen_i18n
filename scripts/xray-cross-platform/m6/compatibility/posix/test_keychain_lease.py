@@ -347,6 +347,122 @@ class LeaseDecisions(unittest.TestCase):
             self.assertIn('UNREGISTERED_NATIVE_IDENTITY_UNKNOWN',report['cleanupErrors']);self.assertNotIn('cleanup',report)
 
 
+class NativeSettingsReadback(unittest.TestCase):
+    """Real helper_call/audit decisions; subprocess results are simulated, not native evidence."""
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.run = Path(self.temp.name).resolve()
+        self.instance = lease.Lease.__new__(lease.Lease)
+        self.instance.run = self.run
+        self.instance.helper = self.run / 'inert-helper'
+        self.instance.helper.write_bytes(b'inert')
+        self.instance.config_path = self.run / 'config.json'
+        self.instance.config = {'keychainPath': '/owned/run[1]+/private.keychain-db', 'uid': 501,
+                                'helperSha256': lease.hashlib.sha256(b'inert').hexdigest()}
+        self.instance.config_path.write_text(json.dumps(self.instance.config))
+        (self.run / 'config.plist').write_bytes(lease.plistlib.dumps(self.instance.config))
+        self.instance.tracking = None
+        self.instance.env = {}
+        self.instance.require_guardian = Mock()
+        self.instance.verify = Mock()
+        self.instance.last_observation = None
+        self.instance.native_failure = None
+        self.instance.native_settings_observation = None
+        self.prefix = 'Keychain "' + self.instance.config['keychainPath'] + '"'
+        self.line = self.prefix + ' no-timeout'
+        patcher = patch.object(lease.subprocess, 'run')
+        self.command = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def output(self, stderr, code=0, stdout=b''):
+        self.command.return_value = SimpleNamespace(stdout=stdout, stderr=stderr, returncode=code)
+
+    def test_exact_public_stderr_format_is_read_through_the_fixed_command(self):
+        raw = (self.line + '\n').encode()
+        self.output(raw)
+        result = self.instance.helper_call('settings')
+        self.command.assert_called_once_with(['/usr/bin/security', 'show-keychain-info', self.instance.config['keychainPath']],
+                                             input=None, stdout=lease.subprocess.PIPE, stderr=lease.subprocess.PIPE,
+                                             env={}, timeout=20)
+        self.assertEqual(result, {'noTimeout': True, 'lockOnSleep': False, 'exitCode': 0,
+                                  'rawTextSha256': lease.hashlib.sha256(self.line.encode()).hexdigest()})
+        observed = self.instance.native_settings_observation
+        self.assertEqual(observed, {'exitCode': 0, 'stdoutBytes': 0, 'stderrBytes': len(raw),
+                                    'stdoutSha256': lease.hashlib.sha256(b'').hexdigest(),
+                                    'stderrSha256': lease.hashlib.sha256(raw).hexdigest(),
+                                    'utf8Valid': True, 'expectedFormatMatched': True, 'knownText': self.line})
+
+    def test_colon_flags_wrong_path_and_extra_content_never_become_valid_settings(self):
+        for text in (self.prefix + ': no-timeout', self.prefix + ' lock-on-sleep no-timeout',
+                     self.prefix + ' use-lock-interval no-timeout', self.prefix + ' timeout=60s',
+                     self.prefix + ' unexpected no-timeout', 'Keychain "/other" no-timeout',
+                     self.line.replace('[1]+', '1'), self.line + ' extra', ' ' + self.line,
+                     self.line + '\nextra', self.line + '\n\n'):
+            with self.subTest(text=text):
+                self.output(text.encode())
+                with self.assertRaisesRegex(RuntimeError, 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN'):
+                    self.instance.helper_call('settings')
+                self.assertFalse(self.instance.native_settings_observation['expectedFormatMatched'])
+        self.output((self.line + '\n').encode(), stdout=b'unexpected stdout\n')
+        with self.assertRaisesRegex(RuntimeError, 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN'):
+            self.instance.helper_call('settings')
+
+    def test_nonzero_exit_is_rejected_even_when_the_line_matches(self):
+        self.output((self.line + '\n').encode(), code=17)
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_settings_17'):
+            self.instance.helper_call('settings')
+        self.assertEqual(self.instance.native_settings_observation['exitCode'], 17)
+        self.assertTrue(self.instance.native_settings_observation['expectedFormatMatched'])
+        self.assertEqual(self.instance.native_failure['operation'], 'settings')
+
+    def test_unknown_or_invalid_output_records_hashes_without_raw_text(self):
+        for raw in (b'\xff', b'unrecognized diagnostic', b'x' * 6000):
+            with self.subTest(length=len(raw)):
+                self.output(raw)
+                with self.assertRaisesRegex(RuntimeError, 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN'):
+                    self.instance.helper_call('settings')
+                observed = self.instance.native_settings_observation
+                self.assertNotIn('knownText', observed)
+                self.assertEqual(observed['stderrBytes'], len(raw))
+                self.assertEqual(observed['stderrSha256'], lease.hashlib.sha256(raw).hexdigest())
+                self.assertEqual(observed['utf8Valid'], raw != b'\xff')
+
+    def test_known_but_rejected_flags_are_diagnostic_only(self):
+        for suffix in (' lock-on-sleep no-timeout', ' use-lock-interval no-timeout', ' timeout=60s'):
+            text = self.prefix + suffix
+            self.output((text + '\n').encode())
+            with self.assertRaisesRegex(RuntimeError, 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN'):
+                self.instance.helper_call('settings')
+            self.assertEqual(self.instance.native_settings_observation['knownText'], text)
+            self.assertFalse(self.instance.native_settings_observation['expectedFormatMatched'])
+
+    def test_audit_attaches_verified_settings_after_the_c_json_observation(self):
+        audit = {'keychain': {'path': self.instance.config['keychainPath']}, 'passwordDataRead': False}
+        self.command.side_effect = [SimpleNamespace(stdout=json.dumps(audit).encode(), stderr=b'', returncode=0),
+                                   SimpleNamespace(stdout=b'', stderr=(self.line + '\n').encode(), returncode=0)]
+        with (patch.object(lease, 'creation_record', return_value=audit['keychain']),
+              patch.object(lease, 'verify_created_file'), patch.object(lease, 'durable') as durable):
+            result = self.instance.audit('sealed')
+        self.assertTrue(result['nativeSettings']['noTimeout'])
+        self.assertFalse(result['nativeSettings']['lockOnSleep'])
+        durable.assert_called_once_with(self.run / 'audit-sealed.json', result)
+        self.instance.verify.assert_called_once_with('seal', self.run / 'audit-sealed.json')
+
+    def test_failed_settings_does_not_save_or_validate_a_sealed_audit(self):
+        audit = {'keychain': {'path': self.instance.config['keychainPath']}}
+        self.command.side_effect = [SimpleNamespace(stdout=json.dumps(audit).encode(), stderr=b'', returncode=0),
+                                   SimpleNamespace(stdout=b'', stderr=(self.prefix + ': no-timeout\n').encode(), returncode=0)]
+        with (patch.object(lease, 'creation_record', return_value=audit['keychain']),
+              patch.object(lease, 'verify_created_file'), patch.object(lease, 'durable') as durable):
+            with self.assertRaisesRegex(RuntimeError, 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN'):
+                self.instance.audit('sealed')
+        durable.assert_not_called()
+        self.instance.verify.assert_not_called()
+        self.assertEqual(self.instance.last_observation, {'operation': 'audit', 'result': audit})
+        self.assertFalse(self.instance.native_settings_observation['expectedFormatMatched'])
+
+
 class AccountSelectionOrder(unittest.TestCase):
     """Actual lease logic with the public API's implicit-default list behavior."""
     def setUp(self):

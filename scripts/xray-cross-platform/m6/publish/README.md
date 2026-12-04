@@ -2,19 +2,21 @@
 
 本目录提供离线发布计划、更新器元数据派生、GitHub 草稿上传和最终发布 transport，以及待评审的工作流副本。它不创建或移动 tag，不构建产品，不删除或覆盖 Release 资产。
 
-`release-workflow.proposed.yml` 和 `release-workflow.patch` 保留评审副本；根任务已将评审后的流程接入 `.github/workflows/release.yml`。推送 tag 默认只做构建、验收和离线发布计划；草稿及最终发布仍须显式输入授权并满足门禁。本轮没有运行 GitHub 发布写入，也没有执行真实产品更新器升级。
+`release-workflow.proposed.yml` 和 `release-workflow.patch` 保留评审副本；根任务已将评审后的流程接入 `.github/workflows/release.yml`。推送 tag 仅执行 tag、版本和源码预检，不运行 native job，也不产生发行候选。完整五目标验证从指向已有稳定 tag 的 `workflow_dispatch` 启动，必须显式选择同候选 SHA 的正常 K2a 和 KF01–KF04 五个前置 run ID。草稿及最终发布仍须显式输入授权并满足门禁。本轮没有运行 GitHub 发布写入，也没有执行真实产品更新器升级。
 
 ## 执行顺序与权限
 
 1. 精确验证现有 `refs/tags/v<version>`、该 tag 指向的 commit、`GITHUB_SHA`、桌面 `package.json` 版本和已提交的 publisher 源码。仅支持稳定版本；当前更新器 `allowPrerelease=false`。
-2. 通过 `workflow_call` 复用 `xray-product.yml` 与 `xray-linux-product.yml`，要求 native receipt；Linux 固定 `dual-browser`。
+2. 预检拒绝缺失、重复、非正整数或当前 run ID，并按 KF01、KF02、KF03、KF04 固定顺序传入。只调用一次 `xray-product.yml`：两个 Mac 使用 business 和原前置 ID；Windows 使用 gate，Keychain 前置参数为空。仅 `workflow_call` 提供默认 false 的 `business_include_windows`，只允许 business、完整 release receipt 和已有稳定 tag 上的显式 dispatch 同时成立。Mac 原件 intake 继续核实同源码、两架构、原始 attempt 和完整闭环。`xray-linux-product.yml` 保持现有单次 `dual-browser` 调用，五目标均要求完整 native receipt。
 3. 原生构建和全部验收通过后，复用 `m6/intake-native-artifacts.py` 下载**当前 run / attempt** 的五个 artifact，复用 `release/assemble.py` 组合原字节。
 4. 重跑现有 `release/aggregate.py`，要求五目标和全部必选 gate 通过。验证保存的 API 清单、ZIP digest、ZIP 内原始 receipt、assembly wrapper 以及真实包字节之间的一致性。写入之前还会向认证 API 读回五个 artifact 元数据。
 5. 从七个原包派生四个通道文件和三个外部 blockmap，生成 `publish/plan.json`。安装包不另拷贝、不重打包。文件路径仍指向 assembly 中的原文件，公开名称是显式别名。
-6. `--authorize-draft` 或工作流 `authorize_draft=true` 才允许创建/续传草稿。默认均为 false。tag push 只构建、验收和保留计划。
+6. `--authorize-draft` 或工作流 `authorize_draft=true` 才允许创建/续传草稿。默认均为 false。tag push 仅预检；缺少 dispatch 前置选择或任何 native job 失败，汇总与 publisher job 均不运行。
 7. `--authorize-publish` 或工作流 `authorize_publish=true` 才会进入最终发布；还必须通过独立的 release qualification。缺资格时，在创建草稿等任何写入之前拒绝。
 
 只有最后一个工作流 job 请求 `contents: write`；native job 仍只读。使用已有 `GITHUB_TOKEN`，不新增 secrets、证书或 GitHub Environment。`aggregate.publicationAuthorized=false` 原样保留，显式操作授权单独处理，不更改或冒充聚合器的授权结论。
+
+接线必须先提交并冻结候选 SHA，再取得该 SHA 的 K2a、四项 K2b 和 K3；先前 SHA 的通过结果只能作为其原范围证据保留。普通 gate/fault/business 开发入口的默认矩阵和拒绝条件保持原样。当前接线只有本地 YAML、输入预检和既有发布合同验证，尚不代表同次五目标发行或正式发布验收通过。
 
 ## 更新器需要的十四项资产
 

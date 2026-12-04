@@ -349,6 +349,7 @@ class Lease:
         self.tracking = None
         self.last_observation = None
         self.native_failure = None
+        self.native_settings_observation = None
         self.contract_failure = None
         self.failed_probe = None
         self.partition_observation = None
@@ -441,14 +442,29 @@ class Lease:
                                    timeout=process_timeout if operation == 'process' and process_timeout is not None else 20)
             stdout, stderr, code = value.stdout, value.stderr, value.returncode
         demand(len(stdout) < 1024 * 1024 and len(stderr) < 32768, 'HELPER_OUTPUT_LIMIT')
+        if operation == 'settings':
+            try:
+                text = (stdout + stderr).decode('utf-8').removesuffix('\n')
+            except UnicodeDecodeError:
+                text = None
+            prefix = r'Keychain "' + re.escape(self.config['keychainPath']) + r'"'
+            matched = text is not None and re.fullmatch(prefix + r' no-timeout', text) is not None
+            self.native_settings_observation = {
+                'exitCode': code, 'stdoutBytes': len(stdout), 'stderrBytes': len(stderr),
+                'stdoutSha256': hashlib.sha256(stdout).hexdigest(), 'stderrSha256': hashlib.sha256(stderr).hexdigest(),
+                'utf8Valid': text is not None, 'expectedFormatMatched': matched}
+            # Emit text only for bounded, known show-info grammar at our exact path.
+            # Unknown output remains represented by lengths and hashes, never guessed settings.
+            if text is not None and len(stdout) + len(stderr) <= 4096 and re.fullmatch(
+                    prefix + r'(?: lock-on-sleep)?(?: use-lock-interval)? (?:no-timeout|timeout=-?[0-9]{1,10}s)', text):
+                self.native_settings_observation['knownText'] = text
         # Error labels contain only operation/status, never raw stderr or item data.
         if code != 0:
             self.native_failure = {'operation': operation, 'exitCode': code,
                                    'diagnostic': stderr.decode('utf-8', errors='replace')[:4096]}
         demand(code == 0, 'NATIVE_HELPER_FAILED_' + operation + '_' + str(code))
         if operation == 'settings':
-            text = (stdout + stderr).decode('utf-8').strip()
-            demand(re.fullmatch(r'Keychain "' + re.escape(self.config['keychainPath']) + r'": no-timeout', text), 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN')
+            demand(matched, 'PRIVATE_TIMEOUT_SETTINGS_UNKNOWN')
             return {'noTimeout': True, 'lockOnSleep': False, 'rawTextSha256': hashlib.sha256(text.encode()).hexdigest(), 'exitCode': code}
         result = json.loads(stdout)
         if operation != 'process':
@@ -942,6 +958,7 @@ def execute(config_path, mode):
     except Exception as error:
         report['error'] = str(error)[:200]
         report['diagnostics'] = {'lastNativeObservation': lease.last_observation, 'nativeFailure': lease.native_failure,
+                                 'nativeSettingsObservation': getattr(lease, 'native_settings_observation', None),
                                  'contractFailure': lease.contract_failure, 'failedNativeProbe': lease.failed_probe,
                                  'partitionObservation': getattr(lease, 'partition_observation', None)}
         report['status'] = 'FAIL'

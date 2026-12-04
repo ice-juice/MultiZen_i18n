@@ -20,7 +20,7 @@
 6. 后续得到既定发行授权并完成该版本必选门槛后，publisher 才创建**一个 draft**，使用已有 tag 与 `--verify-tag`，不使用会隐式创建 tag 的 `--target`。上传已验字节，重新比对服务器资产名称/数量/大小/摘要，最后才公开。禁止 builder 再构建一遍，禁止并行创建 Release，禁止 `--clobber` 覆盖同名不同字节。重跑仅可跳过已经完全相同的 draft 资产；既有公开版本、不同摘要或查询失败应停止并保留现场。
 7. notes 在公开前生成到文件，以 `--notes-file` 提交，包含确切候选、五目标结果、SHA256SUMS、实际签名边界和 macOS 13 待验说明。失败任务仅保留 CI 证据，不修改公开版本。`latest*.yml`、blockmap 等 updater 资产统一收集并检查版本、包名、大小/SHA512 与本次已验文件；Mac 双架构共同生成更新描述。元数据派生/检查及 publisher 已有本地实现与 mock 验证，当前边界见[发布方案](../publish/README.md)。
 
-当前 release 调度仍默认使用正常 `gate`，没有传入 K3 的正常/故障前置 ID。因此它尚不能取得 Mac 完整业务收据；不能仅因 publisher 代码存在而称最终发行流程已验收。先完成[K3 同源验证](../compatibility/posix/keychain-business-workflow.md)，再将已验证的前置选择纳入最终发行调度，最后验证五目标原包汇总。此待办不放宽任何现有门禁，也不授予 tag、草稿或正式发布授权。
+release 调度已接入显式 K3 前置选择：已有稳定 tag 上的手动 dispatch 必须提供同 SHA 的正常 K2a 和 KF01–KF04 五个不同正整数 run ID；单次 desktop 调用在两个 Mac 上运行 business，在 Windows 上运行普通 gate 并清空 Keychain 前置参数，Linux 保持原调用。tag push 只验证 tag、版本和源码，不启动 native job 或生成候选。前置原件的同源码/attempt/两架构验证、五份收据的同一当前 run/attempt 与唯一 reusable workflow 绑定均保持原合同。应先冻结包含此接线的候选，再完成[K3 同源验证](../compatibility/posix/keychain-business-workflow.md)和同次五目标原包汇总；本地接线验证不能替代真实发行验收，也不授予 tag、草稿或正式发布授权。
 
 上述步骤不新增自动发布授权。汇总通过、最低系统验收、用户/既定发布流程的授权是三件事，不能互相替代。
 
