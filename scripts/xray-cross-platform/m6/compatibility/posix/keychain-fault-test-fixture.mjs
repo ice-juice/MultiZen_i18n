@@ -10,7 +10,7 @@ export const context={sourceCommit:'a'.repeat(64),platformKey:'darwin-x64',runId
 export const executionId='12345678-1234-4123-8123-123456789abc';
 export function protocolFixture(caseId='KF01-owner-after-seal'){
   const spec=caseSpec(caseId),paths=faultLayout(here,context,caseId,executionId);
-  const config={context,runDirectory:paths.run,output:join(paths.outputDir,'fixture.json'),keychainPath:join(paths.run,'private.keychain-db'),
+  const config={context,runDirectory:paths.run,output:join(paths.outputDir,'fixture.json'),keychainPath:join(paths.run,'private.keychain-db'),label:'m6-keychain-'+executionId,
     configSha256ForHooks:'b'.repeat(64),uid:501,nodeExecutable:join(root,'node'),pythonIdentity:{runtime:{path:join(root,'python-native'),sha256:'f'.repeat(64)}},
     fault:{schemaVersion:1,scenario:FAULT_SCENARIO,caseId,executionId,nonce:'c'.repeat(64),checkpoint:spec.checkpoint,
       expectedOutcome:'RESTORATION_VERIFIED',checkpointTimeoutMs:BUDGETS.checkpointMs,victims:[...spec.victims],admissionSha256:'d'.repeat(64),
@@ -31,12 +31,14 @@ export function recoveredReport(caseId){
     recovery:{status:'PASS_INDEPENDENT_KEYCHAIN_RECOVERY',fixtureStatusModified:false,originalConfigurationVerified:true,privateKeychainAbsenceVerified:true,
       ownedActorsStoppedVerified:true,guardianStoppedVerified:true,cleanup:{restoreVerified:true,privateKeychainDeletionVerified:true,allOwnedActorsStopped:true}},
     injections:caseSpec(caseId).victims.map(role=>{const actor=f.checkpoint.actors[role];return {role,actor,signal:'SIGKILL',sent:true,actionMonotonicMs:2,imageSha256:'f'.repeat(64),
-      before:[1,2].map(monotonicMs=>({actor:{...actor},imageSha256:'f'.repeat(64),monotonicMs})),after:{pid:actor.pid,status:'absent'}};})};
+      before:[1,2].map(monotonicMs=>({actor:{...actor},imageSha256:'f'.repeat(64),monotonicMs,completedMonotonicMs:monotonicMs})),
+      finalObservation:{actor:{...actor},imageSha256:'f'.repeat(64),monotonicMs:2},after:{pid:actor.pid,status:'absent'}};})};
   return {f,report};
 }
 export function k2a(platformKey){
   const {identities,original,audit}=syntheticSecurity(),identity={...context,platformKey,arch:platformKey.slice(7)},sourceSha256=Object.fromEntries(
     [...new Set([...FIXTURE_SOURCE_FILES,...FAULT_SOURCE_FILES])].map(name=>['scripts/xray-cross-platform/m6/compatibility/posix/'+name,'f'.repeat(64)]));
+  audit.persistentReferenceSha256??=digest('synthetic-keychain-item-reference');
   const cleanup={restoreVerified:true,privateKeychainDeletionVerified:true,allOwnedActorsStopped:true,guardianObservedCompletion:true,restoredConfiguration:original};
   const fixture={...identity,status:'PASS_PREPROVISIONED_NATIVE_KEYCHAIN_GATE',mode:'gate',scenario:SCENARIO,preprovisionedBeforeBusiness:true,
     applicationFirstSystemItemCreateCovered:false,existingLoginItemUpgradeCovered:false,developerIdNoPromptCovered:false,identities,sealedAudit:audit,

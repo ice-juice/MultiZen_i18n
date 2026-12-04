@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile,lstat} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {digest,bounded,safeEnvironment} from './mac-keychain-compile.mjs';
+import {digest} from './mac-keychain-compile.mjs';
+import {decodeFaultOriginals} from './keychain-fault-archive.mjs';
 import {stable,validateAudit,sealedPolicy} from './keychain-fixture-contract.mjs';
 import {PROOF_FILES,proofGraph,validateProofGraph} from './keychain-fault-admission.mjs';
 import {validateRun,selectArtifacts,validateExport,REPOSITORY} from './keychain-fault-intake.mjs';
@@ -96,8 +97,7 @@ export async function verifyCollected(target,caseId,executionId){
   const read=async path=>{const info=await lstat(path);assert.ok(info.isFile()&&!info.isSymbolicLink()&&info.nlink===1&&info.size>0&&info.size<=24*1024*1024);return readFile(path);};
   let report;try{report=JSON.parse(await read(join(folder,'collection.json')));}catch(error){if(error.code!=='ENOENT')throw error;report=JSON.parse(await read(join(folder,'case-report.json')));}
   const raw={};for(const [name,ref]of Object.entries(report.originals)){assert.ok([...RUN_ORIGINALS,...EVIDENCE_ORIGINALS].includes(name));if(ref.path){assert.equal(ref.path,'originals/'+name);raw[name]=await read(join(folder,'originals',name));}}
-  const decoded=await bounded(process.platform==='win32'?'python':'python3',['-B',join(here,'keychain-fault-archive.py'),'originals',target,caseId,executionId],{timeout:30000,max:1024*1024,env:safeEnvironment()});
-  assert.equal(decoded.code,0,'FAULT_OFFLINE_ARCHIVE_REJECTED');return reduceFaultOriginals(report,raw,JSON.parse(decoded.stdout));
+  const decoded=await decodeFaultOriginals(raw);return reduceFaultOriginals(report,raw,decoded);
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{
   const [mode,target,caseId,executionId,...extra]=process.argv.slice(2);assert.equal(mode,'verify');assert.deepEqual(extra,[]);

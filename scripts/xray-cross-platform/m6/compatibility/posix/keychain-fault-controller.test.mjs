@@ -21,7 +21,7 @@ function harness(caseId){
     observe:async pid=>structuredClone(actors.get(pid)??{status:'absent',pid}),hashImage:async()=> 'f'.repeat(64),
     groupActors:async()=>[...actors.values()].filter(actor=>actor.pgid===40),
     verifySources:async()=>{events.push('source-check');},verifyPackages:async()=>{events.push('package-check');},
-    killExact:async actor=>{signals.push(actor.pid);events.push('SIGKILL');actors.delete(actor.pid);}};
+    killExact:async(actor,guard)=>{signals.push(actor.pid);events.push('SIGKILL');actors.delete(actor.pid);return {sent:true,actionMonotonicMs:clock,finalObservation:{actor,imageSha256:guard.imageSha256,monotonicMs:clock}};}};
   return {f,io,files,writes,signals,events,put,actors,setClock:value=>{clock=value;},setHost:value=>{host=value;}};
 }
 test('all four fixed checkpoint controllers record exact intended signals and confirmed stops',async()=>{
@@ -54,7 +54,8 @@ test('KF02 rejects a newly observed application descendant absent from the durab
 });
 test('signal success alone and permanently UNKNOWN exit observation never produce release',async()=>{
   for(const unknown of [false,true]){const h=harness('KF01-owner-after-seal');
-    h.io.killExact=async actor=>{h.signals.push(actor.pid);if(unknown)h.actors.set(actor.pid,{pid:actor.pid,status:'unknown'});};
+    h.io.killExact=async(actor,guard)=>{h.signals.push(actor.pid);if(unknown)h.actors.set(actor.pid,{pid:actor.pid,status:'unknown'});
+      return {sent:true,actionMonotonicMs:h.io.now(),finalObservation:{actor,imageSha256:guard.imageSha256,monotonicMs:h.io.now()}};};
     await assert.rejects(controlCheckpoint(h.f.config,here,h.io,BUDGETS.caseMs),/STOP_NOT_CONFIRMED/);
     assert.equal(h.signals.length,1);assert.ok(!h.files.has(join(h.f.paths.run,'fault-release.json')));
   }
@@ -66,6 +67,11 @@ test('duplicate checkpoint collection/replayed action is refused without a secon
 test('stalled observations share the absolute case budget and never reach the signal adapter',async()=>{
   const h=harness('KF01-owner-after-seal');h.io.observe=async()=>new Promise(()=>{});
   await assert.rejects(controlCheckpoint(h.f.config,here,h.io,20),/FAULT_CASE_TIMEOUT/);assert.deepEqual(h.signals,[]);
+});
+test('slow kernel observations retain their real start time and cannot be refreshed by a later image hash',async()=>{
+  const h=harness('KF01-owner-after-seal'),observe=h.io.observe;
+  h.io.observe=async pid=>{const actor=await observe(pid);h.setClock(h.io.now()+1100);return actor;};
+  await assert.rejects(controlCheckpoint(h.f.config,here,h.io,BUDGETS.caseMs),/OBSERVATION_TOO_SLOW/);assert.deepEqual(h.signals,[]);
 });
 test('missing cross-architecture originals refuse before package/lease execution; malformed CLI never reaches native context',async()=>{
   let calls=0;

@@ -35,8 +35,9 @@ function fixture(caseId){
   if(journal.actors['40:4000'])journal.actors['40:4000'].executable=config.nodeExecutable;
   journal.privateIdentity.path=config.keychainPath;
   Object.assign(cp,config.fault,{context,configSha256:config.configSha256ForHooks});put('fault-checkpoint-journal.json',journal);cp.journalSha256=digest(raw['fault-checkpoint-journal.json']);put('fault-checkpoint-ready.json',cp);
-  const injections=caseSpec(caseId).victims.map(role=>{const actor=cp.actors[role],before=[1,2].map(monotonicMs=>({actor,imageSha256:role==='worker'?config.fault.nodeSha256:config.pythonIdentity.runtime.sha256,monotonicMs}));
-    const row={role,actor,signal:'SIGKILL',sent:true,imageSha256:before[0].imageSha256,before,actionMonotonicMs:2,after:{status:'absent',pid:actor.pid}};
+  const injections=caseSpec(caseId).victims.map(role=>{const actor=cp.actors[role],before=[1,2].map(monotonicMs=>({actor,imageSha256:role==='worker'?config.fault.nodeSha256:config.pythonIdentity.runtime.sha256,monotonicMs,completedMonotonicMs:monotonicMs}));
+    const row={role,actor,signal:'SIGKILL',sent:true,imageSha256:before[0].imageSha256,before,actionMonotonicMs:2,
+      finalObservation:{actor,imageSha256:before[0].imageSha256,monotonicMs:2},after:{status:'absent',pid:actor.pid}};
     put('fault-action-'+role+'.json',{role,actor,signal:'SIGKILL',before,checkpointSha256:digest(raw['fault-checkpoint-ready.json'])});put('fault-stopped-'+role+'.json',row);return row;});
   put('fault-injection.json',{context,caseId,executionId:config.fault.executionId,nonce:config.fault.nonce,checkpointSha256:digest(raw['fault-checkpoint-ready.json']),journalSha256:cp.journalSha256,injections});
   const ack={schemaVersion:1,kind:'M6_KEYCHAIN_FAULT_RELEASE',action:'INJECTION_CONFIRMED',...Object.fromEntries(['caseId','executionId','nonce','checkpoint','sequence','journalSha256'].map(key=>[key,cp[key]])),

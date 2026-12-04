@@ -27,7 +27,7 @@ keychain-create-intent.plist created-keychain.plist
 
 ## intake 的信任边界
 
-仅 intake 步骤提供 GH_TOKEN。所有 HTTP 为 GET；Authorization 只发送给 api.github.com，受限 GitHub artifact 存储跳转不转发凭据，不记录签名 URL；固定 Python ZIP parser 使用去凭据环境。
+仅 intake 步骤提供 GH_TOKEN。所有 HTTP 为 GET；Authorization 只发送给 api.github.com，受限 GitHub artifact 存储跳转不转发凭据，不记录签名 URL。ZIP/XML 使用锁定 Node 依赖在进程内解析；intake/export/collect/离线 verify 不为解析元数据启动 Python。
 
 核验同仓库 `ice-juice/MultiZen_i18n`、固定 `.github/workflows/xray-product.yml`、push/workflow_dispatch、非 fork、完整候选 SHA、已完成 run、固定 attempt、两个精确 artifact 名、未过期、Actions SHA256。下载中 attempt 变化则拒绝。ZIP 只允许上述 13 个固定普通文件，拒绝路径穿越、重复、symlink、加密或额外 Keychain/包文件。配置 JSON/plist、创建 marker、原件 SHA、两架构正常 K2a/独立恢复和契约源码必须一致。旧三文件 fixture artifact 不足以准入。
 
@@ -35,17 +35,19 @@ API 元数据、原 ZIP 及摘要和原件均保留。run 在任何新租约/Key
 
 ## 生产执行与预算
 
-每 case 独立 UUID/nonce/private Keychain/userData。复制并验签当前 job 已验证 helper，保留当前 A/B/D 包。A 使用旧版完整包格式，B/D 使用新版资源检查。完整 inventory/签名在启动前和恢复后核验；30 秒暂停点再次检查应用入口字节/签名和冻结源码，不重复构建。
+每 case 独立 UUID/nonce/private Keychain/userData，label 沿用既有 `m6-keychain-<UUID>` 格式；case 隔离留在 config.fault，未放宽 PTY 参数。新目录以独占 mkdir 创建并回读规范路径、uid 和 0700；文件独占/no-follow 打开，回读身份、链接数、权限和原字节，JSON/plist 一致后才启动 owner。首次执行及每次复用 Python 前检查 launcher/runtime 的当前路径和字节。账户在启动前写一次 case 预留，即使预算耗尽也不允许同 job 再开另一个 case。
 
-owner/guardian/worker 固定命令；两个检查点默认关闭。controller 不在受害者组内，从 journal/检查点推导 victim，动作前两次检查 PID/start/UID/精确映像与 SHA，仅发送 SIGKILL 并确认退出。KF04 固定 guardian→owner；KF02 真实 A/safeStorage/后代已启动并登记后暂停，不能用 Python 登记代替原生 readiness。未知 actor 不发信号，恢复也不能按名称/组清理未知对象。
+复制并验签当前 job 已验证 helper，保留当前 A/B/D 包。包复查使用当前 K2a 绑定的 A/D 准备收据、完整文件/link/执行位 inventory 和固定只读 codesign；不重建 runtime verifier，不执行包中代码。完整 inventory/签名在启动前和恢复后核验；30 秒暂停点再次检查应用入口字节/签名和冻结源码。
 
-run 共 900 秒；checkpoint 30 秒；退出观察 10 秒；owner/guardian 等待最多 120 秒；独立恢复最多 300 秒，受总剩余预算约束。步骤建议 intake 5 分钟、export 2 分钟、run 17 分钟、recover 6 分钟、collect 3 分钟。未证明 Python/Node monotonic 共同原点时拒绝信号；真实预算需两架构验证。
+owner/guardian/worker 固定命令；两个检查点默认关闭。controller 不在受害者组内，从 journal/检查点推导 victim，先核对映像 SHA，再记录实际内核观察的开始/完成时刻；不能用后续 hash 完成时间让旧观察变新。固定信号适配器在发送前再取一次内核身份，并检查暂停期限、总期限和观察新鲜度。仅发送 SIGKILL 并确认退出。KF04 固定 guardian→owner；KF02 真实 A/safeStorage/后代已启动并登记后暂停，不能用 Python 登记代替原生 readiness。未知 actor 不发信号，恢复也不能按名称/组清理未知对象。
+
+run 共 900 秒；checkpoint 30 秒；退出观察 10 秒；owner/guardian 等待最多 120 秒；独立恢复最多 300 秒，受总剩余预算约束。一个绝对 deadline 贯穿准入、准备、信号和复核；超时中止正在运行的受限命令，并拒绝后续命令/信号启动。只读文件遍历即使正在退出也不能继续进入新的系统动作。步骤建议 intake 5 分钟、export 2 分钟、run 17 分钟、recover 6 分钟、collect 3 分钟。未证明 Python/Node monotonic 共同原点时拒绝信号；真实预算需两架构验证。
 
 ## 中断、恢复和独立复算
 
 run 失败后可执行 recover/collect。已有 UNKNOWN/FAIL recovery 不删除、不重试；已有 PASS 只重新核对 actor/组、私有文件缺失、原 snapshot、源码和包。恢复前保存 fixture 原字节；原 fixture 缺失则拒绝，不能补成功原件。
 
-collect 每次重新按固定名单采集，写独立 collection/reduction，不重写原 case-report 或 fixture。如果首次采集记录 NOT_GENERATED，后续恢复合法产生原件，则新 collection 收入这些原件，原 run UNKNOWN 保留。已保存 originals 字节变化则拒绝覆盖。工作流仍要求原 run/recover/collect 三步成功，不能用后续清理结果抹去运行失败。
+collect 每次重新按固定名单采集，写独立 collection/reduction，不重写原 case-report 或 fixture。它使用单独 metadataCollector，只允许固定原件读和 evidence 写，不进入 native adapter，也没有 Git、子进程、包检查、进程观察、信号或恢复能力。如果首次采集记录 NOT_GENERATED，后续恢复合法产生原件，则新 collection 收入这些原件，原 run UNKNOWN 保留。已保存 originals 字节变化则拒绝覆盖。工作流仍要求原 run/recover/collect 三步成功，不能用后续清理结果抹去运行失败。
 
 reducer 不信任 case-report.status：从 Actions/原 ZIP/原件摘要、同 SHA/run/attempt/架构、当前 job A/B/D、配置/创建身份、封存策略、checkpoint journal、两次动作前身份、SIGKILL 后退出、恢复前 fixture、cleanup、owner/guardian/actor/组独立观察重算。缺原件、摘要/来源漂移、未知恢复和原 fixture 改写均拒绝。结果只授予该 case 的 `PASS_RECOVERY_VERIFIED`，业务/发布资格固定 false。
 

@@ -50,18 +50,20 @@ export async function controlCheckpoint(config,here,io,caseDeadline){
     await io.verifySources();await checkTree();
     const imageSha256=role==='worker'?config.fault.nodeSha256:config.pythonIdentity.runtime.sha256,before=[];
     for(let index=0;index<2;index++){
-      const observed=await io.observe(actor.pid);exactActor(observed,actor);
       const imageHash=await io.hashImage(actor.executable);assert.equal(imageHash,imageSha256,'FAULT_IMAGE_BYTES_CHANGED');
-      before.push({actor:observed,imageSha256:imageHash,monotonicMs:io.now()});
+      const monotonicMs=io.now(),observed=await io.observe(actor.pid);exactActor(observed,actor);
+      before.push({actor:observed,imageSha256:imageHash,monotonicMs,completedMonotonicMs:io.now()});
     }
     // Persist intent BEFORE the action; it is never sufficient evidence of injection.
     await io.writeExclusive(join(paths.run,'fault-action-'+role+'.json'),JSON.stringify({role,actor,signal:'SIGKILL',before,checkpointSha256})+'\n');
-    const actionMonotonicMs=io.now();validateSignalObservations(actor,before,imageSha256,actionMonotonicMs);pauseAlive();remaining();
-    await io.killExact(actor); // Adapter is fixed SIGKILL, no caller-selected signal or command.
-    const row={role,actor,signal:'SIGKILL',sent:true,imageSha256,before,actionMonotonicMs};
+    validateSignalObservations(actor,before,imageSha256,io.now());pauseAlive();remaining();
+    const signal=await io.killExact(actor,{before,imageSha256,checkpointSha256}); // Fixed SIGKILL after a fresh kernel observation inside adapter.
+    assert.equal(signal.sent,true);exactActor(signal.finalObservation.actor,actor);
+    validateSignalObservations(actor,before,imageSha256,signal.actionMonotonicMs);
+    const row={role,actor,signal:'SIGKILL',sent:true,imageSha256,before,actionMonotonicMs:signal.actionMonotonicMs,finalObservation:signal.finalObservation};
     const stopDeadline=io.now()+Math.min(BUDGETS.signalObservationMs,remaining());
     do{try{row.after=await io.observe(actor.pid);}catch{row.after={pid:actor.pid,status:'unknown'};}
-      if(actorStopped(row.after,actor))break;if(row.after.status==='running')exactActor(row.after,actor);await io.wait(25);}while(io.now()<stopDeadline);
+      assert.ok(io.now()<=stopDeadline,'FAULT_STOP_OBSERVATION_DEADLINE');if(actorStopped(row.after,actor))break;if(row.after.status==='running')exactActor(row.after,actor);await io.wait(25);}while(io.now()<stopDeadline);
     assert.ok(actorStopped(row.after,actor),'FAULT_VICTIM_STOP_NOT_CONFIRMED');injections.push(row);
     await io.writeExclusive(join(paths.run,'fault-stopped-'+role+'.json'),JSON.stringify(row)+'\n');
   }

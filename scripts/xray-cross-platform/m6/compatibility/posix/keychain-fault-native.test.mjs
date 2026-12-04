@@ -1,7 +1,7 @@
 /** Production invocation guards only; native processes and Keychains are never invoked. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assertNoIntakeCredential,fixedOwnerInvocation,authorizeNativeSignal,validateRecordedRecovery} from './keychain-fault-native.mjs';
+import {assertNoIntakeCredential,fixedOwnerInvocation,authorizeNativeSignal,validateRecordedRecovery,bindAdmittedFault} from './keychain-fault-native.mjs';
 import {freshFaultConfig} from './keychain-fault-ci.mjs';
 import {normalK2aRaw,protocolFixture,context} from './keychain-fault-test-fixture.mjs';
 function fixture(caseId='KF04-owner-and-guardian'){
@@ -29,4 +29,9 @@ test('execution credential inheritance and already UNKNOWN recovery are refused 
   const {config,current}=fixture(),result={...current.recovery,configSha256:config.configSha256ForHooks};validateRecordedRecovery(result,context,config);
   for(const mutate of [r=>r.status='FAIL_CLEANUP_UNKNOWN',r=>r.fixtureStatusModified=true,r=>r.originalConfigurationVerified=false,r=>r.cleanup.error='UNKNOWN',r=>r.runAttempt='99']){
     const bad=structuredClone(result);mutate(bad);assert.throws(()=>validateRecordedRecovery(bad,context,config));}
+});
+test('a self-consistent resumed config still must match this job admitted helper, Python and package bindings',()=>{
+  const {config,current}=fixture(),admitted={current,manifestSha256:config.fault.admissionSha256,nodeSha256:config.fault.nodeSha256};assert.equal(bindAdmittedFault(config,admitted),true);
+  for(const mutate of [c=>c.helperSha256='0'.repeat(64),c=>c.pythonIdentity.runtime.path='/other/python',c=>c.bundles[0].bundle='/other/A.app',
+    c=>c.receiptSha256.a='0'.repeat(64),c=>c.context.runId='999',c=>c.sourceSha256={}]){const changed=structuredClone(config);mutate(changed);assert.throws(()=>bindAdmittedFault(changed,admitted));}
 });

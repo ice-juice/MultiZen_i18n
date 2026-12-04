@@ -1,13 +1,14 @@
 /** GET-only GitHub K2a intake. Authentication never leaves this process or api.github.com. */
 import assert from 'node:assert/strict';
-import {mkdir,readFile,writeFile,realpath} from 'node:fs/promises';
 import {join,dirname,relative,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {PROOF_FILES,privateBytes,proofGraph,validateProofGraph} from './keychain-fault-admission.mjs';
+import {decodeK2aArchive,validateMetadataPlists} from './keychain-fault-archive.mjs';
+import {deadlineBudget,ownedDirectory,writeOwnedFile} from './keychain-fault-io.mjs';
 import {FIXTURE_SOURCE_FILES} from './keychain-fixture-hooks.mjs';
 import {validateK2aPair,sameContext,validateFaultContext} from './keychain-fault-contract.mjs';
 import {recoveryLayout,validateRecoveryBinding} from './keychain-fixture-ci.mjs';
-import {nativeContext,bindSources,bounded,safeEnvironment,digest} from './mac-keychain-compile.mjs';
+import {nativeContext,bindSources,bounded,digest} from './mac-keychain-compile.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../../../..');
 export const REPOSITORY='ice-juice/MultiZen_i18n',WORKFLOW='.github/workflows/xray-product.yml';
 export const artifactName=(target,attempt)=>'xray-m6-keychain-k2a-'+target+'-'+attempt;
@@ -33,14 +34,13 @@ export function validateExport(raw,context){
   const graph=validateProofGraph(proofGraph(raw),context.sourceCommit,context.platformKey);sameContext(graph.fixture,context);
   assert.equal(graph.recovery.environmentSha256,digest(raw['environment.json']));return graph;
 }
-export async function exportK2a(context,io={read:privateBytes,mkdir,writeFile,freeze:bindSources,execute:bounded}){
+export async function exportK2a(context,io={read:privateBytes,mkdir:ownedDirectory,writeFile:(path,bytes)=>writeOwnedFile(path,bytes),freeze:bindSources}){
   validateFaultContext(context);const layout=recoveryLayout(context),environment=JSON.parse(await io.read(join(layout.outputDir,'environment.json')));
   sameContext(environment,context);assert.equal(dirname(environment.runDirectory),layout.runParent);const raw={};
   for(const name of PROOF_FILES)raw[name]=await io.read(join(['fixture.json','environment.json','recovery.json'].includes(name)?layout.outputDir:environment.runDirectory,name));
   const graph=validateProofGraph(proofGraph(raw),context.sourceCommit,context.platformKey);validateRecoveryBinding(context,environment,graph.config);
   assert.deepEqual(await io.freeze(Object.keys(graph.config.sourceSha256),context),graph.config.sourceSha256);
-  const checked=await io.execute(graph.config.pythonExecutable,['-B',join(here,'keychain-fault-archive.py'),'normal',context.platformKey],{timeout:20000,max:65536,env:safeEnvironment()});
-  assert.equal(checked.code,0,'NORMAL_K2A_PLIST_OR_MARKER_CHANGED');assert.deepEqual(JSON.parse(checked.stdout),Object.fromEntries(PROOF_FILES.map(name=>[name,digest(raw[name])])));
+  validateMetadataPlists(raw);
   const proof={schemaVersion:1,kind:'M6_NORMAL_K2A_ORIGINALS',status:'PASS_EXPORTED_NORMAL_K2A',repository:REPOSITORY,...context,
     originals:Object.fromEntries(PROOF_FILES.map(name=>[name,digest(raw[name])]))};
   raw['proof.json']=Buffer.from(JSON.stringify(proof,null,2)+'\n');validateExport(raw,context);
@@ -90,20 +90,22 @@ export async function intakeK2a(context,runId,io){
   await io.persist(manifest,originals,archives);return manifest;
 }
 export async function main(argv){
-  const context={...nativeContext(),arch:process.arch};
-  if(argv.length===1&&argv[0]==='export')return exportK2a(context);
+  const context={...nativeContext(),arch:process.arch},budget=deadlineBudget(argv[0]==='export'?110000:280000);
+  const command=(executable,args,options={})=>budget.run(()=>bounded(executable,args,{...options,timeout:budget.remaining(options.timeout??30000),signal:budget.signal}));
+  const freeze=(names,ctx)=>bindSources(names,ctx,{execute:command});
+  if(argv.length===1&&argv[0]==='export')return budget.run(()=>exportK2a(context,{freeze,read:(...args)=>budget.run(()=>privateBytes(...args)),
+    mkdir:path=>budget.run(()=>ownedDirectory(path)),writeFile:(path,bytes)=>writeOwnedFile(path,bytes,{checkpoint:budget.remaining})}));
   assert.deepEqual(argv,['intake']);const runId=process.env.M6_KEYCHAIN_PREREQUISITE_RUN_ID;assert.match(runId??'',/^[1-9][0-9]*$/);
   const transport=githubTransport(process.env.GH_TOKEN??process.env.GITHUB_TOKEN);
-  const io={...transport,freeze:bindSources,
-    unpack:async(id,attempt,target,bytes)=>{const parent=join(here,'.runtime/keychain-fault-download',id,attempt);await mkdir(parent,{recursive:true,mode:0o700});
-      assert.equal(await realpath(parent),parent);await writeFile(join(parent,target+'.zip'),bytes,{flag:'wx',mode:0o600});
-      const result=await bounded(process.env.PRODUCT_PYTHON??'python3',['-B',join(here,'keychain-fault-archive.py'),id,attempt,target],{env:safeEnvironment(),timeout:30000,max:4096});
-      assert.equal(result.code,0,'K2A_ARCHIVE_REJECTED');const raw={};for(const name of [...PROOF_FILES,'proof.json'])raw[name]=await privateBytes(join(parent,target,name));return raw;},
-    persist:async(manifest,originals,archives)=>{const output=join(here,'.runtime/keychain-fault-admission',context.sourceCommit);await mkdir(dirname(output),{recursive:true,mode:0o700});await mkdir(output,{mode:0o700});
-      assert.equal(await realpath(output),output);for(const [target,raw]of Object.entries(originals)){await mkdir(join(output,target),{mode:0o700});for(const name of PROOF_FILES)await writeFile(join(output,target,name),raw[name],{flag:'wx',mode:0o600});}
-      for(const target of ['darwin-x64','darwin-arm64'])await writeFile(join(output,target+'.zip'),archives[target],{flag:'wx',mode:0o600});
-      await writeFile(join(output,'admission.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx',mode:0o600});}};
-  return intakeK2a(context,runId,io);
+  const save=(path,bytes)=>writeOwnedFile(path,bytes,{checkpoint:budget.remaining});
+  const io={api:path=>budget.run(()=>transport.api(path)),archive:id=>budget.run(()=>transport.archive(id)),freeze,
+    unpack:(_id,_attempt,_target,bytes)=>budget.run(()=>decodeK2aArchive(bytes,{checkpoint:budget.remaining})),
+    persist:async(manifest,originals,archives)=>{budget.remaining();const output=join(here,'.runtime/keychain-fault-admission',context.sourceCommit);
+      await ownedDirectory(dirname(output),{recursive:true});await ownedDirectory(output);
+      for(const [target,raw]of Object.entries(originals)){budget.remaining();await ownedDirectory(join(output,target));for(const name of PROOF_FILES)await save(join(output,target,name),raw[name]);}
+      for(const target of ['darwin-x64','darwin-arm64'])await save(join(output,target+'.zip'),archives[target]);
+      await save(join(output,'admission.json'),JSON.stringify(manifest,null,2)+'\n');}};
+  return budget.run(()=>intakeK2a(context,runId,io));
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{const result=await main(process.argv.slice(2));console.log(JSON.stringify({status:result.status}));}
 catch{console.error(JSON.stringify({status:'FAIL_K2A_INTAKE',credentialsOrRawResponseReported:false}));process.exitCode=1;}

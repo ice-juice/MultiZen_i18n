@@ -8,8 +8,7 @@ import {validateK2aPair,sameContext,FAULT_SOURCE_FILES,validateFaultContext} fro
 import {FIXTURE_SOURCE_FILES,validateFixtureBinding} from './keychain-fixture-hooks.mjs';
 import {recoveryLayout,validateRecoveryBinding} from './keychain-fixture-ci.mjs';
 import {validateFinal,sealedPolicy} from './keychain-fixture-contract.mjs';
-import {inspectCurrentMac} from '../disabled-macos/package-contract.mjs';
-import {inspectMacPackage} from './mac-package.mjs';
+import {inventory,inventoryHash} from './mac-package.mjs';
 export const PROOF_FILES=Object.freeze(['fixture.json','environment.json','recovery.json','config.json','config.plist','sealed-ready.json','sealed.json','original.json','cleanup.json','guardian.json','keychain-create-intent.plist','created-keychain.plist']);
 export async function privateBytes(path,limit=8*1024*1024){
   const before=await lstat(path);assert.ok(before.isFile()&&!before.isSymbolicLink()&&before.nlink===1&&before.size>0&&before.size<=limit,'FAULT_REGULAR_BOUNDED_FILE');
@@ -21,20 +20,41 @@ export async function privateBytes(path,limit=8*1024*1024){
   assert.equal(data.length,before.size);return data;
 }
 export async function imageBytes(path){
-  const before=await lstat(path);assert.ok(before.isFile()&&!before.isSymbolicLink()&&before.size>0&&before.size<=128*1024*1024,'FAULT_IMAGE_FILE');
-  assert.equal(before.mode&0o022,0);assert.equal(await realpath(path),path);const data=await readFile(path),after=await lstat(path);
-  for(const key of ['dev','ino','size','mtimeMs'])assert.equal(after[key],before[key],'FAULT_IMAGE_CHANGED_WHILE_READ');return data;
+  const before=await lstat(path);assert.ok(before.isFile()&&!before.isSymbolicLink()&&before.nlink===1&&before.size>0&&before.size<=128*1024*1024,'FAULT_IMAGE_FILE');
+  assert.equal(before.mode&0o022,0);assert.equal(await realpath(path),path);const handle=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW);let data;
+  try{const opened=await handle.stat();for(const key of ['dev','ino','size','mtimeMs','uid','mode','nlink'])assert.equal(opened[key],before[key],'FAULT_OPENED_IMAGE_CHANGED');data=await handle.readFile();}
+  finally{await handle.close();}
+  const after=await lstat(path);for(const key of ['dev','ino','size','mtimeMs','uid','mode','nlink'])assert.equal(after[key],before[key],'FAULT_IMAGE_CHANGED_WHILE_READ');assert.equal(data.length,before.size);return data;
 }
-export async function inspectFaultPackage(row,config,here){
-  if(row.role!=='A')return inspectCurrentMac(row.executable,config.runDirectory);
-  const bytes=await readFile(join(here,'evidence/ci',config.context.platformKey,'baseline-build.json'));assert.ok(bytes.length<2*1024*1024);
-  assert.equal(digest(bytes),config.receiptSha256.a,'CURRENT_A_PREPARATION_CHANGED');const build=JSON.parse(bytes);
-  assert.equal(build.app,row.bundle);const value=await inspectMacPackage(row.bundle,join(build.staging.value.sourceDirectory,'apps/desktop'),config.context.arch);
-  assert.equal(value.executable,row.executable);
-  const verify=await bounded('/usr/bin/codesign',['--verify','--deep','--strict',row.bundle],{timeout:90000,max:65536});assert.equal(verify.code,0,'FAULT_A_SIGNATURE_INVALID');
-  const details=await bounded('/usr/bin/codesign',['--display','--verbose=4',row.bundle],{max:65536});assert.equal(details.code,0);
-  assert.match(details.stdout+details.stderr,/^Signature=adhoc\r?$/m);assert.match(details.stdout+details.stderr,/^Identifier=com\.multizen\.desktop\r?$/m);
-  return {...value,bundle:row.bundle,signature:{status:'PASS_MAC_ADHOC_SIGNATURE',adHoc:true,verified:true}};
+export async function verifyPythonImages(config,{readImage=imageBytes,canonical=realpath}={}){
+  assert.equal(config.pythonExecutable,config.pythonIdentity.launcher.path,'FAULT_PYTHON_LAUNCHER_CHANGED');
+  for(const name of ['launcher','runtime']){const image=config.pythonIdentity[name];assert.match(image.sha256,/^[a-f0-9]{64}$/);
+    assert.equal(await canonical(image.path),image.path,'FAULT_PYTHON_IMAGE_ALIAS');assert.equal(digest(await readImage(image.path)),image.sha256,'FAULT_PYTHON_IMAGE_CHANGED:'+name);}
+  return config.pythonExecutable;
+}
+export async function inspectFaultPackage(row,config,here,{execute=bounded,within=work=>work()}={}){
+  assert.ok(['A','B','D'].includes(row.role));assert.equal(row.executable,join(row.bundle,'Contents/MacOS/MultiZen'));
+  const receiptPath=row.role==='A'?join(here,'evidence/ci',config.context.platformKey,'baseline-build.json'):join(here,'../disabled-macos/evidence',config.context.platformKey,'preparation.json');
+  const bytes=await within(()=>readFile(receiptPath));assert.ok(bytes.length<2*1024*1024);assert.equal(digest(bytes),config.receiptSha256[row.role==='A'?'a':'d'],'FAULT_PREPARATION_RECEIPT_CHANGED');
+  const receipt=JSON.parse(bytes),evidence=row.role==='B'?receipt.baseBinding.package:receipt.package;
+  if(row.role==='A'||row.role==='D')assert.equal(receipt.app,row.bundle);
+  assert.equal(evidence.platformKey,config.context.platformKey);assert.equal(evidence.bundleInventorySha256,row.inventorySha256);
+  // The current K2a admitted these exact receipts. Rehash every byte/link/execute bit;
+  // never rebuild/import a runtime verifier or execute packaged code during inspection.
+  const files=await within(()=>inventory(row.bundle,config.context.arch));assert.equal(inventoryHash(files),row.inventorySha256,'FAULT_FULL_PACKAGE_CHANGED');
+  const entry=name=>{const matches=files.filter(value=>value.path===name);assert.equal(matches.length,1);assert.equal(matches[0].type,'file');return matches[0];};
+  assert.equal(entry('Contents/MacOS/MultiZen').sha256,evidence.executableSha256);assert.equal(entry('Contents/Resources/app.asar').sha256,evidence.appAsarSha256);
+  const signed=[['bundle',row.bundle]];
+  if(row.role!=='A'){
+    const manifest=JSON.parse(await within(()=>readFile(join(row.bundle,'Contents/Resources/xray/manifest.runtime.json'))));
+    for(const role of ['core','host']){assert.match(manifest[role].file,/^[A-Za-z0-9._-]+$/);assert.ok(!['.','..'].includes(manifest[role].file));
+      const path='Contents/Resources/xray/'+manifest[role].file;assert.equal(entry(path).sha256,evidence[role+'Sha256']);signed.push([role,join(row.bundle,path)]);}
+  }
+  const checks=[];for(const [role,path]of signed){const verify=await execute('/usr/bin/codesign',['--verify',...(role==='bundle'?['--deep']:[]),'--strict',path],{timeout:90000,max:65536});assert.equal(verify.code,0);
+    const details=await execute('/usr/bin/codesign',['--display','--verbose=4',path],{timeout:30000,max:65536});assert.equal(details.code,0);assert.match(details.stdout+details.stderr,/^Signature=adhoc\r?$/m);
+    if(role==='bundle')assert.match(details.stdout+details.stderr,/^Identifier=com\.multizen\.desktop\r?$/m);checks.push({role,verified:true,adHoc:true});}
+  return {bundle:row.bundle,executable:row.executable,evidence,signature:row.role==='A'?{status:'PASS_MAC_ADHOC_SIGNATURE',adHoc:true,verified:true}:
+    {status:'PASS_MAC_ADHOC_SIGNATURE',checks,developerIdTrusted:false,notarizationTested:false}};
 }
 export function validateProofGraph(proof,sourceCommit,platformKey){
   const {fixture,environment,recovery,config,ready,sealedBytes,original,cleanup,guardian}=proof;
@@ -94,6 +114,7 @@ export async function admitFault(context,here,{read=privateBytes,readImage=image
   assert.deepEqual(sourceSha256,current.config.sourceSha256,'CURRENT_K2A_SOURCE_CHANGED');
   for(const name of sourceNames)assert.equal(sourceSha256[name],pair.targets[context.platformKey].fixture.sourceSha256[name],'K2A_ADMITTED_IMPLEMENTATION_CHANGED');
   const config=current.config;assert.equal(config.uid,process.getuid());assert.equal(config.nodeExecutable,await realpath(process.execPath));
+  await verifyPythonImages(config,{readImage});
   assert.equal(digest(await readImage(join(config.runDirectory,'mac-keychain-fixture'))),config.helperSha256);
   const packages={};
   if(inspectPackages)for(const row of config.bundles){assert.ok(['A','B','D'].includes(row.role));assert.ok(!Object.hasOwn(packages,row.role));

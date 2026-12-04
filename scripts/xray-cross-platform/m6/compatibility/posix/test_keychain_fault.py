@@ -5,6 +5,8 @@ import io
 import importlib.util
 import json
 import plistlib
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -33,6 +35,7 @@ def fixture(case_id='KF03-guardian-before-worker'):
            'twoArchitectureK2aVerified': True, 'currentJobK2aVerified': True}
     run = HERE / '.runtime/keychain-fault/darwin-x64' / case_id / execution
     config = {'fault': cfg, 'context': {'platformKey': 'darwin-x64'}, 'runDirectory': str(run),
+              'label': 'm6-keychain-' + execution,
               'keychainPath': str(run / 'private.keychain-db'), 'configSha256ForHooks': 'd' * 64,
               'output': str(HERE / 'evidence/keychain-fault/darwin-x64' / case_id / execution / 'fixture.json')}
     actor = lambda pid: {'status': 'running', 'pid': pid, 'ppid': 10, 'pgid': pid, 'uid': 501,
@@ -69,6 +72,31 @@ def fixture(case_id='KF03-guardian-before-worker'):
 
 
 class FixedBarriers(unittest.TestCase):
+    def test_actual_fresh_config_labels_pass_existing_partition_validator_without_native_actions(self):
+        root = HERE.parents[4]
+        node = root / 'scripts/xray-cross-platform/m0/platform-acceptance/.runtime/node-v22.23.5-win-x64/node.exe'
+        command = str(node) if node.exists() else 'node'
+        script = """import {freshFaultConfig} from './scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs';
+import {normalK2aRaw,context} from './scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-test-fixture.mjs';
+import {CASES} from './scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-contract.mjs';
+const current=normalK2aRaw('darwin-x64',context.runId,context.runAttempt).graph;
+const admitted={current,pair:{targets:{'darwin-x64':{},'darwin-arm64':{}}},manifestSha256:'a'.repeat(64),nodeSha256:'b'.repeat(64)};
+console.log(JSON.stringify(Object.keys(CASES).map(id=>freshFaultConfig(admitted,context,id))));"""
+        values = json.loads(subprocess.check_output([command, '--input-type=module', '-e', script], cwd=root, timeout=20))
+        spec = importlib.util.spec_from_file_location('fault_partition_contract', HERE / 'mac-keychain-partition-pty.py')
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {'termios': SimpleNamespace()}):
+            spec.loader.exec_module(module)
+        for config in values:
+            self.assertEqual(config['label'], 'm6-keychain-' + config['fault']['executionId'])
+            with patch.object(module.os, 'uname', return_value=SimpleNamespace(sysname='Darwin'), create=True), \
+                 patch.object(module.os, 'openpty', side_effect=RuntimeError('REACHED_FIXED_PTY_BOUNDARY'), create=True), \
+                 patch.object(module.os, 'fork', side_effect=AssertionError('must never fork'), create=True):
+                with self.assertRaisesRegex(RuntimeError, 'REACHED_FIXED_PTY_BOUNDARY'):
+                    module.set_partitions(config['keychainPath'], config['label'], ['1' * 40, '2' * 40, '3' * 40], bytearray(b'x' * 32), Mock())
+                with self.assertRaisesRegex(RuntimeError, 'PARTITION_TARGET_REFUSED'):
+                    module.set_partitions(config['keychainPath'], 'm6-keychain-fault-' + config['fault']['executionId'], ['1' * 40, '2' * 40, '3' * 40], bytearray(b'x' * 32), Mock())
+
     def test_guardian_liveness_gate_stops_new_helper_and_worker_before_side_effects(self):
         instance = lease_module.Lease.__new__(lease_module.Lease)
         instance.guardian_required, instance.restoring = True, False

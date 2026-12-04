@@ -9,6 +9,7 @@ import {stable} from './keychain-fixture-contract.mjs';
 import {BUDGETS,FAULT_SCENARIO,caseSpec,faultLayout,validateFaultConfig,classifyFaultResult,sameContext} from './keychain-fault-contract.mjs';
 import {controlCheckpoint} from './keychain-fault-controller.mjs';
 import {collectFault} from './keychain-fault-collect.mjs';
+import {deadlineBudget} from './keychain-fault-io.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 export function freshFaultConfig(admission,context,caseId,{executionId=randomUUID(),nonce=randomBytes(32).toString('hex')}={}){
   const spec=caseSpec(caseId),paths=faultLayout(here,context,caseId,executionId);
@@ -17,7 +18,7 @@ export function freshFaultConfig(admission,context,caseId,{executionId=randomUUI
   assert.equal(admission.current.config.fault,undefined,'FRESH_CASE_REQUIRES_NORMAL_K2A');
   const {configSha256ForHooks:unused,...normal}=admission.current.config;
   const body={...structuredClone(normal),context,runDirectory:paths.run,keychainPath:join(paths.run,'private.keychain-db'),
-    output:join(paths.outputDir,'fixture.json'),label:'m6-keychain-fault-'+executionId,
+    output:join(paths.outputDir,'fixture.json'),label:'m6-keychain-'+executionId,
     fault:{schemaVersion:1,scenario:FAULT_SCENARIO,caseId,executionId,nonce,checkpoint:spec.checkpoint,victims:[...spec.victims],
       expectedOutcome:'RESTORATION_VERIFIED',checkpointTimeoutMs:BUDGETS.checkpointMs,admissionSha256:admission.manifestSha256,
       nodeSha256:admission.nodeSha256,currentJobK2aVerified:true,twoArchitectureK2aVerified:true,businessAllowed:false}};
@@ -79,17 +80,17 @@ export async function collectFaultOriginals(context,config,io){
 }
 export async function main(argv){
   const {mode,caseId}=parseFaultArguments(argv),context={...nativeContext(),arch:process.arch};
-  const budget=mode==='recover'?BUDGETS.recoveryMs:mode==='collect'?160000:BUDGETS.caseMs,deadline=performance.now()+budget,
-    remaining=()=>{const left=deadline-performance.now();assert.ok(left>0,'FAULT_ENTRY_DEADLINE');return left;};
-  const {nativeAdapter,loadActiveFault}=await import('./keychain-fault-native.mjs');const io=nativeAdapter(context,{existingCase:mode!=='run',collectionOnly:mode==='collect',budgetMs:budget});
-  if(mode==='run')return runFaultFramework(context,caseId,io);
+  const budgetMs=mode==='recover'?BUDGETS.recoveryMs:mode==='collect'?160000:BUDGETS.caseMs,budget=deadlineBudget(budgetMs),remaining=()=>budget.remaining();
+  if(mode==='collect'){const {collectMetadata}=await import('./keychain-fault-collection.mjs');return budget.run(()=>collectMetadata(context,caseId,{budget}));}
+  const {nativeAdapter,loadActiveFault}=await import('./keychain-fault-native.mjs');const io=nativeAdapter(context,{existingCase:mode!=='run',budgetMs,budget});
+  if(mode==='run')return budget.run(()=>runFaultFramework(context,caseId,io));
   const config=await loadActiveFault(context,caseId);await io.admit(context);await io.verifySources(config);
   if(mode==='recover'){
     if(await io.recoveryExists(config))return io.acceptRecordedRecovery(config);
     await io.waitStopped(config,Math.min(BUDGETS.guardianMs,remaining()));await io.preserveBeforeRecovery(config);
     const result=await io.recover(config,Math.min(BUDGETS.recoveryMs,remaining()));await io.verifySources(config);await io.verifyPackages(config);return result;
   }
-  return collectFaultOriginals(context,config,io);
+  throw Error('FAULT_MODE_REFUSED');
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{const result=await main(process.argv.slice(2));
   console.log(JSON.stringify({status:result.status,businessAcceptanceGranted:false,publicationAuthorized:false}));assert.ok(['PASS_RECOVERY_VERIFIED','PASS_INDEPENDENT_KEYCHAIN_RECOVERY'].includes(result.status));}

@@ -29,7 +29,7 @@ function harness(caseId){
       readPrivate:read,writeExclusive:exclusive,controllerActor:async()=>({status:'running',pid:10,ppid:1,pgid:10,uid:501}),
       observe:async pid=>structuredClone(actors.get(pid)??{status:'absent',pid}),hashImage:async()=> 'f'.repeat(64),
       groupActors:async()=>[...actors.values()].filter(actor=>actor.pgid===40),verifySources:io.verifySources,verifyPackages:io.verifyPackages,
-      killExact:async actor=>{calls.push('kill:'+actor.pid);actors.delete(actor.pid);}}),
+      killExact:async(actor,guard)=>{calls.push('kill:'+actor.pid);actors.delete(actor.pid);return {sent:true,actionMonotonicMs:clock,finalObservation:{actor,imageSha256:guard.imageSha256,monotonicMs:clock}};}}),
     waitStopped:async(_config,ms)=>{assert.ok(ms>0&&ms<=BUDGETS.guardianMs);calls.push('stopped');actors.clear();
       const ownerKilled=CASES[caseId].victims.includes('owner');put(config.output,{status:ownerKilled?'RUNNING':'FAIL',
         error:caseId==='KF03-guardian-before-worker'?'GUARDIAN_LOST_BEFORE_SIDE_EFFECT':'FAULT_INJECTION_CONFIRMED',nativeGate:{probes:[]}});

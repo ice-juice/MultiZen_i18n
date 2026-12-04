@@ -19,7 +19,7 @@ test('only four fixed cases, exact fresh layouts and sealed registered actors ar
   const f=protocolFixture('KF02-worker-native-ready');delete f.journal.actors['50:5000'];assert.throws(()=>validateCheckpoint(f.checkpoint,f.config,f.journal,here));
 });
 test('signal authorization requires two fresh exact kernel and image-byte observations',()=>{
-  const actor=protocolFixture().journal.owner,good=[10,20].map(monotonicMs=>({actor:{...actor},imageSha256:'a'.repeat(64),monotonicMs}));
+  const actor=protocolFixture().journal.owner,good=[10,20].map(monotonicMs=>({actor:{...actor},imageSha256:'a'.repeat(64),monotonicMs,completedMonotonicMs:monotonicMs}));
   validateSignalObservations(actor,good,'a'.repeat(64));
   for(const mutate of [rows=>rows.pop(),rows=>rows[1].actor.start='reused',rows=>rows[1].actor.uid=502,
     rows=>rows[1].actor.executable=join(root,'similar-python'),rows=>rows[1].imageSha256='b'.repeat(64),rows=>rows[1].monotonicMs=9000]){

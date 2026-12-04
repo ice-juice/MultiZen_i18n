@@ -44,6 +44,7 @@ function harness(scope) {
   if(scope){const spec=caseSpec(scope.caseId);body.fault={schemaVersion:1,scenario:FAULT_SCENARIO,...scope,nonce:'b'.repeat(64),checkpoint:spec.checkpoint,
     victims:[...spec.victims],expectedOutcome:'RESTORATION_VERIFIED',checkpointTimeoutMs:BUDGETS.checkpointMs,admissionSha256:'c'.repeat(64),
     nodeSha256:digest(files.get(paths.node)),twoArchitectureK2aVerified:true,currentJobK2aVerified:true,businessAllowed:false};}
+  if(scope)body.label='m6-keychain-'+scope.executionId;
   const config={...body,configSha256ForHooks:digest(stable(body))};put(paths.config,config);
   const environment={schemaVersion:1,kind:'M6_MAC_KEYCHAIN_FIXTURE_ENVIRONMENT',status:'PASS_NATIVE_IDENTITY',...context,
     runDirectory:run,sourceSha256:sources,configSha256:config.configSha256ForHooks,pythonIdentity,

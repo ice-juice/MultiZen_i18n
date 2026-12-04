@@ -41,6 +41,7 @@ def validate(config, here):
     output = Path(here) / 'evidence/keychain-fault' / target / fault['caseId'] / fault['executionId'] / 'fixture.json'
     demand(str(run) == config['runDirectory'] and str(output) == config['output'], 'FAULT_LAYOUT')
     demand(config['keychainPath'] == str(run / 'private.keychain-db'), 'FAULT_PRIVATE_PATH')
+    demand(config.get('label') == 'm6-keychain-' + fault['executionId'], 'FAULT_FIXED_LABEL_REQUIRED')
     return fault
 
 

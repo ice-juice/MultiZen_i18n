@@ -1,6 +1,6 @@
 /** Fixed K2b protocol. No process, Keychain, filesystem or network operations. */
 import assert from 'node:assert/strict';
-import {join,resolve,posix,win32} from 'node:path';
+import {posix,win32} from 'node:path';
 import {validateFinal} from './keychain-fixture-contract.mjs';
 
 export const FAULT_SCENARIO='m6-macos-keychain-recovery-faults-v1';
@@ -15,7 +15,7 @@ export const FAULT_SOURCE_FILES=Object.freeze(['keychain-fault-contract.mjs','ke
   'keychain-fault-child.py','keychain-fault-worker.mjs','keychain-fault-admission.mjs','keychain-fault-admission.test.mjs','keychain-fault-ci.mjs','keychain-fault-ci.test.mjs',
   'keychain-fault-collect.mjs','keychain-fault-collect.test.mjs','keychain-fault-test-fixture.mjs','test_keychain_fault.py',
   'keychain-fault-intake.mjs','keychain-fault-intake.test.mjs','keychain-fault-archive.py','keychain-fault-native.mjs','keychain-fault-native.test.mjs',
-  'keychain-fault-reduce.mjs','keychain-fault-reduce.test.mjs']);
+  'keychain-fault-reduce.mjs','keychain-fault-reduce.test.mjs','keychain-fault-archive.mjs','keychain-fault-io.mjs','keychain-fault-collection.mjs','keychain-fault-hardening.test.mjs']);
 export const BUDGETS=Object.freeze({caseMs:900000,checkpointMs:30000,signalObservationMs:10000,guardianMs:120000,recoveryMs:300000});
 export const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const hash=value=>assert.match(value,/^[a-f0-9]{64}$/);
@@ -37,6 +37,7 @@ export function validateFaultConfig(config,here){
   const paths=faultLayout(here,config.context,fault.caseId,fault.executionId),path=pathTools(here);
   assert.equal(config.runDirectory,paths.run);assert.equal(config.output,path.join(paths.outputDir,'fixture.json'));
   assert.equal(config.keychainPath,path.join(paths.run,'private.keychain-db'));assert.equal(fault.checkpoint,spec.checkpoint);
+  assert.equal(config.label,'m6-keychain-'+fault.executionId,'FAULT_FIXED_LABEL_REQUIRED');
   assert.equal(fault.expectedOutcome,'RESTORATION_VERIFIED');assert.equal(fault.checkpointTimeoutMs,BUDGETS.checkpointMs);
   assert.deepEqual(fault.victims,spec.victims);hash(fault.admissionSha256);assert.equal(fault.currentJobK2aVerified,true);
   assert.equal(fault.twoArchitectureK2aVerified,true);assert.equal(fault.businessAllowed,false);
@@ -84,7 +85,8 @@ export function validateCheckpoint(checkpoint,config,journal,here){
 }
 export function validateSignalObservations(actor,observations,imageSha256,actionMonotonicMs=observations.at(-1)?.monotonicMs){
   hash(imageSha256);assert.equal(observations.length,2,'TWO_ACTION_TIME_OBSERVATIONS_REQUIRED');
-  for(const row of observations){exactActor(row.actor,actor);assert.equal(row.imageSha256,imageSha256);assert.ok(Number.isFinite(row.monotonicMs));}
+  for(const row of observations){exactActor(row.actor,actor);assert.equal(row.imageSha256,imageSha256);assert.ok(Number.isFinite(row.monotonicMs));
+    assert.ok(Number.isFinite(row.completedMonotonicMs)&&row.completedMonotonicMs>=row.monotonicMs&&row.completedMonotonicMs-row.monotonicMs<=1000,'FAULT_KERNEL_OBSERVATION_TOO_SLOW');}
   assert.ok(observations[1].monotonicMs>=observations[0].monotonicMs&&observations[1].monotonicMs-observations[0].monotonicMs<=5000,'FAULT_OBSERVATIONS_NOT_FRESH');
   assert.ok(Number.isFinite(actionMonotonicMs)&&actionMonotonicMs>=observations[1].monotonicMs&&actionMonotonicMs-observations[1].monotonicMs<=1000,'FAULT_ACTION_OBSERVATION_STALE');
 }
@@ -119,6 +121,8 @@ export function classifyFaultResult(report){
   assert.equal(report.originalFixtureModified,false);assert.ok(['FAIL','RUNNING'].includes(report.originalFixtureStatus),'FAULT_ORIGINAL_PASS_REFUSED');
   assert.deepEqual(report.injections.map(x=>x.role),spec.victims);
   for(const row of report.injections){assert.equal(row.signal,'SIGKILL');assert.equal(row.sent,true);assert.ok(Number.isFinite(row.actionMonotonicMs));validateSignalObservations(row.actor,row.before,row.imageSha256,row.actionMonotonicMs);
+    const last=row.finalObservation;exactActor(last.actor,row.actor);assert.equal(last.imageSha256,row.imageSha256);
+    assert.ok(Number.isFinite(last.monotonicMs)&&row.actionMonotonicMs>=last.monotonicMs&&row.actionMonotonicMs-last.monotonicMs<=1000,'FAULT_FINAL_OBSERVATION_STALE');
     assert.ok(actorStopped(row.after,row.actor),'FAULT_VICTIM_NOT_CONFIRMED_STOPPED');}
   const recovery=report.recovery;
   if(recovery?.status!=='PASS_INDEPENDENT_KEYCHAIN_RECOVERY'||recovery.fixtureStatusModified!==false)return result;
