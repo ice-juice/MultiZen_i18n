@@ -24,7 +24,7 @@ export async function checkReleaseSource(root = repositoryRoot) {
     const values = [...section.matchAll(new RegExp(`^  ${key}:\\s*([^\\r\\n]+)`, 'gm'))];
     if (values.length !== 1 || values[0][1].trim() !== value) throw new Error(`BUILDER_RELEASE_SOURCE_MISMATCH: ${key}`);
   }
-  for (const path of ['README.md', 'services/telemetry-ingest/README.md', 'scripts/release-notes.sh']) {
+  for (const path of ['README.md', 'scripts/release-notes.sh']) {
     const text = await read(path);
     if (/multizenteam\/(?:multizen-browser|multizen)|getmultizen\.com\/install\.sh/.test(text)) throw new Error(`LEGACY_APPLICATION_DOWNLOAD_SOURCE: ${path}`);
   }

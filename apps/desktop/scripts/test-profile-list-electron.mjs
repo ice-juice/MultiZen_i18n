@@ -1,3 +1,4 @@
+import { chooseSelect } from "./select-control.mjs";
 /** Real settings-free profile list acceptance in an isolated Electron userData.
  * Does not launch browser kernels or modify the user's profiles. Build first.
  */
@@ -36,7 +37,7 @@ async function launch() {
 async function close() { if (application) { await application.close(); application = null; } }
 try {
   await writeFile(join(data, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false,
-    usageReporting: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true,
+    mcpHttpEnabled: false, closeToTray: false, startupInitialized: true,
     appProxyMode: 'manual', appProxyUrl: 'http://127.0.0.1:1' }));
   await launch();
   await page.getByRole('button', { name: '跳过教学，进入主界面', exact: true }).click();
@@ -67,7 +68,7 @@ try {
       else if (target === 'padding') {
         const box = await runningOption.boundingBox();
         await page.mouse.click(box.x + 4, box.y + box.height / 2);
-      } else await runningOption.locator(target === 'count' ? '.mz-profile-filter-count' : '.mz-profile-filter-check').click();
+      } else await runningOption.locator(target === 'count' ? '.mz-select-count' : '.mz-select-checkbox').click();
     }
     await clickTarget();
     assert.equal(await runningOption.isChecked(), true, `${target} selects once`);
@@ -102,7 +103,7 @@ try {
   pass('Real edit autosave changes name/tags without moving the environment');
 
   await page.getByRole('searchbox', { name: '名称 / #ID', exact: true }).fill(' sales ');
-  await page.getByRole('combobox', { name: '浏览器内核' }).selectOption('camoufox');
+  await chooseSelect(page.getByRole('combobox', { name: '浏览器内核' }), 'camoufox');
   await page.getByRole('button', { name: '环境状态', exact: true }).click();
   await page.getByRole('checkbox', { name: '空闲', exact: true }).check();
   await page.getByRole('checkbox', { name: '运行中', exact: true }).check();

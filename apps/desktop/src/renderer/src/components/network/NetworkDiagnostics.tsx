@@ -37,7 +37,7 @@ export function NetworkDiagnostics({ request, disabled = false }: { request: Dia
     <summary className="cursor-pointer select-none py-1 focus-visible:outline-purple-400">{t("diagnostics.title")} · {t(`diagnostics.scopes.${request.scope}`)}</summary>
     {expanded && <div className="mt-3 space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="min-w-0 flex-1 space-y-1"><span>{t("diagnostics.target")}</span><Select aria-label={t("diagnostics.target")} value={target} disabled={busy} onValueChange={value => setTarget(value as DiagnosticTarget)}>
+        <label className="min-w-0 flex-1 space-y-1"><span>{t("diagnostics.target")}</span><Select className="w-full" aria-label={t("diagnostics.target")} value={target} disabled={busy} onValueChange={value => setTarget(value as DiagnosticTarget)}>
           {(["connectivity", "ping0", "ping0Probe", "browserleaks"] as const).map(value => <option key={value} value={value}>{t(`diagnostics.targets.${value}`)}</option>)}
         </Select></label>
         <button type="button" disabled={disabled || busy} className="rounded-lg bg-white/5 px-3 py-2 text-xs hover:bg-white/10 disabled:opacity-40" onClick={() => void run()}>{t(busy ? "diagnostics.running" : "diagnostics.run")}</button>

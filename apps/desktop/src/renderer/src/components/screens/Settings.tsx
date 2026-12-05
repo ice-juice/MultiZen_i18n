@@ -14,7 +14,6 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -432,22 +431,6 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
               className="w-3.5 h-3.5 rounded accent-purple-500"
             />
             {t("updates.autoCheck")}
-          </label>
-        </Row>
-
-        <Row
-          icon={<ShieldCheck size={16} strokeWidth={1.5} />}
-          title={t("usage.title")}
-          desc={<>{t("usage.description")} {t("usage.details")}</>}
-        >
-          <label className="flex items-center gap-2.5 text-[12px] text-slate-400 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.usageReporting}
-              onChange={(e) => void patch({ usageReporting: e.target.checked })}
-              className="w-3.5 h-3.5 rounded accent-purple-500"
-            />
-            {t("usage.send")}
           </label>
         </Row>
 

@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useCallback, useEffect, useId, useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { SEARCH_PROVIDERS, isSearchProviderId, type ProfileSearchStatus, type SearchProviderId } from "@multizen/types";
@@ -14,17 +15,17 @@ export function SearchProviderSelect({ value, onChange, disabled, allowUnmanaged
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-[11px] font-medium text-slate-500">{t("search.label")}</label>
-      <select id={id} value={value === undefined ? "unknown" : value ?? "unmanaged"} disabled={disabled}
+      <Select id={id} value={value === undefined ? "unknown" : value ?? "unmanaged"} disabled={disabled}
         className="w-full px-2.5 h-9 rounded-lg bg-[#1d1d25] text-[12px] text-slate-200 outline-none disabled:opacity-50"
         style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)" }}
-        onChange={event => {
-          if (allowUnmanaged && event.target.value === "unmanaged") onChange(null);
-          else if (isSearchProviderId(event.target.value)) onChange(event.target.value);
+        onValueChange={nextValue => {
+          if (allowUnmanaged && nextValue === "unmanaged") onChange(null);
+          else if (isSearchProviderId(nextValue)) onChange(nextValue);
         }}>
         {value === undefined && <option value="unknown" disabled>{t("search.choose")}</option>}
         {allowUnmanaged && <option value="unmanaged">{t("search.unmanaged")}</option>}
         {SEARCH_PROVIDERS.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
-      </select>
+      </Select>
     </div>
   );
 }

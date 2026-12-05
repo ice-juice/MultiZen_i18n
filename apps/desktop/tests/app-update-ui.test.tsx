@@ -21,7 +21,7 @@ beforeEach(async () => {
   await language.init({ lng: "zh-CN", resources, interpolation: { escapeValue: false } });
   check = vi.fn().mockResolvedValue({ kind: "unavailable", reason: "no-release" });
   install = vi.fn().mockResolvedValue(undefined); download = vi.fn().mockResolvedValue(undefined);
-  let settings = { browserEngine: "cloakbrowser", autoUpdate: true, engineAutoUpdate: true, defaultSearchProvider: "google", closeToTray: false, mcpHttpEnabled: false, usageReporting: false };
+  let settings = { browserEngine: "cloakbrowser", autoUpdate: true, engineAutoUpdate: true, defaultSearchProvider: "google", closeToTray: false, mcpHttpEnabled: false };
   Object.defineProperty(window, "multizen", { configurable: true, value: {
     settings: { get: vi.fn(async () => settings), update: vi.fn(async patch => { settings = { ...settings, ...patch }; return settings; }) },
     system: { info: vi.fn().mockResolvedValue({ platform: "win32", appVersion: "1.0.0" }) },

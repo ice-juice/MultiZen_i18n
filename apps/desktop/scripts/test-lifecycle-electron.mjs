@@ -1,3 +1,4 @@
+import { controlValue } from "./select-control.mjs";
 /** Windows lifecycle acceptance against real Electron or --executable <unpacked exe>.
  * Only task-owned temporary userData, random loopback ports and UUID-named login
  * entries are used. Build/rebuild/package beforehand; this script does none.
@@ -147,7 +148,7 @@ async function workspace() {
   workspaces.push(owned);
   await writeFile(join(data, 'settings.json'), JSON.stringify({
     uiLanguage: 'en', closeToTray: true, autoUpdate: false, engineAutoUpdate: false,
-    usageReporting: false, mcpHttpEnabled: true, mcpHttpPort: owned.port,
+    mcpHttpEnabled: true, mcpHttpPort: owned.port,
   }));
   return owned;
 }
@@ -294,7 +295,7 @@ try {
     const restored = await activate(primary);
     assert.equal(restored.id, originalWindow.id);
     assert.equal(restored.webContentsId, originalWindow.webContentsId);
-    assert.equal(await draft.inputValue(), '后台草稿-preserved-未提交');
+    assert.equal(await controlValue(draft), '后台草稿-preserved-未提交');
   }
   check('20 native closes hide without destroying window/webContents or losing the real form draft');
   check('authenticated HTTP health and read-only MCP calls continue while hidden');
@@ -315,7 +316,7 @@ try {
   const afterDuplicate = await poll(() => windowState(primary), value => value?.visible, 'second launch wakes original');
   assert.equal(afterDuplicate.id, originalWindow.id);
   assert.equal(afterDuplicate.webContentsId, originalWindow.webContentsId);
-  assert.equal(await draft.inputValue(), '后台草稿-preserved-未提交');
+  assert.equal(await controlValue(draft), '后台草稿-preserved-未提交');
   check('same-userData second executable exits and restores the original window');
 
   stage = 'independent userData does not contend with primary';

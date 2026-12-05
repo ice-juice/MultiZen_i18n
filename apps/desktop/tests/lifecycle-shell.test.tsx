@@ -25,7 +25,7 @@ let startupSet: ReturnType<typeof vi.fn>;
 
 beforeEach(async () => {
   await i18n.changeLanguage("en");
-  settings = { uiLanguage: "en", closeToTray: false, autoUpdate: true, engineAutoUpdate: true, usageReporting: false, mcpHttpEnabled: false, mcpHttpPort: 7777, browserEngine: "cloakbrowser" };
+  settings = { uiLanguage: "en", closeToTray: false, autoUpdate: true, engineAutoUpdate: true, mcpHttpEnabled: false, mcpHttpPort: 7777, browserEngine: "cloakbrowser" };
   settingsGet = vi.fn(async () => settings);
   settingsUpdate = vi.fn(async (patch) => { settings = { ...settings, ...patch }; return settings; });
   startupGet = vi.fn().mockResolvedValue({ supported: true, enabled: false });

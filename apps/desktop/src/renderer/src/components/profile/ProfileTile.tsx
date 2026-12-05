@@ -449,14 +449,10 @@ function ActionMenu({
               onMouseDown={() => setOpen(false)}
             />
             <div
-              className="fixed z-[61] w-44 py-1 rounded-md"
+              className="mz-action-menu fixed z-[61] w-48"
               style={{
                 top: coords.top,
                 right: coords.right,
-                background: "rgba(15,16,22,0.98)",
-                boxShadow:
-                  "inset 0 0 0 1px rgba(255,255,255,0.08), 0 20px 40px rgba(0,0,0,0.6)",
-                backdropFilter: "blur(20px)",
               }}
             >
               <MenuItem onClick={() => { setOpen(false); onEdit(); }}>
@@ -488,7 +484,7 @@ function MenuItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "w-full text-left px-3 py-1.5 text-[12px] cursor-pointer transition-colors hover:bg-white/[0.05]",
+        "mz-action-menu-item",
         tone === "danger" ? "text-red-400" : "text-slate-200",
       )}
     >

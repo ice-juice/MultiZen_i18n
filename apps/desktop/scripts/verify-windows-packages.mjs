@@ -59,7 +59,7 @@ try {
     if (item.target === 'x64') {
       const userData = join(temp, 'userData');
       await mkdir(userData);
-      await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', closeToTray: false, startupInitialized: true, autoUpdate: false, engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: false }));
+      await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', closeToTray: false, startupInitialized: true, autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: false }));
       const env = { ...process.env, MULTIZEN_USER_DATA_DIR: userData, MULTIZEN_SKIP_ENGINE_BOOTSTRAP: '1', MULTIZEN_NO_TELEMETRY: '1' };
       delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL; delete env.MULTIZEN_STARTUP_TEST_NAME;
       app = await _electron.launch({ executablePath: executable, args: [], env, timeout: 45000 });

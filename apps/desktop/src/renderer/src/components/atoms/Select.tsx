@@ -1,109 +1,246 @@
-import { Children, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Children, Fragment, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode } from "react";
+import { Check, ChevronDown, Layers2, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { cn } from "../../lib/cn";
 import "./Select.css";
 
-interface Option { value: string; label: ReactNode; text: string; disabled: boolean; description?: string }
-function plain(node: ReactNode): string {
-  return Children.toArray(node).map(child => isValidElement<{ children?: ReactNode }>(child) ? plain(child.props.children) : String(child)).join("");
+export interface SelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  lang?: string;
+  icon?: ReactNode;
+  color?: string;
+  count?: number;
+  description?: string;
 }
-function optionsOf(children: ReactNode): Option[] {
+
+interface BaseProps {
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  disabled?: boolean;
+  className?: string;
+  style?: CSSProperties;
+  icon?: ReactNode;
+  searchLabel?: string;
+  searchable?: boolean;
+  placeholder?: string;
+}
+
+interface SingleProps extends BaseProps {
+  value: string | number;
+  onValueChange(value: string): void;
+  options?: readonly SelectOption[];
+  /** Native option descriptors are converted to custom rows, never rendered as native selects. */
+  children?: ReactNode;
+}
+
+function optionText(node: ReactNode): string {
+  return Children.toArray(node).map(child => isValidElement<{ children?: ReactNode }>(child)
+    ? optionText(child.props.children) : String(child)).join("");
+}
+
+function readOptions(children: ReactNode): SelectOption[] {
   return Children.toArray(children).flatMap(child => {
-    if (!isValidElement<{ value?: string; children?: ReactNode; disabled?: boolean; "data-description"?: string }>(child)) return [];
-    if (child.type === Fragment) return optionsOf(child.props.children);
-    const text = plain(child.props.children);
-    return [{ value: String(child.props.value ?? text), label: child.props.children, text, disabled: !!child.props.disabled, description: child.props["data-description"] }];
+    if (!isValidElement<{ children?: ReactNode; value?: string; disabled?: boolean; lang?: string; "data-description"?: string }>(child)) return [];
+    if (child.type === Fragment) return readOptions(child.props.children);
+    if (child.type !== "option") return [];
+    const label = optionText(child.props.children);
+    return [{ value: String(child.props.value ?? label), label, disabled: child.props.disabled, lang: child.props.lang, description: child.props["data-description"] }];
   });
 }
 
-/** A single-selection listbox. Focus stays on its trigger or search field;
- * the floating list never alters form order or scrolls its containing dialog. */
-export function Select({ value, onValueChange, children, disabled, className = "", searchable = false, ...aria }: {
-  value: string | number; onValueChange(value: string): void; children: ReactNode; disabled?: boolean;
-  className?: string; searchable?: boolean; "aria-label": string; "aria-describedby"?: string; "aria-invalid"?: boolean;
-}) {
+/** Single choice: one checkmark, commit and close. */
+export function Select({ options, children, value, onValueChange, ...props }: SingleProps): JSX.Element {
+  return <SelectionMenu {...props} options={options ?? readOptions(children)} values={[String(value)]} onChange={values => {
+    if (values[0] !== undefined) onValueChange(values[0]);
+  }} />;
+}
+
+/** Multiple choice: checkboxes remain open; the all row clears this filter. */
+export function MultiSelect(props: BaseProps & {
+  options: readonly SelectOption[];
+  values: string[];
+  onChange(values: string[]): void;
+  allLabel: string;
+}): JSX.Element {
+  return <SelectionMenu {...props} multiple />;
+}
+
+function SelectionMenu({ options, values, onChange, multiple = false, allLabel, icon, searchLabel, searchable: forceSearch, placeholder,
+  className, style, disabled, id: suppliedId, ...aria }: BaseProps & {
+  options: readonly SelectOption[];
+  values: string[];
+  onChange(values: string[]): void;
+  multiple?: boolean;
+  allLabel?: string;
+}): JSX.Element {
   const { t } = useTranslation("common");
-  const id = useId();
-  const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false), [query, setQuery] = useState(""), [active, setActive] = useState("");
-  const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: 280 });
-  const options = optionsOf(children), selected = options.find(option => option.value === String(value));
-  const visible = options.filter(option => `${option.text} ${option.description ?? ""}`.toLowerCase().includes(query.toLowerCase()));
-  const enabled = visible.filter(option => !option.disabled);
-  const disabledNow = () => disabled || trigger.current?.matches(":disabled");
-  const close = (restore = false) => { setOpen(false); if (restore) trigger.current?.focus(); };
-  const choose = (option: Option) => {
-    if (option.disabled || disabledNow()) return;
-    onValueChange(option.value); close(true);
-  };
-  const show = () => {
-    if (disabledNow()) return;
-    setQuery(""); setActive(selected && !selected.disabled ? selected.value : options.find(o => !o.disabled)?.value ?? ""); setOpen(true);
-  };
-  useEffect(() => { if (disabled) close(); }, [disabled]);
+  const generatedId = useId();
+  const id = suppliedId ?? generatedId;
+  const menuId = `${id}-menu`;
+  const root = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const initialFocus = useRef<"selected" | "first" | "last">("selected");
+  const typeahead = useRef({ text: "", time: 0 });
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [position, setPosition] = useState<CSSProperties>({ visibility: "hidden" });
+  const searchable = !!forceSearch || !!searchLabel || options.length > 8;
+  const searchText = searchLabel ?? t("select.search");
+  const selected = options.find(option => option.value === values[0]);
+  const summary = multiple ? (values.length === 0 ? allLabel : values.length === 1 ? selected?.label : aria["aria-label"]) : selected?.label;
+  const visible = options.filter(option => `${option.label} ${option.description ?? ""}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const label = aria["aria-label"];
+
+  function close(restoreFocus = false): void {
+    setOpen(false);
+    if (restoreFocus) trigger.current?.focus();
+  }
+  function show(focus: "selected" | "first" | "last" = "selected"): void {
+    if (disabled || trigger.current?.matches(":disabled")) return;
+    initialFocus.current = focus;
+    setQuery("");
+    setOpen(true);
+  }
+  function rows(): HTMLButtonElement[] {
+    return Array.from(panel.current?.querySelectorAll<HTMLButtonElement>("button[data-option]:not(:disabled)") ?? []);
+  }
+  function focusRow(row: HTMLButtonElement | undefined): void {
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: "nearest" });
+  }
+
   useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      if (!trigger.current) return;
-      const rect = trigger.current.getBoundingClientRect();
-      const below = window.innerHeight - rect.bottom - 12, above = rect.top - 12;
-      const height = Math.min(320, Math.max(120, below >= 180 || below >= above ? below : above));
-      const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 24);
-      setPosition({ top: below >= 180 || below >= above ? rect.bottom + 6 : Math.max(12, rect.top - height - 6), left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), width, maxHeight: height });
-    };
+    if (!open || !panel.current) return;
+    const popup = panel.current;
+    // Top layer escapes sheet overflow and transformed ancestors while keeping
+    // DOM ancestry, labels and focus inside the owning dialog.
+    popup.showPopover?.();
+    function place(): void {
+      const rect = trigger.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(Math.max(rect.width, 264), window.innerWidth - 16);
+      const below = window.innerHeight - rect.bottom - 16;
+      const above = rect.top - 16;
+      const up = below < Math.min(popup.scrollHeight || 300, 300) && above > below;
+      setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), width,
+        top: up ? undefined : rect.bottom + 6, bottom: up ? window.innerHeight - rect.top + 6 : undefined,
+        maxHeight: Math.max(72, Math.min(380, up ? above : below)), visibility: "visible" });
+    }
     place();
-    if (searchable) search.current?.focus();
-    const outside = (event: PointerEvent) => {
-      if (!panel.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close();
+    window.addEventListener("resize", place);
+    const onScroll = (event: Event): void => { if (!popup.contains(event.target as Node)) place(); };
+    window.addEventListener("scroll", onScroll, true);
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(place);
+    if (trigger.current) observer?.observe(trigger.current);
+    return () => {
+      popup.hidePopover?.();
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, true);
     };
-    const focus = (event: FocusEvent) => {
-      if (!panel.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    window.dispatchEvent(new CustomEvent("mz-select-open", { detail: id }));
+    const all = rows();
+    const search = panel.current?.querySelector<HTMLInputElement>("input");
+    if (search && initialFocus.current === "selected") search.focus();
+    else focusRow(initialFocus.current === "last" ? all.at(-1) : initialFocus.current === "first" ? all[0]
+      : all.find(row => row.getAttribute("aria-selected") === "true" || row.getAttribute("aria-checked") === "true") ?? all[0]);
+    const outside = (event: PointerEvent): void => {
+      if (!root.current?.contains(event.target as Node)) close();
     };
-    document.addEventListener("pointerdown", outside); document.addEventListener("focusin", focus);
-    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("focusin", focus); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [open, searchable]);
-  useEffect(() => { if (open) panel.current?.querySelector(`[data-active="true"]`)?.scrollIntoView?.({ block: "nearest" }); }, [active, open]);
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(true); return; }
-    if (event.key === "Tab" && open) { close(); trigger.current?.focus(); return; }
-    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    const another = (event: Event): void => { if ((event as CustomEvent).detail !== id) close(); };
+    document.addEventListener("pointerdown", outside);
+    window.addEventListener("mz-select-open", another);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      window.removeEventListener("mz-select-open", another);
+    };
+  }, [open, id]);
+  useEffect(() => { if (disabled) close(); }, [disabled]);
+
+  function onKeyDown(event: KeyboardEvent): void {
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault(); show(event.key === "ArrowUp" || event.key === "End" ? "last" : event.key === "Home" ? "first" : "selected");
+      }
+      return;
+    }
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(true); return; }
+    if (event.key === "Tab") {
+      // Move from the trigger's position in document order, not from a popup row.
+      trigger.current?.focus(); close(); return;
+    }
+    const input = event.target instanceof HTMLInputElement;
+    const all = rows();
+    if (input && event.key === "Enter" && !multiple && !event.nativeEvent.isComposing) {
+      event.preventDefault(); all[0]?.click(); return;
+    }
+    const index = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (!open) { show(); return; }
-      const index = enabled.findIndex(option => option.value === active);
-      const next = event.key === "Home" ? 0 : event.key === "End" ? enabled.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + enabled.length) % enabled.length;
-      setActive(enabled[next]?.value ?? ""); return;
+      focusRow(index < 0 ? event.key === "ArrowDown" ? all[0] : all.at(-1)
+        : all[(index + (event.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]);
+    } else if (!input && (event.key === "Home" || event.key === "End")) {
+      event.preventDefault(); focusRow(event.key === "Home" ? all[0] : all.at(-1));
+    } else if (!input && event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const now = Date.now();
+      typeahead.current = { text: (now - typeahead.current.time < 600 ? typeahead.current.text : "") + event.key.toLocaleLowerCase(), time: now };
+      focusRow(all.find(row => row.textContent?.trim().toLocaleLowerCase().startsWith(typeahead.current.text)));
     }
-    if (event.key === "Enter" || (event.key === " " && event.target === trigger.current)) {
-      event.preventDefault(); if (!open) show(); else { const option = enabled.find(o => o.value === active); if (option) choose(option); } return;
-    }
-    if (!searchable && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
-      const option = enabled.find(o => o.text.toLowerCase().startsWith(event.key.toLowerCase()));
-      if (option) { event.preventDefault(); if (!open) show(); setActive(option.value); }
-    }
-  };
-  const activeIndex = visible.findIndex(option => option.value === active);
-  return <>
-    <button ref={trigger} type="button" role="combobox" {...aria} disabled={disabled} data-value={String(value)}
-      aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined}
-      aria-activedescendant={open && activeIndex >= 0 ? `${id}-${activeIndex}` : undefined}
-      className={`mz-select ${className}`} data-placeholder={!String(value)}
-      onKeyDown={onKeyDown} onClick={() => open ? close() : show()}>
-      <span className="mz-select-value">{selected?.label ?? t("selectPlaceholder")}</span><ChevronDown size={15} aria-hidden="true" />
+  }
+
+  return <span ref={root} className={cn("mz-select", className)} style={style} onKeyDown={onKeyDown} onBlur={event => {
+    if (event.relatedTarget && !root.current?.contains(event.relatedTarget as Node)) close();
+  }}>
+    <button ref={trigger} id={id} type="button" role={multiple ? undefined : "combobox"} {...aria}
+      aria-haspopup={multiple ? undefined : "listbox"} aria-expanded={open} aria-controls={open ? menuId : undefined}
+      disabled={disabled} value={multiple ? undefined : values[0]} data-value={multiple ? undefined : values[0]} data-active={multiple && values.length > 0}
+      className="mz-select-trigger" title={summary || placeholder} onClick={() => open ? close(true) : show()}>
+      {(icon || (!multiple && selected?.icon)) && <span className="mz-select-symbol" aria-hidden="true">{icon ?? selected?.icon}</span>}
+      <span className="mz-select-value">{summary || placeholder || t("select.placeholder")}</span>
+      {multiple && values.length > 1 && <span className="mz-select-badge" aria-hidden="true">{values.length}</span>}
+      <ChevronDown size={14} className="mz-select-chevron" aria-hidden="true" />
     </button>
-    {open && createPortal(<div ref={panel} data-select-popover className="mz-select-panel" style={position} onKeyDown={onKeyDown} onClick={event => event.stopPropagation()}>
-      {searchable && <div className="mz-select-search"><Search size={14} aria-hidden="true" /><input ref={search} type="search" aria-label={t("selectSearch")} placeholder={t("selectSearch")}
-        aria-controls={id} aria-activedescendant={activeIndex >= 0 ? `${id}-${activeIndex}` : undefined} value={query} onChange={event => { setQuery(event.target.value); const first = options.find(o => !o.disabled && `${o.text} ${o.description ?? ""}`.toLowerCase().includes(event.target.value.toLowerCase())); setActive(first?.value ?? ""); }} /></div>}
-      <div id={id} role="listbox" aria-label={aria["aria-label"]} className="mz-select-options">
-        {visible.map((option, index) => <div key={option.value} id={`${id}-${index}`} role="option" data-value={option.value} aria-selected={option.value === String(value)} aria-disabled={option.disabled}
-          data-active={option.value === active} className="mz-select-option" onPointerMove={() => { if (!option.disabled) setActive(option.value); }}
-          onMouseDown={event => event.preventDefault()} onClick={() => choose(option)}>
-          <span className="mz-select-option-copy"><span>{option.label}</span>{option.description && <small>{option.description}</small>}</span>
-          {option.value === String(value) && <Check size={15} aria-hidden="true" />}
-        </div>)}
-        {!visible.length && <p className="mz-select-empty" role="status">{t("selectEmpty")}</p>}
+    {open && <div ref={panel} id={multiple ? menuId : undefined} popover="manual" role={multiple ? "group" : undefined} aria-label={label}
+      data-select-popup="" className="mz-select-panel" style={position}
+      onClick={event => { event.preventDefault(); event.stopPropagation(); }}>
+      {searchable && <div className="mz-select-search"><Search size={14} aria-hidden="true" />
+        <input type="search" aria-label={searchText} placeholder={searchText} value={query} autoComplete="off"
+          onChange={event => setQuery(event.target.value)} />
+      </div>}
+      {multiple && <><button type="button" data-option="" className="mz-select-option mz-select-all" aria-pressed={values.length === 0}
+        onClick={() => onChange([])}><Layers2 size={16} className="mz-select-symbol" aria-hidden="true" />
+        <span className="mz-select-label">{allLabel}</span><span className="mz-select-indicator" aria-hidden="true">{values.length === 0 && <Check size={16} />}</span>
+      </button><div className="mz-select-divider" /></>}
+      <div id={multiple ? undefined : menuId} className="mz-select-options" role={multiple ? undefined : "listbox"} aria-label={label} aria-labelledby={label ? undefined : aria["aria-labelledby"] ?? id}>
+        {visible.map(option => {
+          const checked = values.includes(option.value);
+          return <button key={option.value} type="button" data-option="" data-value={option.value} lang={option.lang}
+            role={multiple ? "checkbox" : "option"} aria-label={option.label} aria-selected={multiple ? undefined : checked}
+            aria-checked={multiple ? checked : undefined} aria-disabled={option.disabled || undefined} disabled={option.disabled} tabIndex={-1}
+            className="mz-select-option" onClick={() => {
+              if (option.disabled || disabled || trigger.current?.matches(":disabled")) return;
+              onChange(multiple ? checked ? values.filter(value => value !== option.value) : [...values, option.value] : [option.value]);
+              if (!multiple) close(true);
+            }}>
+            {(option.color || option.icon) && <span className="mz-select-symbol" aria-hidden="true">{option.color
+              ? <span className="mz-select-dot" style={{ background: option.color }} /> : option.icon}</span>}
+            <span className="mz-select-label">{option.label}{option.description && <small className="mz-select-description">{option.description}</small>}</span>
+            {option.count !== undefined && <span className="mz-select-count" aria-hidden="true">{option.count}</span>}
+            <span className={cn("mz-select-indicator", multiple && "mz-select-checkbox")} aria-hidden="true">{checked && <Check size={multiple ? 12 : 16} strokeWidth={2.5} />}</span>
+          </button>;
+        })}
+        {!visible.length && <p className="mz-select-empty" role="status">{t("select.empty")}</p>}
       </div>
-    </div>, document.body)}
-  </>;
+    </div>}
+  </span>;
 }

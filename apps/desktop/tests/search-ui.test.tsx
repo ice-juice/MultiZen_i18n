@@ -28,7 +28,7 @@ function apiFixture(options: { profile?: Partial<Profile>; running?: boolean; ap
   let profile = { ...baseProfile, ...options.profile };
   let running = options.running ?? false;
   let application = options.application;
-  let settings = { defaultSearchProvider: options.defaultProvider ?? "google", browserEngine: "cloakbrowser", uiLanguage: "en", closeToTray: true, mcpHttpEnabled: false, mcpHttpPort: 7777, autoUpdate: false, engineAutoUpdate: false, usageReporting: false, appProxyMode: "direct" };
+  let settings = { defaultSearchProvider: options.defaultProvider ?? "google", browserEngine: "cloakbrowser", uiLanguage: "en", closeToTray: true, mcpHttpEnabled: false, mcpHttpPort: 7777, autoUpdate: false, engineAutoUpdate: false, appProxyMode: "direct" };
   const searchListeners = new Set<(id: string) => void>();
   const runningListeners = new Set<(change: { profileId: string; kind: string }) => void>();
   const update = vi.fn(async (_id: string, patch: UpdateProfileInput) => {
@@ -79,7 +79,9 @@ describe("new profile search preference", () => {
     await act(async () => pending.resolve({ ...initial, defaultSearchProvider: "bing" }));
     fireEvent.click(screen.getByRole("button", { name: "Browser", exact: true }));
     expect(selectionValue(screen.getByRole("combobox", { name: "Default search engine" }))).toBe("bing");
-    expect(within(screen.getByRole("combobox", { name: "Default search engine" })).getAllByRole("option").map(x => x.textContent)).toEqual(["Google", "Bing", "DuckDuckGo"]);
+    fireEvent.click(screen.getByRole("combobox", { name: "Default search engine" }));
+    expect(screen.getAllByRole("option").map(x => x.textContent)).toEqual(["Google", "Bing", "DuckDuckGo"]);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Default search engine" }), { key: "Escape" });
     expect(screen.getByDisplayValue("https://duckduckgo.com/")).toBeTruthy();
     await changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "duckduckgo" } });
     await act(async () => { await language.changeLanguage("zh-TW"); });

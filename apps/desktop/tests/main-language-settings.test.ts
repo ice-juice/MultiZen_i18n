@@ -121,7 +121,7 @@ describe("language service commit boundary", () => {
   it("generic settings writes share validation and the language change stream", async () => {
     const { service, hooks } = serviceFixture();
     await service.initialize();
-    await service.updateSettings({ uiLanguage: "zh-TW", usageReporting: false });
+    await service.updateSettings({ uiLanguage: "zh-TW" });
     expect((await service.get()).resolvedLanguage).toBe("zh-TW");
     await expect(service.updateSettings({ uiLanguage: "bad" as UiLanguage })).rejects.toThrow();
     expect(hooks.onLanguage).toHaveBeenCalledTimes(2);

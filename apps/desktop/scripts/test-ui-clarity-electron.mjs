@@ -1,3 +1,4 @@
+import { chooseSelect } from "./select-control.mjs";
 /** Built Electron renderer + real IPC, using disposable data and no browser/model task. */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
@@ -80,7 +81,7 @@ try {
 
   let previousLanguage = 'zh-CN';
   for (const language of ['zh-CN', 'zh-TW', 'en']) {
-    await page.getByRole('combobox', { name: catalogs[previousLanguage].common.language.label, exact: true }).selectOption(language);
+    await chooseSelect(page.getByRole('combobox', { name: catalogs[previousLanguage].common.language.label, exact: true }), language);
     await page.waitForFunction(lng => document.documentElement.lang === lng, language);
     previousLanguage = language;
     console.log('Checking help in', language);
@@ -114,7 +115,7 @@ try {
     checks.push(`${language}: default help hidden, hover/focus/click/Escape, no repeated introductions, single footer`);
   }
 
-  await page.getByRole('combobox', { name: catalogs.en.common.language.label, exact: true }).selectOption('zh-CN');
+  await chooseSelect(page.getByRole('combobox', { name: catalogs.en.common.language.label, exact: true }), 'zh-CN');
   await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
   await application.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows()[0];

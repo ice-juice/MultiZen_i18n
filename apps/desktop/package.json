@@ -39,7 +39,18 @@
     "test:app-proxy": "vitest run --config vitest.config.ts tests/app-proxy.test.ts tests/app-proxy-ui.test.tsx",
     "test:app-proxy:electron": "node scripts/test-app-proxy-electron.mjs",
     "test:app-proxy:ui": "node scripts/test-app-proxy-ui-electron.mjs",
-    "test:automation": "vitest run --config vitest.automation.config.ts"
+    "test:automation": "vitest run --config vitest.automation.config.ts",
+    "test:engines": "vitest run --config vitest.config.ts tests/engine-management.test.ts tests/engine-management-ui.test.tsx --pool=threads --maxWorkers=1",
+    "test:profiles": "vitest run --config vitest.config.ts tests/profile-list.test.tsx tests/profiles-language.test.tsx --pool=threads --maxWorkers=1",
+    "test:dropdowns": "vitest run --config vitest.select.config.ts",
+    "test:profiles:electron": "node scripts/test-profile-list-electron.mjs",
+    "test:engines:electron": "node scripts/test-engine-management-electron.mjs",
+    "test:kernel-transfer": "vitest run --config vitest.config.ts tests/kernel-transfer.test.ts tests/engine-management-ui.test.tsx tests/lifecycle-services.test.ts --pool=threads --maxWorkers=1",
+    "test:kernel-transfer:electron": "node scripts/test-kernel-transfer-electron.mjs",
+    "test:updates": "vitest run --config vitest.config.ts tests/app-update.test.ts tests/app-update-ui.test.tsx tests/app-update-provider.test.ts --pool=threads --maxWorkers=1",
+    "test:updates:electron": "node scripts/test-application-updates-electron.mjs",
+    "test:search": "vitest run --config vitest.search.config.ts",
+    "test:search:foundation": "node ../../scripts/search-engine-p0/test-foundation.mjs"
   },
   "dependencies": {
     "@emoji-mart/data": "^1.2.1",

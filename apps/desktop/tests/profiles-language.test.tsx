@@ -122,8 +122,11 @@ describe("profile language isolation", () => {
     await mount(<FingerprintForm fingerprint={fingerprint} proxy={proxy} onChange={onChange} />);
     const values = screen.getAllByRole("combobox").map((input) => selectionValue(input));
     await switchTo("zh-CN");
+    fireEvent.click(screen.getByRole("combobox", { name: "设备" }));
     expect(screen.getByRole("option", { name: "Windows 笔记本 (Intel Iris Xe)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "屏幕尺寸" }));
     expect(screen.getByRole("option", { name: "1920 × 1080 (默认)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: "屏幕尺寸" }));
     expect(screen.getAllByRole("combobox").map(input => selectionValue(input))).toEqual(values);
     expect(api.fingerprint.reconcile).not.toHaveBeenCalled();
     expect(api.fingerprint.generate).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { controlValue } from "../../apps/desktop/scripts/select-control.mjs";
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
@@ -19,7 +20,7 @@ const evidence = join(repo, 'scripts/automation-implementation/ui-evidence');
 await mkdir(evidence, { recursive: true });
 const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port; await new Promise(resolve => server.close(resolve));
-const settings = { uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: true,
+const settings = { uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: true,
   mcpHttpPort: port, closeToTray: false, startupInitialized: true, appProxyMode: 'manual', appProxyUrl: 'http://127.0.0.1:1' };
 await writeFile(join(data, 'settings.json'), JSON.stringify(settings));
 const report = { checks: [], packaged: true, sourceSha256: manifest.sourceSha256, screenshots: [], pageErrors: [],
@@ -85,7 +86,7 @@ try {
   await panel.getByLabel('Jev 密钥', { exact: true }).fill('synthetic-ui-key-12345678');
   await panel.getByRole('button', { name: '保存密钥', exact: true }).click();
   await panel.getByText('已保存密钥', { exact: true }).waitFor();
-  assert.equal(await panel.getByLabel('替换 Jev 密钥', { exact: true }).inputValue(), '');
+  assert.equal(await controlValue(panel.getByLabel('替换 Jev 密钥', { exact: true })), '');
   const credential = JSON.parse(await readFile(join(data, 'automation/jev/credential.json'), 'utf8'));
   assert.ok(!JSON.stringify(credential).includes('synthetic-ui-key-12345678'));
   assert.equal((await page.evaluate(id => window.multizen.automation.profileGet(id), profiles[0].id)).config.jevEnabled, false);

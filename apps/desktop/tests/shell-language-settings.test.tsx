@@ -19,7 +19,7 @@ it("Settings follows external language events and cannot overwrite language thro
     set: vi.fn(async () => snapshot),
     onChanged: vi.fn((callback) => { languageListener = callback; return offLanguage; }),
   };
-  const oldSettings = { uiLanguage: "en", autoUpdate: true, engineAutoUpdate: true, usageReporting: false, mcpHttpEnabled: false, mcpHttpPort: 7777, browserEngine: "cloakbrowser" };
+  const oldSettings = { uiLanguage: "en", autoUpdate: true, engineAutoUpdate: true, mcpHttpEnabled: false, mcpHttpPort: 7777, browserEngine: "cloakbrowser" };
   const settingsGet = vi.fn().mockResolvedValue(oldSettings);
   const settingsUpdate = vi.fn(async (patch) => ({ ...oldSettings, ...patch }));
   const off = vi.fn();
