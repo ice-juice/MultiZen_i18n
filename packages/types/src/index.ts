@@ -412,3 +412,4 @@ export interface SandboxStatus {
   manualCommand?: string;
 }
 export * from "./vless.js";
+export * from "./networkDiagnostics.js";

@@ -66,7 +66,7 @@ it("shows separate green installed indicators and exact versions from local disc
 it("offers offline import for missing engines and export only for installed engines", async () => {
   await mount();
   expect(card("Camoufox").getByRole("button", { name: "导入离线包" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "导出离线包" })).toBeNull();
+  expect(screen.getAllByRole("button", { name: "导出离线包" }).every(button => (button as HTMLButtonElement).disabled)).toBe(true);
   vi.mocked(window.multizen.engine.importPackage).mockResolvedValueOnce({ cancelled: false, version: "152.0.4-beta.30" });
   query.mockResolvedValueOnce(ready("152.0.4-beta.30"));
   fireEvent.click(card("Camoufox").getByRole("button", { name: "导入离线包" }));

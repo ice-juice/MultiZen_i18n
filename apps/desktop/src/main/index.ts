@@ -808,6 +808,9 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   uiHandle("xray:deleteNode","PROXY_IN_USE",(_e,id:string,revision:number)=>catalogWrite(()=>profileManager.proxies.vless.delete(id,revision)));
   uiHandle("xray:list","XRAY_NOT_READY",()=>xrayRuntime.states().map(s=>({...s,references:profileManager.xrayInstances.references(s.id)})));
   uiHandle("xray:create","VLESS_INVALID",(_e,name:string,proxyId:string)=>catalogWrite(()=>{const i=profileManager.xrayInstances.create(name,proxyId);sendToRenderer("network:changed");return i;}));
+  uiHandle("xray:createConfigured","VLESS_INVALID",(_e,input:VlessInput,independent=false)=>catalogWrite(()=>{
+    const result=profileManager.xrayInstances.createConfigured(input,independent);sendToRenderer("network:changed");return result;
+  }));
   uiHandle("xray:delete","XRAY_IN_USE",(_e,id:string)=>catalogWrite(()=>{profileManager.xrayInstances.delete(id);sendToRenderer("network:changed");}));
   uiHandle("xray:action","XRAY_START_FAILED",async(_e,id:string,action:string)=>{
     if(!["enable","disable","restart"].includes(action))throw new Error("Invalid action");
@@ -858,6 +861,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   });
   uiHandle("network:preview", "NETWORK_INVALID", (_event, network?: ProfileNetwork) => profileNetwork.resolve({ network }).summary);
   uiHandle("network:testDraft", "PROXY_TEST_FAILED", (_event, network?: ProfileNetwork) => profileNetwork.testDraft(network));
+  uiHandle("network:diagnose", "PROXY_TEST_FAILED", (_event, request: import("@multizen/types").DiagnosticRequest) => profileNetwork.diagnose(request));
   uiHandle("network:testSaved", "PROXY_TEST_FAILED", (_event, id: string) => profileNetwork.testSaved(id));
   uiHandle("network:testRunning", "PROXY_TEST_FAILED", (_event, id: string) => profileNetwork.testRunning(id));
   uiHandle("network:state", "NETWORK_INVALID", (_event, id: string) => {

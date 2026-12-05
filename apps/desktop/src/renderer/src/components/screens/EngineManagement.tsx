@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
-import { Download, Upload, RefreshCw } from "lucide-react";
+import { Download, FileInput, FileOutput, RefreshCw } from "lucide-react";
+import { IconButton } from "../atoms/IconButton";
 import type { KernelTransferStatus } from "@multizen/types";
 import type { TFunction } from "i18next";
 import type { BrowserEngine, ChromiumStatus, EngineUpdateStatus } from "../../types";
@@ -273,14 +274,10 @@ export function EngineManagement({ defaultEngine, onSelect, onOpenProxy }: Props
                     {t("engine.setDefault")}
                   </button>
                 )}
-                <button type="button" disabled={!!busy || !!updatingEngine} onClick={() => void transfer(value, "importPackage")}
-                  className="btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12px] disabled:opacity-50">
-                  <Upload size={12} />{t("engine.importPackage")}
-                </button>
-                {ready && <button type="button" disabled={!!busy || !!updatingEngine} onClick={() => void transfer(value, "exportPackage")}
-                  className="btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[12px] disabled:opacity-50">
-                  <Download size={12} />{t("engine.exportPackage")}
-                </button>}
+                <span className="ml-auto inline-flex shrink-0 gap-1.5">
+                  <IconButton label={t("engine.importPackage")} disabled={!!busy || !!updatingEngine} disabledReason={t("common:transferBusy")} onClick={() => void transfer(value, "importPackage")}><FileInput size={16} aria-hidden="true" /></IconButton>
+                  <IconButton label={t("engine.exportPackage")} disabled={!ready || !!busy || !!updatingEngine} disabledReason={t(ready ? "common:transferBusy" : "common:exportUnavailable")} onClick={() => void transfer(value, "exportPackage")}><FileOutput size={16} aria-hidden="true" /></IconButton>
+                </span>
                 {failed && onOpenProxy && (
                   <button
                     type="button"

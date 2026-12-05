@@ -1,3 +1,5 @@
+import { FileOutput } from "lucide-react";
+import { IconButton } from "../atoms/IconButton";
 import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type JSX } from "react";
@@ -248,7 +250,8 @@ export function ProfileTile({
             {pending ? tr("profiles:status.stopping") : tr("profiles:action.stop")}
           </Button>
         )}
-        <ActionMenu onEdit={onOpen} onExport={onExport} onDelete={onDelete} />
+        <IconButton label={tr("profiles:action.export")} onClick={onExport}><FileOutput size={16} aria-hidden="true" /></IconButton>
+        <ActionMenu onEdit={onOpen} onDelete={onDelete} />
       </div>
     </div>
   );
@@ -396,11 +399,9 @@ function ContextLine({ profile }: { profile: TileData }): JSX.Element | null {
  */
 function ActionMenu({
   onEdit,
-  onExport,
   onDelete,
 }: {
   onEdit: () => void;
-  onExport: () => void;
   onDelete: () => void;
 }): JSX.Element {
   const { t: tr } = useTranslation("profiles");
@@ -460,9 +461,6 @@ function ActionMenu({
             >
               <MenuItem onClick={() => { setOpen(false); onEdit(); }}>
                 {tr("profiles:action.edit")}
-              </MenuItem>
-              <MenuItem onClick={() => { setOpen(false); onExport(); }}>
-                {tr("profiles:action.export")}
               </MenuItem>
               <div style={{ height: 1, margin: "4px 0", background: "rgba(255,255,255,0.06)" }} />
               <MenuItem onClick={() => { setOpen(false); onDelete(); }} tone="danger">

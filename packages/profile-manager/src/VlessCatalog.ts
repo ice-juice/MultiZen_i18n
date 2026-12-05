@@ -61,6 +61,8 @@ export class VlessCatalog {
   }
   create(input: VlessInput): VlessSummary {
     const c = normalizeVless(input);
+    const existing = this.findEquivalent(c);
+    if (existing) return existing;
     const id = randomUUID(),
       now = new Date().toISOString();
     this.db
@@ -75,6 +77,7 @@ export class VlessCatalog {
     this.db.transaction(() => {
       if (this.get(id).revision !== revision) throw networkError("PROXY_REVISION_CONFLICT");
       const c = normalizeVless(input, this.resolve(id).uuid);
+      if (this.findEquivalent(c, id)) throw networkError("VLESS_DUPLICATE");
       this.db
         .prepare(
           "UPDATE proxy_catalog SET revision=revision+1,name=?,host=?,port=?,secret=?,config=?,updated_at=? WHERE id=?",
@@ -100,6 +103,27 @@ export class VlessCatalog {
       this.db.prepare("DELETE FROM proxy_catalog WHERE id=?").run(id);
     })();
     this.changed();
+  }
+  /** Compare decrypted credentials only inside the main process. Names and
+   * revisions are metadata; never resolve a hostname to an IP for identity. */
+  findEquivalent(input: VlessInput, excludeId?: string): VlessSummary | undefined {
+    const clean = normalizeVless(input);
+    const key = this.connectionKey(clean);
+    return this.list().find(node => node.id !== excludeId && node.port === clean.port
+      && node.host.toLowerCase().replace(/\.$/, "") === clean.host.toLowerCase().replace(/\.$/, "")
+      && this.connectionKey(this.resolve(node.id)) === key);
+  }
+  sameConnection(leftId: string, rightId: string): boolean {
+    if (leftId === rightId) return true;
+    const left = this.get(leftId), right = this.get(rightId);
+    return left.port === right.port && left.host.toLowerCase().replace(/\.$/, "") === right.host.toLowerCase().replace(/\.$/, "")
+      && this.connectionKey(this.resolve(leftId)) === this.connectionKey(this.resolve(rightId));
+  }
+  private connectionKey(input: VlessInput): string {
+    const { host, port, uuid, vless } = normalizeVless({ name: input.name, type: "vless", host: input.host, port: input.port, uuid: input.uuid, vless: input.vless });
+    return JSON.stringify({ host: host.toLowerCase().replace(/\.$/, ""), port, uuid,
+      vless: { ...vless, serverName: vless.serverName.toLowerCase().replace(/\.$/, ""),
+        ...(vless.wsHost ? { wsHost: vless.wsHost.toLowerCase().replace(/\.$/, "") } : {}) } });
   }
   private row(id: string): any {
     const r = this.db

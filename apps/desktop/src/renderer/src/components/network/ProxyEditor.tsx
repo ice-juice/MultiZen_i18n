@@ -1,9 +1,11 @@
+import { Select } from "../atoms/Select";
 import { useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { CatalogProxyInput, CatalogProxySummary } from "@multizen/types";
 import { HelpTip } from "../atoms/HelpTip";
 import { Modal } from "../atoms/Modal";
 import { formatUiError } from "../../i18n/errors";
+import { NetworkDiagnostics } from "./NetworkDiagnostics";
 import type { ProxyGeoResult } from "../../types";
 
 export const networkInput = "w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-slate-200";
@@ -35,7 +37,7 @@ export function ProxyEditor({ proxy, onClose, onSaved }: { proxy?: CatalogProxyS
       <fieldset disabled={busy} className="space-y-3">
         <label className="block text-xs text-slate-400">{t("manager.name")}<input required maxLength={120} className={networkInput} value={form.name} onChange={e => patch({ name: e.target.value })} /></label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-xs text-slate-400">{t("field.type")}<select aria-label={t("field.type")} className={networkInput} value={form.type} onChange={e => patch({ type: e.target.value as CatalogProxyInput["type"] })}><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select></label>
+          <label className="text-xs text-slate-400">{t("field.type")}<Select aria-label={t("field.type")} className={networkInput} value={form.type} onValueChange={selectedValue => patch({ type: selectedValue as CatalogProxyInput["type"] })}><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></Select></label>
           <label className="text-xs text-slate-400">{t("field.port")}<input required type="number" min={1} max={65535} className={networkInput} value={form.port || ""} onChange={e => patch({ port: Number(e.target.value) })} /></label>
         </div>
         <label className="block text-xs text-slate-400">{t("field.host")}<input required autoComplete="off" spellCheck={false} className={networkInput} value={form.host} onChange={e => patch({ host: e.target.value })} /></label>
@@ -47,6 +49,7 @@ export function ProxyEditor({ proxy, onClose, onSaved }: { proxy?: CatalogProxyS
         <div className="flex gap-2"><button type="submit" className={`${networkButton} bg-purple-500/20 text-purple-200`}>{t("manager.save")}</button><button type="button" className={networkButton} onClick={() => void run(true)}>{t("manager.test")}</button><button type="button" className={networkButton} onClick={onClose}>{t("manager.cancel")}</button></div>
       </fieldset>
       <div aria-live="polite">{busy && <p className="text-xs text-slate-400">{t("manager.busy")}</p>}{!!error && <p role="alert" className="text-sm text-red-400">{formatUiError(error, t)}</p>}{geo && <p className="text-sm text-emerald-400">{geo.ip} · {geo.countryName} · {t("manager.ms", { value: geo.latencyMs ?? 0 })}</p>}</div>
+      <NetworkDiagnostics disabled={busy || !form.host || !form.port} request={{ scope: "endpoint", input: form, proxyId: proxy?.id, target: "connectivity" }} />
     </form>
   </Modal>;
 }

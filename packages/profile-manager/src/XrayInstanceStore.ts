@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { networkError, networkInstanceId } from "@multizen/types";
-import type { XrayInstance } from "@multizen/types";
+import type { XrayInstance, VlessInput, XrayCreateResult } from "@multizen/types";
 import type { VlessCatalog } from "./VlessCatalog.js";
 export class XrayInstanceStore {
   externalUsage: (id: string) => boolean = () => false;
@@ -29,15 +29,29 @@ export class XrayInstanceStore {
       enabled: !!r.enabled,
     };
   }
-  create(name: string, proxyId: string): XrayInstance {
+  create(name: string, proxyId: string, independent = false): XrayInstance {
     if (typeof name !== "string" || !name.trim() || name.length > 120 || /[\x00-\x1f]/.test(name))
       throw networkError("VLESS_INVALID");
     this.nodes.get(proxyId);
+    if (!independent) {
+      const existing = this.list().find(instance => this.nodes.sameConnection(instance.proxyId, proxyId));
+      if (existing) return existing;
+    }
     const id = randomUUID();
     this.db
       .prepare("INSERT INTO xray_instances(id,name,proxy_id,revision,enabled) VALUES(?,?,?,1,0)")
       .run(id, name.trim(), proxyId);
     return this.get(id);
+  }
+  createConfigured(input: VlessInput, independent = false): XrayCreateResult {
+    if (typeof independent !== "boolean") throw networkError("VLESS_INVALID");
+    return this.db.transaction(() => {
+      const existingNode = this.nodes.findEquivalent(input);
+      const node = existingNode ?? this.nodes.create(input);
+      const existingInstance = this.list().find(instance => this.nodes.sameConnection(instance.proxyId, node.id));
+      if (existingInstance && !independent) return { instance: existingInstance, nodeReused: true, instanceReused: true };
+      return { instance: this.create(input.name, node.id, true), nodeReused: !!existingNode, instanceReused: false };
+    })();
   }
   setEnabled(id: string, enabled: boolean): void {
     this.get(id);

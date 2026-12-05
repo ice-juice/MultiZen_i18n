@@ -1,3 +1,6 @@
+import { Select } from "../atoms/Select";
+import { FileInput } from "lucide-react";
+import { IconButton } from "../atoms/IconButton";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import {
@@ -267,12 +270,12 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
         <Row icon={<Search size={16} strokeWidth={1.5} />} title={t("search.title")} desc={t("search.description")}>
           <label className="flex flex-col gap-2 text-[12px] text-slate-400">
             <span>{t("search.label")}</span>
-            <select value={searchUnknown ? "unknown" : settings.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER} disabled={searchBusy || searchUnknown}
-              onChange={event => { if (isSearchProviderId(event.target.value)) void changeSearchDefault(event.target.value); }}
+            <Select aria-label={t("search.label")} value={searchUnknown ? "unknown" : settings.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER} disabled={searchBusy || searchUnknown}
+              onValueChange={event => { if (isSearchProviderId(event)) void changeSearchDefault(event); }}
               className="h-9 w-full max-w-[260px] rounded-lg bg-[#1d1d25] px-2.5 text-slate-200 disabled:opacity-50">
               {searchUnknown && <option value="unknown" disabled>{t("search.unknown")}</option>}
               {SEARCH_PROVIDERS.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
-            </select>
+            </Select>
           </label>
           {searchBusy && <p role="status" className="mt-2 text-[11px] text-slate-500">{t("search.saving")}</p>}
           {searchError !== null && <div role="alert" className="mt-2 space-y-1 text-[11px] text-amber-300">
@@ -376,13 +379,7 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
           desc={t("archives.description")}
         >
           <div className="flex gap-2">
-            <button
-              type="button"
-              className="btn-secondary px-3 py-[7px] text-[12px] rounded-[9px]"
-              onClick={onImport}
-            >
-              {t("archives.import")}
-            </button>
+            <IconButton label={t("archives.import")} onClick={onImport}><FileInput size={16} aria-hidden="true" /></IconButton>
             <a
               href={`${APPLICATION_REPOSITORY_URL}#archives`}
               target="_blank"

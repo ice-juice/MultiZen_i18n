@@ -2,11 +2,12 @@ import { connect, isIP, type Socket } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 import { SocksClient } from "socks";
 import { normalizeProxyEndpoint, networkError } from "@multizen/types";
-import type { ProxyEndpoint } from "@multizen/types";
+import type { ProxyEndpoint, DiagnosticPhase } from "@multizen/types";
 import { SocketReader } from "./SocketReader";
 
 export interface TunnelTarget { host: string; port: number; }
-export interface TunnelOptions { signal?: AbortSignal; timeoutMs?: number; assertRoute?: () => void; }
+export interface TunnelOptions { signal?: AbortSignal; timeoutMs?: number; assertRoute?: () => void;
+  onPhase?: (phase: DiagnosticPhase, state: "start" | "passed" | "skipped") => void; }
 export type TunnelStage = "direct" | "upstream" | "exit";
 export class TunnelError extends Error {
   constructor(readonly errorCode: string, readonly stage: TunnelStage) { super(errorCode); }
@@ -41,9 +42,16 @@ export async function openTunnel(hops: readonly ProxyEndpoint[], target: TunnelT
     if (abort.signal.aborted) throw new Error("Aborted");
     const first = route[0];
     const address = first ?? destination;
+    const phase = options.onPhase ?? (() => {});
+    phase("entryDns", isIP(address.host) ? "skipped" : "start");
+    if (isIP(address.host)) phase("entryTcp", "start");
     socket = first?.type === "https"
       ? tlsConnect({ host: address.host, port: address.port, servername: isIP(address.host) ? undefined : address.host, rejectUnauthorized: true, minVersion: "TLSv1.2" })
       : connect({ host: address.host, port: address.port });
+    socket.once("lookup", error => {
+      if (!error) { phase("entryDns", "passed"); phase("entryTcp", "start"); }
+    });
+    socket.once("connect", () => { phase("entryTcp", "passed"); if (first?.type === "https") phase("proxyTls", "start"); });
     // Keep a benign error listener throughout handoff so cancellation cannot
     // generate an unhandled EventEmitter error after a handshake finishes.
     socket.on("error", ignoreSocketError);
@@ -53,10 +61,13 @@ export async function openTunnel(hops: readonly ProxyEndpoint[], target: TunnelT
       const fail = (error: Error): void => { socket!.off(event, done); reject(error); };
       socket!.once(event, done); socket!.once("error", fail);
     });
+    if (first?.type === "https") phase("proxyTls", "passed");
     for (let index = 0; index < route.length; index++) {
       stage = route.length === 2 && index === 0 ? "upstream" : "exit";
       const hop = route[index]!;
       const next = route[index + 1] ?? destination;
+      const negotiation = stage === "upstream" ? "upstreamConnect" : "exitConnect";
+      phase(negotiation, "start");
       if (abort.signal.aborted) throw new Error("Aborted");
       if (hop.type === "socks5") {
         try {
@@ -76,6 +87,7 @@ export async function openTunnel(hops: readonly ProxyEndpoint[], target: TunnelT
       } else {
         await httpConnect(socket, next, hop, stage);
       }
+      phase(negotiation, "passed");
     }
     if (abort.signal.aborted) throw new Error("Aborted");
     socket.setNoDelay(true);

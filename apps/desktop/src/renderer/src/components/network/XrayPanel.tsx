@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import { HelpTip } from "../atoms/HelpTip";
 import { useTranslation } from "react-i18next";
 import type { VlessSummary, XrayState, XrayPreflightResult } from "@multizen/types";
@@ -8,34 +8,38 @@ import { formatUiError } from "../../i18n/errors";
 import { confirm } from "../atoms/Modal";
 import { useXrayCapabilities } from "./useXrayCapabilities";
 import { XrayCapabilityNotice } from "./XrayCapabilityNotice";
-export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.Element {
+import { NetworkDiagnostics } from "./NetworkDiagnostics";
+export function XrayPanel(): JSX.Element {
   const { t } = useTranslation("proxy");
   const capability = useXrayCapabilities();
   const [preflight, setPreflight] = useState<"unchecked" | "checking" | "passed" | "failed">("unchecked");
   const [preflightResult, setPreflightResult] = useState<XrayPreflightResult | null>(null);
+  const [exits, setExits] = useState<Record<string, { generation?: string; nodeRevision?: number; ip: string; country: string }>>({});
+  const latest = useRef<XrayState[]>([]);
   const [nodes, setNodes] = useState<VlessSummary[]>([]),
     [instances, setInstances] = useState<
       Array<XrayState & { references: { id: string; name: string }[] }>
     >([]),
     [editor, setEditor] = useState<VlessSummary | "new" | null>(null);
-  const [name, setName] = useState(""),
-    [proxyId, setProxyId] = useState(""),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState<unknown>(null),
     [message, setMessage] = useState("");
   useEffect(() => {
     let alive = true;
+    let revision = 0;
     const load = () => {
       if (!window.multizen.xray) return;
+      const current = ++revision;
       void Promise.all([window.multizen.xray.nodes(), window.multizen.xray.list()])
         .then(([n, i]) => {
-          if (alive) {
+          if (alive && current === revision) {
             setNodes(n);
             setInstances(i);
+            latest.current = i;
           }
         })
         .catch((e) => {
-          if (alive) setError(e);
+          if (alive && current === revision) setError(e);
         });
     };
     load();
@@ -62,59 +66,12 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
   }
   return (
     <section className="space-y-3 border-t border-white/10 pt-4">
-      <div className="flex justify-between">
-        <h2 className="flex items-center gap-1.5 font-medium">{t(nodesOnly ? "xray.nodes" : "xray.instances")}<HelpTip label={t(nodesOnly ? "xray.nodes" : "xray.instances")}>{t(nodesOnly ? "xray.nodeChanges" : "xray.sharedHint")}</HelpTip></h2>
-        <button type="button" className={networkButton} onClick={() => setEditor("new")}>
-          {t("xray.newNode")}
-        </button>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-1.5 font-medium">{t("xray.instances")}<HelpTip label={t("xray.instances")}>{t("xray.sharedHint")}</HelpTip></h2>
+        <button type="button" className={networkButton} onClick={() => setEditor("new")}>{t("xray.newInstance")}</button>
       </div>
-      <XrayCapabilityNotice state={capability} />
-      {nodesOnly ? (
-        <div className="space-y-2">
-          {nodes.map((n) => (
-            <article
-              className="rounded-xl border border-white/10 p-4 space-y-2"
-              key={n.id}
-              aria-label={n.name}
-            >
-              <p>
-                {n.name}{" "}
-                <span className="text-xs text-purple-300">
-                  VLESS · {n.vless.transport.toUpperCase()}/{n.vless.security.toUpperCase()}
-                </span>
-              </p>
-              <p className="text-xs text-slate-400">
-                {n.host}:{n.port} · {t("xray.revision", { value: n.revision })}
-              </p>
-              <div className="flex gap-2">
-                <button type="button" className={networkButton} onClick={() => setEditor(n)}>
-                  {t("manager.edit")}
-                </button>
-                <button
-                  type="button"
-                  className={networkButton}
-                  disabled={busy || instances.some((i) => i.proxyId === n.id)}
-                  onClick={() =>
-                    void run(async () => {
-                      if (
-                        await confirm({
-                          title: t("manager.remove"),
-                          body: t("manager.confirmRemove", { name: n.name }),
-                          destructive: true,
-                        })
-                      )
-                        await window.multizen.xray.deleteNode(n.id, n.revision);
-                    })
-                  }
-                >
-                  {t("manager.remove")}
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <>
+      <XrayCapabilityNotice state={capability} compact />
+      <>
           <button
             type="button"
             disabled={busy || !capability.canRun}
@@ -136,42 +93,8 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
             {t("xray.preflight")}
           </button>
           <p role="status" className="text-xs text-slate-400">{t(`xray.selfCheck.${preflight}`)}</p>
-          <div className="grid grid-cols-3 gap-2">
-            <input
-              aria-label={t("xray.instanceName")}
-              className={networkInput}
-              placeholder={t("xray.instanceName")}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <select
-              aria-label={t("xray.selectNode")}
-              className={networkInput}
-              value={proxyId}
-              onChange={(e) => setProxyId(e.target.value)}
-            >
-              <option value="">{t("xray.selectNode")}</option>
-              {nodes.map((n) => (
-                <option key={n.id} value={n.id}>
-                  {n.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              className={networkButton}
-              disabled={busy || !name.trim() || !proxyId}
-              onClick={() =>
-                void run(async () => {
-                  await window.multizen.xray.create(name, proxyId);
-                  setName("");
-                })
-              }
-            >
-              {t("xray.create")}
-            </button>
-          </div>
-          {instances.map((i) => (
+          {!instances.length && <p className="py-8 text-center text-sm text-slate-500">{t("xray.emptyInstances")}</p>}
+          {instances.map((i) => { const node = nodes.find(node => node.id === i.proxyId); const exit = exits[i.id]; const fresh = i.status === "ready" && !i.pending && exit && exit.generation === i.generation && exit.nodeRevision === i.nodeRevision; return (
             <article
               key={i.id}
               aria-label={i.name}
@@ -179,15 +102,19 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
             >
               <div className="flex justify-between">
                 <p>
-                  {i.name} · <span className="text-xs text-purple-300">{i.nodeName}</span>
+                  {i.name}
                 </p>
                 <span className="text-xs">{t(`xray.${i.status}`)}</span>
               </div>
+              {node && <p className="text-xs text-slate-400 break-all">{node.host}:{node.port} · VLESS {node.vless.transport.toUpperCase()}/{node.vless.security.toUpperCase()}</p>}
+              {i.status === "ready" && <p className={`text-xs ${fresh ? "text-emerald-300" : "text-slate-500"}`}>{fresh ? t("xray.exitVerified", { ip: exit.ip, country: exit.country }) : t("xray.exitUntested")}</p>}
               <p className="text-xs text-slate-400">
                 {t("xray.consumers", { count: i.consumers.length })}
                 {i.pending ? ` · ${t("xray.pending")}` : ""}
               </p>
+              {i.consumers.length > 0 && <p className="text-xs text-amber-300">{t("xray.inUseBy", { names: i.consumers.map(c => c.name).join("、") })}</p>}
               <div className="flex flex-wrap gap-2">
+                {node && <button type="button" className={networkButton} disabled={busy} onClick={() => setEditor(node)}>{t("xray.editConnection")}</button>}
                 {(["enable", "disable", "restart"] as const).map((action) => (
                   <button
                     key={action}
@@ -212,8 +139,12 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
                   disabled={busy || !capability.canRun || i.status !== "ready"}
                   onClick={() =>
                     void run(async () => {
+                      setExits(previous => { const next = { ...previous }; delete next[i.id]; return next; });
                       const r = await window.multizen.xray.test(i.id);
-                      setMessage(`${i.name}: ${r.geo.ip} · ${r.geo.countryName}`);
+                      const current = latest.current.find(item => item.id === i.id);
+                      if (current?.status === "ready" && current.generation === i.generation && current.nodeRevision === i.nodeRevision && !current.pending) {
+                        setExits(previous => ({ ...previous, [i.id]: { generation: i.generation, nodeRevision: i.nodeRevision, ip: r.geo.ip, country: r.geo.countryName } }));
+                      }
                     })
                   }
                 >
@@ -239,6 +170,7 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
                   {t("manager.remove")}
                 </button>
               </div>
+              <NetworkDiagnostics disabled={i.status !== "ready"} request={{ scope: "draft", network: { version: 1, mode: "xray", instanceId: i.id }, target: "connectivity" }} />
               <details className="text-xs text-slate-500">
                 <summary>{t("xray.details")}</summary>
                 <p>
@@ -263,9 +195,18 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
                 </p>
               )}
             </article>
-          ))}
+          ); })}
         </>
-      )}
+      {nodes.some(node => !instances.some(instance => instance.proxyId === node.id)) && <details className="border-t border-white/10 pt-3 text-xs text-slate-400">
+        <summary>{t("xray.unassigned")}</summary>
+        <div className="mt-3 space-y-2">{nodes.filter(node => !instances.some(instance => instance.proxyId === node.id)).map(node => <div key={node.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/[0.03] p-3">
+          <span>{node.name} · {node.host}:{node.port}</span><div className="flex gap-2">
+            <button type="button" className={networkButton} disabled={busy} onClick={() => void run(async () => { await window.multizen.xray.create(node.name, node.id); })}>{t("xray.create")}</button>
+            <button type="button" className={networkButton} disabled={busy} onClick={() => setEditor(node)}>{t("manager.edit")}</button>
+            <button type="button" className={networkButton} disabled={busy} onClick={() => void run(async () => { if (await confirm({ title: t("manager.remove"), body: t("manager.confirmRemove", { name: node.name }), destructive: true })) await window.multizen.xray.deleteNode(node.id, node.revision); })}>{t("manager.remove")}</button>
+          </div>
+        </div>)}</div>
+      </details>}
       {!!error && (
         <p role="alert" className="text-xs text-red-400">
           {formatUiError(error, t)}
@@ -279,8 +220,10 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
       {editor && (
         <VlessEditor
           node={editor === "new" ? undefined : editor}
+          createInstance={editor === "new"}
+          affectedInstances={editor === "new" ? [] : instances.filter(instance => instance.proxyId === editor.id).map(instance => instance.name)}
           onClose={() => setEditor(null)}
-          onSaved={() => setEditor(null)}
+          onSaved={result => { setEditor(null); if (result) setMessage(t(result.instanceReused ? "xray.reusedInstance" : "xray.createdInstance", { name: result.instance.name })); }}
         />
       )}
     </section>
