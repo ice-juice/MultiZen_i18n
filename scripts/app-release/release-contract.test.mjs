@@ -13,7 +13,7 @@ const yaml = require('js-yaml');
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'multizen-release-source-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const path of ['package.json', 'apps/desktop/package.json', 'apps/desktop/src/shared/releaseSource.json', 'apps/desktop/electron-builder.yml', 'README.md', 'services/telemetry-ingest/README.md', 'scripts/release-notes.sh']) {
+  for (const path of ['package.json', 'apps/desktop/package.json', 'apps/desktop/src/shared/releaseSource.json', 'apps/desktop/electron-builder.yml', 'README.md', 'scripts/release-notes.sh']) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), await readFile(join(repositoryRoot, path)));
   }

@@ -1,3 +1,4 @@
+import { changeControl } from "./select-control";
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -22,8 +23,8 @@ async function mount(fail = false) {
 }
 it("saves only network fields, gates testing on save, and reports actual probe latency", async () => {
   const { update, testProxy } = await mount();
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "manual" } });
-  fireEvent.change(screen.getByRole("textbox", { name: "代理地址" }), { target: { value: "http://127.0.0.1:7890" } });
+  changeControl(screen.getByRole("combobox"), { target: { value: "manual" } });
+  changeControl(screen.getByRole("textbox", { name: "代理地址" }), { target: { value: "http://127.0.0.1:7890" } });
   expect((screen.getByRole("button", { name: "测试更新连接" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByText("代理已保存，新连接将使用此设置。");
@@ -31,13 +32,13 @@ it("saves only network fields, gates testing on save, and reports actual probe l
   fireEvent.click(screen.getByRole("button", { name: "测试更新连接" }));
   await screen.findByText("已连接 GitHub 更新接口（42 毫秒）。");
   expect(testProxy).toHaveBeenCalledOnce();
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "http://127.0.0.1:7891" } });
+  changeControl(screen.getByRole("textbox"), { target: { value: "http://127.0.0.1:7891" } });
   expect(screen.queryByText("已连接 GitHub 更新接口（42 毫秒）。")).toBeNull();
 });
 it("keeps an invalid draft visible and shows a translated save error", async () => {
   await mount(true);
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "manual" } });
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "invalid" } });
+  changeControl(screen.getByRole("combobox"), { target: { value: "manual" } });
+  changeControl(screen.getByRole("textbox"), { target: { value: "invalid" } });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   expect((await screen.findByRole("alert")).textContent).toBe(resources["zh-CN"].errors.APP_PROXY_INVALID);
   expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("invalid");
@@ -45,9 +46,9 @@ it("keeps an invalid draft visible and shows a translated save error", async () 
 });
 it("can return to direct mode even when the unsaved manual endpoint is invalid", async () => {
   const { update } = await mount();
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "manual" } });
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: "invalid" } });
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "direct" } });
+  changeControl(screen.getByRole("combobox"), { target: { value: "manual" } });
+  changeControl(screen.getByRole("textbox"), { target: { value: "invalid" } });
+  changeControl(screen.getByRole("combobox"), { target: { value: "direct" } });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByText("代理已保存，新连接将使用此设置。");
   expect(update).toHaveBeenCalledExactlyOnceWith({ appProxyMode: "direct" });

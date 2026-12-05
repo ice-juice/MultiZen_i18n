@@ -1,3 +1,4 @@
+import { changeControl } from "./select-control";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -27,7 +28,7 @@ function apiFixture(options: { profile?: Partial<Profile>; running?: boolean; ap
   let profile = { ...baseProfile, ...options.profile };
   let running = options.running ?? false;
   let application = options.application;
-  let settings = { defaultSearchProvider: options.defaultProvider ?? "google", browserEngine: "cloakbrowser", uiLanguage: "en", closeToTray: true, mcpHttpEnabled: false, mcpHttpPort: 7777, autoUpdate: false, engineAutoUpdate: false, usageReporting: false, appProxyMode: "direct" };
+  let settings = { defaultSearchProvider: options.defaultProvider ?? "google", browserEngine: "cloakbrowser", uiLanguage: "en", closeToTray: true, mcpHttpEnabled: false, mcpHttpPort: 7777, autoUpdate: false, engineAutoUpdate: false, appProxyMode: "direct" };
   const searchListeners = new Set<(id: string) => void>();
   const runningListeners = new Set<(change: { profileId: string; kind: string }) => void>();
   const update = vi.fn(async (_id: string, patch: UpdateProfileInput) => {
@@ -71,16 +72,17 @@ describe("new profile search preference", () => {
   it("waits for defaults and snapshots the resolved choice without changing the independent start page", async () => {
     const f = apiFixture(); const initial = await f.api.settings.get(); f.api.settings.get.mockClear(); const pending = deferred<Awaited<ReturnType<typeof f.api.settings.get>>>(); f.api.settings.get.mockReturnValue(pending.promise);
     await mount(<NewProfileSheet onCancel={vi.fn()} onCreated={vi.fn()} />);
-    fireEvent.change(screen.getByPlaceholderText("e.g. acme — sales · west"), { target: { value: "Created" } });
+    changeControl(screen.getByPlaceholderText("e.g. acme — sales · west"), { target: { value: "Created" } });
     expect((screen.getByRole("button", { name: "Create", exact: true }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(screen.getByDisplayValue("Created"), { ctrlKey: true, key: "Enter" });
     expect(f.api.profiles.create).not.toHaveBeenCalled();
     await act(async () => pending.resolve({ ...initial, defaultSearchProvider: "bing" }));
     fireEvent.click(screen.getByRole("button", { name: "Browser", exact: true }));
     expect((screen.getByRole("combobox", { name: "Default search engine" }) as HTMLSelectElement).value).toBe("bing");
-    expect(within(screen.getByRole("combobox", { name: "Default search engine" })).getAllByRole("option").map(x => x.textContent)).toEqual(["Google", "Bing", "DuckDuckGo"]);
+    fireEvent.click(screen.getByRole("combobox", { name: "Default search engine" }));
+    expect(screen.getAllByRole("option").map(x => x.textContent)).toEqual(["Google", "Bing", "DuckDuckGo"]);
     expect(screen.getByDisplayValue("https://duckduckgo.com/")).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "duckduckgo" } });
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "duckduckgo" } });
     await act(async () => { await language.changeLanguage("zh-TW"); });
     expect((screen.getByRole("combobox", { name: "預設搜尋引擎" }) as HTMLSelectElement).value).toBe("duckduckgo");
     fireEvent.click(screen.getByRole("button", { name: "建立", exact: true })); await act(async () => {});
@@ -91,7 +93,7 @@ describe("new profile search preference", () => {
   it("keeps draft input on default-load failure and only enables create after an explicit successful reread", async () => {
     const f = apiFixture(); f.api.settings.get.mockRejectedValueOnce(Error("offline"));
     await mount(<NewProfileSheet onCancel={vi.fn()} onCreated={vi.fn()} />);
-    fireEvent.change(screen.getByPlaceholderText("e.g. acme — sales · west"), { target: { value: "Keep draft" } });
+    changeControl(screen.getByPlaceholderText("e.g. acme — sales · west"), { target: { value: "Keep draft" } });
     expect(screen.getByRole("alert").textContent).toContain("Cannot read the default search engine");
     expect((screen.getByRole("button", { name: "Create", exact: true }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Read default again" })); await act(async () => {});
@@ -105,9 +107,9 @@ describe("new profile search preference", () => {
     await mount(<NewProfileSheet onCancel={vi.fn()} onCreated={vi.fn()} onDirtyChange={dirty} />);
     expect(dirty).not.toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "Browser", exact: true }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "google" } });
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "google" } });
     expect(dirty).toHaveBeenLastCalledWith(true);
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "bing" } });
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "bing" } });
     expect(dirty).toHaveBeenLastCalledWith(false); expect(f.api.profiles.update).not.toHaveBeenCalled();
   });
 });
@@ -116,17 +118,17 @@ describe("existing profile search settings", () => {
   it("never sends a legacy reserved value in a metadata autosave; explicit search changes use only that field", async () => {
     vi.useFakeTimers(); const f = apiFixture({ profile: { searchProvider: "legacy-custom", searchProviderManaged: false } });
     await mount(<ProfileEditSheet profile={f.profile()} />);
-    fireEvent.change(screen.getByDisplayValue("Existing"), { target: { value: "Renamed" } });
+    changeControl(screen.getByDisplayValue("Existing"), { target: { value: "Renamed" } });
     await act(async () => { vi.advanceTimersByTime(650); });
     expect(f.api.profiles.update).toHaveBeenCalledTimes(1);
     expect(f.api.profiles.update.mock.calls[0]![1]).not.toHaveProperty("searchProvider");
     fireEvent.click(screen.getByRole("button", { name: "Browser", exact: true })); await act(async () => {});
     const select = screen.getByRole("combobox", { name: "Default search engine" });
     expect((select as HTMLSelectElement).value).toBe("unmanaged");
-    fireEvent.change(select, { target: { value: "bing" } }); await act(async () => {});
+    changeControl(select, { target: { value: "bing" } }); await act(async () => {});
     expect(f.api.profiles.update).toHaveBeenLastCalledWith("owned", { searchProvider: "bing" });
     fireEvent.click(screen.getByRole("button", { name: "General", exact: true }));
-    fireEvent.change(screen.getByDisplayValue("Renamed"), { target: { value: "Later name" } });
+    changeControl(screen.getByDisplayValue("Renamed"), { target: { value: "Later name" } });
     await act(async () => { vi.advanceTimersByTime(650); });
     expect(f.api.profiles.update.mock.calls.at(-1)![1]).not.toHaveProperty("searchProvider");
   });
@@ -134,10 +136,10 @@ describe("existing profile search settings", () => {
   it("preserves a running launch snapshot while saving another provider and cancelling management", async () => {
     const f = apiFixture({ running: true, profile: { searchProvider: "google", searchProviderManaged: true }, application: { state: "applied", requestedProvider: "google", actualProvider: "google", actualName: "Google" } });
     await mount(<SearchProviderSection profileId="owned" isRunning />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "bing" } }); await act(async () => {});
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "bing" } }); await act(async () => {});
     expect(screen.getByText("Saved choice: Bing")).toBeTruthy(); expect(screen.getByText("Applied on this launch: Google")).toBeTruthy();
     expect(screen.getByText("The saved choice applies on the next launch.")).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "unmanaged" } }); await act(async () => {});
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "unmanaged" } }); await act(async () => {});
     expect(f.api.profiles.update).toHaveBeenLastCalledWith("owned", { searchProvider: null });
     expect(screen.getByText("Applied on this launch: Google")).toBeTruthy();
     expect(screen.getByText("On the next launch, MultiZen will leave the browser’s search setting as it is.")).toBeTruthy();
@@ -165,7 +167,7 @@ describe("existing profile search settings", () => {
     await act(async () => stale.resolve(profileSearchStatus({ searchProvider: "google", searchProviderManaged: true }, false)));
     expect(screen.queryByText("Saved choice: Google")).toBeNull();
     const pending = deferred<Profile>(); f.api.profiles.update.mockReturnValueOnce(pending.promise);
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "duckduckgo" } });
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "duckduckgo" } });
     await act(async () => f.notifySearch());
     expect((screen.getByRole("combobox", { name: "Default search engine" }) as HTMLSelectElement).disabled).toBe(true);
     f.saveExternally({ searchProvider: "duckduckgo" }); await act(async () => pending.resolve(f.profile()));
@@ -176,7 +178,7 @@ describe("existing profile search settings", () => {
     const f = apiFixture({ running: true, profile: { searchProvider: "google", searchProviderManaged: true }, application: { state: "applied", actualProvider: "google" } });
     await mount(<SearchProviderSection profileId="owned" isRunning />);
     f.api.profiles.update.mockRejectedValueOnce({ errorCode: "PROFILE_UPDATE_FAILED" }); f.api.profiles.searchState.mockRejectedValueOnce({ errorCode: "SEARCH_STATE_UNAVAILABLE" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "bing" } }); await act(async () => {});
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "bing" } }); await act(async () => {});
     expect(screen.getByText("The saved choice and launch result could not be confirmed.")).toBeTruthy();
     expect(screen.queryByText("Applied on this launch: Google")).toBeNull();
     expect((screen.getByRole("combobox", { name: "Default search engine" }) as HTMLSelectElement).disabled).toBe(true);
@@ -188,7 +190,7 @@ describe("existing profile search settings", () => {
     f.api.profiles.searchState.mockImplementation(async id => profileSearchStatus({ searchProviderManaged: true, searchProvider: id === "owned" ? "google" : "bing" }, false));
     const view = await mount(<SearchProviderSection key="owned" profileId="owned" />);
     const pending = deferred<Profile>(); f.api.profiles.update.mockReturnValueOnce(pending.promise);
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "duckduckgo" } });
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "duckduckgo" } });
     expect((screen.getByRole("combobox", { name: "Default search engine" }) as HTMLSelectElement).disabled).toBe(true);
     view.rerender(wrap(<SearchProviderSection key="other" profileId="other" />)); await act(async () => {});
     const current = screen.getByRole("combobox", { name: "Default search engine" }) as HTMLSelectElement;
@@ -237,7 +239,7 @@ describe("existing profile search settings", () => {
   it("keeps the previous unverified attempt after cancelling management and drops history after a successful attempt", async () => {
     const f = apiFixture({ profile: { searchProvider: "google", searchProviderManaged: true }, application: { state: "unverified", requestedProvider: "google", reasonCode: "SEARCH_ENGINE_UNVERIFIED" } });
     await mount(<SearchProviderSection profileId="owned" />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "unmanaged" } });
+    changeControl(screen.getByRole("combobox", { name: "Default search engine" }), { target: { value: "unmanaged" } });
     await act(async () => {});
     expect(screen.getByText(resources.en.profiles.search.unmanagedHint)).toBeTruthy();
     expect(screen.getByText(resources.en.profiles.search.lastAttempt.unverified)).toBeTruthy();
@@ -256,7 +258,7 @@ describe("global search settings", () => {
     const f = apiFixture(); await mount(<Settings onImport={vi.fn()} />);
     const pending = deferred<Awaited<ReturnType<typeof f.api.settings.get>>>(); f.api.settings.update.mockReturnValueOnce(pending.promise);
     const select = screen.getByRole("combobox", { name: "New profile default search engine" });
-    fireEvent.change(select, { target: { value: "bing" } });
+    changeControl(select, { target: { value: "bing" } });
     expect((select as HTMLSelectElement).disabled).toBe(true);
     expect(f.api.settings.update).toHaveBeenCalledExactlyOnceWith({ defaultSearchProvider: "bing" });
     expect(f.api.profiles.update).not.toHaveBeenCalled();
@@ -268,7 +270,7 @@ describe("global search settings", () => {
     const f = apiFixture(); await mount(<Settings onImport={vi.fn()} />);
     f.api.settings.update.mockRejectedValueOnce({ errorCode: "SETTINGS_SAVE_FAILED" });
     const select = screen.getByRole("combobox", { name: "New profile default search engine" });
-    fireEvent.change(select, { target: { value: "duckduckgo" } }); await act(async () => {});
+    changeControl(select, { target: { value: "duckduckgo" } }); await act(async () => {});
     expect((select as HTMLSelectElement).value).toBe("google"); expect(f.api.settings.get).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("alert").textContent).toContain(resources.en.errors.SETTINGS_SAVE_FAILED);
     expect(f.api.settings.update).toHaveBeenCalledTimes(1);
@@ -279,7 +281,7 @@ describe("global search settings", () => {
     const original = f.api.settings.update.getMockImplementation()!;
     f.api.settings.update.mockImplementationOnce(async patch => { await original(patch); throw { errorCode: "SETTINGS_SAVE_FAILED" }; });
     const select = screen.getByRole("combobox", { name: "New profile default search engine" });
-    fireEvent.change(select, { target: { value: "bing" } }); await act(async () => {});
+    changeControl(select, { target: { value: "bing" } }); await act(async () => {});
     expect((select as HTMLSelectElement).value).toBe("bing");
     expect(f.api.settings.update).toHaveBeenCalledTimes(1);
   });
@@ -289,7 +291,7 @@ describe("global search settings", () => {
     f.api.settings.update.mockRejectedValueOnce({ errorCode: "SETTINGS_SAVE_FAILED" });
     f.api.settings.get.mockRejectedValueOnce({ errorCode: "SEARCH_DEFAULT_LOAD_FAILED" });
     const select = screen.getByRole("combobox", { name: "New profile default search engine" }) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: "bing" } }); await act(async () => {});
+    changeControl(select, { target: { value: "bing" } }); await act(async () => {});
     expect(select.value).toBe("unknown"); expect(select.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Read saved preference" })); await act(async () => {});
     expect(select.value).toBe("google"); expect(select.disabled).toBe(false);

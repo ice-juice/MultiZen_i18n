@@ -17,8 +17,9 @@ async function fixture(){
 }
 it("selecting an enabled shared instance only changes its reference; stopped entries are disabled",async()=>{
  const {xray,mount}=await fixture();const changed=vi.fn();mount(<XraySelector value="" onChange={changed}/>);
+ fireEvent.click(screen.getByRole("combobox"));
  await screen.findByRole("option",{name:/Shared/});expect((screen.getByRole("option",{name:/Disabled/}) as HTMLOptionElement).disabled).toBe(true);
- fireEvent.change(screen.getByRole("combobox"),{target:{value:"ready"}});expect(changed).toHaveBeenCalledWith("ready");expect(xray.action).not.toHaveBeenCalled();expect(xray.create).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole("option",{name:/Shared/}));expect(changed).toHaveBeenCalledWith("ready");expect(xray.action).not.toHaveBeenCalled();expect(xray.create).not.toHaveBeenCalled();
 });
 it("active consumers prevent stop/restart while zero consumers retain a visible enabled instance",async()=>{
  const {mount}=await fixture();mount(<XrayPanel/>);await screen.findByRole("article",{name:"Shared"});

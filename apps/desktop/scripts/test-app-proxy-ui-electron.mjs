@@ -1,3 +1,4 @@
+import { chooseSelect, controlValue } from "./select-control.mjs";
 /** Real built shell + IPC, with isolated user data and no installed kernels. */
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, mkdir, rm, readFile, rename, rmdir } from 'node:fs/promises';
@@ -41,21 +42,21 @@ async function launch() {
 }
 try {
   await mkdir(evidence, { recursive: true });
-  await writeFile(settingsPath, JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true }));
+  await writeFile(settingsPath, JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true }));
   let page = await launch();
   await page.getByRole('tab', { name: '代理列表', exact: true }).click();
   await page.getByRole('button', { name: '新增代理', exact: true }).click();
   const editor = page.getByRole('dialog').last();
   await editor.getByLabel('代理名称').fill('Bootstrap proxy');
-  await editor.getByLabel('类型', { exact: true }).selectOption('http');
+  await chooseSelect(editor.getByLabel('类型', { exact: true }), 'http');
   await editor.getByLabel('主机', { exact: true }).fill('127.0.0.1');
   await editor.getByLabel('端口', { exact: true }).fill('7890');
   await editor.getByRole('button', { name: '保存代理', exact: true }).click();
   await page.getByRole('article', { name: 'Bootstrap proxy' }).waitFor();
   const proxy = (await page.evaluate(() => window.multizen.network.list()))[0];
   await page.getByRole('tab', { name: '程序网络', exact: true }).click();
-  await page.getByLabel('联网方式', { exact: true }).selectOption('catalog');
-  await page.getByLabel('请选择代理', { exact: true }).selectOption(proxy.id);
+  await chooseSelect(page.getByLabel('联网方式', { exact: true }), 'catalog');
+  await chooseSelect(page.getByLabel('请选择代理', { exact: true }), proxy.id);
   await page.getByRole('button', { name: '保存代理', exact: true }).click();
   await page.getByText('代理已保存', { exact: true }).waitFor();
   assert.equal((await page.evaluate(() => window.multizen.settings.get())).appProxyMode, 'catalog');
@@ -72,9 +73,9 @@ try {
   await page.getByRole('button', { name: '打开代理管理', exact: true }).click();
   await page.getByRole('tab', { name: '程序网络', exact: true }).click();
   await page.getByLabel('联网方式', { exact: true }).waitFor();
-  assert.equal(await page.getByLabel('联网方式', { exact: true }).inputValue(), 'catalog');
-  assert.equal(await page.getByLabel('请选择代理', { exact: true }).inputValue(), proxy.id);
-  await page.getByLabel('联网方式', { exact: true }).selectOption('direct');
+  assert.equal(await controlValue(page.getByLabel('联网方式', { exact: true })), 'catalog');
+  assert.equal(await controlValue(page.getByLabel('请选择代理', { exact: true })), proxy.id);
+  await chooseSelect(page.getByLabel('联网方式', { exact: true }), 'direct');
   // Force an atomic-replacement failure only within this test's owned data.
   await rename(settingsPath, `${settingsPath}.backup`);
   await mkdir(settingsPath);
@@ -101,9 +102,9 @@ try {
   const profileDialog = page.getByRole('dialog').filter({ hasText: '新建浏览器配置' });
   await profileDialog.getByPlaceholder('例如：销售团队 · 西区').fill('UI chain draft');
   await profileDialog.getByRole('button', { name: '代理', exact: true }).click();
-  await profileDialog.getByLabel('联网方式', { exact: true }).selectOption('chain');
-  await profileDialog.getByLabel('前置来源', { exact: true }).selectOption('catalog');
-  await profileDialog.getByLabel('前置代理 A', { exact: true }).selectOption(proxy.id);
+  await chooseSelect(profileDialog.getByLabel('联网方式', { exact: true }), 'chain');
+  await chooseSelect(profileDialog.getByLabel('前置来源', { exact: true }), 'catalog');
+  await chooseSelect(profileDialog.getByLabel('前置代理 A', { exact: true }), proxy.id);
   await profileDialog.getByRole('button', { name: '新增代理', exact: true }).last().click();
   const nested = page.getByRole('dialog').filter({ hasText: '代理名称' });
   await nested.getByLabel('代理名称').fill('Inline exit');
@@ -111,7 +112,7 @@ try {
   await nested.getByRole('button', { name: '保存代理', exact: true }).click();
   await profileDialog.getByText(/此环境.*Bootstrap proxy.*Inline exit.*目标网站/).waitFor();
   await profileDialog.getByRole('button', { name: '常规', exact: true }).click();
-  assert.equal(await profileDialog.getByPlaceholder('例如：销售团队 · 西区').inputValue(), 'UI chain draft');
+  assert.equal(await controlValue(profileDialog.getByPlaceholder('例如：销售团队 · 西区')), 'UI chain draft');
   await profileDialog.getByRole('button', { name: '代理', exact: true }).click();
   await page.screenshot({ path: join(evidence, 'profile-chain.png') });
   await profileDialog.getByRole('button', { name: '创建', exact: true }).click();

@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useEffect, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppProxyMode, AppSettings } from "@multizen/settings-store";
@@ -52,13 +53,13 @@ export function AppProxySettings({ initialSettings }: { initialSettings?: Pick<A
       <fieldset disabled={!loaded || busy} className="space-y-3">
         <label className="block text-slate-300">
           {t("network.mode")}
-          <select aria-label={t("network.mode")} value={mode}
-            onChange={(event) => { setMode(event.target.value as AppProxyMode); changed(); }}
+          <Select aria-label={t("network.mode")} value={mode}
+            onValueChange={(nextValue) => { setMode(nextValue as AppProxyMode); changed(); }}
             className="block w-full mt-1 rounded-lg border border-white/10 bg-slate-900 p-2">
             <option value="system">{t("network.system")}</option>
             <option value="direct">{t("network.direct")}</option>
             <option value="manual">{t("network.manual")}</option>
-          </select>
+          </Select>
         </label>
         {mode === "manual" && <label className="block text-slate-300">
           {t("network.url")}

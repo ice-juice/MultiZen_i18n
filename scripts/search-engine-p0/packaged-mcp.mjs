@@ -251,8 +251,7 @@ try {
   if (resumeExisting) report.boundaries.push('This attempt reuses owned engine copies and the legacy catalog migrated during the preserved earlier attempt; new managed test profiles are created for this attempt. Earlier failures remain archived separately.');
   fixturePort = await listen(fixture); proxyPort = await listen(proxy); mcpPort = await freePort();
   const fixtureUrl = `http://127.0.0.1:${fixturePort}/`;
-  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, usageReporting: false,
-    mcpHttpEnabled: true, mcpHttpPort: mcpPort, closeToTray: false, startupInitialized: true, appProxyMode: 'direct', defaultSearchProvider: 'google', browserEngine: 'cloakbrowser' }));
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: true, mcpHttpPort: mcpPort, closeToTray: false, startupInitialized: true, appProxyMode: 'direct', defaultSearchProvider: 'google', browserEngine: 'cloakbrowser' }));
   const tools = await launchApp();
   await check('real packaged app starts cached engine bootstrap and authenticated HTTP MCP', { version: manifest.version, bootstrap: report.observations.chromiumBootstrap });
   const createSchema = tools.find(tool => tool.name === 'create_profile').inputSchema;

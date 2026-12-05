@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useTranslation } from "react-i18next";
 import { useMemo, useState, type JSX } from "react";
 import { Grid3x3, List, Plus, Search, X } from "lucide-react";
@@ -151,12 +152,12 @@ export function Constellation({
             onChange={event => setFilters(previous => ({ ...previous, name: event.target.value }))}
             className="w-full min-w-0 bg-transparent outline-none placeholder:text-slate-500" />
         </label>
-        <select aria-label={tr("filter.engine")} value={filters.engine}
-          onChange={event => setFilters(previous => ({ ...previous, engine: event.target.value as BrowserEngine | "" }))}
+        <Select aria-label={tr("filter.engine")} value={filters.engine}
+          onValueChange={nextValue => setFilters(previous => ({ ...previous, engine: nextValue as BrowserEngine | "" }))}
           className={cn(profileFilterControl, "max-w-[180px] px-3", filters.engine && "border-purple-400/40 text-purple-200")}>
           <option value="">{tr("filter.allEngines")}</option>
           <option value="cloakbrowser">CloakBrowser</option><option value="camoufox">Camoufox</option>
-        </select>
+        </Select>
         <ProfileFilterSelect label={tr("filter.status")} allLabel={tr("filter.allStatuses")} selected={filters.statuses}
           options={FILTERS.map(state => ({ value: state, label: tr(`filter.${state}`), count: counts[state], color: DOT_COLOR[state] }))}
           onChange={statuses => setFilters(previous => ({ ...previous, statuses: statuses as TileState[] }))} />

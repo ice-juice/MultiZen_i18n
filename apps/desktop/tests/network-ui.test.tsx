@@ -1,3 +1,4 @@
+import { changeControl } from "./select-control";
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -10,7 +11,7 @@ import { ProfileNetworkSection } from "../src/renderer/src/components/network/Pr
 import { ProxyManagement } from "../src/renderer/src/components/screens/ProxyManagement";
 import type { ProfileNetwork } from "@multizen/types";
 
-afterEach(() => { cleanup(); localStorage.clear(); });
+afterEach(() => { cleanup(); window.localStorage.clear(); });
 const a = { id: "a", revision: 1, name: "Front", type: "https", host: "a.invalid", port: 443, hasAuth: false, usage: [] };
 const b = { id: "b", revision: 2, name: "Exit", type: "socks5", host: "b.invalid", port: 1080, hasAuth: true, usage: [] };
 async function setup() {
@@ -36,7 +37,7 @@ it("keeps encrypted credentials blank and preserves an edited draft after revisi
   const { api, mount } = await setup(); const onSaved = vi.fn();
   mount(<ProxyEditor proxy={b as any} onClose={() => {}} onSaved={onSaved} />);
   expect((screen.getByLabelText("密码", { exact: true }) as HTMLInputElement).value).toBe("");
-  fireEvent.change(screen.getByLabelText("代理名称"), { target: { value: "Revised" } });
+  changeControl(screen.getByLabelText("代理名称"), { target: { value: "Revised" } });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByRole("alert");
   expect(api.update).toHaveBeenCalledWith("b", 2, expect.objectContaining({ name: "Revised", username: "", password: "" }));
@@ -45,10 +46,12 @@ it("keeps encrypted credentials blank and preserves an edited draft after revisi
 });
 it("filters A/B by role and keeps route drafts when the catalog refreshes", async () => {
   const { mount, changed } = await setup(); mount(<Selector />);
-  await waitFor(() => expect(screen.getAllByRole("option").some(o => o.textContent?.includes("Front"))).toBe(true));
-  const selectors = screen.getAllByRole("combobox") as HTMLSelectElement[];
-  expect([...selectors[2]!.options].map(o => o.value)).toEqual(["", "a"]);
-  expect([...selectors[3]!.options].map(o => o.value)).toEqual(["", "b"]);
+  const selectors = screen.getAllByRole("combobox");
+  await waitFor(() => expect(selectors[2]!.textContent).toContain("Front"));
+  fireEvent.click(selectors[2]!);
+  expect(screen.getAllByRole("option").map(o => o.getAttribute("data-value"))).toEqual(["", "a"]);
+  fireEvent.click(selectors[3]!);
+  expect(screen.getAllByRole("option").map(o => o.getAttribute("data-value"))).toEqual(["", "b"]);
   await act(async () => changed());
   expect(screen.getByTestId("route").textContent).toContain('"proxyId":"a"');
   expect(screen.getByTestId("route").textContent).toContain('"exitProxyId":"b"');
@@ -60,15 +63,15 @@ it("discards an in-flight draft result after the route changes", async () => {
   const test = await screen.findByRole("button", { name: resources["zh-CN"].proxy.manager.testDraft });
   await waitFor(() => expect((test as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(test);
-  fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "direct" } });
+  changeControl(screen.getAllByRole("combobox")[0]!, { target: { value: "direct" } });
   await act(async () => finish({ geo: { ip: "192.0.2.99", countryName: "stale" } }));
   expect(screen.queryByText(/192\.0\.2\.99/)).toBeNull();
 });
 it("program proxy selection survives catalog notifications and can return to direct", async () => {
   const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
   await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
-  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  changeControl(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  changeControl(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
   await act(async () => changed());
   expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));

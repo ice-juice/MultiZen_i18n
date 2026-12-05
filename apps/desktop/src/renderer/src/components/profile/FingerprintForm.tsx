@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { formatUiError } from "../../i18n/errors";
 import { countryNameFromCc } from "../atoms/Flag";
 import { useTranslation } from "react-i18next";
@@ -167,24 +168,30 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props
 
       <Field label={tr("fingerprint:field.device")}>
         <Select
+          aria-label={tr("fingerprint:field.device")}
+          className="w-full"
           value={fingerprint.device}
-          onChange={(v) => void reconcile({ device: v as never })}
+          onValueChange={(v) => void reconcile({ device: v as never })}
           options={devices.map((d) => ({ value: d.family, label: tr(`fingerprint:devices.${d.family}`, { defaultValue: d.label }) }))}
         />
       </Field>
 
       <Field label={tr("fingerprint:field.locale")}>
         <Select
+          aria-label={tr("fingerprint:field.locale")}
+          className="w-full"
           value={currentLocale?.id ?? fingerprint.locale}
-          onChange={(v) => void reconcile({ localeId: v })}
+          onValueChange={(v) => void reconcile({ localeId: v })}
           options={locales.map((l) => ({ value: l.id, label: localeDisplayName(l.locale, i18n.resolvedLanguage) }))}
         />
       </Field>
 
       <Field label={tr("fingerprint:field.timezone")}>
         <Select
+          aria-label={tr("fingerprint:field.timezone")}
+          className="w-full"
           value={fingerprint.timezone}
-          onChange={(v) => void reconcile({ timezone: v })}
+          onValueChange={(v) => void reconcile({ timezone: v })}
           options={(currentLocale?.timezones ?? [fingerprint.timezone]).map(
             (tz) => ({ value: tz, label: tz }),
           )}
@@ -193,8 +200,10 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props
 
       <Field label={tr("fingerprint:field.screen")}>
         <Select
+          aria-label={tr("fingerprint:field.screen")}
+          className="w-full"
           value={`${fingerprint.screen.width}×${fingerprint.screen.height}`}
-          onChange={(v) => {
+          onValueChange={(v) => {
             const m = v.match(/^(\d+)×(\d+)$/);
             if (!m) return;
             void reconcile({
@@ -295,45 +304,6 @@ function Field({
       </div>
       {children}
     </div>
-  );
-}
-
-function Select({
-  value,
-  onChange,
-  options,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: ReadonlyArray<{ value: string; label: string }>;
-}): JSX.Element {
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="w-full px-2.5 h-9 rounded-lg bg-white/[0.03] text-[12px] text-slate-200 outline-none cursor-pointer focus:bg-white/[0.05] transition-colors"
-      style={{
-        boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)",
-        fontFamily: "var(--font-mono)",
-        fontWeight: 500,
-        appearance: "none",
-        backgroundImage:
-          'url(\'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgb(100,116,139)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>\')',
-        backgroundRepeat: "no-repeat",
-        backgroundPosition: "right 10px center",
-        paddingRight: 30,
-      }}
-    >
-      {options.map((o) => (
-        <option
-          key={o.value}
-          value={o.value}
-          style={{ background: "#12131a", color: "#e2e8f0" }}
-        >
-          {o.label}
-        </option>
-      ))}
-    </select>
   );
 }
 

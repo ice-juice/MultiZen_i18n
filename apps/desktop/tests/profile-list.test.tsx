@@ -1,3 +1,4 @@
+import { changeControl } from "./select-control";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -13,7 +14,7 @@ import type { ActivityEvent } from "../src/renderer/src/types";
 vi.mock("../src/renderer/src/components/atoms/Cube", () => ({ Cube: () => null }));
 vi.mock("../src/renderer/src/lib/emojiTint", () => ({ emojiTint: () => "rgba(148,163,184,0.1)" }));
 vi.mock("../src/renderer/src/lib/proxyHealth", () => ({ useProxyHealth: () => ({ health: { status: "direct" }, recheck: vi.fn() }) }));
-beforeEach(() => localStorage.clear());
+beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
 const profile = (number: number, patch: Partial<ProfileSummary> = {}): ProfileSummary => ({
@@ -34,12 +35,12 @@ function mount(profiles = source(), recentEvents: ActivityEvent[] = []) {
   return { ...rendered, language, refresh: (items: ProfileSummary[], events?: ActivityEvent[]) => rendered.rerender(view(items, events)) };
 }
 const ids = () => screen.queryAllByLabelText(/^环境编号 \d+$/).map(element => element.textContent);
-const input = (label: string, value: string) => fireEvent.change(screen.getByRole("searchbox", { name: label }), { target: { value } });
+const input = (label: string, value: string) => changeControl(screen.getByRole("searchbox", { name: label }), { target: { value } });
 const status = () => { fireEvent.click(screen.getByRole("button", { name: "环境状态" })); return within(screen.getByRole("group", { name: "环境状态" })); };
 
 describe("stable environment list and composed filters", () => {
   it.each(["grid", "list"])("keeps numeric creation order through edits, state changes and refreshed input order (%s)", mode => {
-    localStorage.setItem("multizen.ui.profilesView", JSON.stringify(mode));
+    window.localStorage.setItem("multizen.ui.profilesView", JSON.stringify(mode));
     const items = source(); const page = mount(items);
     expect(ids()).toEqual(["#2", "#8", "#12", "#30"]);
     page.refresh([...items].reverse().map(p => ({ ...p, name: `Renamed ${p.profileNumber}`, isRunning: !p.isRunning, lastOpenedAt: new Date().toISOString() })));
@@ -49,7 +50,7 @@ describe("stable environment list and composed filters", () => {
 
   it("combines case-insensitive partial name, engine, tags, status and proxy address then resets", () => {
     mount(); input("名称 / #ID", "  alpha  ");
-    fireEvent.change(screen.getByRole("combobox", { name: "浏览器内核" }), { target: { value: "camoufox" } });
+    changeControl(screen.getByRole("combobox", { name: "浏览器内核" }), { target: { value: "camoufox" } });
     fireEvent.click(status().getByRole("checkbox", { name: "空闲" }));
     fireEvent.click(screen.getByRole("button", { name: "环境状态" }));
     fireEvent.click(screen.getByRole("button", { name: "标签分组" }));
@@ -147,7 +148,7 @@ describe("stable environment list and composed filters", () => {
   it("supports keyboard selection, Escape focus return and outside dismissal", async () => {
     mount(); const user = userEvent.setup(); const button = screen.getByRole("button", { name: "环境状态" });
     button.focus(); await user.keyboard("{Enter}");
-    await user.tab(); await user.keyboard(" ");
+    await user.keyboard("{ArrowDown} ");
     expect(ids()).toEqual(["#12", "#30"]);
     await user.keyboard("{Escape}");
     expect(document.activeElement).toBe(button);

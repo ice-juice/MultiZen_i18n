@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useEffect, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { XrayState } from "@multizen/types";
@@ -31,11 +32,11 @@ export function XraySelector({
   return (
     <label className="block text-xs text-slate-400">
       {t("xray.selectInstance")}
-      <select
+      <Select
         aria-label={t("xray.selectInstance")}
         className={networkInput}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onValueChange={(nextValue) => onChange(nextValue)}
       >
         <option value="">{t("xray.selectInstance")}</option>
         {value && !items.some((i) => i.id === value) && (
@@ -48,7 +49,7 @@ export function XraySelector({
             {i.name} · {i.nodeName} · {t(`xray.${i.status}`)}
           </option>
         ))}
-      </select>
+      </Select>
       <span className="block mt-1">{t("xray.selectHint")}</span>
     </label>
   );

@@ -1,3 +1,4 @@
+import { chooseSelect, controlValue } from "./select-control.mjs";
 /** Real Electron/file:// acceptance. No real user data or browser launch.
  * Run after electron-vite build and electron-builder install-app-deps.
  * Optional --executable <unpacked MultiZen.exe> tests the ASAR distribution.
@@ -31,7 +32,7 @@ const portProbe = createServer();
 await new Promise((resolve, reject) => { portProbe.once('error', reject); portProbe.listen(0, '127.0.0.1', resolve); });
 const mcpPort = portProbe.address().port;
 await new Promise(resolve => portProbe.close(resolve));
-const initialSettings = { uiLanguage: 'en', autoUpdate: false, engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: true, mcpHttpPort: mcpPort };
+const initialSettings = { uiLanguage: 'en', autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: true, mcpHttpPort: mcpPort };
 await writeFile(settingsPath, JSON.stringify(initialSettings));
 const catalogs = {};
 for (const language of ['en', 'zh-CN', 'zh-TW']) {
@@ -78,8 +79,8 @@ async function select(language) {
   const controls = page.getByRole('combobox', { name: catalogs[currentLanguage].common.language.label, exact: true });
   await controls.waitFor({ state: 'visible' });
   assert.equal(await controls.count(), 1, 'Settings exposes exactly one language selector');
-  assert.equal(await page.locator('.drag-region select').count(), 0, 'TopBar has no language selector');
-  await controls.selectOption(language);
+  assert.equal(await page.locator('.drag-region select, .drag-region [role=combobox]').count(), 0, 'TopBar has no language selector');
+  await chooseSelect(controls, language);
   const snapshot = await page.evaluate(() => window.multizen.language.get());
   await waitLanguage(snapshot.resolvedLanguage);
   assert.equal(snapshot.preference, language);
@@ -100,7 +101,7 @@ async function openSettings() {
   const control = page.getByRole('combobox', { name: catalogs[currentLanguage].common.language.label, exact: true });
   await control.waitFor({ state: 'visible' });
   assert.equal(await control.count(), 1, 'only Settings contains the language selector');
-  assert.equal(await page.locator('.drag-region select').count(), 0, 'TopBar has no language selector');
+  assert.equal(await page.locator('.drag-region select, .drag-region [role=combobox]').count(), 0, 'TopBar has no language selector');
 }
 async function openProfiles() {
   await page.getByTitle(`${catalogs[currentLanguage].shell.profiles} · ⌘1`, { exact: true }).click();
@@ -139,7 +140,7 @@ async function lockedSettings() {
     const before = await page.evaluate(() => window.multizen.language.get());
     const stored = await readFile(settingsPath, 'utf8');
     const target = before.preference === 'en' ? 'zh-CN' : 'en';
-    await page.getByRole('combobox', { name: catalogs[currentLanguage].common.language.label, exact: true }).selectOption(target);
+    await chooseSelect(page.getByRole('combobox', { name: catalogs[currentLanguage].common.language.label, exact: true }), target);
     await page.getByRole('alert').filter({ hasText: catalogs[currentLanguage].common.language.saveFailed }).waitFor();
     assert.deepEqual(await page.evaluate(() => window.multizen.language.get()), before);
     assert.equal(await readFile(settingsPath, 'utf8'), stored);
@@ -174,7 +175,7 @@ try {
   const onboardingName = page.locator('input');
   await onboardingName.fill('验收-profile-UNCHANGED');
   await setLanguageForTest('zh-TW', 'onboarding-name-draft');
-  assert.equal(await onboardingName.inputValue(), '验收-profile-UNCHANGED');
+  assert.equal(await controlValue(onboardingName), '验收-profile-UNCHANGED');
   await page.getByRole('button', { name: catalogs['zh-TW'].onboarding.create, exact: true }).click();
   await page.getByText(catalogs['zh-TW'].onboarding.setup.missing, { exact: true }).waitFor();
   await assertNoLanguageSelector('missing-engine bootstrap');
@@ -194,12 +195,13 @@ try {
   const keyboardSelect = page.getByRole('combobox', { name: catalogs.en.common.language.label, exact: true });
   await keyboardSelect.focus();
   await keyboardSelect.press('End');
+  await page.keyboard.press('Enter');
   await waitLanguage('zh-TW');
   const changedSelect = page.getByRole('combobox', { name: catalogs['zh-TW'].common.language.label, exact: true });
-  assert.equal(await changedSelect.inputValue(), 'zh-TW');
+  assert.equal(await controlValue(changedSelect), 'zh-TW');
   await changedSelect.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement?.tagName !== 'SELECT'), true);
-  check('native language select supports keyboard selection and Tab traversal');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role') !== 'combobox'), true);
+  check('language select supports keyboard selection, commit and Tab traversal');
   const profiles = await page.evaluate(() => window.multizen.profiles.list());
   assert.equal(profiles.length, 1);
   const profileBefore = await page.evaluate(id => window.multizen.profiles.get(id), profiles[0].id);
@@ -213,7 +215,7 @@ try {
   await page.evaluate(() => { window.__languageDraftNode = document.activeElement; });
   await assertNoLanguageSelector('new-profile dialog');
   await setLanguageForTest('zh-TW', 'open-new-profile-draft');
-  assert.equal(await page.getByPlaceholder(catalogs['zh-TW'].profiles.placeholder.name).inputValue(), 'Draft 未保存 <script>literal</script>');
+  assert.equal(await controlValue(page.getByPlaceholder(catalogs['zh-TW'].profiles.placeholder.name)), 'Draft 未保存 <script>literal</script>');
   assert.equal(await page.evaluate(() => window.__languageDraftNode === document.activeElement && window.__languageDraftNode.isConnected), true);
   await snapshot('draft-zh-TW');
   check('explicit test language IPC event preserves new-profile input node, focus and unsaved draft; dialog has no language selector');
@@ -286,7 +288,7 @@ try {
   await select('zh-TW');
   const saved = JSON.parse(await readFile(settingsPath, 'utf8'));
   assert.equal(saved.uiLanguage, 'zh-TW');
-  for (const field of ['autoUpdate', 'engineAutoUpdate', 'usageReporting', 'mcpHttpEnabled', 'mcpHttpPort']) assert.equal(saved[field], initialSettings[field]);
+  for (const field of ['autoUpdate', 'engineAutoUpdate', 'mcpHttpEnabled', 'mcpHttpPort']) assert.equal(saved[field], initialSettings[field]);
   check('system preference resolves; language-only writes preserve unrelated settings');
   await app.close();
   app = null;
@@ -300,7 +302,7 @@ try {
   const restartedBootstrap = page.locator('.fixed').filter({ has: page.getByText(catalogs['zh-TW'].onboarding.setup.missing, { exact: true }) });
   await restartedBootstrap.waitFor({ state: 'visible' });
   assert.equal(await restartedBootstrap.getByRole('combobox', { name: catalogs['zh-TW'].common.language.label, exact: true }).count(), 0, 'restarted bootstrap overlay has no language selector');
-  assert.equal(await page.locator('.drag-region select').count(), 0, 'restarted TopBar has no language selector');
+  assert.equal(await page.locator('.drag-region select, .drag-region [role=combobox]').count(), 0, 'restarted TopBar has no language selector');
   assert.ok(await page.getByRole('combobox', { name: catalogs['zh-TW'].common.language.label, exact: true }).count() <= 1, 'at most the Settings selector exists beneath bootstrap');
   assert.deepEqual(await page.evaluate(id => window.multizen.profiles.get(id), profiles[0].id), profileBefore);
   check('actual application restart retains language and identical profile data');

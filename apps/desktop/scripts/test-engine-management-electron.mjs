@@ -65,7 +65,7 @@ async function close() { if (running) { await running.close(); running = null; }
 try {
   await writeFile(join(data, 'settings.json'), JSON.stringify({
     uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: true,
-    usageReporting: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true,
+    mcpHttpEnabled: false, closeToTray: false, startupInitialized: true,
     appProxyMode: 'manual', appProxyUrl: `http://127.0.0.1:${port}`,
   }));
   await launch();

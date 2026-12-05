@@ -154,7 +154,7 @@ try {
   };
   await writeFile(join(runtime, 'engine-files.json'), JSON.stringify({ cloakbrowser: cloakFiles, camoufoxOriginal: candidate.sourceFiles, camoufoxCandidate: candidate.candidateFiles }, null, 2));
   }
-  const settings = { uiLanguage: 'zh-CN', startupInitialized: true, closeToTray: false, autoUpdate: false, engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: false,
+  const settings = { uiLanguage: 'zh-CN', startupInitialized: true, closeToTray: false, autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: false,
     browserEngine: 'cloakbrowser', defaultSearchProvider: 'google', appProxyMode: 'system', appProxyUrl: '', appProxyId: '', appXrayInstanceId: '' };
   if (!prior) await writeFile(join(userData, 'settings.json'), JSON.stringify(settings, null, 2));
   const env = { ...process.env, MULTIZEN_USER_DATA_DIR: userData, MULTIZEN_NO_TELEMETRY: '1' };

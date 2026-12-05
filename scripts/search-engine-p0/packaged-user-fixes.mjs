@@ -1,3 +1,4 @@
+import { controlValue } from "../../apps/desktop/scripts/select-control.mjs";
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
@@ -152,8 +153,7 @@ try {
     legacyInventory = await inventory(legacyCandidate); assert.deepEqual(legacyInventory, sourceInventories.candidate);
   }
   await stat(compactCandidate).then(() => { throw Error('Compact candidate must not exist before package launch'); }, error => { if (error.code !== 'ENOENT') throw error; });
-  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, usageReporting: false,
-    mcpHttpEnabled: false, closeToTray: false, startupInitialized: true, appProxyMode: 'direct', browserEngine: 'camoufox', defaultSearchProvider: 'google' }));
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true, appProxyMode: 'direct', browserEngine: 'camoufox', defaultSearchProvider: 'google' }));
   await writeFile(join(run, 'fixture.json'), JSON.stringify({ userData, evidence, manifestPath, oldPathBytes, compactPathBytes, markerSource, sourceData }, null, 2));
   await check('fixture reproduces an over-limit full-ID loader path with a valid compact destination', report.fixture);
   const env = { ...process.env, MULTIZEN_USER_DATA_DIR: userData, MULTIZEN_NO_TELEMETRY: '1', MULTIZEN_SEARCH_DIAGNOSTICS: '1', DEBUG: 'pw:api,pw:browser' };
@@ -195,8 +195,8 @@ try {
     await page.getByRole('button', { name: /代理管理/ }).click();
     await page.getByRole('tab', { name: '程序网络', exact: true }).click();
     await page.getByLabel('联网方式', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('联网方式', { exact: true }).inputValue(), 'catalog');
-    assert.equal(await page.getByLabel('请选择代理', { exact: true }).inputValue(), proxy.id);
+    assert.equal(await controlValue(page.getByLabel('联网方式', { exact: true })), 'catalog');
+    assert.equal(await controlValue(page.getByLabel('请选择代理', { exact: true })), proxy.id);
     await page.getByRole('button', { name: '测试更新连接', exact: true }).click();
     const status = page.getByRole('status').filter({ hasText: 'GitHub 连接正常，但未找到可访问的更新版本' });
     await status.waitFor({ timeout: 30000 }); const text = await status.innerText();

@@ -1,3 +1,4 @@
+import { chooseSelect } from "./select-control.mjs";
 /** Real desktop IPC/UI + both owned browser engines; all proxy servers are local. */
 import assert from "node:assert/strict";
 import { createServer as httpServer } from "node:http";
@@ -170,7 +171,6 @@ try {
       startupInitialized: true,
       autoUpdate: false,
       engineAutoUpdate: false,
-      usageReporting: false,
       mcpHttpEnabled: true,
       mcpHttpPort: mcpPort,
       appProxyMode: "direct",
@@ -264,8 +264,7 @@ try {
       xpeers.push(await xrayAppPeer({ root, frontPort: front.port, key, cert, managed }));
   const env = {
     ...process.env,
-    MULTIZEN_USER_DATA_DIR: data,
-    MULTIZEN_NO_TELEMETRY: "1",
+    MULTIZEN_NO_TELEMETRY: "1", MULTIZEN_USER_DATA_DIR: data,
     NODE_EXTRA_CA_CERTS: caPath,
   };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -314,7 +313,7 @@ try {
   await page.getByRole("button", { name: "新增代理", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("代理名称", { exact: true }).fill("Front ONE");
-  await dialog.getByLabel("类型", { exact: true }).selectOption("http");
+  await chooseSelect(dialog.getByLabel("类型", { exact: true }), "http");
   await dialog.getByLabel("主机", { exact: true }).fill("127.0.0.1");
   await dialog.getByLabel("端口", { exact: true }).fill(String(fronts[0].port));
   await dialog.getByRole("button", { name: "保存代理", exact: true }).click();
@@ -346,7 +345,7 @@ try {
     );
     await page.getByRole("tab", { name: "Xray 实例", exact: true }).click();
     await page.getByLabel("实例名称").fill("Shared ONE");
-    await page.getByLabel("选择 VLESS 节点").selectOption(node.id);
+    await chooseSelect(page.getByLabel("选择 VLESS 节点"), node.id);
     await page.getByRole("button", { name: "创建实例", exact: true }).click();
     const card = page.getByRole("article", { name: "Shared ONE" });
     await card.getByRole("button", { name: "启用", exact: true }).click();
@@ -519,10 +518,9 @@ try {
     );
     stage = "configure";
     await page.getByRole("tab", { name: "程序网络", exact: true }).click();
-    await page.getByLabel("联网方式", { exact: true }).selectOption(xrayRun ? "xray" : "catalog");
-    await page
-      .getByLabel(xrayRun ? "选择已启用的 Xray 实例" : "请选择代理", { exact: true })
-      .selectOption(a1.id);
+    await chooseSelect(page.getByLabel("联网方式", { exact: true }), xrayRun ? "xray" : "catalog");
+    await chooseSelect(page
+      .getByLabel(xrayRun ? "选择已启用的 Xray 实例" : "请选择代理", { exact: true }), a1.id);
     await page.getByRole("button", { name: "保存代理", exact: true }).click();
     await page.getByText("代理已保存", { exact: true }).waitFor();
     const route = { version: 1, mode: "chain", upstream: { source: "app" }, exitProxyId: b.id };

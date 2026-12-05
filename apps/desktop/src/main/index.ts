@@ -35,7 +35,6 @@ import { EngineRouter } from "./engineRouter.ts";
 import { UpdaterService } from "./UpdaterService.ts";
 import { EngineUpdateService } from "./EngineUpdateService.ts";
 import { KernelTransferService } from "./kernel/KernelTransferService";
-import { UsageReporting } from "./UsageReporting.ts";
 import { loadOrCreateMcpToken } from "./mcpToken.ts";
 import { ExtensionsService } from "./extensions/ExtensionsService.ts";
 import {
@@ -145,7 +144,6 @@ let browserDriver: EngineRouter;
 let engineRegistry: EngineRegistry;
 let updater: UpdaterService;
 let engineUpdater: EngineUpdateService;
-let usageReporting: UsageReporting;
 let extensionsService: ExtensionsService;
 /** Recent companion installs, to de-dupe the marker's retry logs. */
 const recentCompanionInstalls = new Set<string>();
@@ -184,7 +182,6 @@ const lifecycle = new AppLifecycle({
     httpTransport?.beginShutdown();
     updater?.dispose();
     engineUpdater?.dispose();
-    usageReporting?.stop();
   },
   drainServices: async () => {
     await startupTask?.catch(() => {});
@@ -193,7 +190,7 @@ const lifecycle = new AppLifecycle({
     // Startup may have completed after an early OS/application quit request.
     browserDriver?.beginShutdown();
     httpTransport?.beginShutdown();
-    updater?.dispose(); engineUpdater?.dispose(); usageReporting?.stop();
+    updater?.dispose(); engineUpdater?.dispose();
     await httpTransport?.drain();
     await languageService?.get();
   },
@@ -490,15 +487,6 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     sendToRenderer("update:status", status);
   });
   updater.init();
-
-  // Opt-in anonymous usage heartbeat. OFF by default; dormant until the user
-  // enables it in Settings. Reads settings live so the toggle takes effect
-  // without restart. See docs/TELEMETRY.md.
-  usageReporting = new UsageReporting({
-    getSettings: () => cachedSettings as AppSettings,
-    statePath: join(dataRoot, "usage-state.json"),
-  });
-  usageReporting.start();
 
   // Per-profile extension management. Engine version feeds the Web Store CRX
   // endpoint's prodversion (falls back to a sane default before the runtime is

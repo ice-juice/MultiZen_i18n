@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useRef, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { CatalogProxyInput, CatalogProxySummary } from "@multizen/types";
@@ -34,7 +35,7 @@ export function ProxyEditor({ proxy, onClose, onSaved }: { proxy?: CatalogProxyS
       <fieldset disabled={busy} className="space-y-3">
         <label className="block text-xs text-slate-400">{t("manager.name")}<input required maxLength={120} className={networkInput} value={form.name} onChange={e => patch({ name: e.target.value })} /></label>
         <div className="grid grid-cols-2 gap-3">
-          <label className="text-xs text-slate-400">{t("field.type")}<select aria-label={t("field.type")} className={networkInput} value={form.type} onChange={e => patch({ type: e.target.value as CatalogProxyInput["type"] })}><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select></label>
+          <label className="text-xs text-slate-400">{t("field.type")}<Select aria-label={t("field.type")} className={networkInput} value={form.type} onValueChange={nextValue => patch({ type: nextValue as CatalogProxyInput["type"] })}><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></Select></label>
           <label className="text-xs text-slate-400">{t("field.port")}<input required type="number" min={1} max={65535} className={networkInput} value={form.port || ""} onChange={e => patch({ port: Number(e.target.value) })} /></label>
         </div>
         <label className="block text-xs text-slate-400">{t("field.host")}<input required autoComplete="off" spellCheck={false} className={networkInput} value={form.host} onChange={e => patch({ host: e.target.value })} /></label>

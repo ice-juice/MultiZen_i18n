@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useEffect, useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { VlessSummary, XrayState } from "@multizen/types";
@@ -129,11 +130,11 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
-            <select
+            <Select
               aria-label={t("xray.selectNode")}
               className={networkInput}
               value={proxyId}
-              onChange={(e) => setProxyId(e.target.value)}
+              onValueChange={(nextValue) => setProxyId(nextValue)}
             >
               <option value="">{t("xray.selectNode")}</option>
               {nodes.map((n) => (
@@ -141,7 +142,7 @@ export function XrayPanel({ nodesOnly = false }: { nodesOnly?: boolean }): JSX.E
                   {n.name}
                 </option>
               ))}
-            </select>
+            </Select>
             <button
               type="button"
               className={networkButton}

@@ -79,7 +79,7 @@ try {
     packages[engine] = { path, manifest };
     check(`Exported real ${engine} ${manifest.version} (${manifest.files.length} entries) with no profile data`);
   }
-  await writeFile(join(data, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, usageReporting: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true, appProxyMode: 'manual', appProxyUrl: 'http://127.0.0.1:1' }));
+  await writeFile(join(data, 'settings.json'), JSON.stringify({ uiLanguage: 'zh-CN', autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: false, closeToTray: false, startupInitialized: true, appProxyMode: 'manual', appProxyUrl: 'http://127.0.0.1:1' }));
   await launch();
   assert.equal(await page.getByText('尚未下载内核', { exact: true }).count(), 2);
   for (const engine of ['cloakbrowser', 'camoufox']) {

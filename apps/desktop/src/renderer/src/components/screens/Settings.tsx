@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import {
@@ -11,7 +12,6 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -271,12 +271,12 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
         <Row icon={<Search size={16} strokeWidth={1.5} />} title={t("search.title")} desc={t("search.description")}>
           <label className="flex flex-col gap-2 text-[12px] text-slate-400">
             <span>{t("search.label")}</span>
-            <select value={searchUnknown ? "unknown" : settings.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER} disabled={searchBusy || searchUnknown}
-              onChange={event => { if (isSearchProviderId(event.target.value)) void changeSearchDefault(event.target.value); }}
+            <Select value={searchUnknown ? "unknown" : settings.defaultSearchProvider ?? DEFAULT_SEARCH_PROVIDER} disabled={searchBusy || searchUnknown}
+              onValueChange={nextValue => { if (isSearchProviderId(nextValue)) void changeSearchDefault(nextValue); }}
               className="h-9 w-full max-w-[260px] rounded-lg bg-[#1d1d25] px-2.5 text-slate-200 disabled:opacity-50">
               {searchUnknown && <option value="unknown" disabled>{t("search.unknown")}</option>}
               {SEARCH_PROVIDERS.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
-            </select>
+            </Select>
           </label>
           {searchBusy && <p role="status" className="mt-2 text-[11px] text-slate-500">{t("search.saving")}</p>}
           {searchError !== null && <div role="alert" className="mt-2 space-y-1 text-[11px] text-amber-300">
@@ -443,25 +443,6 @@ export function Settings({ onImport, onOpenProxy }: Props): JSX.Element {
             />
             {t("updates.autoCheck")}
           </label>
-        </Row>
-
-        <Row
-          icon={<ShieldCheck size={16} strokeWidth={1.5} />}
-          title={t("usage.title")}
-          desc={t("usage.description")}
-        >
-          <label className="flex items-center gap-2.5 text-[12px] text-slate-400 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={settings.usageReporting}
-              onChange={(e) => void patch({ usageReporting: e.target.checked })}
-              className="w-3.5 h-3.5 rounded accent-purple-500"
-            />
-            {t("usage.send")}
-          </label>
-          <div className="text-[11px] text-slate-600 mt-2 leading-relaxed">
-            {t("usage.details")}
-          </div>
         </Row>
 
         <Row icon={<Sparkles size={16} strokeWidth={1.5} />} title={t("about")} desc="">

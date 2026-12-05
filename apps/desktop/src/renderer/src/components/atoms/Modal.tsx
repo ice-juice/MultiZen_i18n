@@ -98,6 +98,8 @@ export function Modal({
     if (!open) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== "Escape") return;
+      // A select owns the first Escape; keep the containing editor open.
+      if (panelRef.current?.querySelector("[data-select-popup]")) return;
       // Topmost wins.
       if (modalStack[modalStack.length - 1] !== idRef.current) return;
       e.stopPropagation();
@@ -123,6 +125,9 @@ export function Modal({
     previouslyFocused.current = document.activeElement as HTMLElement | null;
     const t = window.setTimeout(() => {
       if (!panelRef.current) return;
+      // Do not steal focus from a control the user already reached, including
+      // an open select, while the entrance animation is settling.
+      if (panelRef.current.contains(document.activeElement)) return;
       // Prefer an explicitly-tagged field (e.g. the sheet's Name input) over the
       // first tab-order element, which would otherwise be a nav/rail button.
       const candidate =

@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { UiLanguage } from "../../../../shared/i18n/types";
@@ -12,14 +13,14 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   const label = t("language.label");
   return <div className={`no-drag ${compact ? "flex items-center gap-1.5 min-w-0" : "flex flex-col gap-2"}`}>
     <label htmlFor={id} className={compact ? "sr-only" : "text-[13px] text-slate-100 font-medium"}>{label}</label>
-    <select id={id} aria-label={label} value={snapshot.preference}
+    <Select id={id} aria-label={label} value={snapshot.preference}
       disabled={saving || error === "language.saveUnknown"}
-      onChange={(e) => void setLanguage(e.target.value as UiLanguage)}
+      onValueChange={(nextValue) => void setLanguage(nextValue as UiLanguage)}
       className="max-w-full min-w-0 rounded-lg bg-[#15161d] text-slate-200 border border-white/10 px-2 py-1.5 text-[12px] disabled:opacity-60 focus-visible:outline-purple-400"
       style={{ maxWidth: compact ? 158 : 280 }}>
       <option value="system">{t("language.system", { language: names[resolveLanguage("system", snapshot.systemLocale)] })}</option>
       {Object.entries(names).map(([value, name]) => <option key={value} value={value} lang={value}>{name}</option>)}
-    </select>
+    </Select>
     {saving && <span role="status" className="text-xs text-slate-400">{t("language.saving")}</span>}
     {!compact && <p className="text-[11px] text-slate-500">{t("language.hint")}</p>}
   </div>;

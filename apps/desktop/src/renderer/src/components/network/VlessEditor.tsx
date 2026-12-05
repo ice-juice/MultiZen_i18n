@@ -1,3 +1,4 @@
+import { Select } from "../atoms/Select";
 import { useEffect,useState, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 import type { VlessInput, VlessSummary, VlessConfig } from "@multizen/types";
@@ -102,7 +103,7 @@ export function VlessEditor({
           {node && <p className="text-xs text-slate-500">{t("xray.keepUuid")}</p>}
           <label className="block text-xs text-slate-400">
             {t("xray.protocol")}
-            <select
+            <Select
               aria-label={t("xray.protocol")}
               className={networkInput}
               value={
@@ -112,7 +113,7 @@ export function VlessEditor({
                     ? "ws"
                     : "tls"
               }
-              onChange={(e) =>
+              onValueChange={(nextValue) =>
                 setForm((f) => ({
                   ...f,
                   vless: {
@@ -120,11 +121,11 @@ export function VlessEditor({
                     serverName: f.vless.serverName,
                     fingerprint: "chrome",
                     flow: "",
-                    transport: e.target.value === "ws" ? "ws" : "tcp",
-                    security: e.target.value === "reality" ? "reality" : "tls",
-                    alpn: e.target.value === "ws" ? ["http/1.1"] : [],
-                    ...(e.target.value === "reality" ? { publicKey: "", shortId: "" } : {}),
-                    ...(e.target.value === "ws" ? { wsHost: f.host, wsPath: "/" } : {}),
+                    transport: nextValue === "ws" ? "ws" : "tcp",
+                    security: nextValue === "reality" ? "reality" : "tls",
+                    alpn: nextValue === "ws" ? ["http/1.1"] : [],
+                    ...(nextValue === "reality" ? { publicKey: "", shortId: "" } : {}),
+                    ...(nextValue === "ws" ? { wsHost: f.host, wsPath: "/" } : {}),
                   },
                 }))
               }
@@ -132,34 +133,34 @@ export function VlessEditor({
               <option value="tls">VLESS · TCP/TLS</option>
               <option value="reality">VLESS · TCP/REALITY</option>
               <option value="ws">VLESS · WebSocket/TLS</option>
-            </select>
+            </Select>
           </label>
           {field("xray.sni", form.vless.serverName, (v) => cfg({ serverName: v }))}
           <label className="block text-xs text-slate-400">
             {t("xray.fingerprint")}
-            <select
+            <Select
               aria-label={t("xray.fingerprint")}
               className={networkInput}
               value={form.vless.fingerprint}
-              onChange={(e) => cfg({ fingerprint: e.target.value as VlessConfig["fingerprint"] })}
+              onValueChange={(nextValue) => cfg({ fingerprint: nextValue as VlessConfig["fingerprint"] })}
             >
               {["chrome", "firefox", "safari", "edge"].map((v) => (
                 <option key={v}>{v}</option>
               ))}
-            </select>
+            </Select>
           </label>
           {form.vless.transport === "tcp" && (
             <label className="block text-xs text-slate-400">
               Flow
-              <select
+              <Select
                 aria-label="Flow"
                 className={networkInput}
                 value={form.vless.flow}
-                onChange={(e) => cfg({ flow: e.target.value as VlessConfig["flow"] })}
+                onValueChange={(nextValue) => cfg({ flow: nextValue as VlessConfig["flow"] })}
               >
                 <option value="">{t("xray.none")}</option>
                 <option value="xtls-rprx-vision">xtls-rprx-vision</option>
-              </select>
+              </Select>
             </label>
           )}
           {form.vless.security === "reality" ? (

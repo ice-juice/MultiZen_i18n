@@ -63,14 +63,6 @@ export interface AppSettings {
    */
   engineAutoUpdate: boolean;
   /**
-   * Opt-in anonymous usage heartbeat. OFF by default — for an anti-detect
-   * audience any call-home must be an explicit choice. When on, the app sends
-   * at most one ping/day carrying only app version + OS family + an ephemeral
-   * single-use nonce — no persistent id, no IP sent. The MULTIZEN_NO_TELEMETRY
-   * env var force-disables it regardless. See docs/TELEMETRY.md.
-   */
-  usageReporting: boolean;
-  /**
    * Linux sandbox secure-setup state (see LinuxSandboxState). Only consulted on
    * Linux kernels that restrict unprivileged user namespaces; ignored elsewhere.
    */
@@ -94,8 +86,6 @@ const DEFAULTS: AppSettings = {
   browserEngine: "cloakbrowser",
   autoUpdate: true,
   engineAutoUpdate: true,
-  // Opt-in. Never phone home unless the user explicitly turns this on.
-  usageReporting: false,
   // Re-evaluated live on each Linux launch until the user decides or the system
   // is found unable to run the secure setup.
   linuxSandboxState: "unset",
@@ -126,6 +116,8 @@ export class SettingsStore {
       }
     }
 
+    // Discard the retired opt-in key from older installations.
+    delete (raw as Record<string, unknown>).usageReporting;
     const merged: AppSettings = { ...DEFAULTS, ...raw };
     if (!isSearchProviderId(merged.defaultSearchProvider)) merged.defaultSearchProvider = DEFAULT_SEARCH_PROVIDER;
     for (const key of Object.keys(merged)) {
@@ -150,9 +142,6 @@ export class SettingsStore {
     }
     if (typeof merged.engineAutoUpdate !== "boolean") {
       merged.engineAutoUpdate = DEFAULTS.engineAutoUpdate;
-    }
-    if (typeof merged.usageReporting !== "boolean") {
-      merged.usageReporting = DEFAULTS.usageReporting;
     }
     if (
       merged.linuxSandboxState !== "unset" &&
@@ -186,6 +175,7 @@ export class SettingsStore {
     // Snapshot the caller's patch before waiting; serialize read/merge/write so
     // concurrent language and preference changes cannot overwrite each other.
     const captured = { ...patch, ...(patch.jevSettings ? { jevSettings: { ...patch.jevSettings } } : {}) };
+    delete (captured as Record<string, unknown>).usageReporting;
     if (Object.hasOwn(captured, "appProxyMode") && !isAppProxyMode(captured.appProxyMode)) {
       throw Object.assign(new Error("Invalid application proxy mode"), { errorCode: "APP_PROXY_INVALID" });
     }

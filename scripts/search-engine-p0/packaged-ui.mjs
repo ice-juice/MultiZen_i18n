@@ -1,3 +1,4 @@
+import { controlValue, chooseSelect, readSelectOptions } from "../../apps/desktop/scripts/select-control.mjs";
 import assert from 'node:assert/strict';
 import { createReadStream } from 'node:fs';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -131,19 +132,19 @@ const searchSelect = () => dialog().getByRole('combobox', { name: current().prof
 const globalSelect = () => page.getByRole('combobox', { name: current().settings.search.label, exact: true });
 async function expectChoice(locator, value) {
   await locator.waitFor();
-  await page.waitForFunction(({ label, value }) => [...document.querySelectorAll('select')].some(select => {
+  await page.waitForFunction(({ label, value }) => [...document.querySelectorAll('select, [role="combobox"]')].some(select => {
     const labelNode = select.id ? document.querySelector(`label[for="${CSS.escape(select.id)}"]`) : select.closest('label');
-    return (select.getAttribute('aria-label') === label || labelNode?.textContent.includes(label)) && select.value === value && !select.disabled;
+    return (select.getAttribute('aria-label') === label || labelNode?.textContent.includes(label)) && select.value === value && !select.matches(':disabled');
   }), { label: await locator.evaluate(select => select.getAttribute('aria-label') ?? (select.labels?.[0]?.textContent.trim() ?? '')), value });
-  assert.equal(await locator.inputValue(), value);
+  assert.equal(await controlValue(locator), value);
 }
 async function expectRoster(locator, unmanaged = false) {
-  const options = await locator.locator('option').evaluateAll(elements => elements.map(e => ({ value: e.value, text: e.textContent })));
+  const options = await readSelectOptions(locator);
   assert.deepEqual(options.map(option => option.value), [...(unmanaged ? ['unmanaged'] : []), 'google', 'bing', 'duckduckgo']);
   assert.ok(!options.some(option => /baidu|百度/i.test(option.text)));
 }
 async function saveGlobal(provider) {
-  await globalSelect().selectOption(provider); await expectChoice(globalSelect(), provider);
+  await chooseSelect(globalSelect(), provider); await expectChoice(globalSelect(), provider);
   assert.equal((await page.evaluate(() => window.multizen.settings.get())).defaultSearchProvider, provider);
 }
 async function openEditor(name) {
@@ -153,7 +154,7 @@ async function openEditor(name) {
 }
 async function closeEditor() { await dialog().getByRole('button', { name: current().shell.close, exact: true }).click(); await dialog().waitFor({ state: 'hidden' }); }
 async function saveChoice(id, provider) {
-  await searchSelect().selectOption(provider ?? 'unmanaged'); await expectChoice(searchSelect(), provider ?? 'unmanaged');
+  await chooseSelect(searchSelect(), provider ?? 'unmanaged'); await expectChoice(searchSelect(), provider ?? 'unmanaged');
   await page.waitForFunction(async ({ id, provider }) => {
     const value = await window.multizen.profiles.searchState(id);
     return value.managed === (provider !== null) && (provider === null || value.savedProvider === provider);
@@ -224,7 +225,7 @@ try {
     await page.reload(); await page.waitForFunction(() => !!window.multizen?.profiles?.searchState);
     for (const language of ['en', 'zh-CN', 'zh-TW']) {
       await section('settings');
-      await page.getByRole('combobox', { name: current().common.language.label, exact: true }).selectOption(language);
+      await chooseSelect(page.getByRole('combobox', { name: current().common.language.label, exact: true }), language);
       locale = language; await expectChoice(globalSelect(), 'duckduckgo'); await expectRoster(globalSelect());
       const searchRow = page.getByText(current().settings.search.title, { exact: true }).locator('../..');
       await searchRow.scrollIntoViewIfNeeded(); await snapshot(`settings-${language}`, searchRow);
@@ -233,7 +234,7 @@ try {
       await snapshot(`editor-${language}`, dialog()); await closeEditor();
     }
     check('current package independently rechecks three-language settings and pending-profile controls with exact provider roster');
-    await section('settings'); await page.getByRole('combobox', { name: current().common.language.label, exact: true }).selectOption('en'); locale = 'en';
+    await section('settings'); await chooseSelect(page.getByRole('combobox', { name: current().common.language.label, exact: true }), 'en'); locale = 'en';
     await openEditor(profile.name); await expectChoice(searchSelect(), 'google');
     await browserStateChecks(profile);
     assert.deepEqual(report.pageErrors, []); check('packaged renderer has no uncaught page errors');
@@ -246,8 +247,7 @@ try {
   await writeFile(join(ownedCache, 'current.json'), JSON.stringify(cache));
   const reservation = createServer(); await new Promise(resolve => reservation.listen(0, '127.0.0.1', resolve));
   const port = reservation.address().port; await new Promise(resolve => reservation.close(resolve));
-  await writeFile(join(data, 'settings.json'), JSON.stringify({ uiLanguage: 'en', autoUpdate: false, engineAutoUpdate: false, usageReporting: false,
-    mcpHttpEnabled: true, mcpHttpPort: port, closeToTray: false, startupInitialized: true, appProxyMode: 'manual', appProxyUrl: 'http://127.0.0.1:1' }));
+  await writeFile(join(data, 'settings.json'), JSON.stringify({ uiLanguage: 'en', autoUpdate: false, engineAutoUpdate: false, mcpHttpEnabled: true, mcpHttpPort: port, closeToTray: false, startupInitialized: true, appProxyMode: 'manual', appProxyUrl: 'http://127.0.0.1:1' }));
   if (previousExecutable) {
     const oldAsar = join(dirname(previousExecutable), 'resources/app.asar');
     const oldMainPath = asar.listPackage(oldAsar).find(path => path.replaceAll('\\', '/').endsWith('/out/main/index.js'))?.replace(/^[/\\]/, '');
@@ -334,7 +334,7 @@ try {
 
   for (const language of ['en', 'zh-CN', 'zh-TW']) {
     await section('settings');
-    await page.getByRole('combobox', { name: current().common.language.label, exact: true }).selectOption(language);
+    await chooseSelect(page.getByRole('combobox', { name: current().common.language.label, exact: true }), language);
     locale = language; await expectChoice(globalSelect(), 'duckduckgo'); await expectRoster(globalSelect());
     const searchRow = page.getByText(current().settings.search.title, { exact: true }).locator('../..');
     await searchRow.scrollIntoViewIfNeeded(); await snapshot(`settings-${language}`, searchRow);
@@ -343,7 +343,7 @@ try {
     await snapshot(`editor-${language}`, dialog()); await closeEditor();
   }
   check('actual language selector renders English, Simplified Chinese and Traditional Chinese settings/editor with unchanged choices and no Baidu option');
-  await section('settings'); await page.getByRole('combobox', { name: current().common.language.label, exact: true }).selectOption('en'); locale = 'en';
+  await section('settings'); await chooseSelect(page.getByRole('combobox', { name: current().common.language.label, exact: true }), 'en'); locale = 'en';
   await openEditor(renamed); await saveChoice(created.id, 'bing'); await closeEditor();
   await safeClose();
   if (previousExecutable) {

@@ -48,9 +48,9 @@ describe("application proxy persistence and validation", () => {
   });
   it("serializes independent writes and retains the endpoint when disabling the proxy", async () => {
     const { store } = fixture();
-    await Promise.all([store.update({ appProxyMode: "manual", appProxyUrl: "socks5://localhost:1080" }), store.update({ usageReporting: true })]);
+    await Promise.all([store.update({ appProxyMode: "manual", appProxyUrl: "socks5://localhost:1080" }), store.update({ closeToTray: false })]);
     await store.update({ appProxyMode: "direct" });
-    expect(await store.load()).toMatchObject({ appProxyMode: "direct", appProxyUrl: "socks5://localhost:1080", usageReporting: true });
+    expect(await store.load()).toMatchObject({ appProxyMode: "direct", appProxyUrl: "socks5://localhost:1080", closeToTray: false });
   });
   it("does not turn corrupt persisted manual settings into a direct connection", async () => {
     const { store } = fixture({ appProxyMode: "manual", appProxyUrl: "http://secret:password@proxy:80" });
