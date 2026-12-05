@@ -215,6 +215,9 @@ export function parseVlessUri(value: unknown): VlessInput & { uuid: string } {
     "sid",
     "host",
     "path",
+    // v2rayN compatibility: ignored, but validated against their transport/security.
+    "spx",
+    "headerType",
   ];
   for (const [k] of url.searchParams) {
     if (seen.has(k) || !allowed.includes(k)) throw networkError("VLESS_URI_UNSUPPORTED");
@@ -230,7 +233,8 @@ export function parseVlessUri(value: unknown): VlessInput & { uuid: string } {
   } catch {
     fail();
   }
-  const transport = q("type", "tcp") === "raw" ? "tcp" : q("type", "tcp");
+  const requestedType = q("type", "tcp");
+  const transport = requestedType === "raw" ? "tcp" : requestedType;
   const security = q("security");
   try {
     if (/[\x00-\x1f\x7f]/.test(decodeURIComponent(value))) fail();
@@ -239,6 +243,16 @@ export function parseVlessUri(value: unknown): VlessInput & { uuid: string } {
   }
   if (transport !== "ws" && (seen.has("host") || seen.has("path"))) fail();
   if (security !== "reality" && (seen.has("pbk") || seen.has("sid"))) fail();
+  // v2rayN always exports these two for TCP/REALITY. They are not part of the
+  // normalized node, but accepting the exact defaults avoids rejecting links
+  // that Xray itself handles fine (TCP header is always "none"; spiderX is
+  // optional and only valid for REALITY).
+  if (seen.has("headerType") && (q("headerType") !== "none" || transport !== "tcp")) fail();
+  if (seen.has("spx")) {
+    if (security !== "reality") fail();
+    const spx = q("spx");
+    if (!spx.startsWith("/") || spx.length > 2048 || /[?#\x00-\x1f\x7f]/.test(spx)) fail();
+  }
   return normalizeVless({
     name,
     type: "vless",
