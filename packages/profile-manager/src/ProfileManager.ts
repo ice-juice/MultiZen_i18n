@@ -493,7 +493,7 @@ export class ProfileManager {
       const instanceId=networkInstanceId(network);
       if(instanceId){
         if(!xray||xray.instances.length!==1||xray.nodes.length!==1||xray.instances[0]!.id!==instanceId||xray.instances[0]!.proxyId!==xray.nodes[0]!.id)throw networkError("NETWORK_ARCHIVE_INVALID");
-        const n=xray.nodes[0]!;const saved=this.proxies.vless.create({type:"vless",name:n.name,host:n.host,port:n.port,uuid:n.uuid,vless:n.vless});const instance=this.xrayInstances.create(xray.instances[0]!.name,saved.id);
+        const n=xray.nodes[0]!;const saved=this.proxies.vless.create({type:"vless",name:n.name,host:n.host,port:n.port,uuid:n.uuid,vless:n.vless});const instance=this.xrayInstances.create(xray.instances[0]!.name,saved.id,true);
         if(network?.mode==="xray")network.instanceId=instance.id;
         if(network?.mode==="chain"&&network.upstream.source==="xray")network.upstream.instanceId=instance.id;
       }else if(xray)throw networkError("NETWORK_ARCHIVE_INVALID");

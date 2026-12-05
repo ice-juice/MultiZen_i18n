@@ -131,12 +131,14 @@ export interface MultizenApi {
     deleteNode(id:string,revision:number):Promise<void>;
     list():Promise<Array<XrayState&{references:{id:string;name:string}[]}>>;
     create(name:string,proxyId:string):Promise<XrayInstance>;
+    createConfigured(input:VlessInput,independent?:boolean):Promise<import("@multizen/types").XrayCreateResult>;
     delete(id:string):Promise<void>;
     action(id:string,action:"enable"|"disable"|"restart"):Promise<void>;
     preflight():Promise<XrayPreflightResult>;
     test(id:string):Promise<{geo:ProxyGeoResult}>;
   };
   network: {
+    diagnose(request: import("@multizen/types").DiagnosticRequest): Promise<import("@multizen/types").NetworkDiagnosticReport>;
     list(): Promise<Array<CatalogProxySummary & { usage: ProxyUsage[] }>>;
     create(input: CatalogProxyInput): Promise<CatalogProxySummary>;
     update(id: string, revision: number, input: CatalogProxyInput): Promise<CatalogProxySummary>;

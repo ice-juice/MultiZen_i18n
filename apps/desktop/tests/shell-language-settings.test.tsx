@@ -1,3 +1,4 @@
+import { changeControl, selectionValue } from "./fixtures/select-control";
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";

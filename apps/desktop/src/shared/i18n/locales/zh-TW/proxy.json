@@ -3,8 +3,8 @@
     "affectedRunning": "{{count}} 個執行中的環境將在重新啟動後使用新線路。",
     "title": "代理管理",
     "description": "集中維護代理，供程式網路和瀏覽器設定檔選擇。",
-    "catalog": "代理清單",
-    "program": "程式網路",
+    "catalog": "環境代理",
+    "program": "程式代理",
     "new": "新增代理",
     "name": "代理名稱",
     "search": "搜尋名稱或位址",
@@ -78,7 +78,10 @@
     "instances": "Xray 執行個體",
     "noMatch": "沒有符合的代理",
     "clearFilters": "清除篩選",
-    "saveBeforeTest": "請先儲存變更，再測試連線。"
+    "saveBeforeTest": "請先儲存變更，再測試連線。",
+    "missing_instance": "請選擇已啟用的 Xray 執行個體。",
+    "missing_upstream": "請選擇前置代理。",
+    "missing_exit": "請選擇出口代理。"
   },
   "field": {
     "type": "類型",
@@ -175,6 +178,81 @@
       "darwin-x64": "macOS（Intel）",
       "linux-x64": "Linux x64",
       "linux-arm64": "Linux ARM64"
+    },
+    "platformInfo": "平台支援情況",
+    "newInstance": "新增 Xray 執行個體",
+    "saveInstance": "儲存執行個體",
+    "saveAndStart": "儲存並啟動",
+    "retryStart": "重試啟動",
+    "close": "關閉",
+    "advanced": "進階選項",
+    "independent": "連線設定已存在時，仍建立獨立執行個體",
+    "independentHint": "獨立本機入口不代表不同的公網出口，連線設定仍然共用。",
+    "savedBeforeStart": "「{{name}}」已儲存，啟動尚未完成。可直接重試，不會重複建立執行個體。",
+    "sharedEdit": "使用此設定的執行個體：{{names}}。儲存後在各執行個體下次重新啟動時生效，執行中的連線保持目前設定。",
+    "editConnection": "編輯連線",
+    "inUseBy": "正在被 {{names}} 使用，關閉這些連線後才能停止或重新啟動。",
+    "unassigned": "未關聯執行個體的連線設定",
+    "emptyInstances": "尚無 Xray 執行個體，新增 VLESS 連線即可建立。",
+    "reusedInstance": "已使用現有執行個體「{{name}}」，未重複建立。",
+    "createdInstance": "執行個體「{{name}}」已儲存。",
+    "exitUntested": "出口尚未檢測",
+    "exitVerified": "出口：{{ip}} · {{country}}",
+    "exitFailed": "出口檢測失敗"
+  },
+  "diagnostics": {
+    "title": "分階段網路診斷",
+    "target": "診斷目標",
+    "run": "開始診斷",
+    "running": "正在診斷…",
+    "about": "診斷範圍",
+    "export": "匯出診斷報告",
+    "stale": "線路已變更，請重新診斷",
+    "boundary": "按目前選擇的線路傳送 HTTPS 請求，最多等待 20 秒。不會自動改用直連。主程式診斷不等於瀏覽器核心或 DNS 洩漏檢測。",
+    "remoteDns": "此線路由代理負責目標網域解析；遠端 DNS 未單獨測量。",
+    "systemDns": "此線路使用系統解析；未檢測 DNS 洩漏。",
+    "notLeakTest": "頁面或探針可存取，不代表 DNS 洩漏檢測通過。報告不含代理位址、認證資訊或回應本文。",
+    "targets": {
+      "connectivity": "基本連線能力",
+      "ping0": "PING0 檢測頁面",
+      "ping0Probe": "PING0 隨機 DNS 探針",
+      "browserleaks": "BrowserLeaks 檢測頁面"
+    },
+    "result": {
+      "passed": "HTTPS 請求完成",
+      "failed": "診斷發現異常"
+    },
+    "status": {
+      "passed": "通過",
+      "failed": "失敗",
+      "skipped": "無需執行"
+    },
+    "phases": {
+      "entryDns": "入口網域解析",
+      "entryTcp": "連接線路入口",
+      "proxyTls": "代理 TLS 交握",
+      "upstreamConnect": "前置代理連接出口",
+      "exitConnect": "出口連接目標（含遠端解析）",
+      "targetTls": "目標 TLS 交握",
+      "http": "HTTP 回應",
+      "response": "回應接收"
+    },
+    "codes": {
+      "TIMEOUT": "逾時",
+      "ABORTED": "已取消",
+      "DNS_FAILED": "入口解析失敗",
+      "TLS_FAILED": "TLS 交握或憑證驗證失敗",
+      "HTTP_STATUS": "檢測服務傳回異常狀態",
+      "RESPONSE_INCOMPLETE": "回應未完整接收",
+      "AUTH_FAILED": "代理認證失敗",
+      "CONNECT_FAILED": "連線或代理協商失敗"
+    },
+    "scopes": {
+      "draft": "目前草稿",
+      "running": "執行中線路",
+      "saved": "已儲存線路",
+      "catalog": "環境代理",
+      "endpoint": "目前填寫的代理"
     }
   }
 }

@@ -5,6 +5,8 @@ import type { ProfileManager } from "@multizen/profile-manager";
 import { startRouteBridge, type BridgeHandle } from "./socks5Bridge";
 import { probeProxyGeo, type ProxyGeoResult } from "./proxyGeo";
 import { RouteHttpsAgent } from "./network/RouteHttpsAgent";
+import { diagnoseRoute, diagnosticUrl } from "./network/diagnoseRoute";
+import type { DiagnosticRequest, NetworkDiagnosticReport } from "@multizen/types";
 import type { VlessRuntimeService, XrayLease } from "./xray/VlessRuntimeService";
 
 export interface ApplicationRoute { mode: "system" | "direct" | "proxy" | "xray"; instanceId?:string; endpoint?: ProxyEndpoint; id?: string; revision?: number; }
@@ -32,6 +34,7 @@ export class ProfileNetworkService {
   private readonly pending = new Map<string, Promise<RunningProfileRoute>>();
   private readonly testing = new Map<string, ResolvedProfileRoute>();
   private disposed = false;
+  private readonly diagnostics = new Set<AbortController>();
   constructor(private readonly deps: Dependencies) {}
 
   resolve(profile: Pick<Profile, "network" | "proxy">): ResolvedProfileRoute {
@@ -110,7 +113,7 @@ export class ProfileNetworkService {
     await running?.bridge?.close();
     running?.lease?.release();
   }
-  async closeAll(): Promise<void> { this.disposed = true; await Promise.all([...this.active.keys()].map(id => this.release(id))); }
+  async closeAll(): Promise<void> { this.disposed = true; for (const controller of this.diagnostics) controller.abort(); await Promise.all([...this.active.keys()].map(id => this.release(id))); }
 
   usage(id: string): ProxyUsage[] {
     const entries: ProxyUsage[] = [];
@@ -152,6 +155,38 @@ export class ProfileNetworkService {
     const route: ResolvedProfileRoute = { direct: false, hops: [valid], refs: id ? [{ id, role: "exit" }] : [],
       summary: { mode: "profile", fingerprint: "", hops: [] } };
     return { geo: await this.probe(route, 15_000) };
+  }
+  async diagnose(request: DiagnosticRequest): Promise<NetworkDiagnosticReport> {
+    if (this.disposed) throw networkError("NETWORK_ABORTED");
+    if (!request || typeof request !== "object") throw networkError("NETWORK_INVALID");
+    diagnosticUrl(request.target); // Validate the bounded public-target allowlist before any connection.
+    let route: ResolvedProfileRoute;
+    if (request.scope === "draft") route = this.resolve({ network: request.network });
+    else if (request.scope === "saved") {
+      const profile = this.deps.profiles.get(request.profileId); if (!profile) throw networkError("PROFILE_NOT_FOUND");
+      route = this.resolve(profile);
+    } else if (request.scope === "running") {
+      const running = this.active.get(request.profileId); if (!running) throw networkError("NETWORK_NOT_RUNNING");
+      route = running;
+    } else if (request.scope === "catalog" || request.scope === "endpoint") {
+      const endpoint = request.scope === "catalog" ? this.deps.profiles.proxies.resolve(request.proxyId) : this.deps.profiles.proxies.preview(request.input, request.proxyId);
+      route = { direct: false, hops: [endpoint], refs: request.proxyId ? [{ id: request.proxyId, role: "exit" }] : [], summary: { mode: "profile", fingerprint: "", hops: [] } };
+    } else throw networkError("NETWORK_INVALID");
+    // Legacy profiles without an explicit route may inherit OS/PAC settings.
+    // A Node direct socket cannot truthfully diagnose that browser route.
+    if (!route.direct && route.hops.length === 0) throw networkError("NETWORK_SYSTEM_UNSUPPORTED");
+    const id = randomUUID();
+    const lease = route.instance ? this.deps.xray!.acquire(route.instance.id, { id, name: "Network diagnostic", kind: "test" }, route.instance.generation) : undefined;
+    this.testing.set(id, route);
+    const controller = new AbortController(); this.diagnostics.add(controller);
+    try {
+      const result = await diagnoseRoute(route.hops, request.target, { scope: request.scope, routeMode: route.summary.mode, signal: lease ? AbortSignal.any([controller.signal, lease.signal]) : controller.signal, assertRoute: lease?.assert });
+      if (request.scope === "saved") {
+        const latest = this.deps.profiles.get(request.profileId);
+        try { result.stale = !latest || this.resolve(latest).summary.fingerprint !== route.summary.fingerprint; } catch { result.stale = true; }
+      } else if (request.scope === "running") result.stale = this.active.get(request.profileId) !== route;
+      return result;
+    } finally { controller.abort(); this.diagnostics.delete(controller); lease?.release(); this.testing.delete(id); }
   }
   private persistGeoIfCurrent(id: string, route: ResolvedProfileRoute, geo: ProxyGeoResult): boolean {
     const latest = this.deps.profiles.get(id); if (!latest) return false;

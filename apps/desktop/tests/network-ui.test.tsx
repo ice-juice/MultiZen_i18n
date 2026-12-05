@@ -1,3 +1,4 @@
+import { changeControl, selectionValue } from "./fixtures/select-control";
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -43,7 +44,7 @@ it("keeps encrypted credentials blank and preserves an edited draft after revisi
   const { api, mount } = await setup(); const onSaved = vi.fn();
   mount(<ProxyEditor proxy={b as any} onClose={() => {}} onSaved={onSaved} />);
   expect((screen.getByLabelText("密码", { exact: true }) as HTMLInputElement).value).toBe("");
-  fireEvent.change(screen.getByLabelText("代理名称"), { target: { value: "Revised" } });
+  await changeControl(screen.getByLabelText("代理名称"), { target: { value: "Revised" } });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByRole("alert");
   expect(api.update).toHaveBeenCalledWith("b", 2, expect.objectContaining({ name: "Revised", username: "", password: "" }));
@@ -52,10 +53,14 @@ it("keeps encrypted credentials blank and preserves an edited draft after revisi
 });
 it("filters A/B by role and keeps route drafts when the catalog refreshes", async () => {
   const { mount, changed } = await setup(); mount(<Selector />);
-  await waitFor(() => expect(screen.getAllByRole("option").some(o => o.textContent?.includes("Front"))).toBe(true));
-  const selectors = screen.getAllByRole("combobox") as HTMLSelectElement[];
-  expect([...selectors[2]!.options].map(o => o.value)).toEqual(["", "a"]);
-  expect([...selectors[3]!.options].map(o => o.value)).toEqual(["", "b"]);
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "前置代理 A" }).textContent).toContain("Front"));
+  const selectors = screen.getAllByRole("combobox");
+  fireEvent.click(selectors[2]!);
+  expect(screen.getAllByRole("option").map(o => o.getAttribute("data-value"))).toEqual(["", "a"]);
+  fireEvent.keyDown(selectors[2]!, { key: "Escape" });
+  fireEvent.click(selectors[3]!);
+  expect(screen.getAllByRole("option").map(o => o.getAttribute("data-value"))).toEqual(["", "b"]);
+  fireEvent.keyDown(selectors[3]!, { key: "Escape" });
   await act(async () => changed());
   expect(screen.getByTestId("route").textContent).toContain('"proxyId":"a"');
   expect(screen.getByTestId("route").textContent).toContain('"exitProxyId":"b"');
@@ -67,17 +72,17 @@ it("discards an in-flight draft result after the route changes", async () => {
   const test = await screen.findByRole("button", { name: resources["zh-CN"].proxy.manager.testDraft });
   await waitFor(() => expect((test as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(test);
-  fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "direct" } });
+  await changeControl(screen.getAllByRole("combobox")[0]!, { target: { value: "direct" } });
   await act(async () => finish({ geo: { ip: "192.0.2.99", countryName: "stale" } }));
   expect(screen.queryByText(/192\.0\.2\.99/)).toBeNull();
 });
 it("program proxy selection survives catalog notifications and can return to direct", async () => {
   const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
   await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
-  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  await changeControl(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  await changeControl(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
   await act(async () => changed());
-  expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
+  expect(selectionValue(screen.getByLabelText("请选择代理", { exact: true }))).toBe("a");
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await waitFor(() => expect(settings.update).toHaveBeenCalledWith({ appProxyMode: "catalog", appProxyId: "a" }));
   await screen.findByText("代理已保存");
@@ -91,7 +96,7 @@ it("distinguishes an empty catalog from filtered results and restores results wi
   const { api, mount } = await setup();
   const view = mount(<ProxyManagement />);
   await screen.findByRole("article", { name: "Front" });
-  fireEvent.change(screen.getByRole("textbox", { name: "搜索名称或地址" }), { target: { value: "no-match" } });
+  await changeControl(screen.getByRole("textbox", { name: "搜索名称或地址" }), { target: { value: "no-match" } });
   expect(screen.getByText("没有匹配的代理")).toBeTruthy();
   expect(screen.queryByText("暂无代理")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
@@ -115,9 +120,9 @@ it.each([["before-reply", "catalog"], ["after-reply", "catalog"], ["before-reply
   });
   mount(<ProxyManagement initialTab="program" />);
   await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: mode } });
-  if (mode === "xray") await screen.findByRole("option", { name: /Shared ONE/ });
-  fireEvent.change(screen.getByLabelText(mode === "xray" ? "选择已启用的 Xray 实例" : "请选择代理", { exact: true }), { target: { value: mode === "xray" ? "ready" : "a" } });
+  await changeControl(screen.getByLabelText("联网方式"), { target: { value: mode } });
+  if (mode === "xray") await waitFor(() => expect(screen.getByRole("combobox", { name: "选择已启用的 Xray 实例" })).toBeTruthy());
+  await changeControl(screen.getByLabelText(mode === "xray" ? "选择已启用的 Xray 实例" : "请选择代理", { exact: true }), { target: { value: mode === "xray" ? "ready" : "a" } });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByText("代理已保存", { exact: true });
   if (order === "after-reply") await act(async () => changed());
@@ -130,19 +135,19 @@ it.each([["before-reply", "catalog"], ["after-reply", "catalog"], ["before-reply
 it("clears a saved acknowledgement for a genuinely different external route and retains later dirty edits", async () => {
   const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
   await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
-  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  await changeControl(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  await changeControl(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByText("代理已保存", { exact: true });
   settings.get.mockResolvedValue({ appProxyMode: "system", appProxyUrl: "", appProxyId: "", appXrayInstanceId: "" });
   await act(async () => changed());
   expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
-  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("system");
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
-  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  expect(selectionValue(screen.getByLabelText("联网方式"))).toBe("system");
+  await changeControl(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  await changeControl(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
   await act(async () => changed());
-  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("catalog");
-  expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
+  expect(selectionValue(screen.getByLabelText("联网方式"))).toBe("catalog");
+  expect(selectionValue(screen.getByLabelText("请选择代理", { exact: true }))).toBe("a");
   expect((screen.getByRole("button", { name: "保存代理" }) as HTMLButtonElement).disabled).toBe(false);
   expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
 });
@@ -150,8 +155,8 @@ it("clears a saved acknowledgement for a genuinely different external route and 
 it("rejects a stale refresh completed after saving and keeps a failed save visible without a false acknowledgement", async () => {
   const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
   await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
-  fireEvent.change(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
+  await changeControl(screen.getByLabelText("联网方式"), { target: { value: "catalog" } });
+  await changeControl(screen.getByLabelText("请选择代理", { exact: true }), { target: { value: "a" } });
   let finish!: (value: any) => void;
   settings.get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   await act(async () => changed());
@@ -159,29 +164,29 @@ it("rejects a stale refresh completed after saving and keeps a failed save visib
   await screen.findByText("代理已保存", { exact: true });
   await act(async () => finish({ appProxyMode: "direct", appProxyUrl: "", appProxyId: "", appXrayInstanceId: "" }));
   expect(screen.getByText("代理已保存", { exact: true })).toBeTruthy();
-  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("catalog");
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "system" } });
+  expect(selectionValue(screen.getByLabelText("联网方式"))).toBe("catalog");
+  await changeControl(screen.getByLabelText("联网方式"), { target: { value: "system" } });
   settings.update.mockRejectedValueOnce({ errorCode: "SETTINGS_SAVE_FAILED" });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByRole("alert");
   await act(async () => changed());
   expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
-  expect((screen.getByLabelText("联网方式") as HTMLSelectElement).value).toBe("system");
+  expect(selectionValue(screen.getByLabelText("联网方式"))).toBe("system");
   expect((screen.getByRole("button", { name: "保存代理" }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it("invalidates the acknowledgement when an external save selects another Xray instance in the same mode", async () => {
   const { settings, mount, changed } = await setup(); mount(<ProxyManagement initialTab="program" />);
   await waitFor(() => expect((screen.getByLabelText("联网方式") as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText("联网方式"), { target: { value: "xray" } });
-  await screen.findByRole("option", { name: /Shared ONE/ });
-  fireEvent.change(screen.getByLabelText("选择已启用的 Xray 实例", { exact: true }), { target: { value: "ready" } });
+  await changeControl(screen.getByLabelText("联网方式"), { target: { value: "xray" } });
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "选择已启用的 Xray 实例" })).toBeTruthy());
+  await changeControl(screen.getByLabelText("选择已启用的 Xray 实例", { exact: true }), { target: { value: "ready" } });
   fireEvent.click(screen.getByRole("button", { name: "保存代理" }));
   await screen.findByText("代理已保存", { exact: true });
   settings.get.mockResolvedValue({ appProxyMode: "xray", appXrayInstanceId: "other", appProxyId: "", appProxyUrl: "" });
   await act(async () => changed());
   expect(screen.queryByText("代理已保存", { exact: true })).toBeNull();
-  expect((screen.getByLabelText("选择已启用的 Xray 实例", { exact: true }) as HTMLSelectElement).value).toBe("other");
+  expect(selectionValue(screen.getByLabelText("选择已启用的 Xray 实例", { exact: true }))).toBe("other");
 });
 
 it.each([
@@ -202,7 +207,7 @@ it.each([
   expect(result.textContent).toBe(resources["zh-CN"].settings.network[key].replace("{{status}}", String(httpStatus)).replace("{{ms}}", "56"));
   expect(result.className).toContain("text-amber-300");
   expect(screen.queryByRole("alert")).toBeNull();
-  expect((screen.getByLabelText("请选择代理", { exact: true }) as HTMLSelectElement).value).toBe("a");
+  expect(selectionValue(screen.getByLabelText("请选择代理", { exact: true }))).toBe("a");
   expect(settings.update).not.toHaveBeenCalled(); expect(settings.testProxy).toHaveBeenCalledOnce();
 });
 

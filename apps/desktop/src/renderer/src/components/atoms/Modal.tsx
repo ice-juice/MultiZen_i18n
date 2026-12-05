@@ -99,7 +99,7 @@ export function Modal({
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== "Escape") return;
       // Dismiss supplementary help first; the next Escape closes the dialog.
-      if (e.defaultPrevented || document.querySelector("[data-help-popover]")) return;
+      if (e.defaultPrevented || document.querySelector("[data-help-popover], [data-select-popover]")) return;
       // Topmost wins.
       if (modalStack[modalStack.length - 1] !== idRef.current) return;
       e.stopPropagation();

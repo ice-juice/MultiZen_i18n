@@ -43,6 +43,11 @@ export interface XrayInstance {
   revision: number;
   enabled: boolean;
 }
+export interface XrayCreateResult {
+  instance: XrayInstance;
+  nodeReused: boolean;
+  instanceReused: boolean;
+}
 export interface XrayConsumer {
   id: string;
   name: string;

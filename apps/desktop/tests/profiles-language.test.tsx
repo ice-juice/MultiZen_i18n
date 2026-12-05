@@ -1,3 +1,4 @@
+import { changeControl, selectionValue } from "./fixtures/select-control";
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -64,9 +65,9 @@ describe("profile language isolation", () => {
   it("preserves create draft, input focus, profile identity and generated fingerprint across both Chinese locales", async () => {
     await mount(<NewProfileSheet onCancel={vi.fn()} onCreated={vi.fn()} />);
     const name = screen.getByPlaceholderText("e.g. acme — sales · west") as HTMLInputElement;
-    fireEvent.change(name, { target: { value: "自定义 Alpha" } });
-    fireEvent.change(screen.getByPlaceholderText("comma-separated (optional)"), { target: { value: "a,b" } });
-    fireEvent.change(screen.getByPlaceholderText("Optional — what this profile is for"), { target: { value: "用户备注 stays" } });
+    await changeControl(name, { target: { value: "自定义 Alpha" } });
+    await changeControl(screen.getByPlaceholderText("comma-separated (optional)"), { target: { value: "a,b" } });
+    await changeControl(screen.getByPlaceholderText("Optional — what this profile is for"), { target: { value: "用户备注 stays" } });
     name.focus();
     await switchTo("zh-CN");
     expect(screen.getByDisplayValue("自定义 Alpha")).toBe(name);
@@ -91,7 +92,7 @@ describe("profile language isolation", () => {
     await act(async () => { vi.advanceTimersByTime(1000); });
     expect(api.profiles.update).not.toHaveBeenCalled();
     const name = screen.getByDisplayValue(profile.name);
-    fireEvent.change(name, { target: { value: "Updated 客户" } });
+    await changeControl(name, { target: { value: "Updated 客户" } });
     await act(async () => { vi.advanceTimersByTime(400); });
     await switchTo("zh-TW");
     expect(screen.getByDisplayValue("Updated 客户")).toBe(name);
@@ -106,7 +107,7 @@ describe("profile language isolation", () => {
   it("retranslates an existing validation error without saving or losing the invalid draft", async () => {
     await mount(<ProfileEditSheet profile={profile} />);
     const name = screen.getByDisplayValue(profile.name);
-    fireEvent.change(name, { target: { value: "" } });
+    await changeControl(name, { target: { value: "" } });
     expect(screen.getByText("Name is required")).toBeTruthy();
     await switchTo("zh-CN");
     expect(screen.getByText("请填写名称")).toBeTruthy();
@@ -119,11 +120,11 @@ describe("profile language isolation", () => {
   it("localizes fingerprint labels and probe errors without changing fingerprint values or probing again", async () => {
     const onChange = vi.fn();
     await mount(<FingerprintForm fingerprint={fingerprint} proxy={proxy} onChange={onChange} />);
-    const values = screen.getAllByRole("combobox").map((input) => (input as HTMLSelectElement).value);
+    const values = screen.getAllByRole("combobox").map((input) => selectionValue(input));
     await switchTo("zh-CN");
     expect(screen.getByRole("option", { name: "Windows 笔记本 (Intel Iris Xe)" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "1920 × 1080 (默认)" })).toBeTruthy();
-    expect(screen.getAllByRole("combobox").map((input) => (input as HTMLSelectElement).value)).toEqual(values);
+    expect(screen.getAllByRole("combobox").map(input => selectionValue(input))).toEqual(values);
     expect(api.fingerprint.reconcile).not.toHaveBeenCalled();
     expect(api.fingerprint.generate).not.toHaveBeenCalled();
     expect(api.proxy.detectGeo).not.toHaveBeenCalled();
@@ -143,7 +144,7 @@ describe("profile language isolation", () => {
     await mount(<ExtensionCatalog installedIds={new Set()} busyId={null} onInstall={install} />);
     await switchTo("zh-CN");
     const search = screen.getByPlaceholderText("搜索扩展目录…");
-    fireEvent.change(search, { target: { value: "声明式" } });
+    await changeControl(search, { target: { value: "声明式" } });
     expect(screen.getByText("uBlock Origin Lite")).toBeTruthy();
     expect(screen.queryByText("Dark Reader")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "添加" }));
@@ -159,7 +160,7 @@ describe("profile language isolation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose emoji avatar" }));
     await act(async () => {});
     const search = screen.getByLabelText("emoji-search");
-    fireEvent.change(search, { target: { value: "smile" } });
+    await changeControl(search, { target: { value: "smile" } });
     search.focus();
     await switchTo("zh-CN");
     expect(screen.getByPlaceholderText("搜索")).toBe(search);

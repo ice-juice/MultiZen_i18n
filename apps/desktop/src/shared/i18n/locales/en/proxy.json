@@ -3,8 +3,8 @@
     "affectedRunning": "{{count}} running environments will use the new route after restart.",
     "title": "Proxy management",
     "description": "Manage proxies for application networking and browser profiles.",
-    "catalog": "Proxy catalog",
-    "program": "Application network",
+    "catalog": "Environment proxies",
+    "program": "Application proxy",
     "new": "Add proxy",
     "name": "Proxy name",
     "search": "Search name or address",
@@ -78,7 +78,10 @@
     "instances": "Xray instances",
     "noMatch": "No matching proxies",
     "clearFilters": "Clear filters",
-    "saveBeforeTest": "Save changes before testing the connection."
+    "saveBeforeTest": "Save changes before testing the connection.",
+    "missing_instance": "Choose an enabled Xray instance.",
+    "missing_upstream": "Choose the upstream proxy.",
+    "missing_exit": "Choose the exit proxy."
   },
   "field": {
     "type": "Type",
@@ -175,6 +178,81 @@
       "darwin-x64": "macOS (Intel)",
       "linux-x64": "Linux x64",
       "linux-arm64": "Linux ARM64"
+    },
+    "platformInfo": "Platform support",
+    "newInstance": "New Xray instance",
+    "saveInstance": "Save instance",
+    "saveAndStart": "Save and start",
+    "retryStart": "Retry start",
+    "close": "Close",
+    "advanced": "Advanced",
+    "independent": "Create an independent instance even if the connection already exists",
+    "independentHint": "A separate local entry does not provide a different public IP. Connection settings remain shared.",
+    "savedBeforeStart": "“{{name}}” is saved. Startup did not complete; retry without creating another instance.",
+    "sharedEdit": "Used by: {{names}}. Saved changes take effect on each instance’s next restart; running connections keep their current configuration.",
+    "editConnection": "Edit connection",
+    "inUseBy": "In use by {{names}}. Close these connections before stopping or restarting.",
+    "unassigned": "Unassigned connection settings",
+    "emptyInstances": "No Xray instances. Add a VLESS connection to create one.",
+    "reusedInstance": "Using existing instance “{{name}}”; no duplicate was created.",
+    "createdInstance": "Instance “{{name}}” saved.",
+    "exitUntested": "Exit not tested",
+    "exitVerified": "Exit: {{ip}} · {{country}}",
+    "exitFailed": "Exit test failed"
+  },
+  "diagnostics": {
+    "title": "Network diagnostics",
+    "target": "Diagnostic target",
+    "run": "Run diagnostics",
+    "running": "Diagnosing…",
+    "about": "Diagnostic scope",
+    "export": "Export diagnostic report",
+    "stale": "Route changed; run diagnostics again",
+    "boundary": "Send an HTTPS request through the selected route with a 20-second deadline. Never fall back to a direct connection. Application diagnostics do not validate the browser engine or DNS leaks.",
+    "remoteDns": "This route delegates target DNS to the proxy; remote DNS was not measured separately.",
+    "systemDns": "This route uses system resolution; DNS leaks were not measured.",
+    "notLeakTest": "A reachable page or probe does not establish a DNS leak test result. Reports omit proxy addresses, credentials and response bodies.",
+    "targets": {
+      "connectivity": "Basic connectivity",
+      "ping0": "PING0 detection page",
+      "ping0Probe": "PING0 randomized DNS probe",
+      "browserleaks": "BrowserLeaks detection page"
+    },
+    "result": {
+      "passed": "HTTPS request completed",
+      "failed": "Diagnostic found a failure"
+    },
+    "status": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "skipped": "Not needed"
+    },
+    "phases": {
+      "entryDns": "Resolve entry hostname",
+      "entryTcp": "Connect to route entry",
+      "proxyTls": "Proxy TLS handshake",
+      "upstreamConnect": "Upstream connects to exit",
+      "exitConnect": "Exit connects to target (including remote DNS)",
+      "targetTls": "Target TLS handshake",
+      "http": "HTTP response",
+      "response": "Receive response"
+    },
+    "codes": {
+      "TIMEOUT": "Timed out",
+      "ABORTED": "Cancelled",
+      "DNS_FAILED": "Entry DNS failed",
+      "TLS_FAILED": "TLS handshake or certificate validation failed",
+      "HTTP_STATUS": "Detection service returned an error status",
+      "RESPONSE_INCOMPLETE": "Response incomplete",
+      "AUTH_FAILED": "Proxy authentication failed",
+      "CONNECT_FAILED": "Connection or proxy negotiation failed"
+    },
+    "scopes": {
+      "draft": "Current draft",
+      "running": "Running route",
+      "saved": "Saved route",
+      "catalog": "Environment proxy",
+      "endpoint": "Current proxy input"
     }
   }
 }
