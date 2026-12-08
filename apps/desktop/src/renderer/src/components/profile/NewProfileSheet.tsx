@@ -98,13 +98,13 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
       icon !== undefined ||
       notes.trim() !== "" ||
       startUrl.trim() !== DEFAULT_START_URL ||
-      extensions.length > 0 || jevEnabled || searchProvider !== initialSearchProvider;
+      extensions.length > 0 || jevEnabled || searchProvider !== initialSearchProvider || fingerprint?.privacy !== undefined;
     const networkDirty = network.mode !== "direct";
     if ((dirty || networkDirty) !== dirtyRef.current) {
       dirtyRef.current = dirty || networkDirty;
       onDirtyChange?.(dirty || networkDirty);
     }
-  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, jevEnabled, searchProvider, initialSearchProvider, onDirtyChange]);
+  }, [name, tagsRaw, icon, notes, startUrl, network, extensions, jevEnabled, searchProvider, initialSearchProvider, fingerprint?.privacy, onDirtyChange]);
 
   // Camoufox is Firefox — Chrome extensions don't apply, so the section is
   // hidden for it (and any staged extensions are not passed to create). Switch
@@ -221,7 +221,12 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
               startUrl={startUrl}
               onStartUrl={setStartUrl}
               engine={engine}
-              onEngine={setEngine}
+              onEngine={nextEngine => {
+                setEngine(nextEngine);
+                if (nextEngine === "camoufox") setFingerprint(current => current && current.privacy?.webrtc === undefined
+                  ? { ...current, privacy: { ...current.privacy, schemaVersion: 1, webrtc: "disabled" } }
+                  : current);
+              }}
               searchControl={<div className="space-y-2">
                 <SearchProviderSelect value={searchProvider} disabled={busy || searchDefaultsLoading || searchDefaultsError !== null}
                   onChange={value => { if (value !== null) { searchEdited.current = true; setSearchProvider(value); } }} />
@@ -247,6 +252,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
           {section === "fingerprint" &&
             (fingerprint ? (
               <FingerprintForm
+                engine={engine}
                 fingerprint={fingerprint}
                 onChange={setFingerprint}
                 network={network}

@@ -21,11 +21,13 @@ import type {
   ProxyConfig,
   SearchApplicationResult,
   StoredSearchConfig,
+  BrowserPrivacyPolicyV1,
 } from "@multizen/types";
 import { ActivityLog } from "./ActivityLog.js";
 import { resolveProfileNumber, withProfileNumber } from "./ProfileSelector.js";
 import { AUTOMATION_TOOLS, AUTOMATION_TOOL_NAMES, AUTOMATION_REPORT_TOOL_NAMES, LEGACY_TASK_CONTEXT_TOOL_NAMES, TASK_CONTEXT_INPUT_SCHEMA, MAX_REPORT_RESPONSE_BYTES, type AutomationMcpGateway } from "./automation.js";
 import { normalizeProfileNetwork, profileSearchStatus, SEARCH_PROVIDER_IDS } from "@multizen/types";
+import { parseBrowserPrivacyPolicy, FONT_PRESET_REVISION, FONT_PRESET_COUNTRIES } from "@multizen/types";
 import type { ProfileNetworkState } from "@multizen/types";
 
 // ── Security gates (engine-independent, enforced in the MCP dispatch layer) ──
@@ -342,6 +344,7 @@ const NetworkSchema = z.unknown().transform(value => normalizeProfileNetwork(val
  */
 const FingerprintInputSchema = z
   .object({
+    privacy: z.unknown().transform(value => parseBrowserPrivacyPolicy(value)).optional(),
     device: z.enum(DEVICE_FAMILIES).optional(),
     localeId: z.string().min(1).optional(),
     timezone: z.string().min(1).optional(),
@@ -405,6 +408,7 @@ const MULTIZEN_MCP_INSTRUCTIONS = [
   "To correlate several browser calls, automation_task begin returns a task_id for each call's task_context; finish closes the reporting window. Client-declared success/timing is separate from independently verified results. Missing metrics are unknown, not zero.",
   "4. Leave the profile running for follow-up actions; close_profile only when done. State persists either way.",
   "Search: create_profile may set search_provider to google, bing, or duckduckgo; omission snapshots the app default. update_profile omission preserves the choice, while null cancels management. get_profile_search separates the saved choice from the current browser's application status; saved or mock-driver state is not proof of applied search. Changes to running profiles apply on the next launch.",
+  "Privacy: fingerprint.privacy stores a versioned font/WebRTC request. Omission preserves the entire existing policy; an explicit privacy object replaces the whole policy, so include every choice to retain. Omitting webrtc inside an explicit policy restores legacy engine behavior. Unknown values and null are rejected. A saved request is not proof of applied capability. Unsupported or unverified modes may prevent launch; never retry by changing to real WebRTC without user intent. Changes apply on next launch.",
   "5. In any situation, if you can complete the authorized task independently using the tools and access available to you, continue. Do not stop and ask a human to perform work you can complete yourself. Ask for help only when a concrete missing prerequisite actually prevents progress.",
   "",
   "Constraints:",
@@ -780,11 +784,32 @@ const PROXY_JSON_SCHEMA = {
   },
 } as const;
 
+const PRIVACY_JSON_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["schemaVersion"],
+  description: "Saved privacy request only. Omit privacy to preserve it; an explicit object replaces the entire policy. Include each choice to retain; schemaVersion:1 alone restores legacy behavior. Engine and network capability are checked at launch; masked WebRTC remains unavailable until public transport verification passes.",
+  properties: {
+    schemaVersion: { const: 1 },
+    webrtc: { type: "string", enum: ["disabled", "masked", "real"] },
+    fonts: { anyOf: [
+      { type: "object", additionalProperties: false, required: ["mode"], properties: { mode: { const: "engine-default" } } },
+      { type: "object", additionalProperties: false, required: ["mode", "regionSource", "presetRevision"], properties: {
+        mode: { const: "region-preset" }, regionSource: { const: "proxy" }, presetRevision: { const: FONT_PRESET_REVISION },
+      } },
+      { type: "object", additionalProperties: false, required: ["mode", "regionSource", "country", "presetRevision"], properties: {
+        mode: { const: "region-preset" }, regionSource: { const: "fixed" }, presetRevision: { const: FONT_PRESET_REVISION },
+        country: { type: "string", pattern: `^(?:${FONT_PRESET_COUNTRIES.map(country => [...country].map(char => `[${char}${char.toLowerCase()}]`).join("")).join("|")})$`, description: "Supported fixed region, normalized to uppercase." },
+      } },
+    ] },
+  },
+} as const;
+
 const FINGERPRINT_JSON_SCHEMA = {
   type: "object",
+  additionalProperties: false,
   description:
     "High-level fingerprint dimensions. The server derives a coherent UA / Client-Hints / WebGL / locale story from these — raw surfaces cannot be set individually. All fields optional; an incoherent combination is rejected (INVALID_INPUT).",
   properties: {
+    privacy: PRIVACY_JSON_SCHEMA,
     device: {
       type: "string",
       enum: [...DEVICE_FAMILIES],
@@ -1155,6 +1180,8 @@ function fingerprintSummary(fp: FingerprintConfig): {
   timezone: string;
   screen: { width: number; height: number };
   userAgent: string;
+  /** Saved request, never an assertion that a running browser applied it. */
+  privacy?: BrowserPrivacyPolicyV1;
 } {
   return {
     device: fp.device,
@@ -1162,6 +1189,7 @@ function fingerprintSummary(fp: FingerprintConfig): {
     timezone: fp.timezone,
     screen: fp.screen,
     userAgent: fp.userAgent,
+    ...(fp.privacy !== undefined ? { privacy: parseBrowserPrivacyPolicy(fp.privacy) } : {}),
   };
 }
 

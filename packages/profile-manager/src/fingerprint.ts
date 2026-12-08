@@ -2,7 +2,9 @@ import type {
   ClientHints,
   DeviceFamily,
   FingerprintConfig,
+  BrowserPrivacyPolicyV1,
 } from "@multizen/types";
+import { mergeBrowserPrivacyPolicy } from "@multizen/types";
 
 /**
  * Coherent fingerprint generator.
@@ -1353,6 +1355,7 @@ export function defaultFingerprint(seed: string): FingerprintConfig {
 export function reconcileFingerprint(
   current: FingerprintConfig,
   patch: Partial<{
+    privacy: BrowserPrivacyPolicyV1;
     device: DeviceFamily;
     localeId: string;
     screen: { width: number; height: number };
@@ -1516,7 +1519,8 @@ export function reconcileFingerprint(
     deviceMemory,
     webgl,
   );
-  return current.seed ? { ...next, seed: current.seed } : next;
+  const privacy = mergeBrowserPrivacyPolicy(current.privacy, patch.privacy);
+  return { ...next, ...(current.seed ? { seed: current.seed } : {}), ...(privacy !== undefined ? { privacy } : {}) };
 }
 
 function assemble(

@@ -1,4 +1,8 @@
 import { EventEmitter } from "node:events";
+import { privacyError } from "@multizen/types";
+import { probeProxyGeo } from "./proxyGeo";
+import { prepareManagedPrivacyPreferences } from "./privacy/managedPreferences";
+import { beginPrivacyApplication, resolvePrivacyLaunch, privacyNeedsProxyCountry, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication, type PrivacyLaunchPlan } from "./privacy/browserPrivacy";
 import { randomUUID } from "node:crypto";
 import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
@@ -162,7 +166,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
   async launch(profileId: ProfileId): Promise<LaunchedProfile> {
     const existing = this.running.get(profileId);
     if (existing) {
-      return { id: profileId, cdpEndpoint: "", pid: existing.pid, startedAt: existing.startedAt };
+      return { id: profileId, cdpEndpoint: "", pid: existing.pid, startedAt: existing.startedAt, privacyState: getPrivacyApplication(profileId, true) };
     }
 
     const profile = this.profileManager.get(profileId);
@@ -174,6 +178,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     });
     const network = this.networkService?.current(profileId);
     if (this.networkService && !network) throw new Error("NETWORK_NOT_RUNNING");
+    try { beginPrivacyApplication(profile, "camoufox", network?.summary.fingerprint); }
+    catch (error) { failPrivacyApplication(profileId, error); throw error; }
     this.profileManager.markOpened(profileId);
 
     const userDataDir = this.browserDataDir(profile);
@@ -223,7 +229,24 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
 
     let context: BrowserContext;
     let search: PreparedCamoufoxSearch | undefined;
+    let privacyPlan: PrivacyLaunchPlan;
+    let privacyIdentity: string | undefined;
     try {
+      // Validate capability before making an optional proxy-country request.
+      const needCountry = privacyNeedsProxyCountry(profile);
+      let country: string | undefined;
+      if (needCountry) {
+        if (!proxy) throw privacyError("PRIVACY_GEO_REQUIRED");
+        try {
+          const geo = this.networkService
+            ? await this.networkService.probeRunning(profileId, 10000)
+            : await probeProxyGeo(profile.proxy!, { timeoutMs: 10000 });
+          country = geo.country;
+        } catch { throw privacyError("PRIVACY_GEO_REQUIRED"); }
+        if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
+      }
+      privacyPlan = resolvePrivacyLaunch(profile, "camoufox", { hasProxy: !!proxy, country });
+      Object.assign(config, camoufoxPrivacyInput(privacyPlan));
       if (this.searchCandidatesDirectory) {
         const adopted = await resolveAdoptedCamoufoxSearchCandidate(userDataDir, this.searchCandidatesDirectory, { allowMissing: true });
         if (adopted) {
@@ -256,9 +279,15 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       if (search.executablePath) opts.executablePath = search.executablePath;
       if (search.firefoxUserPrefs) opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...search.firefoxUserPrefs };
       if (search.browserEnv) opts.env = { ...opts.env, ...search.browserEnv };
+      opts.env = camoufoxPrivacyEnvironment(opts.env, privacyPlan) as typeof opts.env;
+      opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...camoufoxPrivacyPrefs(privacyPlan) };
+      privacyIdentity = await verifyPrivacyKernel(opts.executablePath!, privacyPlan);
+      if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
+      await prepareManagedPrivacyPreferences(userDataDir, camoufoxPrivacyPrefs(privacyPlan));
       assertCamoufoxSearchLaunchPath(opts.executablePath!);
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
+      failPrivacyApplication(profileId, e);
       this.setSearchState(profileId, {
         state: "failed", reasonCode: (e as { errorCode?: string }).errorCode ?? "SEARCH_BROWSER_LAUNCH_FAILED",
         checkedAt: new Date().toISOString(),
@@ -280,6 +309,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     if (initializationAbort.signal.aborted) throw new Error("SEARCH_BROWSER_CLOSED");
     const initial = context.pages();
     if (initial.length === 0) initial.push(await context.newPage());
+    await verifyAppliedPrivacy(initial[0]!, privacyPlan!);
     for (const p of initial) pageIds.set(p, String(nextPageId++));
 
     // Open the profile's start page on EVERY launch. Unlike Chromium (which
@@ -295,6 +325,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       throw new Error("Browser closed during startup");
     }
     } catch (error) {
+      failPrivacyApplication(profileId, error);
       this.setSearchState(profileId, {
         ...this.getSearchState(profileId), state: "failed", reasonCode: "SEARCH_BROWSER_INITIALIZATION_FAILED", checkedAt: new Date().toISOString(),
       });
@@ -364,8 +395,9 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       }
     }, 1000);
 
+    const privacyState = completePrivacyApplication(profileId, privacyPlan!, privacyIdentity);
     this.emit("running-changed", { kind: "launched", profileId });
-    return { id: profileId, cdpEndpoint: "", pid: record.pid, startedAt };
+    return { id: profileId, cdpEndpoint: "", pid: record.pid, startedAt, privacyState };
   }
 
   async close(profileId: ProfileId): Promise<void> {

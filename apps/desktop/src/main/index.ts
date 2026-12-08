@@ -32,6 +32,7 @@ import { isBrowserEngine, resolveEngine, profileSearchStatus, DEFAULT_SEARCH_PRO
 import { ChromiumBrowserDriver } from "./ChromiumBrowserDriver.ts";
 import { EngineRegistry } from "./engineRegistry.ts";
 import { EngineRouter } from "./engineRouter.ts";
+import { getPrivacyApplication } from "./privacy/browserPrivacy";
 import { UpdaterService } from "./UpdaterService.ts";
 import { EngineUpdateService } from "./EngineUpdateService.ts";
 import { KernelTransferService } from "./kernel/KernelTransferService";
@@ -685,11 +686,15 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     profileManager.list().map((p) => ({
       ...p,
       isRunning: browserDriver.isRunning(p.id),
+      privacyState: getPrivacyApplication(p.id, browserDriver.isRunning(p.id) || browserDriver.isLaunching(p.id)),
       networkState: p.network ? profileNetwork.state(profileManager.get(p.id)!) : undefined,
       engine: resolveEngine(p.engine, cachedSettings?.browserEngine ?? "cloakbrowser"),
     })),
   );
-  handle("profiles:get", (_e, id: string) => profileManager.get(id));
+  handle("profiles:get", (_e, id: string) => {
+    const profile = profileManager.get(id);
+    return profile ? { ...profile, privacyState: getPrivacyApplication(id, browserDriver.isRunning(id) || browserDriver.isLaunching(id)) } : profile;
+  });
   uiHandle("profiles:searchState", "PROFILE_UPDATE_FAILED", (_e, id: string) => {
     const profile = profileManager.get(id);
     if (!profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { errorCode: "PROFILE_NOT_FOUND" });

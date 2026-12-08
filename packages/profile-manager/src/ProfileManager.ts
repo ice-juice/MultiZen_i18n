@@ -23,6 +23,7 @@ import type { ArchivedProxy, ProfileNetwork,ArchivedXray } from "@multizen/types
 import { defaultAutomationConfig, parseAutomationConfig } from "@multizen/types";
 import type { ProfileAutomationConfig, ProfileAutomationState } from "@multizen/types";
 import { DEFAULT_SEARCH_PROVIDER, assertSearchProviderId, normalizeImportedSearchConfig, searchConfigError } from "@multizen/types";
+import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, privacyDiagnostic, privacyError } from "@multizen/types";
 
 interface ProfileRow {
   profile_number: number;
@@ -203,6 +204,7 @@ export class ProfileManager {
       const fingerprint = JSON.parse(r.fingerprint) as FingerprintConfig;
       const automation = automationState(r);
       return {
+        privacyDiagnostic: privacyDiagnostic(fingerprint.privacy),
         automation: automation.config,
         automationRevision: automation.revision,
         automationDiagnostic: automation.diagnostic,
@@ -236,6 +238,7 @@ export class ProfileManager {
   }
 
   create(input: CreateProfileInput, trusted?: { automation?: ProfileAutomationConfig }): Profile {
+    rejectPrivacyMetadata(input);
     rejectProfileNumber(input);
     rejectAutomationMetadata(input);
     rejectSearchManagementMetadata(input);
@@ -245,6 +248,7 @@ export class ProfileManager {
     if (parsedAutomation.diagnostic) throw automationError("AUTOMATION_INVALID_INPUT");
     const network = input.network === undefined ? undefined : this.validNetwork(input.network);
     if (network && input.proxy) throw networkError("NETWORK_LEGACY_CONFLICT");
+    const privacy = parseBrowserPrivacyPolicy(input.fingerprint?.privacy);
     const id = uuidv4();
     const now = new Date().toISOString();
     const dataDir = join(this.profilesRoot, id);
@@ -254,6 +258,9 @@ export class ProfileManager {
       ...defaultFingerprint(id),
       ...input.fingerprint,
     };
+    if (privacy !== undefined) fingerprint.privacy = privacy;
+    else if (input.engine === "camoufox") fingerprint.privacy = { schemaVersion: 1, webrtc: "disabled" };
+    else delete fingerprint.privacy;
 
     const profile: Profile = {
       automation: parsedAutomation.config,
@@ -320,7 +327,8 @@ export class ProfileManager {
    * before extracting files.
    */
   insertImported(profile: Profile): Profile {
-    profile = { ...profile, ...normalizeImportedSearchConfig(profile), profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
+    const privacy = parseBrowserPrivacyPolicy(profile.fingerprint.privacy);
+    profile = { ...profile, fingerprint: { ...profile.fingerprint, ...(privacy !== undefined ? { privacy } : {}) }, privacyDiagnostic: undefined, privacyState: undefined, ...normalizeImportedSearchConfig(profile), profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
     if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network,false) };
     if (this.get(profile.id)) {
       throw new Error(`Profile ${profile.id} already exists`);
@@ -360,6 +368,7 @@ export class ProfileManager {
   }
 
   update(id: ProfileId, patch: UpdateProfileInput): Profile {
+    rejectPrivacyMetadata(patch);
     rejectProfileNumber(patch);
     rejectAutomationMetadata(patch);
     rejectSearchManagementMetadata(patch);
@@ -375,14 +384,20 @@ export class ProfileManager {
       (patch.proxy !== undefined && JSON.stringify(patch.proxy ?? null) !== JSON.stringify(existing.proxy ?? null)) ||
       JSON.stringify(network) !== JSON.stringify(existing.network);
 
+    const privacy = mergeBrowserPrivacyPolicy(existing.fingerprint.privacy, patch.fingerprint?.privacy);
+    const fingerprint = { ...existing.fingerprint, ...patch.fingerprint };
+    if (privacy !== undefined) fingerprint.privacy = privacy;
+    else delete fingerprint.privacy;
     const merged: Profile = {
       ...existing,
+      privacyDiagnostic: undefined,
+      privacyState: undefined,
       name: patch.name ?? existing.name,
       notes: patch.notes ?? existing.notes,
       tags: patch.tags ?? existing.tags,
       proxy: patch.proxy === null ? undefined : (patch.proxy ?? existing.proxy),
       network,
-      fingerprint: { ...existing.fingerprint, ...patch.fingerprint },
+      fingerprint,
       extensions: patch.extensions ?? existing.extensions,
       // null clears a custom icon (revert to the derived default); undefined keeps it.
       icon: patch.icon === null ? undefined : (patch.icon ?? existing.icon),
@@ -564,7 +579,11 @@ export class ProfileManager {
 
   private rowToProfile(row: ProfileRow): Profile {
     const automation = automationState(row);
+    const fingerprint = JSON.parse(row.fingerprint) as FingerprintConfig;
+    const diagnostic = privacyDiagnostic(fingerprint.privacy);
+    if (!diagnostic && fingerprint.privacy !== undefined) fingerprint.privacy = parseBrowserPrivacyPolicy(fingerprint.privacy);
     return {
+      privacyDiagnostic: diagnostic,
       automation: automation.config,
       automationRevision: automation.revision,
       automationDiagnostic: automation.diagnostic,
@@ -575,7 +594,7 @@ export class ProfileManager {
       tags: JSON.parse(row.tags) as string[],
       proxy: row.proxy ? (JSON.parse(row.proxy) as ProxyConfig) : undefined,
       network: row.network_config ? normalizeProfileNetwork(JSON.parse(row.network_config)) : undefined,
-      fingerprint: JSON.parse(row.fingerprint) as FingerprintConfig,
+      fingerprint,
       extensions: normalizeExtensions(row.extensions),
       icon: row.icon ?? undefined,
       startUrl: row.start_url ?? undefined,
@@ -618,6 +637,10 @@ function rejectSearchManagementMetadata(value: object): void {
   if (Object.hasOwn(value, "searchProviderManaged") || Object.hasOwn(value, "search_provider_managed")) {
     throw searchConfigError("SEARCH_MANAGEMENT_READ_ONLY");
   }
+}
+
+function rejectPrivacyMetadata(value: object): void {
+  if (["privacyState", "privacyDiagnostic"].some(key => Object.hasOwn(value, key))) throw privacyError("PRIVACY_METADATA_READ_ONLY");
 }
 
 /**

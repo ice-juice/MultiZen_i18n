@@ -1,0 +1,12 @@
+import {createRequire} from 'node:module';
+import {createHash} from 'node:crypto';
+import {readFile,writeFile} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+const root=process.cwd(),require=createRequire(join(root,'apps/desktop/package.json'));
+const output=resolve('.xiaojiu/font-webrtc-implementation/search-patch.cjs');
+await require('esbuild').build({entryPoints:[resolve('apps/desktop/src/main/search/camoufoxSearchPatch.ts')],outfile:output,bundle:true,platform:'node',format:'cjs',logLevel:'silent',alias:{'@multizen/types':resolve('packages/types/src/index.ts')}});
+const {buildCamoufoxPatchedResources}=require(output),base=resolve('apps/desktop/release/network-acceptance/engines/camoufox');
+const patched=buildCamoufoxPatchedResources(await readFile(join(base,'omni.ja')),await readFile(join(base,'distribution/policies.json'),'utf8'));
+const digest=b=>createHash('sha256').update(b).digest('hex');
+const result={patchedOmni:digest(patched.omni),patchedPolicies:digest(patched.policies),channelPrefs:digest(await readFile(join(base,'defaults/pref/channel-prefs.js')))};
+await writeFile(resolve('.xiaojiu/font-webrtc-implementation/resource-hashes.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));

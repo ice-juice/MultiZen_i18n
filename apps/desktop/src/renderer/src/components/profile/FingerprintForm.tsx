@@ -1,9 +1,10 @@
 import { Select } from "../atoms/Select";
+import { BrowserPrivacyFields } from "./BrowserPrivacyFields";
 import { formatUiError } from "../../i18n/errors";
 import { countryNameFromCc } from "../atoms/Flag";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
-import type { ProfileNetwork } from "@multizen/types";
+import type { BrowserEngine, BrowserPrivacyApplication, BrowserPrivacyPolicyV1, ProfileNetwork } from "@multizen/types";
 import { AlertTriangle, MapPin, RefreshCw } from "lucide-react";
 import type {
   DeviceCatalogEntry,
@@ -28,6 +29,8 @@ import type {
  */
 
 interface Props {
+  engine?: BrowserEngine;
+  privacyState?: BrowserPrivacyApplication;
   network?: ProfileNetwork;
   fingerprint: FingerprintConfig;
   onChange: (next: FingerprintConfig) => void;
@@ -35,7 +38,7 @@ interface Props {
   proxy?: ProxyConfig | undefined;
 }
 
-export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props): JSX.Element {
+export function FingerprintForm({ fingerprint, onChange, proxy, network, engine = "cloakbrowser", privacyState }: Props): JSX.Element {
   const { t: tr, i18n } = useTranslation("profiles");
   const [devices, setDevices] = useState<ReadonlyArray<DeviceCatalogEntry>>([]);
   const [locales, setLocales] = useState<ReadonlyArray<LocaleCatalogEntry>>([]);
@@ -44,6 +47,20 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props
   const [detected, setDetected] = useState<ProxyGeoResult | null>(null);
   const detectionVersion = useRef(0);
   const networkKey = JSON.stringify(network);
+  const latestPrivacy = useRef(fingerprint.privacy);
+  latestPrivacy.current = fingerprint.privacy;
+
+  function applyGenerated(next: FingerprintConfig): void {
+    const result = { ...next };
+    if (latestPrivacy.current === undefined) delete result.privacy;
+    else result.privacy = latestPrivacy.current;
+    onChange(result);
+  }
+
+  function changePrivacy(privacy: BrowserPrivacyPolicyV1): void {
+    latestPrivacy.current = privacy;
+    onChange({ ...fingerprint, privacy });
+  }
 
   useEffect(() => {
     if (!window.multizen) return;
@@ -65,14 +82,14 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props
 
   async function regen(): Promise<void> {
     const next = await window.multizen.fingerprint.generate();
-    onChange(next);
+    applyGenerated(next);
   }
 
   async function reconcile(
     patch: Parameters<typeof window.multizen.fingerprint.reconcile>[1],
   ): Promise<void> {
     const next = await window.multizen.fingerprint.reconcile(fingerprint, patch);
-    onChange(next);
+    applyGenerated(next);
   }
 
   async function detectFromProxy(): Promise<void> {
@@ -114,7 +131,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props
         ? result.geo.timezone
         : match.timezones[0];
       const next = await window.multizen.fingerprint.reconcile(fingerprint, { localeId: match.id, timezone: tz });
-      if (captured === detectionVersion.current) onChange(next);
+      if (captured === detectionVersion.current) applyGenerated(next);
     } catch (e) {
       if (captured === detectionVersion.current) setDetectError({ error: e });
     } finally {
@@ -222,6 +239,8 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network }: Props
           }))}
         />
       </Field>
+
+      <BrowserPrivacyFields engine={engine} device={fingerprint.device} value={fingerprint.privacy} runtimeState={privacyState} onChange={changePrivacy} />
 
       {/* Computed-UA preview — read-only. This is the result of the
           choices above, not a user input. */}

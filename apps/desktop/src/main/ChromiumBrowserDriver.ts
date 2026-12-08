@@ -2,6 +2,7 @@ import { app } from "electron";
 import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { beginPrivacyApplication, resolvePrivacyLaunch, completePrivacyApplication, failPrivacyApplication } from "./privacy/browserPrivacy";
 import { existsSync, readFileSync } from "node:fs";
 import { promises as fsp } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -220,6 +221,10 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     const network = this.networkService?.current(profileId);
     if (this.networkService && !network) throw new Error("NETWORK_NOT_RUNNING");
     const hasProxy = network ? network.hops.length > 0 : !!profile.proxy;
+    // This measured Chromium build has no certified font isolation or explicit
+    // WebRTC mode switches. Preserve legacy behavior, reject unsupported requests.
+    try { beginPrivacyApplication(profile, "cloakbrowser", network?.summary.fingerprint); resolvePrivacyLaunch(profile, "cloakbrowser", { hasProxy }); }
+    catch (error) { failPrivacyApplication(profileId, error); throw error; }
 
     // Update `last_opened_at` for every launch, regardless of trigger
     // (UI button, MCP tool, command palette). Done early so even a
@@ -808,8 +813,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       this.emit("running-changed", { kind: "closed", profileId, reason: "external-exit" });
     });
 
+    const privacyState = completePrivacyApplication(profileId, resolvePrivacyLaunch(profile, "cloakbrowser", { hasProxy }));
     this.emit("running-changed", { kind: "launched", profileId });
-    return { id: profileId, cdpEndpoint, pid, startedAt };
+    return { id: profileId, cdpEndpoint, pid, startedAt, privacyState };
   }
 
   async close(profileId: ProfileId): Promise<void> {
