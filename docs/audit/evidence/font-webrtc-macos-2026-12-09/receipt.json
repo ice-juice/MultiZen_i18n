@@ -1,0 +1,261 @@
+{
+  "at": "2026-12-08T16:41:21.318Z",
+  "task": "MAC-01 native macOS baseline and reproduction",
+  "scope": "macOS arm64 native host, actual Camoufox 152.0.4-beta.30 mac.arm64 installation, real SQLite/MCP/archive and production Firefox driver; baseline/default/recovery only, not MAC-02/03 behavior acceptance",
+  "candidate": {
+    "commit": "ed202f956d44698055c80a3fafc7b57ae536974559691abe1cc9feba19e4b396",
+    "branch": "feat/macos-font-webrtc",
+    "worktreeStatus": "?? .xiaojiu/\n?? apps/desktop/.macos-baseline-1796747928293.mjs\n?? apps/desktop/.macos-baseline-1796747992878.mjs\n?? apps/desktop/.privacy-build/\n?? scripts/font-webrtc-preflight/macos-baseline.electron.ts\n?? scripts/font-webrtc-preflight/macos-baseline.mjs",
+    "dirty": true
+  },
+  "environment": {
+    "productVersion": "26.7",
+    "buildVersion": "25G229",
+    "osRelease": "25.6.0",
+    "kernelArch": "arm64",
+    "hwModel": "Mac16,7",
+    "physicalCpu": "Apple M4 Pro",
+    "arm64Hardware": "1",
+    "rosettaTranslated": "0",
+    "processPlatform": "darwin",
+    "processArch": "arm64",
+    "electron": "33.4.11",
+    "node": "20.18.3",
+    "chrome": "130.0.6723.191",
+    "electronAppVersion": "33.4.11",
+    "productPackageVersion": "0.4.7",
+    "appPackaged": false,
+    "userData": "$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac01-1796747992878/electron"
+  },
+  "kernel": {
+    "version": {
+      "version": "152.0.4",
+      "release": "beta.30"
+    },
+    "installPath": "$HOME/Library/Application Support/MultiZen/camoufox",
+    "executable": "$HOME/Library/Application Support/MultiZen/camoufox/Camoufox.app/Contents/MacOS/camoufox",
+    "expectedArchiveSha256": "3b43e766574f286a6a63296cf58b660b7a3120952086c869b4df4c9a71604bc3",
+    "executableSha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+    "files": {
+      "Camoufox.app/Contents/MacOS/camoufox": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "Camoufox.app/Contents/MacOS/XUL": "a2493491a898c1b994955a90efd2cf02e6d9841884a6cf3a8a32dc9f565e00b8",
+      "Camoufox.app/Contents/Resources/camoufox.cfg": "d6fe06646948cb38911a36797fbba2c569d88ff8215984b45f6af384c9b2ea61",
+      "Camoufox.app/Contents/Resources/properties.json": "10d5cfb6c8eb3824485734362a3920e07b36c3801770fffcc14a3546e56f81f4",
+      "Camoufox.app/Contents/Resources/browser/omni.ja": "44abc31460b31c3a7507b95d6a49aaa732294cfacdcc0439cf042528a840fb54",
+      "Camoufox.app/Contents/Resources/omni.ja": "bed61930f353ef21011487c4c0fc84e64103b00617b5f8dd0538fb261d0732a5",
+      "Camoufox.app/Contents/Resources/distribution/policies.json": "10eae90f5e057e5586b4a0dde0b7bee0cf7d19e174ee861a4a084162aa446f24"
+    }
+  },
+  "reproduction": {
+    "checks": [
+      {
+        "name": "new Camoufox profile on darwin/arm64 has no explicit default policy",
+        "status": "pass"
+      },
+      {
+        "name": "editing a macOS profile preserves the absence of a policy",
+        "status": "pass"
+      },
+      {
+        "name": "new Camoufox profile with a Windows persona on macOS has no explicit default policy",
+        "status": "pass"
+      },
+      {
+        "name": "existing explicit disabled policy is preserved but blocked with a clear reason",
+        "status": "pass"
+      },
+      {
+        "name": "manual recovery to legacy preserves the profile and allows launch",
+        "status": "pass"
+      },
+      {
+        "name": "importing a Windows explicit policy preserves it and remains blocked",
+        "status": "pass"
+      },
+      {
+        "name": "importing a Windows legacy profile does not inject a new default",
+        "status": "pass"
+      }
+    ],
+    "launches": [
+      {
+        "case": "new-profile-launch",
+        "ok": true,
+        "state": "legacy",
+        "effective": null
+      },
+      {
+        "case": "edited-profile-launch",
+        "ok": true,
+        "state": "legacy",
+        "effective": null
+      },
+      {
+        "case": "windows-persona-launch",
+        "ok": true,
+        "state": "legacy",
+        "effective": null
+      },
+      {
+        "case": "explicit-disabled-launch",
+        "ok": false,
+        "failure": {
+          "message": "Error: PRIVACY_PLATFORM_UNSUPPORTED",
+          "errorCode": "PRIVACY_PLATFORM_UNSUPPORTED"
+        }
+      },
+      {
+        "case": "recovered-launch",
+        "ok": true,
+        "state": "applied",
+        "effective": {
+          "schemaVersion": 1
+        }
+      },
+      {
+        "case": "imported-windows-policy-launch",
+        "ok": false,
+        "failure": {
+          "message": "Error: PRIVACY_PLATFORM_UNSUPPORTED",
+          "errorCode": "PRIVACY_PLATFORM_UNSUPPORTED"
+        }
+      }
+    ],
+    "profiles": {
+      "created": {
+        "id": "d17ac6ab-9951-4125-a5ce-64fb2819ca51",
+        "name": "MAC-01 new",
+        "engine": "camoufox",
+        "device": "imac-24-m3",
+        "privacy": null,
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "afterLaunch": {
+        "id": "d17ac6ab-9951-4125-a5ce-64fb2819ca51",
+        "name": "MAC-01 new",
+        "engine": "camoufox",
+        "device": "imac-24-m3",
+        "privacy": null,
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "edited": {
+        "id": "d17ac6ab-9951-4125-a5ce-64fb2819ca51",
+        "name": "MAC-01 edited",
+        "engine": "camoufox",
+        "device": "imac-24-m3",
+        "privacy": null,
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "windowsPersona": {
+        "id": "ccb15818-e91b-42e7-a4a6-53fea56ea3cb",
+        "name": "MAC-01 windows persona",
+        "engine": "camoufox",
+        "device": "windows-desktop-intel",
+        "privacy": null,
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "explicit": {
+        "id": "22d454aa-cc58-4442-89f9-0dab10eab95d",
+        "name": "MAC-01 explicit disabled",
+        "engine": "camoufox",
+        "device": "macbook-air-13-m3",
+        "privacy": {
+          "schemaVersion": 1,
+          "webrtc": "disabled"
+        },
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "explicitAfterFailure": {
+        "id": "22d454aa-cc58-4442-89f9-0dab10eab95d",
+        "name": "MAC-01 explicit disabled",
+        "engine": "camoufox",
+        "device": "macbook-air-13-m3",
+        "privacy": {
+          "schemaVersion": 1,
+          "webrtc": "disabled"
+        },
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "recovered": {
+        "id": "22d454aa-cc58-4442-89f9-0dab10eab95d",
+        "name": "MAC-01 explicit disabled",
+        "engine": "camoufox",
+        "device": "macbook-air-13-m3",
+        "privacy": {
+          "schemaVersion": 1
+        },
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "importedWindows": {
+        "id": "mac01-imported-windows-policy",
+        "name": "MAC-01 windows origin",
+        "engine": "camoufox",
+        "device": "windows-desktop-intel",
+        "privacy": {
+          "schemaVersion": 1,
+          "webrtc": "disabled",
+          "fonts": {
+            "mode": "region-preset",
+            "regionSource": "fixed",
+            "country": "US",
+            "presetRevision": "camoufox-win-v1"
+          }
+        },
+        "privacyDiagnostic": null,
+        "startUrl": null
+      },
+      "importedLegacy": {
+        "id": "mac01-imported-windows-legacy",
+        "name": "MAC-01 windows legacy",
+        "engine": "camoufox",
+        "device": "mac-mini-m2",
+        "privacy": null,
+        "privacyDiagnostic": null,
+        "startUrl": null
+      }
+    },
+    "launchSummary": {
+      "case": "summary",
+      "launched": 4,
+      "blocked": 2
+    }
+  },
+  "capabilityMatrix": "capability-matrix.json",
+  "rawReport": "mac01-report.json",
+  "rawHostLog": "mac01-host.log",
+  "automatedSuites": {
+    "typecheck": "desktop passed",
+    "privacyRuntime": "17 tests passed on macOS",
+    "privacyUi": "33 tests passed on macOS",
+    "model": "10 checks passed on macOS (real SQLite/MCP/archive; host simulation separate)",
+    "nativeBaseline": "7 checks passed"
+  },
+  "sourceHashes": {
+    "packages/types/src/privacy.ts": "b31fa47372049add8495a9e1cb9738ca1005446a9e429a5a419e9bd74a1834cd",
+    "packages/profile-manager/src/ProfileManager.ts": "28e855af09dd070b4170c8fd221ee387445482c5301f640bc9d4338493ee55c2",
+    "apps/desktop/src/main/index.ts": "6ed8896ffa1794f3bee8bd564211fe98f7d8a39bcae83d7eeb1cc9d0ff2e4720",
+    "apps/desktop/src/main/privacy/browserPrivacy.ts": "38c9bc883164b0ad78491750d0ca81bdd3b35664acbb99814bcd534d9f4d048b",
+    "apps/desktop/src/preload/index.ts": "dbae3340ae12c03d753be04c3e3d4a6e19457fa2d31e353705a67aca5afa3b1e",
+    "apps/desktop/src/renderer/src/lib/useBrowserPrivacyHost.ts": "32f10292ce449b571f25e70ec456aabf33d3273e2ff2f130a176f02522347841",
+    "apps/desktop/src/renderer/src/components/profile/BrowserPrivacyFields.tsx": "7fc9f308e7f52f0d3b035639497d51b148b515837084fd286dd3ae6164e1818a",
+    "apps/desktop/src/renderer/src/components/profile/NewProfileSheet.tsx": "57839f807df15a765c9eef08810b48d9d1b1b54872d131f600d06f887a7b50ae",
+    "apps/desktop/tests/privacy-runtime.test.ts": "d745358ddd77398deb796f334e77d1f425426ac4dc05a42aefa7a5d2e886abac",
+    "apps/desktop/tests/browser-privacy-ui-defaults.test.tsx": "97cda68063b09fa8b8783b6f1fe92485617db72a97cd524f3630694dfc45c937",
+    "scripts/font-webrtc-preflight/macos-baseline.electron.ts": "6117e5565eb3fdf1aec4d756ae3747c61d90002b630414d1878e74341ae64b7b",
+    "scripts/font-webrtc-preflight/macos-baseline.mjs": "1b5319aba835122999b17eca97df01821c524ed5b85ad814981c6343f34db750",
+    "scripts/font-webrtc-preflight/macos-mac01-receipt.mjs": "7b85d52ff59603fee9e11c2d22507a9843c35915cb9a9a4498e40bf74f850847",
+    "scripts/font-webrtc-preflight/model-suite.ts": "7ffe15edd21166d766a69e922209a4465ef18c27c9ed7e936226e1f789b73dc3"
+  },
+  "limitations": [
+    "MAC-01 is baseline and reproduction only; no native macOS WebRTC or font capability is opened.",
+    "darwin/x64 and Windows native hosts were not measured in this run.",
+    "No public STUN/TURN, cross-device media, proxy route, installer, signing or notarization acceptance."
+  ]
+}

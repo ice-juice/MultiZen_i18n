@@ -58,6 +58,8 @@
 
 ## macOS arm64 补充验证（2026-12-08）
 
+> 2026-12-09 说明：以下为早期探索记录，对应实现未进入当前 `main`。macOS 当前状态以[平台拆分](../plans/2026-12-08-font-webrtc-platform-split.md)和 [MAC-01 基线](font-webrtc-macos-2026-12-09.md)为准；本文内容不回填、不删除。
+
 用户要求补齐 macOS 平台。本轮在 macOS 26.7（Darwin 25.6.0，arm64）上，使用同一 pinned Camoufox 152.0.4-beta.30 `mac.arm64` 构建，完成字体预设与 WebRTC 的本机验收。Windows 证据仍来自 2026-12-05，没有用 macOS 结果代验 Windows；本轮 Windows 侧只做了平台清单化改动，并由单元/类型检查覆盖。
 
 ### 平台能力

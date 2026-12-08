@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "at": "2026-12-08T16:41:21.320Z",
+  "rawDirectory": ".xiaojiu/font-webrtc-macos/mac01-1796747992878",
+  "retained": [
+    {
+      "path": "receipt.json",
+      "bytes": 10229,
+      "sha256": "acdb8655a285df3231c13f3b697dc9e8f75031d50f215ebb2fdbea9088921f75"
+    },
+    {
+      "path": "capability-matrix.json",
+      "bytes": 6205,
+      "sha256": "91f53a8e126a8cfb8ea62f8b2684b1243692b692bafe6a97e7e6df07bcb88d17"
+    },
+    {
+      "path": "mac01-report.json",
+      "bytes": 10668,
+      "sha256": "db1b2426f0b303831469d6eddc520557dead40ca388f5fa73b41b0ab93f65df9"
+    },
+    {
+      "path": "mac01-host.log",
+      "bytes": 647,
+      "sha256": "65f8c870e1f4996a908a31b6dc0ee5c57830131d1b25c472e3510c54e44eb28e"
+    }
+  ],
+  "raw": [
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac01-1796747992878/mac01-host.log",
+      "bytes": 653,
+      "sha256": "67d2c561689d728d7301a23d2abbac1bde61b282199588e104bf7aec94007440"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac01-1796747992878/mac01-report.json",
+      "bytes": 10686,
+      "sha256": "1e22e2ac5d66ba9fb9bc50cf2aedbe08372128c7633085b88ae3a7bc2ae25de0"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac01-1796747992878/windows-legacy.mzar",
+      "bytes": 1501,
+      "sha256": "f5202ebaefc0c669e36317710453d425f61292377b98f89fd32eafa0eaa9e5f3"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac01-1796747992878/windows-origin.mzar",
+      "bytes": 1676,
+      "sha256": "0469a0f793fee18a68a1c8bb91b16ef819cba543e84e90e65f333f00c5ccca8f"
+    }
+  ],
+  "commands": [
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-baseline.mjs",
+      "exitCode": 0,
+      "note": "native runner; real Camoufox launches for new/edit/recovery paths"
+    },
+    {
+      "command": "yarn workspace @multizen/desktop run typecheck",
+      "exitCode": 0
+    },
+    {
+      "command": "yarn vitest run --config vitest.privacy-runtime.config.ts",
+      "exitCode": 0,
+      "note": "17 tests, contract simulation plus native host rejection"
+    },
+    {
+      "command": "yarn vitest run --config vitest.browser-privacy-ui.config.ts",
+      "exitCode": 0,
+      "note": "33 tests across three files"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/model-tests.mjs",
+      "exitCode": 0,
+      "note": "10 checks on native macOS; simulated hosts explicitly labeled"
+    }
+  ],
+  "redactions": "Committed copies replace /Users/<operator> with $HOME. Raw browser profiles, SQLite databases and .mzar archives are not committed."
+}

@@ -46,6 +46,8 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 
 ### MAC-01：固定原生基线与复现
 
+> 2026-12-09 状态：macOS 26.7 arm64 原生基线已完成，7 项复现通过；未开放任何 macOS WebRTC/字体能力。报告见 [MAC-01 基线](../audit/font-webrtc-macos-2026-12-09.md)。
+
 依赖：更新含本文的 `main`；具备对应架构 Mac 和实际 Camoufox 内核。
 
 交付：`docs/audit/font-webrtc-macos-<日期>.md`、机器可读能力矩阵及原始证据索引。
