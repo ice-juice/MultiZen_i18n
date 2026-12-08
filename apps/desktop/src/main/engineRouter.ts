@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { beginPrivacyApplication, failPrivacyApplication } from "./privacy/browserPrivacy";
 import { resolveEngine, isSearchProviderId } from "@multizen/types";
 import type { BrowserEngine, LaunchedProfile, ProfileId, SearchApplicationResult } from "@multizen/types";
 import type { BrowserDriver } from "@multizen/mcp-server";
@@ -166,6 +167,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     const engine = this.engineFor(profileId);
     this.searchLaunchFailures.delete(profileId);
     try {
+    if (profile) beginPrivacyApplication(profile, engine);
     if (this.networkService) await this.networkService.prepare(profile!);
     const bootstrap = this.engineRegistry.get(engine);
     const adopted = engine === "camoufox" && profile && bootstrap.resolveAdoptedSearchCandidate
@@ -181,6 +183,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     this.bindings.set(profileId, driver);
     return result;
     } catch (error) {
+      failPrivacyApplication(profileId, error);
       // Candidate resolution can fail before a concrete driver exists. Keep
       // its search diagnostic separate from a stopped browser's pending choice.
       if (error instanceof Error && /^SEARCH_[A-Z_]+$/.test(error.message)) {

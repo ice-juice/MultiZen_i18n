@@ -1,0 +1,18 @@
+import {createRequire} from 'node:module';
+import {mkdir,mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {spawn} from 'node:child_process';
+const root=process.cwd(),desktop=join(root,'apps/desktop'),require=createRequire(join(desktop,'package.json'));
+const mcpRequire=createRequire(join(root,'packages/mcp-server/package.json'));
+const owned=await mkdtemp(join(desktop,'.privacy-model-test-'));
+await writeFile(join(owned,'.gitignore'),'*\n');
+const output=resolve('.xiaojiu/font-webrtc-implementation/model-tests.json');await mkdir(resolve('.xiaojiu/font-webrtc-implementation'),{recursive:true});
+const entry=join(owned,'main.cjs');
+await require('esbuild').build({entryPoints:[resolve('scripts/font-webrtc-preflight/model-suite.ts')],outfile:entry,bundle:true,platform:'node',format:'cjs',target:'node20',packages:'external',alias:{'@multizen/types':join(root,'packages/types/src/index.ts'),'@multizen/profile-manager':join(root,'packages/profile-manager/src/index.ts'),'zod':mcpRequire.resolve('zod'),'zod/v3':mcpRequire.resolve('zod/v3'),'zod-to-json-schema':mcpRequire.resolve('zod-to-json-schema')},logLevel:'warning'});
+const env={...process.env,MULTIZEN_PRIVACY_TEST_ROOT:owned,MULTIZEN_PRIVACY_TEST_REPORT:output};delete env.ELECTRON_RUN_AS_NODE;
+const child=spawn(require('electron'),[entry],{cwd:desktop,env,windowsHide:true,stdio:'inherit'});
+const timer=setTimeout(()=>child.kill(),60000);
+const exit=await new Promise((resolve,reject)=>{child.once('exit',resolve);child.once('error',reject)});clearTimeout(timer);
+const report=JSON.parse(await readFile(output,'utf8'));
+console.log(JSON.stringify({result:report.result,checks:report.checks.length,report:'.xiaojiu/font-webrtc-implementation/model-tests.json'}));
+process.exitCode=exit===0&&report.result==='PASS'?0:1;

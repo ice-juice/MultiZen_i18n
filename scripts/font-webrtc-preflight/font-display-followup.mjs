@@ -1,0 +1,44 @@
+import {createRequire} from 'node:module';
+import {createServer} from 'node:http';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {fontProbe} from './probes.mjs';
+const root=process.cwd(),require=createRequire(join(root,'apps/desktop/package.json'));
+const {firefox}=require('playwright-core');
+const out=resolve('.xiaojiu/font-webrtc-followup');await mkdir(out,{recursive:true});
+const exe=resolve('apps/desktop/release/network-acceptance/engines/camoufox/camoufox.exe');
+const latin=['Arial','Arial Black','Calibri','Cambria','Consolas','Courier New','Georgia','Segoe UI','Tahoma','Times New Roman','Trebuchet MS','Verdana'];
+const noto=['Noto Sans SC','Noto Sans TC','Noto Sans JP','Noto Sans KR','Noto Sans Symbols2'];
+const arg=process.argv[2];
+const selected=['open-production-mainworld','preference-production'].includes(arg)?'open-production':arg;
+const variants=[{id:'latin-bundled',fonts:latin,bundled:1},{id:'latin-noto-bundled',fonts:[...latin,...noto],bundled:1},{id:'latin-arial-unicode-bundled',fonts:[...latin,'Arial Unicode MS'],bundled:1},{id:'open-bundled',fonts:['Arimo','Cousine','Tinos',...noto],bundled:1},{id:'open-production',fonts:['Arimo','Cousine','Tinos',...noto],bundled:1,prefs:{'font.name.sans-serif.x-western':'Arimo','font.name.serif.x-western':'Tinos','font.name.monospace.x-western':'Cousine','font.name.sans-serif.zh-CN':'Noto Sans SC','font.name.serif.zh-CN':'Noto Sans SC','font.name.sans-serif.zh-TW':'Noto Sans TC','font.name.serif.zh-TW':'Noto Sans TC','font.name.sans-serif.zh-HK':'Noto Sans TC','font.name.serif.zh-HK':'Noto Sans TC','font.name.sans-serif.ja':'Noto Sans JP','font.name.serif.ja':'Noto Sans JP','font.name.sans-serif.ko':'Noto Sans KR','font.name.serif.ko':'Noto Sans KR'}},{id:'cn-bundled',fonts:[...latin,...noto,'SimSun','NSimSun','Microsoft YaHei','Microsoft YaHei UI'],bundled:1},{id:'tw-bundled',fonts:[...latin,...noto,'Microsoft JhengHei','Microsoft JhengHei UI'],bundled:1},{id:'hk-bundled',fonts:[...latin,...noto,'Microsoft JhengHei','Microsoft JhengHei UI'],bundled:1}].filter(v=>selected==='regional'?/^(open-bundled|cn|tw|hk)-?/.test(v.id):!selected?/^(latin)-/.test(v.id):v.id===selected).map(v=>arg==='open-production-mainworld'?{...v,id:arg}:v);
+const webfont=await readFile(resolve('apps/desktop/release/network-acceptance/engines/camoufox/fonts/Arimo-Regular.ttf'));
+if(arg==='preference-production')for(const variant of variants){variant.id=arg;variant.omitNativeFonts=true;variant.prefs={...variant.prefs,'font.system.whitelist':variant.fonts.join(',')};}
+const server=createServer((q,s)=>{if(q.url==='/font.ttf'){s.writeHead(200,{'Content-Type':'font/ttf'});s.end(webfont);return;}s.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});s.end('<!doctype html><meta charset="utf-8"><title>Font display followup</title><style>body{font:22px sans-serif;padding:24px}p{padding:8px}label{font:14px sans-serif}</style><body><label>Generic sans-serif</label><p>中文网页显示测试 简体汉字 繁體國語 日本語 한국어 English 123 ✓ → ￥</p><label>Generic serif</label><p style="font-family:serif">中文网页显示测试 简体汉字 繁體國語 日本語 한국어 English 123 ✓ → ￥</p><label>Unavailable named SimSun falls back</label><p style="font-family:SimSun,sans-serif">中文网页显示测试 简体汉字 繁體國語 日本語 한국어 English 123 ✓ → ￥</p>'+(q.url==='/'?'<iframe src="/frame" style="width:100%;height:350px"></iframe>':'')+'</body>')});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const url=`http://127.0.0.1:${server.address().port}/`;
+const report={at:new Date().toISOString(),engine:exe,variants:[]};
+async function mainProbe(page){const id='probe-output';await page.addScriptTag({content:`(async()=>{const result=await (${fontProbe.toString()})();const pre=document.createElement('pre');pre.id='${id}';pre.hidden=true;pre.textContent=JSON.stringify(result);document.body.append(pre)})()`});await page.locator('#'+id).waitFor({state:'attached'});return JSON.parse(await page.locator('#'+id).textContent());}
+async function extraFontProbe(){
+ const local={};for(const name of ['Arimo','Tinos','Noto Sans SC','Arial','SimSun','Microsoft YaHei','Bahnschrift','DefinitelyMissingFont_MZ_94101']){try{const f=new FontFace('Probe_'+Object.keys(local).length,`local("${name}")`);await f.load();local[name]={loaded:f.status};}catch(e){local[name]={error:String(e)}}}
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');const sample='mwlxg阅日 0123456789';ctx.font='32px serif';const baseline=ctx.measureText(sample).width;
+ let webfont;try{const face=new FontFace('PreflightDownloadFont','url(/font.ttf)');await face.load();document.fonts.add(face);ctx.font='32px PreflightDownloadFont,serif';const downloaded=ctx.measureText(sample).width;const p=document.createElement('p');p.textContent='Downloaded Arimo font: English œ ç ö ñ ß é € 中文';p.style.fontFamily='PreflightDownloadFont,serif';document.body.append(p);webfont={loaded:face.status,check:document.fonts.check('16px PreflightDownloadFont'),baseline,downloaded}}catch(e){webfont={error:String(e)}}
+ return{local,webfont};
+}
+try{for(const variant of variants){
+ let context;const result={...variant};report.variants.push(result);console.log('BEGIN',variant.id);
+ try{
+  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>['path','systemroot','windir','systemdrive','userprofile','appdata','localappdata','temp','tmp','programfiles','pathext','lang'].includes(k.toLowerCase())));
+  const config={'navigator.userAgent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0','navigator.platform':'Win32','navigator.oscpu':'Windows NT 10.0; Win64; x64','navigator.language':'en-US','navigator.languages':['en-US','en'],'headers.Accept-Language':'en-US,en;q=0.9','locale:language':'en','locale:region':'US',timezone:'America/New_York',...(variant.omitNativeFonts?{}:{fonts:variant.fonts}),'fonts:spacing_seed':471105};
+  const str=JSON.stringify(config);for(let i=0;i<str.length;i+=2047)env[`CAMOU_CONFIG_${Math.floor(i/2047)+1}`]=str.slice(i,i+2047);
+  const profile=join(out,variant.id+'-'+Date.now());await mkdir(profile,{recursive:true});
+  context=await firefox.launchPersistentContext(profile,{executablePath:exe,headless:false,viewport:null,env,proxy:{server:'socks5://127.0.0.1:10808',bypass:'127.0.0.1,localhost'},firefoxUserPrefs:{'gfx.bundled-fonts.activate':variant.bundled,'media.peerconnection.enabled':false,'network.proxy.socks_remote_dns':true,'network.proxy.no_proxies_on':'127.0.0.1,localhost','network.trr.mode':5,...variant.prefs},timeout:45000});
+  const page=context.pages()[0];await page.goto(url,{waitUntil:'load',timeout:25000});result.probe=await mainProbe(page);
+  await page.addScriptTag({content:`(async()=>{const result=await (${extraFontProbe.toString()})();const pre=document.createElement('pre');pre.id='extra-probe';pre.hidden=true;pre.textContent=JSON.stringify(result);document.body.append(pre)})()`});await page.locator('#extra-probe').waitFor({state:'attached'});result.extraFonts=JSON.parse(await page.locator('#extra-probe').textContent());
+  const frame=page.frames().find(f=>f!==page.mainFrame());result.frameProbe=await mainProbe(frame);
+  result.pingStyle=await page.evaluate(()=>{const names=['SimSun','SimHei','Microsoft YaHei','Microsoft YaHei UI','Microsoft JhengHei','Microsoft JhengHei UI','NSimSun','Noto Sans CJK SC','Noto Sans SC','Arial Unicode MS','Bahnschrift','DengXian','DefinitelyMissingFont_MZ_94101'];const ctx=document.createElement('canvas').getContext('2d');const bases=['monospace','sans-serif','serif'],text='mwlxg阅日';const widths=bases.map(b=>{ctx.font='20px '+b;return ctx.measureText(text).width});return names.map(name=>({name,differences:bases.map((b,i)=>{ctx.font=`20px "${name}",${b}`;return ctx.measureText(text).width-widths[i]})}))});
+  await page.screenshot({path:join(out,variant.id+'.png'),fullPage:true});
+  result.ping0={};if(!process.argv.includes('--local'))try{await page.goto('https://ping0.cc/env',{waitUntil:'domcontentloaded',timeout:45000});await page.waitForTimeout(22000);result.ping0.text=await page.locator('body').innerText();result.ping0.rows=await page.locator('.ed-row').evaluateAll(rows=>rows.map(r=>({label:r.querySelector('.ed-row-key')?.textContent,value:r.querySelector('.ed-row-val')?.textContent})).filter(r=>['中文字体','IP 国家 ↔ 中文字体'].includes(r.label)));await page.screenshot({path:join(out,variant.id+'-ping.png'),fullPage:true})}catch(e){result.ping0.error=String(e)}
+  console.log(JSON.stringify({variant:variant.id,measured:result.probe.entries.filter(e=>e.present).map(e=>e.name),worker:result.probe.worker,ping:result.ping0.rows}));
+ }catch(e){result.error=String(e);console.log(result.error)}finally{await context?.close().catch(()=>{});await writeFile(join(out,'report-'+(arg||'all')+'.json'),JSON.stringify(report,null,2)+'\n')}
+}}finally{await new Promise(r=>server.close(r))}

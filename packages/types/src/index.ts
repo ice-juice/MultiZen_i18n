@@ -3,6 +3,8 @@ export * from "./network.js";
 export * from "./automation.js";
 export * from "./search.js";
 export * from "./searchStatus.js";
+export * from "./privacy.js";
+import type { BrowserPrivacyPolicyV1, BrowserPrivacyApplication } from "./privacy.js";
 import type { ProfileNetwork, ProfileNetworkState } from "./network.js";
 import type { ProfileAutomationConfig, AutomationConfigDiagnostic } from "./automation.js";
 import type { SearchProviderId } from "./search.js";
@@ -103,6 +105,8 @@ export interface ClientHints {
 }
 
 export interface FingerprintConfig {
+  /** Missing retains the legacy engine behavior; invalid data must fail closed. */
+  privacy?: BrowserPrivacyPolicyV1;
   /** Real device family this fingerprint impersonates */
   device: DeviceFamily;
 
@@ -188,6 +192,9 @@ export interface ExtensionConfig {
 }
 
 export interface Profile {
+  privacyState?: BrowserPrivacyApplication;
+  /** Read-only diagnostic; malformed stored policy remains available for repair. */
+  privacyDiagnostic?: "PRIVACY_INVALID";
   /** Stable installation-local number. Assigned by ProfileManager; absent in legacy archives. */
   profileNumber?: number;
   /** Always populated by ProfileManager; optional for legacy import/test DTOs. */
@@ -229,6 +236,8 @@ export interface Profile {
 }
 
 export interface ProfileSummary {
+  privacyDiagnostic?: "PRIVACY_INVALID";
+  privacyState?: BrowserPrivacyApplication;
   searchProvider?: string;
   searchProviderManaged?: boolean;
   /** Stable installation-local number, independent of list order and name. */
@@ -292,6 +301,7 @@ export interface UpdateProfileInput {
 }
 
 export interface LaunchedProfile {
+  privacyState?: BrowserPrivacyApplication;
   id: ProfileId;
   cdpEndpoint: string;
   pid: number;

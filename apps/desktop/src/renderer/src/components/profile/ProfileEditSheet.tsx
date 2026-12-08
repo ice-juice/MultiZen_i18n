@@ -1,6 +1,6 @@
 import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
-import { normalizeProfileNetwork, type ProfileNetwork } from "@multizen/types";
+import { normalizeProfileNetwork, type BrowserPrivacyApplication, type ProfileNetwork } from "@multizen/types";
 import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
 import { ProfileAutomationSection } from "../automation/ProfileAutomationSection";
 import { ProfileNumberBadge } from "./ProfileNumberBadge";
@@ -120,6 +120,37 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
   const [section, setSection] = useState<SectionId>("general");
   const [form, setForm] = useState<FormState>(() => toForm(profile));
   const [status, setStatus] = useState<SaveStatus>({ kind: "saved" });
+  const [privacyState, setPrivacyState] = useState<BrowserPrivacyApplication | undefined>(profile.privacyState);
+  // The opening snapshot only initializes a different profile. Subsequent
+  // runtime changes come from the sequenced reads below, not stale props.
+  useEffect(() => { setPrivacyState(profile.privacyState); }, [profile.id]);
+  // Runtime refreshes never replace the editor draft. Sequence guards prevent
+  // an earlier launch response from overwriting a later stop/failure result.
+  useEffect(() => {
+    let active = true;
+    let sequence = 0;
+    const refresh = async (): Promise<void> => {
+      if (!window.multizen?.profiles?.get) return;
+      const request = ++sequence;
+      try {
+        const latest = await window.multizen.profiles.get(profile.id);
+        if (active && request === sequence) setPrivacyState(latest?.privacyState);
+      } catch { /* Keep last-launch history when a temporary IPC read fails. */ }
+    };
+    const onFocus = (): void => { void refresh(); };
+    const onVisible = (): void => { if (document.visibilityState !== "hidden") void refresh(); };
+    const off = window.multizen?.profiles?.onRunningChanged?.(change => {
+      if (change.profileId === profile.id) void refresh();
+    });
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    void refresh();
+    return () => {
+      active = false; ++sequence; off?.();
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [profile.id, isRunning, isLaunching]);
   // The app-wide default engine, for DISPLAY only: an unpinned profile
   // (form.engine === undefined) shows the default as selected but is never
   // persisted to it unless the user actually picks an engine.
@@ -274,6 +305,8 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
 
         {section === "fingerprint" && (
           <FingerprintForm
+            engine={shownEngine}
+            privacyState={privacyState}
             fingerprint={form.fingerprint}
             onChange={(fp) => update("fingerprint", fp)}
             proxy={form.network ? undefined : profile.proxy}

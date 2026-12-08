@@ -13,6 +13,7 @@ import { promisify } from "node:util";
 import type { Profile } from "@multizen/types";
 import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint, defaultAutomationConfig, normalizeImportedSearchConfig } from "@multizen/types";
 import type { ArchivedProxy,ArchivedXray } from "@multizen/types";
+import { parseBrowserPrivacyPolicy } from "@multizen/types";
 
 const scrypt = promisify(scryptCb);
 
@@ -84,6 +85,7 @@ export async function exportProfile(
   outPath: string,
   opts: ExportOptions = {},
 ): Promise<void> {
+  parseBrowserPrivacyPolicy(profile.fingerprint.privacy);
   const network = profile.network === undefined ? undefined : normalizeProfileNetwork(profile.network);
   const proxies = validateArchiveProxies(networkProxyIds(network), opts.proxies ?? []);
   const xray=validateArchiveXray(networkInstanceId(network),opts.xray);
@@ -208,6 +210,7 @@ export async function importProfile(
   ) as ArchiveManifest;
   cursor += manifestLen;
   if (manifest.version !== version || manifest.magic !== MAGIC) throw new Error("Not a MultiZen archive");
+  parseBrowserPrivacyPolicy(manifest.profile.fingerprint?.privacy);
   if (version < 3 && (manifest.profile.network !== undefined || manifest.proxies !== undefined)) throw networkError("NETWORK_ARCHIVE_INVALID");
   const network = manifest.profile.network === undefined ? undefined : normalizeProfileNetwork(manifest.profile.network);
   const proxies = validateArchiveProxies(networkProxyIds(network), manifest.proxies ?? []);
@@ -265,6 +268,10 @@ export async function importProfile(
 
 /** The portable profile does not transfer a machine's model consent or secrets. */
 function portableProfile(profile: Profile): Profile {
+  const privacy = parseBrowserPrivacyPolicy(profile.fingerprint.privacy);
+  const fingerprint = { ...profile.fingerprint };
+  if (privacy !== undefined) fingerprint.privacy = privacy;
+  else delete fingerprint.privacy;
   return {
     id: profile.id,
     name: profile.name,
@@ -272,7 +279,7 @@ function portableProfile(profile: Profile): Profile {
     tags: profile.tags,
     proxy: profile.proxy,
     network: profile.network,
-    fingerprint: profile.fingerprint,
+    fingerprint,
     extensions: profile.extensions,
     icon: profile.icon,
     startUrl: profile.startUrl,

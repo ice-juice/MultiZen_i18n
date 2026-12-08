@@ -1,0 +1,88 @@
+import { mkdtemp, writeFile, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Profile } from "@multizen/types";
+import { resolvePrivacyLaunch, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, beginPrivacyApplication, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication } from "../src/main/privacy/browserPrivacy";
+import { prepareManagedPrivacyPreferences } from "../src/main/privacy/managedPreferences";
+
+const profile = (privacy?: unknown) => ({ id: "privacy-runtime-test", fingerprint: { device: "windows-desktop-intel", privacy } }) as Profile;
+const fixed = { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-win-v1" }, webrtc: "disabled" };
+
+describe("privacy capability boundaries", () => {
+  it("preserves legacy and rejects masked requests on both engines", () => {
+    expect(resolvePrivacyLaunch(profile(), "cloakbrowser").requested).toBeUndefined();
+    for (const engine of ["cloakbrowser", "camoufox"] as const) expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "masked" }), engine)).toThrow("PRIVACY_WEBRTC_MASK_UNVERIFIED");
+  });
+  it("does not pretend Chromium parameters implement explicit modes", () => {
+    for (const webrtc of ["disabled", "real"]) expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc }), "cloakbrowser")).toThrow("PRIVACY_ENGINE_UNSUPPORTED");
+    expect(() => resolvePrivacyLaunch(profile(fixed), "cloakbrowser")).toThrow("PRIVACY_ENGINE_UNSUPPORTED");
+  });
+  it("requires a compatible platform, persona, and actual country for automatic fonts", () => {
+    expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "linux" })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
+    const input = profile({ ...fixed, fonts: { mode: "region-preset", regionSource: "proxy", presetRevision: "camoufox-win-v1" } });
+    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: false, country: "US", platform: "win32" })).toThrow("PRIVACY_GEO_REQUIRED");
+    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: true, platform: "win32" })).toThrow("PRIVACY_GEO_REQUIRED");
+    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: true, country: "XX", platform: "win32" })).toThrow("PRIVACY_FONT_PRESET_UNSUPPORTED");
+  });
+  it("maps only bundled system fonts without retaining the webfont-blocking native list", () => {
+    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32" });
+    expect(plan.fonts).toHaveLength(8);
+    expect(plan.fonts).not.toContain("Microsoft YaHei");
+    expect(camoufoxPrivacyInput(plan)).toMatchObject({ block_webrtc: true });
+    expect(camoufoxPrivacyPrefs(plan)).toMatchObject({ "gfx.bundled-fonts.activate": 1, "font.name.serif.x-western": "Tinos", "media.peerconnection.enabled": false });
+    const result = camoufoxPrivacyEnvironment({ CAMOU_CONFIG_1: '{"fonts":["SimSun"],"timezone":"Asia/Tokyo"}', KEEP: "same" }, plan)!;
+    const native = JSON.parse(result.CAMOU_CONFIG_1!);
+    expect(native.fonts).toBeUndefined();
+    expect(native.timezone).toBe("Asia/Tokyo");
+    expect(native["fonts:spacing_seed"]).toBe(plan.fontSeed);
+    expect(result.KEEP).toBe("same");
+    expect(camoufoxPrivacyPrefs(plan)["font.system.whitelist"]).toContain("Noto Sans SC");
+  });
+  it("fails closed on missing kernel files without starting a browser", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "mz-privacy-invalid-"));
+    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32" });
+    await expect(verifyPrivacyKernel(join(dir, "camoufox.exe"), plan)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
+  });
+  it("rejects a browser that ignored the requested runtime policy", async () => {
+    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32" });
+    await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: true, unexpectedFonts: [] }) }, plan)).rejects.toThrow("PRIVACY_APPLY_FAILED");
+    await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: false, unexpectedFonts: ["SimSun"] }) }, plan)).rejects.toThrow("PRIVACY_APPLY_FAILED");
+    await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: false, unexpectedFonts: [] }) }, plan)).resolves.toBeUndefined();
+  });
+  it("keeps requested, applied, stopped, and failed states distinct", () => {
+    const p = profile(fixed), plan = resolvePrivacyLaunch(p, "camoufox", { hasProxy: false, platform: "win32" });
+    beginPrivacyApplication(p, "camoufox", "route-a");
+    expect(getPrivacyApplication(p.id, true)?.effective).toBeUndefined();
+    completePrivacyApplication(p.id, plan, "measured-identity");
+    expect(getPrivacyApplication(p.id, true)).toMatchObject({ state: "applied", effective: fixed, routeFingerprint: "route-a" });
+    expect(getPrivacyApplication(p.id, false)).toMatchObject({ state: "inactive", effective: undefined });
+    failPrivacyApplication(p.id, { errorCode: "PRIVACY_ROUTE_CHANGED" });
+    expect(getPrivacyApplication(p.id, true)).toMatchObject({ state: "failed", reasonCode: "PRIVACY_ROUTE_CHANGED" });
+  });
+});
+
+it("restores only owned Firefox prefs when switching to engine defaults, then releases ownership", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mz-privacy-prefs-")), file = join(dir, "prefs.js");
+  await writeFile(file, 'user_pref("font.name.serif.x-western", "Original Serif");\nuser_pref("unrelated", 42);\n');
+  await prepareManagedPrivacyPreferences(dir, { "font.name.serif.x-western": "Tinos", "media.peerconnection.ice.proxy_only": false });
+  await writeFile(file, 'user_pref("font.name.serif.x-western", "Tinos");\nuser_pref("unrelated", 43);\nuser_pref("media.peerconnection.ice.proxy_only", false);\n');
+  await prepareManagedPrivacyPreferences(dir, {});
+  expect(await readFile(file, "utf8")).toContain('"Original Serif"');
+  expect(await readFile(file, "utf8")).toContain('"unrelated", 43');
+  expect(await readFile(file, "utf8")).not.toContain("proxy_only");
+  await writeFile(file, 'user_pref("font.name.serif.x-western", "User Edit");\n');
+  await prepareManagedPrivacyPreferences(dir, {});
+  expect(await readFile(file, "utf8")).toContain('"User Edit"');
+});
+
+it("rejects forged preference ownership before modifying prefs", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mz-privacy-prefs-invalid-")), file = join(dir, "prefs.js");
+  await writeFile(file, "// untouched");
+  await writeFile(join(dir, "multizen-privacy-preferences.json"), JSON.stringify({ schemaVersion: 1, originals: { unrelated: [] } }));
+  await expect(prepareManagedPrivacyPreferences(dir, {})).rejects.toThrow("PRIVACY_INVALID");
+  expect(await readFile(file, "utf8")).toBe("// untouched");
+  await writeFile(join(dir, "multizen-privacy-preferences.json"), JSON.stringify({ schemaVersion: 1, originals: { "media.peerconnection.enabled": ['user_pref("media.peerconnection.enabled", true); user_pref("unrelated", false);'] } }));
+  await expect(prepareManagedPrivacyPreferences(dir, {})).rejects.toThrow("PRIVACY_INVALID");
+  expect(await readFile(file, "utf8")).toBe("// untouched");
+});
