@@ -1,0 +1,42 @@
+{
+  "status": "REPRODUCED_OLD_STREAM_CLOSE_BUG_AND_MODERN_FIX",
+  "cases": [
+    {
+      "childExitCode": 2,
+      "result": {
+        "variant": "old",
+        "api": "extract-zip@2.0.1",
+        "sourceSha256": "583c4554718cbaee5189d0e28dbd7480a0766e785304e3bcd2acad80b2cb6497",
+        "selectedYauzl": "2.10.0",
+        "scope": "Same real ZIP API and 64 KiB output-directory conflict; dependency substitution only inside this disposable diagnostic process",
+        "phases": [
+          "entry-started"
+        ],
+        "entryStreamsClosed": 0,
+        "archiveClosed": false,
+        "status": "PENDING_AFTER_2500MS"
+      },
+      "stderr": ""
+    },
+    {
+      "childExitCode": 0,
+      "result": {
+        "variant": "modern",
+        "api": "extract-zip@2.0.1",
+        "sourceSha256": "8cccdd25e8bb5516572c09072324876860c8de5898c0b8b7070f0e660b35a0ec",
+        "selectedYauzl": "3.4.0",
+        "scope": "Same real ZIP API and 64 KiB output-directory conflict; dependency substitution only inside this disposable diagnostic process",
+        "phases": [
+          "entry-started",
+          "entry-stream-closed",
+          "extraction-rejected"
+        ],
+        "entryStreamsClosed": 1,
+        "archiveClosed": true,
+        "status": "REJECTED_AND_CLOSED",
+        "errorCode": "EISDIR"
+      },
+      "stderr": ""
+    }
+  ]
+}

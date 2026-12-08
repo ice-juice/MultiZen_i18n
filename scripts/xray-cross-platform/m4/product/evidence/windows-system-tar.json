@@ -1,0 +1,200 @@
+{
+  "status": "PASS_WINDOWS_ARCHIVE_EXTRACTION",
+  "runtime": {
+    "node": "20.18.3",
+    "electron": "33.4.11",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "dependencies": {
+    "tar": "7.5.24",
+    "yauzl": "3.4.0",
+    "extractZipYauzl": "3.4.0"
+  },
+  "checks": [
+    {
+      "caseName": "zip:unicode",
+      "passed": true,
+      "archiveSha256BeforeAndAfter": "7dd2cba46ea9fe8ac1ab43b3e46ef9765da01e9b20ddd222683a2e562548b528",
+      "extractor": "yauzl",
+      "childSpawned": false,
+      "commandArgs": [],
+      "transport": "node-unicode-filesystem",
+      "inputSize": 304,
+      "inputMetadataUnchanged": true,
+      "childExitCode": null,
+      "cleanupConfirmed": true,
+      "filesWritten": 2,
+      "outputStreamsClosed": 2
+    },
+    {
+      "caseName": "zip:corrupt",
+      "passed": true,
+      "code": null,
+      "error": "End of central directory record signature not found. Either not a zip file, or file is truncated.",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "zip:missing",
+      "passed": true,
+      "code": "ENOENT",
+      "error": "ENOENT: no such file or directory, open 'C:\\Users\\hgc18\\AppData\\Local\\Temp\\multizen-node-archive-ykx1Xf\\失败 档案.zip.partial'",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "zip:output-conflict-64KiB",
+      "passed": true,
+      "code": "EEXIST",
+      "error": "EEXIST: file already exists, open 'C:\\Users\\hgc18\\AppData\\Local\\Temp\\multizen-node-archive-ux9Psa\\失败 输出\\occupied.txt'",
+      "cleanupConfirmed": true,
+      "filesWritten": 1,
+      "outputStreamsClosed": 1,
+      "retryPassed": true
+    },
+    {
+      "caseName": "zip:traversal",
+      "passed": true,
+      "code": null,
+      "error": "invalid relative path: ../escape.txt",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "zip:absolute",
+      "passed": true,
+      "code": null,
+      "error": "absolute path: /escape.txt",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "zip:ads",
+      "passed": true,
+      "code": null,
+      "error": "Unsafe Windows archive path: safe.txt:stream",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "zip:symlink",
+      "passed": true,
+      "code": null,
+      "error": "Windows browser ZIP contains a link or special entry",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:unicode",
+      "passed": true,
+      "archiveSha256BeforeAndAfter": "09acfa91082617c269b07cac7c28ecbc761041608f85c5ed0ec74e8560a7ff80",
+      "extractor": "node-tar",
+      "childSpawned": false,
+      "commandArgs": [],
+      "transport": "node-unicode-filesystem",
+      "inputSize": 250,
+      "inputMetadataUnchanged": true,
+      "childExitCode": null,
+      "cleanupConfirmed": true,
+      "filesWritten": 2,
+      "outputStreamsClosed": 2
+    },
+    {
+      "caseName": "tar.gz:corrupt",
+      "passed": true,
+      "code": "TAR_BAD_ARCHIVE",
+      "error": "TAR_BAD_ARCHIVE: Unrecognized archive format",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:missing",
+      "passed": true,
+      "code": "ENOENT",
+      "error": "ENOENT: no such file or directory, open 'C:\\Users\\hgc18\\AppData\\Local\\Temp\\multizen-node-archive-trZHtR\\失败 档案.tar.gz.partial'",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:output-conflict-64KiB",
+      "passed": true,
+      "code": "EEXIST",
+      "error": "EEXIST: file already exists, open 'C:\\Users\\hgc18\\AppData\\Local\\Temp\\multizen-node-archive-wYt21z\\失败 输出\\occupied.txt'",
+      "cleanupConfirmed": true,
+      "filesWritten": 1,
+      "outputStreamsClosed": 1,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:traversal",
+      "passed": true,
+      "code": "TAR_ABORT",
+      "error": "Unsafe Windows archive path: ../escape.txt",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:absolute",
+      "passed": true,
+      "code": "TAR_ABORT",
+      "error": "Unsafe Windows archive path: /escape.txt",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:ads",
+      "passed": true,
+      "code": "TAR_ABORT",
+      "error": "Unsafe Windows archive path: safe.txt:stream",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:symlink",
+      "passed": true,
+      "code": "TAR_ABORT",
+      "error": "Windows browser TAR contains a link or special entry",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    },
+    {
+      "caseName": "tar.gz:hardlink",
+      "passed": true,
+      "code": "TAR_ABORT",
+      "error": "Windows browser TAR contains a link or special entry",
+      "cleanupConfirmed": true,
+      "filesWritten": 0,
+      "outputStreamsClosed": 0,
+      "retryPassed": true
+    }
+  ],
+  "scope": "Tiny owned archives only; no browser download, GUI/product launch, installation, system tar or locale change",
+  "helperSha256": "6d08ffaf8a7159d080245b5359fb69a9a46bae4cb22b019076fd14304c1492dd",
+  "fixtureGeneratorSha256": "2e823a133a7c4bc61e3c19e130a74827d8f97452cfb84769e766742a30c89851",
+  "testSha256": "898671d71dd664969c3eb9e1e6043672be8e1fb325e7882b2e4c6528bf6d8a0d"
+}
