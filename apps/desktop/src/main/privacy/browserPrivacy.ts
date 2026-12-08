@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
-  parseBrowserPrivacyPolicy, privacyError, FONT_PRESET_COUNTRIES,
+  parseBrowserPrivacyPolicy, privacyError, FONT_PRESET_COUNTRIES, browserPrivacyCapabilities,
   type BrowserPrivacyPolicyV1, type BrowserPrivacyApplication, type Profile, type BrowserEngine,
 } from "@multizen/types";
 import { CAMOUFOX_PRIVACY_FILES, CAMOUFOX_FONT_FILES, CAMOUFOX_RESOURCE_VARIANTS, BUNDLED_FONT_FAMILIES } from "./fontResources";
@@ -51,7 +51,7 @@ export function privacyNeedsProxyCountry(profile: Profile): boolean {
 /** Capability checks run before any browser is started; unverified masking never falls back. */
 export function resolvePrivacyLaunch(
   profile: Profile, engine: BrowserEngine,
-  facts: { hasProxy: boolean; country?: string; platform?: string } = { hasProxy: false },
+  facts: { hasProxy: boolean; country?: string; platform?: string; arch?: string } = { hasProxy: false },
 ): PrivacyLaunchPlan {
   const requested = parseBrowserPrivacyPolicy(profile.fingerprint?.privacy);
   const plan: PrivacyLaunchPlan = { requested, requiresKernelVerification: false };
@@ -60,9 +60,12 @@ export function resolvePrivacyLaunch(
   const controlledFonts = requested.fonts?.mode === "region-preset";
   if (!controlledFonts && !requested.webrtc) return plan;
   if (engine !== "camoufox") throw privacyError("PRIVACY_ENGINE_UNSUPPORTED");
-  if ((facts.platform ?? process.platform) !== "win32" || process.arch !== "x64") throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
+  const host = { platform: facts.platform ?? process.platform, arch: facts.arch ?? process.arch };
+  const capabilities = browserPrivacyCapabilities(engine, host, profile.fingerprint.device);
+  if (requested.webrtc && !capabilities.webrtc[requested.webrtc]) throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
   if (controlledFonts) {
-    if (!profile.fingerprint.device.startsWith("windows")) throw privacyError("PRIVACY_FONT_PRESET_UNSUPPORTED");
+    if (!browserPrivacyCapabilities(engine, host).fonts.regionPreset) throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
+    if (!capabilities.fonts.regionPreset) throw privacyError("PRIVACY_FONT_PRESET_UNSUPPORTED");
     const policy = requested.fonts!;
     if (policy.mode !== "region-preset") throw privacyError("PRIVACY_INVALID");
     if (policy.regionSource === "proxy" && (!facts.hasProxy || !facts.country)) throw privacyError("PRIVACY_GEO_REQUIRED");

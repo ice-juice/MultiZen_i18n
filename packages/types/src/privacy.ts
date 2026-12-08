@@ -14,6 +14,32 @@ export interface BrowserPrivacyPolicyV1 {
   webrtc?: WebRtcMode;
 }
 
+export interface BrowserPrivacyHost {
+  platform?: string;
+  arch?: string;
+}
+
+/** Configuration eligibility only. Launch still verifies the exact engine files
+ * and applied behavior. Native macOS capabilities are intentionally unregistered. */
+export function browserPrivacyCapabilities(
+  engine: "camoufox" | "cloakbrowser", host: BrowserPrivacyHost, device?: string,
+): { webrtc: Record<WebRtcMode, boolean>; fonts: { regionPreset: boolean } } {
+  const windowsCamoufox = engine === "camoufox" && host.platform === "win32" && host.arch === "x64";
+  return {
+    webrtc: { disabled: windowsCamoufox, real: windowsCamoufox, masked: false },
+    fonts: { regionPreset: windowsCamoufox && (device === undefined || device.startsWith("windows")) },
+  };
+}
+
+/** Only new profiles receive a default; explicit and imported policies are kept. */
+export function defaultBrowserPrivacyPolicy(
+  engine: "camoufox" | "cloakbrowser", host: BrowserPrivacyHost,
+): BrowserPrivacyPolicyV1 | undefined {
+  return browserPrivacyCapabilities(engine, host).webrtc.disabled
+    ? { schemaVersion: 1, webrtc: "disabled" }
+    : undefined;
+}
+
 /** Runtime outcome; never accepted as user configuration or carried in an archive. */
 export interface BrowserPrivacyApplication {
   state: "legacy" | "pending" | "applied" | "failed" | "inactive";

@@ -1,6 +1,6 @@
 import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_SEARCH_PROVIDER, isSearchProviderId, normalizeProfileNetwork, type ProfileNetwork, type SearchProviderId } from "@multizen/types";
+import { DEFAULT_SEARCH_PROVIDER, isSearchProviderId, normalizeProfileNetwork, defaultBrowserPrivacyPolicy, type ProfileNetwork, type SearchProviderId } from "@multizen/types";
 import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
 import { ProfileAutomationSection } from "../automation/ProfileAutomationSection";
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
@@ -10,6 +10,7 @@ import { ExtensionsSection } from "./ExtensionsSection";
 import { EmojiField } from "./EmojiField";
 import { BrowserSection, DEFAULT_START_URL } from "./BrowserSection";
 import { SearchProviderSelect } from "./SearchProviderSection";
+import { useBrowserPrivacyHost } from "../../lib/useBrowserPrivacyHost";
 import type { BrowserEngine, ExtensionConfig, FingerprintConfig } from "../../types";
 import {
   Field,
@@ -57,6 +58,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
   const [notes, setNotes] = useState("");
   const [extensions, setExtensions] = useState<ExtensionConfig[]>([]);
   const [fingerprint, setFingerprint] = useState<FingerprintConfig | null>(null);
+  const privacyHost = useBrowserPrivacyHost();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ key: string } | { cause: unknown } | null>(null);
 
@@ -69,6 +71,14 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
     if (!window.multizen) return;
     void window.multizen.fingerprint.generate().then(setFingerprint);
   }, []);
+
+  const fingerprintReady = fingerprint !== null;
+  useEffect(() => {
+    const defaults = defaultBrowserPrivacyPolicy(engine, privacyHost ?? {});
+    if (defaults) setFingerprint(current => current && current.privacy === undefined
+      ? { ...current, privacy: defaults }
+      : current);
+  }, [engine, privacyHost, fingerprintReady]);
 
   // A create form snapshots the default once; later settings/language changes
   // must not overwrite a choice the user has already made in this draft.
@@ -221,12 +231,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
               startUrl={startUrl}
               onStartUrl={setStartUrl}
               engine={engine}
-              onEngine={nextEngine => {
-                setEngine(nextEngine);
-                if (nextEngine === "camoufox") setFingerprint(current => current && current.privacy?.webrtc === undefined
-                  ? { ...current, privacy: { ...current.privacy, schemaVersion: 1, webrtc: "disabled" } }
-                  : current);
-              }}
+              onEngine={setEngine}
               searchControl={<div className="space-y-2">
                 <SearchProviderSelect value={searchProvider} disabled={busy || searchDefaultsLoading || searchDefaultsError !== null}
                   onChange={value => { if (value !== null) { searchEdited.current = true; setSearchProvider(value); } }} />

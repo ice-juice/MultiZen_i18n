@@ -13,7 +13,7 @@ const fp = { device: "windows-laptop-intel", locale: "en-US", country: "US", tim
 let api: ReturnType<typeof makeApi>;
 function makeApi() {
   return {
-    system: { info: vi.fn().mockResolvedValue({ platform: "win32" }) },
+    system: { info: vi.fn().mockResolvedValue({ platform: "win32", arch: "x64" }) },
     fingerprint: { generate: vi.fn().mockResolvedValue(fp), devices: vi.fn().mockResolvedValue([]), locales: vi.fn().mockResolvedValue([]), reconcile: vi.fn().mockResolvedValue(fp), localeForCountry: vi.fn() },
   };
 }
@@ -77,6 +77,15 @@ describe("browser privacy policy editor", () => {
     api.system.info.mockResolvedValue({ platform: "darwin" }); const save = vi.fn();
     await mount(<Fields onSaved={save} />); choose("Font visibility", "fixed"); choose("WebRTC", "enabled");
     expect(save).not.toHaveBeenCalled();
+  });
+  it.each(["arm64", "ia32", undefined])("keeps unverified Windows architecture %s unavailable and preserves saved requests", async arch => {
+    api.system.info.mockResolvedValue({ platform: "win32", arch } as never);
+    const save = vi.fn();
+    await mount(<Fields initial={{ schemaVersion: 1, webrtc: "real", fonts: fixedFonts }} onSaved={save} />);
+    choose("WebRTC", "disabled"); choose("Font visibility", "proxy");
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox", { name: "Address handling" }).getAttribute("value")).toBe("real");
+    expect(screen.getAllByRole("alert").some(e => e.textContent?.includes("Launch will be blocked"))).toBe(true);
   });
   it("limits font presets to Windows personas, while WebRTC controls remain independent", async () => {
     const save = vi.fn(); await mount(<Fields device="macbook-air-13-m3" onSaved={save} />);

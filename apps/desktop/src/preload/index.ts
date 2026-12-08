@@ -70,6 +70,7 @@ interface SystemInfo {
   mcpHttpUrl: string | null;
   appVersion: string;
   platform: NodeJS.Platform;
+  arch: string;
 }
 
 export type RunningStateChange =

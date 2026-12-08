@@ -6,7 +6,7 @@ import { createDecipheriv, createCipheriv, scryptSync } from "node:crypto";
 import Database from "better-sqlite3";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, FONT_PRESET_REVISION, type BrowserPrivacyPolicyV1 } from "../../packages/types/src/index";
+import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, FONT_PRESET_REVISION, defaultBrowserPrivacyPolicy, type BrowserPrivacyPolicyV1 } from "../../packages/types/src/index";
 import { ProfileManager } from "../../packages/profile-manager/src/ProfileManager";
 import { defaultFingerprint, reconcileFingerprint } from "../../packages/profile-manager/src/fingerprint";
 import { exportProfile, importProfile } from "../../packages/profile-manager/src/archive";
@@ -40,11 +40,27 @@ async function run(){
   const dbPath=join(root,"profiles.db"),profilesRoot=join(root,"profiles");
   pm=new ProfileManager({dbPath,profilesRoot});
   const legacy=pm.create({name:"Legacy",engine:"cloakbrowser"});assert.equal(legacy.fingerprint.privacy,undefined);
-  const cam=pm.create({name:"New Firefox",engine:"camoufox"});assert.deepEqual(cam.fingerprint.privacy,{schemaVersion:1,webrtc:"disabled"});
+  const cam=pm.create({name:"New Firefox",engine:"camoufox"});assert.deepEqual(cam.fingerprint.privacy,defaultBrowserPrivacyPolicy("camoufox",{platform:process.platform,arch:process.arch}));
   const custom=pm.create({name:"Custom",engine:"camoufox",fingerprint:{privacy:fixed}});assert.deepEqual(custom.fingerprint.privacy,fixed);
   const before=readdirSync(profilesRoot).length;
   invalid(()=>pm!.create({name:"Invalid",fingerprint:{privacy:null as never}}));assert.equal(readdirSync(profilesRoot).length,before);
-  check("new explicit Camoufox defaults disabled; Chromium/legacy stay absent; invalid create leaves no directory");
+  check("new Camoufox uses host-eligible defaults; Chromium/legacy stay absent; invalid create leaves no directory");
+  const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const archDescriptor = Object.getOwnPropertyDescriptor(process, "arch")!;
+  try {
+    for (const [platform, arch] of [["darwin", "arm64"], ["darwin", "x64"], ["win32", "arm64"], ["win32", "ia32"]]) {
+      Object.defineProperty(process, "platform", { ...platformDescriptor, value: platform });
+      Object.defineProperty(process, "arch", { ...archDescriptor, value: arch });
+      const created = pm.create({ name: `Unsupported default ${platform}/${arch}`, engine: "camoufox" });
+      assert.equal(created.fingerprint.privacy, undefined);
+      const explicit = pm.create({ name: `Explicit ${platform}/${arch}`, engine: "camoufox", fingerprint: { privacy: fixed } });
+      assert.deepEqual(pm.get(explicit.id)!.fingerprint.privacy, fixed);
+    }
+  } finally {
+    Object.defineProperty(process, "platform", platformDescriptor);
+    Object.defineProperty(process, "arch", archDescriptor);
+  }
+  check("host-contract simulation: unverified platforms receive no new default while explicit persisted requests remain intact; not native Mac evidence");
   let updated=pm.update(custom.id,{fingerprint:{locale:"en-US",privacy:undefined}});assert.deepEqual(updated.fingerprint.privacy,fixed);
   updated=pm.update(custom.id,{fingerprint:{privacy:{schemaVersion:1,fonts:{mode:"engine-default"},webrtc:"disabled"}}});assert.equal(updated.fingerprint.privacy?.webrtc,"disabled");
   updated=pm.update(custom.id,{fingerprint:{privacy:{schemaVersion:1,fonts:{mode:"engine-default"}}}});assert.equal(updated.fingerprint.privacy?.webrtc,undefined);

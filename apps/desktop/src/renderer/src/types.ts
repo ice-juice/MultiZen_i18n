@@ -62,6 +62,7 @@ export interface SystemInfo {
   mcpAuthToken: string | null;
   appVersion: string;
   platform: string;
+  arch: string;
 }
 
 export type RunningStateChange =

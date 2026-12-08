@@ -1,12 +1,13 @@
 import { useEffect, useId, useState, type JSX, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  FONT_PRESET_COUNTRIES, FONT_PRESET_REVISION, parseBrowserPrivacyPolicy,
+  FONT_PRESET_COUNTRIES, FONT_PRESET_REVISION, parseBrowserPrivacyPolicy, browserPrivacyCapabilities,
   type BrowserEngine, type BrowserPrivacyApplication, type BrowserPrivacyPolicyV1, type FontPresetCountry,
 } from "@multizen/types";
 import { formatUiError } from "../../i18n/errors";
 import { Select } from "../atoms/Select";
 import { countryNameFromCc } from "../atoms/Flag";
+import { useBrowserPrivacyHost } from "../../lib/useBrowserPrivacyHost";
 
 interface Props {
   engine: BrowserEngine;
@@ -23,25 +24,19 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
   let invalidPolicy = false;
   try { value = parseBrowserPrivacyPolicy(rawValue); }
   catch { invalidPolicy = true; }
-  const [platform, setPlatform] = useState<string>();
+  const host = useBrowserPrivacyHost();
   const [pendingEnabled, setPendingEnabled] = useState(false);
   const prefix = useId();
-  useEffect(() => {
-    let active = true;
-    const info = window.multizen?.system?.info;
-    if (info) void info().then(result => { if (active) setPlatform(result.platform); }).catch(() => { if (active) setPlatform("unknown"); });
-    else setPlatform("unknown");
-    return () => { active = false; };
-  }, []);
-  const runtimeSupported = engine === "camoufox" && platform === "win32";
-  const fontsSupported = runtimeSupported && device.startsWith("windows");
+  const capabilities = browserPrivacyCapabilities(engine, host ?? {}, device);
+  const fontsSupported = capabilities.fonts.regionPreset;
+  const rtcEnabledSupported = capabilities.webrtc.real || capabilities.webrtc.masked;
   const fonts = value?.fonts;
   const fontMode = fonts?.mode === "region-preset" ? fonts.regionSource : "engine-default";
   const rtc = value?.webrtc;
   const rtcEnabled = rtc === "real" || rtc === "masked";
   useEffect(() => { setPendingEnabled(false); }, [engine, rtc]);
   const requestedUnsupported = (fonts?.mode === "region-preset" && !fontsSupported)
-    || (rtc !== undefined && !runtimeSupported);
+    || (rtc !== undefined && !capabilities.webrtc[rtc]);
   const awaitingNextLaunch = runtimeState !== undefined
     && (runtimeState.engine !== engine || policyKey(runtimeState.requested) !== policyKey(value));
   const setFonts = (mode: string): void => {
@@ -55,10 +50,10 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
   const setRtc = (mode: string): void => {
     const next: BrowserPrivacyPolicyV1 = { ...value, schemaVersion: 1 };
     if (mode === "legacy") { delete next.webrtc; setPendingEnabled(false); }
-    else if (runtimeSupported && mode === "disabled") { next.webrtc = "disabled"; setPendingEnabled(false); }
+    else if (capabilities.webrtc.disabled && mode === "disabled") { next.webrtc = "disabled"; setPendingEnabled(false); }
     // Selecting Enabled only opens the second choice. Real addresses require
     // an explicit selection; an unavailable masked mode never falls back.
-    else if (runtimeSupported && mode === "enabled") { setPendingEnabled(true); return; }
+    else if (rtcEnabledSupported && mode === "enabled") { setPendingEnabled(true); return; }
     else return;
     onChange(next);
   };
@@ -82,7 +77,7 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
           if (fontsSupported && (FONT_PRESET_COUNTRIES as readonly string[]).includes(country)) onChange({ ...value, schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: country as FontPresetCountry, presetRevision: FONT_PRESET_REVISION } });
         }} options={FONT_PRESET_COUNTRIES.map(country => ({ value: country, label: countryNameFromCc(country, i18n.resolvedLanguage) ?? country }))} />
     </PrivacyField>}
-    {!fontsSupported && <p className="text-[11px] leading-relaxed text-slate-400">{t(platform === undefined ? "privacy.checkingPlatform" : "privacy.fontsUnsupported")}</p>}
+    {!fontsSupported && <p className="text-[11px] leading-relaxed text-slate-400">{t(host === undefined ? "privacy.checkingPlatform" : "privacy.fontsUnsupported")}</p>}
     {fontMode !== "engine-default" && <details className="text-[11px] leading-relaxed text-slate-400">
       <summary className="cursor-pointer">{t("privacy.fontsHelpTitle")}</summary>
       <p className="mt-1">{t("privacy.fontsHelp")}</p>
@@ -91,24 +86,24 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
       <Select id={`${prefix}-rtc`} aria-label={t("privacy.webrtc")} className="w-full" value={rtcEnabled || pendingEnabled ? "enabled" : rtc === undefined ? "legacy" : "disabled"} onValueChange={setRtc} disabled={invalidPolicy}
         options={[
           { value: "legacy", label: t("privacy.legacy") },
-          { value: "disabled", label: t("privacy.disabled"), disabled: !runtimeSupported },
-          { value: "enabled", label: t("privacy.enabled"), disabled: !runtimeSupported },
+          { value: "disabled", label: t("privacy.disabled"), disabled: !capabilities.webrtc.disabled },
+          { value: "enabled", label: t("privacy.enabled"), disabled: !rtcEnabledSupported },
         ]} />
     </PrivacyField>
     {(rtcEnabled || pendingEnabled) && <PrivacyField id={`${prefix}-rtc-mode`} label={t("privacy.webrtcMode")}>
       <Select id={`${prefix}-rtc-mode`} aria-label={t("privacy.webrtcMode")} className="w-full" value={rtcEnabled ? rtc : "pending"} onValueChange={mode => {
-        if (mode === "real" && runtimeSupported) onChange({ ...value, schemaVersion: 1, webrtc: "real" });
+        if (mode === "real" && capabilities.webrtc.real) onChange({ ...value, schemaVersion: 1, webrtc: "real" });
       }} options={[
         ...(!rtcEnabled ? [{ value: "pending", label: t("privacy.chooseAddressMode"), disabled: true }] : []),
         { value: "masked", label: t("privacy.maskedPending"), disabled: true },
-        { value: "real", label: t("privacy.real"), disabled: !runtimeSupported },
+        { value: "real", label: t("privacy.real"), disabled: !capabilities.webrtc.real },
       ]} />
     </PrivacyField>}
     {pendingEnabled && !rtcEnabled && <p className="text-[11px] leading-relaxed text-slate-400">{t("privacy.chooseBeforeEnabled")}</p>}
     {rtc === "real" && <p role="note" className="text-[11px] leading-relaxed text-amber-300">{t("privacy.realWarning")}</p>}
     {rtc === "masked" && <p role="alert" className="text-[11px] leading-relaxed text-amber-300">{t("privacy.maskedBlocked")}</p>}
-    {requestedUnsupported && platform !== undefined && <p role="alert" className="text-[11px] leading-relaxed text-amber-300">{t("privacy.unsupportedSaved")}</p>}
-    {!runtimeSupported && !requestedUnsupported && <p className="text-[11px] leading-relaxed text-slate-400">{t(platform === undefined ? "privacy.checkingPlatform" : "privacy.rtcUnsupported")}</p>}
+    {requestedUnsupported && host !== undefined && <p role="alert" className="text-[11px] leading-relaxed text-amber-300">{t("privacy.unsupportedSaved")}</p>}
+    {!capabilities.webrtc.disabled && !rtcEnabledSupported && !requestedUnsupported && <p className="text-[11px] leading-relaxed text-slate-400">{t(host === undefined ? "privacy.checkingPlatform" : "privacy.rtcUnsupported")}</p>}
     {runtimeState && <div role="status" className="space-y-1 text-[11px] leading-relaxed text-slate-400">
       {awaitingNextLaunch && <p>{t("privacy.pendingChanges")}</p>}
       <p>{t("privacy.lastLaunch", { state: t(`privacy.states.${runtimeState.state}`) })}</p>

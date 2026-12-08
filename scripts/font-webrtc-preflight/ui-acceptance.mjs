@@ -12,7 +12,7 @@ const pass=text=>{report.checks.push(text);console.log('PASS '+text)};
 const save=()=>writeFile(join(out,'report.json'),JSON.stringify(report,null,2)+'\n');
 try{
  const env={...process.env,MULTIZEN_USER_DATA_DIR:data,MULTIZEN_SKIP_ENGINE_BOOTSTRAP:'1'};delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
- app=await _electron.launch({executablePath:require('electron'),args:[resolve('apps/desktop/.privacy-build/main/index.js')],cwd:resolve('apps/desktop'),env,timeout:90000});
+ app=await _electron.launch({executablePath:process.env.MULTIZEN_PRIVACY_ELECTRON_PATH||require('electron'),args:[resolve('apps/desktop/.privacy-build/main/index.js')],cwd:resolve('apps/desktop'),env,timeout:90000});
  page=await app.firstWindow({timeout:60000});page.setDefaultTimeout(15000);page.on('pageerror',e=>report.pageErrors.push(String(e)));
  await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setMinimumSize(700,600);w.setSize(1180,900)});
  await page.getByRole('button',{name:'跳过教学，进入主界面',exact:true}).click();

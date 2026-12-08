@@ -1,13 +1,15 @@
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, symlink } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 const root=process.cwd(), require=createRequire(join(root,'apps/desktop/package.json'));
+if(process.platform!=='win32'||process.arch!=='x64')throw Error('This runner verifies Windows x64 only; use the macOS handoff for native Mac acceptance.');
 const out=resolve('.xiaojiu/font-webrtc-implementation/driver-'+Date.now()),host=resolve('apps/desktop/.privacy-driver-'+Date.now());
 await mkdir(out,{recursive:true});await mkdir(host,{recursive:true});await writeFile(join(host,'.gitignore'),'*\n');
+if(process.env.MULTIZEN_PRIVACY_RUNTIME_MODULES)await symlink(resolve(process.env.MULTIZEN_PRIVACY_RUNTIME_MODULES),join(host,'node_modules'),'junction');
 const entry=join(host,'host.mjs');
 await require('esbuild').build({entryPoints:[join(root,'apps/desktop/tests/privacy-driver.electron.ts')],outfile:entry,bundle:true,format:'esm',platform:'node',packages:'external',logLevel:'warning',alias:{'@multizen/types':join(root,'packages/types/src/index.ts'),'@multizen/browser-automation/execution':join(root,'packages/browser-automation/src/execution/index.ts')}});
-const env={...process.env,MULTIZEN_PRIVACY_TEST_ROOT:out,CAMOUFOX_INSTALL_DIR:resolve('apps/desktop/release/network-acceptance/engines/camoufox')};delete env.ELECTRON_RUN_AS_NODE;
-const p=spawn(require('electron'),[entry],{env,cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe']});let log='';
+const env={...process.env,MULTIZEN_PRIVACY_TEST_ROOT:out,CAMOUFOX_INSTALL_DIR:resolve(process.env.MULTIZEN_PRIVACY_ENGINE_DIR||'apps/desktop/release/network-acceptance/engines/camoufox'),...(process.argv.includes('--local-only')?{MULTIZEN_PRIVACY_LOCAL_ONLY:'1'}:{})};delete env.ELECTRON_RUN_AS_NODE;
+const p=spawn(process.env.MULTIZEN_PRIVACY_ELECTRON_PATH||require('electron'),[entry],{env,cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe']});let log='';
 for(const s of [p.stdout,p.stderr])s.on('data',b=>{log+=b;process.stdout.write(b);if(String(b).includes('App threw an error during load'))setTimeout(()=>p.kill(),1000)});
 const timer=setTimeout(()=>p.kill(),420000);const code=await new Promise((ok,no)=>{p.once('exit',ok);p.once('error',no)});clearTimeout(timer);await writeFile(join(out,'host.log'),log);console.log(JSON.stringify({out,code}));process.exitCode=code??1;

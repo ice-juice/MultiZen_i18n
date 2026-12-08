@@ -2,7 +2,7 @@ import { mkdtemp, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Profile } from "@multizen/types";
+import { browserPrivacyCapabilities, defaultBrowserPrivacyPolicy, type Profile } from "@multizen/types";
 import { resolvePrivacyLaunch, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, beginPrivacyApplication, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication } from "../src/main/privacy/browserPrivacy";
 import { prepareManagedPrivacyPreferences } from "../src/main/privacy/managedPreferences";
 
@@ -10,6 +10,30 @@ const profile = (privacy?: unknown) => ({ id: "privacy-runtime-test", fingerprin
 const fixed = { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-win-v1" }, webrtc: "disabled" };
 
 describe("privacy capability boundaries", () => {
+  it.each([
+    ["win32", "arm64"], ["win32", "ia32"], ["win32", undefined],
+    ["darwin", "arm64"], ["darwin", "x64"], ["linux", "x64"], [undefined, undefined],
+  ])("keeps unverified %s/%s defaults and explicit requests distinct", (platform, arch) => {
+    const host = { platform, arch };
+    expect(defaultBrowserPrivacyPolicy("camoufox", host)).toBeUndefined();
+    expect(browserPrivacyCapabilities("camoufox", host, "windows-desktop-intel")).toEqual({
+      webrtc: { disabled: false, real: false, masked: false }, fonts: { regionPreset: false },
+    });
+    if (platform && arch) for (const webrtc of ["disabled", "real"] as const) {
+      expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc }), "camoufox", { hasProxy: false, platform, arch })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
+    }
+  });
+  it("allows Windows x64 WebRTC for a Mac persona while keeping its font preset unavailable", () => {
+    const host = { platform: "win32", arch: "x64" };
+    expect(defaultBrowserPrivacyPolicy("camoufox", host)).toEqual({ schemaVersion: 1, webrtc: "disabled" });
+    expect(defaultBrowserPrivacyPolicy("cloakbrowser", host)).toBeUndefined();
+    expect(browserPrivacyCapabilities("camoufox", host, "macbook-air-13-m3")).toEqual({
+      webrtc: { disabled: true, real: true, masked: false }, fonts: { regionPreset: false },
+    });
+    const mac = { ...profile({ schemaVersion: 1, webrtc: "real" }), fingerprint: { device: "macbook-air-13-m3", privacy: { schemaVersion: 1, webrtc: "real" } } } as Profile;
+    expect(resolvePrivacyLaunch(mac, "camoufox", { hasProxy: false, ...host }).webrtc).toBe("real");
+    expect(() => resolvePrivacyLaunch({ ...mac, fingerprint: { ...mac.fingerprint, privacy: fixed } }, "camoufox", { hasProxy: false, ...host })).toThrow("PRIVACY_FONT_PRESET_UNSUPPORTED");
+  });
   it("preserves legacy and rejects masked requests on both engines", () => {
     expect(resolvePrivacyLaunch(profile(), "cloakbrowser").requested).toBeUndefined();
     for (const engine of ["cloakbrowser", "camoufox"] as const) expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "masked" }), engine)).toThrow("PRIVACY_WEBRTC_MASK_UNVERIFIED");
@@ -19,14 +43,14 @@ describe("privacy capability boundaries", () => {
     expect(() => resolvePrivacyLaunch(profile(fixed), "cloakbrowser")).toThrow("PRIVACY_ENGINE_UNSUPPORTED");
   });
   it("requires a compatible platform, persona, and actual country for automatic fonts", () => {
-    expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "linux" })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
+    expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "linux", arch: "x64" })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
     const input = profile({ ...fixed, fonts: { mode: "region-preset", regionSource: "proxy", presetRevision: "camoufox-win-v1" } });
-    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: false, country: "US", platform: "win32" })).toThrow("PRIVACY_GEO_REQUIRED");
-    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: true, platform: "win32" })).toThrow("PRIVACY_GEO_REQUIRED");
-    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: true, country: "XX", platform: "win32" })).toThrow("PRIVACY_FONT_PRESET_UNSUPPORTED");
+    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: false, country: "US", platform: "win32", arch: "x64" })).toThrow("PRIVACY_GEO_REQUIRED");
+    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: true, platform: "win32", arch: "x64" })).toThrow("PRIVACY_GEO_REQUIRED");
+    expect(() => resolvePrivacyLaunch(input, "camoufox", { hasProxy: true, country: "XX", platform: "win32", arch: "x64" })).toThrow("PRIVACY_FONT_PRESET_UNSUPPORTED");
   });
   it("maps only bundled system fonts without retaining the webfont-blocking native list", () => {
-    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32" });
+    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
     expect(plan.fonts).toHaveLength(8);
     expect(plan.fonts).not.toContain("Microsoft YaHei");
     expect(camoufoxPrivacyInput(plan)).toMatchObject({ block_webrtc: true });
@@ -41,17 +65,17 @@ describe("privacy capability boundaries", () => {
   });
   it("fails closed on missing kernel files without starting a browser", async () => {
     const dir = await mkdtemp(join(tmpdir(), "mz-privacy-invalid-"));
-    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32" });
+    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
     await expect(verifyPrivacyKernel(join(dir, "camoufox.exe"), plan)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
   });
   it("rejects a browser that ignored the requested runtime policy", async () => {
-    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32" });
+    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
     await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: true, unexpectedFonts: [] }) }, plan)).rejects.toThrow("PRIVACY_APPLY_FAILED");
     await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: false, unexpectedFonts: ["SimSun"] }) }, plan)).rejects.toThrow("PRIVACY_APPLY_FAILED");
     await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: false, unexpectedFonts: [] }) }, plan)).resolves.toBeUndefined();
   });
   it("keeps requested, applied, stopped, and failed states distinct", () => {
-    const p = profile(fixed), plan = resolvePrivacyLaunch(p, "camoufox", { hasProxy: false, platform: "win32" });
+    const p = profile(fixed), plan = resolvePrivacyLaunch(p, "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
     beginPrivacyApplication(p, "camoufox", "route-a");
     expect(getPrivacyApplication(p.id, true)?.effective).toBeUndefined();
     completePrivacyApplication(p.id, plan, "measured-identity");

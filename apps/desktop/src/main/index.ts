@@ -1250,6 +1250,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     mcpAuthToken: httpTransport ? mcpAuthToken : null,
     appVersion: app.getVersion(),
     platform: process.platform,
+    arch: process.arch,
   }));
 
   initialized = true;

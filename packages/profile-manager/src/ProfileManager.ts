@@ -23,7 +23,7 @@ import type { ArchivedProxy, ProfileNetwork,ArchivedXray } from "@multizen/types
 import { defaultAutomationConfig, parseAutomationConfig } from "@multizen/types";
 import type { ProfileAutomationConfig, ProfileAutomationState } from "@multizen/types";
 import { DEFAULT_SEARCH_PROVIDER, assertSearchProviderId, normalizeImportedSearchConfig, searchConfigError } from "@multizen/types";
-import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, privacyDiagnostic, privacyError } from "@multizen/types";
+import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, privacyDiagnostic, privacyError, defaultBrowserPrivacyPolicy } from "@multizen/types";
 
 interface ProfileRow {
   profile_number: number;
@@ -259,8 +259,11 @@ export class ProfileManager {
       ...input.fingerprint,
     };
     if (privacy !== undefined) fingerprint.privacy = privacy;
-    else if (input.engine === "camoufox") fingerprint.privacy = { schemaVersion: 1, webrtc: "disabled" };
-    else delete fingerprint.privacy;
+    else {
+      const defaults = defaultBrowserPrivacyPolicy(input.engine ?? "cloakbrowser", { platform: process.platform, arch: process.arch });
+      if (defaults) fingerprint.privacy = defaults;
+      else delete fingerprint.privacy;
+    }
 
     const profile: Profile = {
       automation: parsedAutomation.config,
