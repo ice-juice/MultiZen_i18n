@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "id": "5f90b549-0b95-469b-a0cc-e3c26e93f1a4",
+  "startedAt": "2026-12-08T23:34:09.921Z",
+  "result": "PASS",
+  "checks": [
+    "Installer SHA-256 and byte size match the build manifest",
+    "NSIS embedded payload extracted into a verified temporary directory without running the installer",
+    "Payload EXE and ASAR equal the built application; packaged version and main bundle match the candidate",
+    "Packaged updater targets ice-juice/MultiZen_i18n",
+    "Packaged MIT license preserves the original and current maintainer copyright notices",
+    "Xray and its process host match pinned hashes and AMD64 headers; required notices and tray resource exist",
+    "Every extracted native module is AMD64 and equals the built payload; SQLite hashes match the stage manifest",
+    "Extracted Electron RunAsNode loads every packaged SQLite binding and passes in-memory Unicode and rollback checks"
+  ],
+  "boundaries": [
+    "NSIS payload extraction; the installer is never executed or installed",
+    "Only the extracted application executable runs, with ELECTRON_RUN_AS_NODE=1 and its RunAsNode fuse verified first",
+    "No GUI, browser, real model request or application startup; SQLite databases exist only in memory",
+    "No network request or workspace dependency mutation; paths in this report are relative to the repository or extracted payload"
+  ],
+  "version": "0.4.7",
+  "artifact": {
+    "file": "apps/desktop/release/automation-staging/288a17fe-878a-43a5-b05b-198d0e2a9f81/output-fonts-final/MultiZen-0.4.7-windows-x64-setup.exe",
+    "bytes": 106986675,
+    "sha256": "c79a19de70f0a1312f6512b0b86e7619722fc924a26e5600b2ba0a5b2f15a1b9",
+    "installerPeMachine": "0x14c"
+  },
+  "stage": "apps/desktop/release/automation-staging/288a17fe-878a-43a5-b05b-198d0e2a9f81",
+  "extraction": {
+    "listedEntries": 425,
+    "extractedFiles": 341,
+    "listExitCode": 0,
+    "extractExitCode": 0,
+    "warningPresent": false
+  },
+  "payload": {
+    "executableSha256": "52f6bb360ca5113340b6b09574edcbafbdcfcf9fd7df3ab59a5a6afef6d58b2c",
+    "asarSha256": "d8fb89bb1f3a80b93a7ea3c73999addf760e4c90a601a75e0a6fe15ff3ed4296",
+    "mainSourceSha256": "ceea6e9664b8a8ee0b3d633f02a72d957f52e0b8cf6530f9a2921ffad29ecb92",
+    "architecture": "AMD64"
+  },
+  "update": {
+    "provider": "github",
+    "owner": "ice-juice",
+    "repo": "MultiZen_i18n"
+  },
+  "xray": {
+    "version": "26.11.9",
+    "architecture": "AMD64",
+    "sourceCommit": "777332c127f1993c48a286700d0d135b19e24f90051fadf641019a57fd3a821e",
+    "sourceManifestSha256": "77334a1ac026435dc9accf4fffc8c6cbebf8206156da0c4b6b440d0779af58c8",
+    "executableSha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+    "hostSha256": "ab9e7a3c4fc843519528a76c6e0af07b6b17eb7cab49219a05a3285bd4abd4a5"
+  },
+  "nativeModules": [
+    {
+      "file": "resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
+      "sha256": "b66a0400ccfda4cc16479381d21f7426b82b9b88e0256061935a76cdaa766c03",
+      "architecture": "AMD64"
+    },
+    {
+      "file": "resources/app.asar.unpacked/node_modules/impit/node_modules/impit-win32-x64-msvc/impit-node.win32-x64-msvc.node",
+      "sha256": "6c1264d32257e1dd201573ae6e9cf5450ec79278706d9161395783a2d699a56c",
+      "architecture": "AMD64"
+    }
+  ],
+  "electronFuses": {
+    "wireVersion": 1,
+    "runAsNodeEnabled": true
+  },
+  "runtime": {
+    "ok": true,
+    "electron": "33.4.11",
+    "node": "20.18.3",
+    "modulesAbi": "130",
+    "architecture": "x64",
+    "sqlite": [
+      {
+        "module": "resources/app.asar.unpacked/node_modules/better-sqlite3",
+        "version": "11.10.0",
+        "sqliteVersion": "3.49.2",
+        "unicodeRoundTrip": true,
+        "transactionRollback": true
+      }
+    ],
+    "guiStarted": false,
+    "networkAllowed": false
+  },
+  "workspaceNativeBindingPreserved": true,
+  "temporaryRemoved": true,
+  "finishedAt": "2026-12-08T23:34:16.844Z"
+}
