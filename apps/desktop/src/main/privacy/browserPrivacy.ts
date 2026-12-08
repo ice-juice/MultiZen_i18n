@@ -4,9 +4,9 @@ import { lstat, readdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
   parseBrowserPrivacyPolicy, privacyError, FONT_PRESET_COUNTRIES, browserPrivacyCapabilities,
-  type BrowserPrivacyPolicyV1, type BrowserPrivacyApplication, type Profile, type BrowserEngine,
+  type BrowserPrivacyPolicyV1, type BrowserPrivacyApplication, type Profile, type BrowserEngine, type FontPresetRevision,
 } from "@multizen/types";
-import { BUNDLED_FONT_FAMILIES, camoufoxFontFiles, camoufoxKernelManifest } from "./fontResources";
+import { camoufoxFontFiles, camoufoxKernelManifest, fontFamiliesForRevision, fontSentinelsForRevision } from "./fontResources";
 
 const applications = new Map<string, BrowserPrivacyApplication>();
 
@@ -37,6 +37,8 @@ export function getPrivacyApplication(profileId: string, running: boolean): Brow
 export interface PrivacyLaunchPlan {
   requested?: BrowserPrivacyPolicyV1;
   fonts?: string[];
+  fontRevision?: FontPresetRevision;
+  fontSentinels?: readonly string[];
   country?: string;
   fontSeed?: number;
   webrtc?: "disabled" | "real";
@@ -64,15 +66,20 @@ export function resolvePrivacyLaunch(
   const capabilities = browserPrivacyCapabilities(engine, host, profile.fingerprint.device);
   if (requested.webrtc && !capabilities.webrtc[requested.webrtc]) throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
   if (controlledFonts) {
-    if (!browserPrivacyCapabilities(engine, host).fonts.regionPreset) throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
+    if (!browserPrivacyCapabilities(engine, host).fonts.presetRevision) throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
     if (!capabilities.fonts.regionPreset) throw privacyError("PRIVACY_FONT_PRESET_UNSUPPORTED");
     const policy = requested.fonts!;
     if (policy.mode !== "region-preset") throw privacyError("PRIVACY_INVALID");
+    // A preset measured on another host is preserved, but never silently
+    // applied. The user must choose the host's revision on edit/import.
+    if (policy.presetRevision !== capabilities.fonts.presetRevision) throw privacyError("PRIVACY_FONT_PRESET_UNSUPPORTED");
     if (policy.regionSource === "proxy" && (!facts.hasProxy || !facts.country)) throw privacyError("PRIVACY_GEO_REQUIRED");
     const country = (policy.regionSource === "proxy" ? facts.country : policy.country)?.toUpperCase();
     if (!country || !FONT_PRESET_COUNTRIES.includes(country as typeof FONT_PRESET_COUNTRIES[number])) throw privacyError("PRIVACY_FONT_PRESET_UNSUPPORTED");
     plan.country = country;
-    plan.fonts = [...BUNDLED_FONT_FAMILIES];
+    plan.fonts = [...fontFamiliesForRevision(policy.presetRevision)];
+    plan.fontRevision = policy.presetRevision;
+    plan.fontSentinels = fontSentinelsForRevision(policy.presetRevision);
     plan.fontSeed = createHash("sha256").update(profile.fingerprint.seed ?? profile.id).digest().readUInt32BE(0) || 1;
   }
   plan.webrtc = requested.webrtc as "disabled" | "real" | undefined;
@@ -181,7 +188,8 @@ export async function verifyPrivacyKernel(
     if (!manifest.resourceVariants.some(variant => variant["omni.ja"] === omni && variant["distribution/policies.json"] === policies)) throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
     identity.update("res:omni.ja").update(omni).update("res:distribution/policies.json").update(policies);
     if (plan.fonts) {
-      for (const [file, expected] of Object.entries(camoufoxFontFiles())) await verifyFile(join(resourceRoot, file), expected, `font:${file}`);
+      if (!plan.fontRevision) throw privacyError("PRIVACY_FONT_PRESET_UNSUPPORTED");
+      for (const [file, expected] of Object.entries(camoufoxFontFiles(plan.fontRevision))) await verifyFile(join(resourceRoot, file), expected, `font:${plan.fontRevision}:${file}`);
     }
     return identity.digest("hex");
   } catch (error) {
@@ -194,6 +202,7 @@ export async function verifyPrivacyKernel(
 export async function verifyAppliedPrivacy(page: { evaluate(expression: string): Promise<unknown> }, plan: PrivacyLaunchPlan): Promise<void> {
   if (!plan.requiresKernelVerification) return;
   try {
+    const sentinels = plan.fontSentinels ?? ["SimSun", "Microsoft YaHei", "Bahnschrift"];
     const observed = await page.evaluate(`(() => {
       const ctx = document.createElement('canvas').getContext('2d');
       const unexpectedFonts = [];
@@ -201,7 +210,7 @@ export async function verifyAppliedPrivacy(page: { evaluate(expression: string):
         for (const base of ['monospace', 'sans-serif', 'serif']) {
           ctx.font = '20px ' + base;
           const width = ctx.measureText('mwlxg阅日').width;
-          for (const name of ['SimSun', 'Microsoft YaHei', 'Bahnschrift']) {
+          for (const name of ${JSON.stringify(sentinels)}) {
             ctx.font = '20px "' + name + '",' + base;
             if (Math.abs(ctx.measureText('mwlxg阅日').width - width) > 0.1) unexpectedFonts.push(name);
           }

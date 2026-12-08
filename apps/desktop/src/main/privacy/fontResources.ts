@@ -16,6 +16,21 @@ export const BUNDLED_FONT_FAMILIES = [
   "Arimo", "Cousine", "Tinos", "Noto Sans SC", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Symbols2",
 ] as const;
 
+/** Family names as recorded in each measured resource set. The bundled
+ * NotoSansSymbols2 file's name table says "Noto Sans Symbols 2"; the historical
+ * Windows request keeps its original spelling, while the macOS preset uses the
+ * measured name. */
+export const FONT_PRESET_FAMILIES: Readonly<Record<import("@multizen/types").FontPresetRevision, readonly string[]>> = {
+  "camoufox-win-v1": BUNDLED_FONT_FAMILIES,
+  "camoufox-mac-v1": ["Arimo", "Cousine", "Tinos", "Noto Sans SC", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", "Noto Sans Symbols 2"],
+};
+
+export function fontFamiliesForRevision(revision: import("@multizen/types").FontPresetRevision): readonly string[] {
+  const families = FONT_PRESET_FAMILIES[revision];
+  if (!families) throw new Error("Unknown font preset revision");
+  return families;
+}
+
 const CAMOUFOX_FONT_FILES: Readonly<Record<string, string>> = {
   "fonts/Arimo-Regular.ttf": "f405056d25ddc3ad89a852db367f1dc075d8c7212fddcf7c488e212efeb8b176",
   "fonts/Arimo-Bold.ttf": "6982e33e0370c907e364816a943ee5ce19468293aa21b9cbcb4d58bc1c230971",
@@ -114,7 +129,18 @@ export function camoufoxKernelManifest(platform: string, arch: string): Camoufox
   return KERNEL_MANIFESTS[`${platform}-${arch}`];
 }
 
-/** Font resources are verified relative to the same resource root. */
-export function camoufoxFontFiles(): Readonly<Record<string, string>> {
+/** Font resources are verified relative to the same resource root. The eight
+ * measured families are byte-identical in the Windows x64 and macOS arm64
+ * builds, but each preset revision keeps its own verification key. */
+export function camoufoxFontFiles(revision: import("@multizen/types").FontPresetRevision): Readonly<Record<string, string>> {
+  if (revision !== "camoufox-win-v1" && revision !== "camoufox-mac-v1") throw new Error("Unknown font preset revision");
   return CAMOUFOX_FONT_FILES;
+}
+
+/** Native-control sentinels measured on each host. A hidden host font must
+ * measure like the fallback; a visible one must differ from it. */
+export function fontSentinelsForRevision(revision: import("@multizen/types").FontPresetRevision): readonly string[] {
+  if (revision === "camoufox-win-v1") return ["SimSun", "Microsoft YaHei", "Bahnschrift"];
+  if (revision === "camoufox-mac-v1") return ["PingFang SC", "Songti SC", "Heiti SC"];
+  throw new Error("Unknown font preset revision");
 }

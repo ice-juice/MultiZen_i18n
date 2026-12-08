@@ -23,7 +23,7 @@ export async function fontProbe() {
     entries.push({name,check:document.fonts.check(`16px "${name}"`),localLoad,present,measures});
   }
   span.remove();
-  const workerSource = `onmessage=()=>{const ctx=new OffscreenCanvas(100,100).getContext('2d');const out={};for(const f of ['monospace','SimSun','Microsoft YaHei','DefinitelyMissingFont_MZ_94101']){ctx.font='72px "'+f+'",monospace';out[f]=ctx.measureText('mmmm中文123').width;}postMessage(out)}`;
+  const workerSource = `onmessage=()=>{const ctx=new OffscreenCanvas(100,100).getContext('2d');const out={};for(const f of ['monospace','SimSun','Microsoft YaHei','PingFang SC','Helvetica','Menlo','Songti SC','DefinitelyMissingFont_MZ_94101']){ctx.font='72px "'+f+'",monospace';out[f]=ctx.measureText('mmmm中文123').width;}postMessage(out)}`;
   let worker;
   try { worker = await new Promise(resolve=>{const url=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));const w=new Worker(url);const end=v=>{w.terminate();URL.revokeObjectURL(url);resolve(v)};const t=setTimeout(()=>end({error:'timeout'}),3000);w.onmessage=e=>{clearTimeout(t);end(e.data)};w.onerror=e=>{clearTimeout(t);end({error:e.message})};w.postMessage(null)}); } catch(e){ worker={error:String(e)}; }
   return {entries,baseline,worker,queryLocalFonts:typeof window.queryLocalFonts,language:navigator.language,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,userAgent:navigator.userAgent};

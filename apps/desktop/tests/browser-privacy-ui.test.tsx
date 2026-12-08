@@ -78,13 +78,21 @@ describe("browser privacy policy editor", () => {
     await mount(<Fields onSaved={save} />); choose("Font visibility", "fixed"); choose("WebRTC", "enabled");
     expect(save).not.toHaveBeenCalled();
   });
-  it("enables macOS arm64 WebRTC while keeping font presets unavailable", async () => {
+  it("enables macOS arm64 WebRTC and the macOS font preset for Mac and Windows personas", async () => {
     api.system.info.mockResolvedValue({ platform: "darwin", arch: "arm64" }); const save = vi.fn();
     await mount(<Fields onSaved={save} />);
-    choose("Font visibility", "fixed"); expect(save).not.toHaveBeenCalled();
-    choose("WebRTC", "disabled"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, webrtc: "disabled" });
-    choose("WebRTC", "enabled"); expect(save).toHaveBeenCalledTimes(1);
-    choose("Address handling", "real"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, webrtc: "real" });
+    choose("Font visibility", "fixed");
+    expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-mac-v1" } });
+    choose("WebRTC", "disabled"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-mac-v1" }, webrtc: "disabled" });
+    choose("WebRTC", "enabled"); expect(save).toHaveBeenCalledTimes(2);
+    choose("Address handling", "real"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-mac-v1" }, webrtc: "real" });
+  });
+  it("flags a font preset measured on another host and rewrites it for macOS", async () => {
+    api.system.info.mockResolvedValue({ platform: "darwin", arch: "arm64" });
+    const save = vi.fn(); await mount(<Fields initial={{ schemaVersion: 1, fonts: fixedFonts, webrtc: "disabled" }} onSaved={save} />);
+    expect(screen.getAllByRole("alert").some(element => element.textContent?.includes("verified on another platform"))).toBe(true);
+    choose("Font region", "TW");
+    expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: { ...fixedFonts, country: "TW", presetRevision: "camoufox-mac-v1" }, webrtc: "disabled" });
   });
   it.each(["arm64", "ia32", undefined])("keeps unverified Windows architecture %s unavailable and preserves saved requests", async arch => {
     api.system.info.mockResolvedValue({ platform: "win32", arch } as never);

@@ -23,20 +23,26 @@ describe("privacy capability boundaries", () => {
       expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc }), "camoufox", { hasProxy: false, platform, arch })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
     }
   });
-  it("registers macOS arm64 WebRTC for both simulated devices while keeping font presets unavailable", () => {
+  it("registers macOS arm64 WebRTC and the macOS font preset for Mac and Windows personas", () => {
     const host = { platform: "darwin", arch: "arm64" };
+    const macFixed = { ...fixed, fonts: { ...fixed.fonts, presetRevision: "camoufox-mac-v1" } };
     expect(defaultBrowserPrivacyPolicy("camoufox", host)).toEqual({ schemaVersion: 1, webrtc: "disabled" });
     expect(defaultBrowserPrivacyPolicy("cloakbrowser", host)).toBeUndefined();
     for (const device of ["macbook-air-13-m3", "windows-desktop-intel"]) {
       expect(browserPrivacyCapabilities("camoufox", host, device)).toEqual({
-        webrtc: { disabled: true, real: true, masked: false }, fonts: { regionPreset: false },
+        webrtc: { disabled: true, real: true, masked: false }, fonts: { regionPreset: true, presetRevision: "camoufox-mac-v1" },
       });
       for (const webrtc of ["disabled", "real"] as const) {
         const explicit = { ...profile({ schemaVersion: 1, webrtc }), fingerprint: { device, privacy: { schemaVersion: 1, webrtc } } } as Profile;
         expect(resolvePrivacyLaunch(explicit, "camoufox", { hasProxy: false, ...host }).webrtc).toBe(webrtc);
       }
+      const fontProfile = { ...profile(macFixed), fingerprint: { device, privacy: macFixed } } as Profile;
+      const plan = resolvePrivacyLaunch(fontProfile, "camoufox", { hasProxy: false, ...host });
+      expect(plan.fontRevision).toBe("camoufox-mac-v1");
+      expect(plan.fonts).toHaveLength(8);
+      expect(plan.fontSentinels).toEqual(["PingFang SC", "Songti SC", "Heiti SC"]);
     }
-    expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, ...host })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
+    expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, ...host })).toThrow("PRIVACY_FONT_PRESET_UNSUPPORTED");
     expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "masked" }), "camoufox", { hasProxy: false, ...host })).toThrow("PRIVACY_WEBRTC_MASK_UNVERIFIED");
   });
   it("allows Windows x64 WebRTC for a Mac persona while keeping its font preset unavailable", () => {
@@ -44,7 +50,7 @@ describe("privacy capability boundaries", () => {
     expect(defaultBrowserPrivacyPolicy("camoufox", host)).toEqual({ schemaVersion: 1, webrtc: "disabled" });
     expect(defaultBrowserPrivacyPolicy("cloakbrowser", host)).toBeUndefined();
     expect(browserPrivacyCapabilities("camoufox", host, "macbook-air-13-m3")).toEqual({
-      webrtc: { disabled: true, real: true, masked: false }, fonts: { regionPreset: false },
+      webrtc: { disabled: true, real: true, masked: false }, fonts: { regionPreset: false, presetRevision: "camoufox-win-v1" },
     });
     const mac = { ...profile({ schemaVersion: 1, webrtc: "real" }), fingerprint: { device: "macbook-air-13-m3", privacy: { schemaVersion: 1, webrtc: "real" } } } as Profile;
     expect(resolvePrivacyLaunch(mac, "camoufox", { hasProxy: false, ...host }).webrtc).toBe("real");
@@ -57,6 +63,13 @@ describe("privacy capability boundaries", () => {
   it("does not pretend Chromium parameters implement explicit modes", () => {
     for (const webrtc of ["disabled", "real"]) expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc }), "cloakbrowser")).toThrow("PRIVACY_ENGINE_UNSUPPORTED");
     expect(() => resolvePrivacyLaunch(profile(fixed), "cloakbrowser")).toThrow("PRIVACY_ENGINE_UNSUPPORTED");
+  });
+  it("rejects a preset revision measured on another host", () => {
+    const macHost = { platform: "darwin", arch: "arm64" };
+    const winHost = { platform: "win32", arch: "x64" };
+    const macFixed = { ...fixed, fonts: { ...fixed.fonts, presetRevision: "camoufox-mac-v1" } };
+    expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, ...macHost })).toThrow("PRIVACY_FONT_PRESET_UNSUPPORTED");
+    expect(() => resolvePrivacyLaunch(profile(macFixed), "camoufox", { hasProxy: false, ...winHost })).toThrow("PRIVACY_FONT_PRESET_UNSUPPORTED");
   });
   it("requires a compatible platform, persona, and actual country for automatic fonts", () => {
     expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "linux", arch: "x64" })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
@@ -79,6 +92,23 @@ describe("privacy capability boundaries", () => {
     expect(result.KEEP).toBe("same");
     expect(camoufoxPrivacyPrefs(plan)["font.system.whitelist"]).toContain("Noto Sans SC");
   });
+  it("preserves all other fingerprint fields across multi-chunk environment encoding", () => {
+    const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
+    const config: Record<string, unknown> = { fonts: ["SimSun"], timezone: "Asia/Tokyo", "screen.width": 1920, "screen.height": 1080 };
+    for (let index = 0; index < 220; index++) config[`fingerprint.field.${index}`] = "x".repeat(30);
+    const encoded = JSON.stringify(config), env: Record<string, string> = { KEEP: "same" };
+    for (let index = 0; index < encoded.length; index += 2047) env[`CAMOU_CONFIG_${Math.floor(index / 2047) + 1}`] = encoded.slice(index, index + 2047);
+    const result = camoufoxPrivacyEnvironment(env, plan)!;
+    const chunks = Object.entries(result).filter(([key]) => /^CAMOU_CONFIG_\d+$/.test(key)).sort(([a], [b]) => Number(a.slice(13)) - Number(b.slice(13)));
+    expect(chunks.map(([key]) => key)).toEqual(chunks.map((_, index) => `CAMOU_CONFIG_${index + 1}`));
+    const parsed = JSON.parse(chunks.map(([, value]) => value).join(""));
+    expect(parsed.fonts).toBeUndefined();
+    expect(parsed.timezone).toBe("Asia/Tokyo");
+    expect(parsed["screen.width"]).toBe(1920);
+    expect(parsed["fingerprint.field.219"]).toBe("x".repeat(30));
+    expect(parsed["fonts:spacing_seed"]).toBe(plan.fontSeed);
+    expect(result.KEEP).toBe("same");
+  });
   it("fails closed on missing kernel files without starting a browser", async () => {
     const dir = await mkdtemp(join(tmpdir(), "mz-privacy-invalid-"));
     const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
@@ -86,6 +116,9 @@ describe("privacy capability boundaries", () => {
     const mac = resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "disabled" }), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });
     await expect(verifyPrivacyKernel(join(dir, "camoufox"), mac)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
     await expect(verifyPrivacyKernel(join(dir, "camoufox.exe"), mac)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
+    const macFixed = { ...fixed, fonts: { ...fixed.fonts, presetRevision: "camoufox-mac-v1" } };
+    const macFonts = resolvePrivacyLaunch(profile(macFixed), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });
+    await expect(verifyPrivacyKernel(join(dir, "camoufox"), macFonts)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
   });
   it("does not make the WebRTC manifest depend on font resources or Windows font sentinels", async () => {
     const plan = resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "disabled" }), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });

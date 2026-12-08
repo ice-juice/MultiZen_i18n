@@ -1,6 +1,6 @@
 # macOS 字体与 WebRTC：MAC-02 WebRTC 禁止/真实
 
-日期：2026-12-09。状态：**MAC-02 已完成**；macOS arm64 的 WebRTC 禁止/真实已按原生生产驱动验证并在完整应用 UI 中完成保存/读回后开放。字体仍保持关闭（MAC-03），伪装仍关闭（MAC-05）。任务定义见[平台拆分](../plans/2026-12-08-font-webrtc-platform-split.md)。
+日期：2026-12-09。**后续状态：MAC-03 已验证并开放 macOS 字体预设；本报告保留 MAC-02 时“字体未测”的快照，见 [MAC-03 记录](font-webrtc-macos-2026-12-09-fonts.md)。** 状态：**MAC-02 已完成**；macOS arm64 的 WebRTC 禁止/真实已按原生生产驱动验证并在完整应用 UI 中完成保存/读回后开放。字体在本报告范围内保持关闭（后由 MAC-03 开放），伪装仍关闭（MAC-05）。任务定义见[平台拆分](../plans/2026-12-08-font-webrtc-platform-split.md)。
 
 ## 1. 结论
 

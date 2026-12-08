@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "at": "2026-12-08T17:26:49.115Z",
+  "retained": [
+    {
+      "path": "receipt.json",
+      "bytes": 31811,
+      "sha256": "512c66e81a43c186eca65188b070cf305977f384d5a30d21acb00601a717692c"
+    },
+    {
+      "path": "capability-matrix.json",
+      "bytes": 18610,
+      "sha256": "93291064ea8014d63ef0199a3a457c002e7efb89c0aed382b785cc664755a40c"
+    },
+    {
+      "path": "mac03-report.json",
+      "bytes": 358071,
+      "sha256": "931fa900c1ab9ed10c8e17d6a354890f0128c12b87a378fa5a11ad454d14af3c"
+    },
+    {
+      "path": "mac03-host.log",
+      "bytes": 1671,
+      "sha256": "d370d214877f11a36f1dea310c3690cb0c10e291720455b6cd13dec0a5dce608"
+    },
+    {
+      "path": "ui-report.json",
+      "bytes": 2113,
+      "sha256": "52b6eba611c83cb1582c6a77ee94844361af22e201adbf5d1948fda96c702b3d"
+    },
+    {
+      "path": "mac03-wide.png",
+      "bytes": 169260,
+      "sha256": "074dfec5b888628944ac46463f90a1d16f6659f8dd50a8d20f246e460cdcd8f3"
+    },
+    {
+      "path": "mac03-narrow.png",
+      "bytes": 146234,
+      "sha256": "e1d725aaf9a90ea0fd17dc8273c107a4d7371ce9cfcec53b47aa58dc23403d5b"
+    }
+  ],
+  "raw": [
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac03-1796750784563/mac03-report.json",
+      "bytes": 358523,
+      "sha256": "6eb04770d8d8aa2a8ae729c2317906588c73a01e9d7883f1ed7eecdc07f58e1e"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac03-1796750784563/mac03-host.log",
+      "bytes": 1677,
+      "sha256": "e97cde02f1603f228ed90ec01b6f15cde8d141a268c19902211a7b758f7632ce"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac03-ui-1796750615698/report.json",
+      "bytes": 2113,
+      "sha256": "52b6eba611c83cb1582c6a77ee94844361af22e201adbf5d1948fda96c702b3d"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac03-ui-1796750615698/mac03-wide.png",
+      "bytes": 169260,
+      "sha256": "074dfec5b888628944ac46463f90a1d16f6659f8dd50a8d20f246e460cdcd8f3"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac03-ui-1796750615698/mac03-narrow.png",
+      "bytes": 146234,
+      "sha256": "e1d725aaf9a90ea0fd17dc8273c107a4d7371ce9cfcec53b47aa58dc23403d5b"
+    }
+  ],
+  "commands": [
+    {
+      "command": "MAC03_PROXY=1 node scripts/font-webrtc-preflight/macos-fonts.mjs",
+      "exitCode": 0,
+      "note": "8 checks / 7 modes, including fixed and proxy regions"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-fonts-ui.mjs",
+      "exitCode": 0,
+      "note": "4 Electron UI checks"
+    },
+    {
+      "command": "yarn typecheck",
+      "exitCode": 0
+    },
+    {
+      "command": "yarn workspace @multizen/desktop check:i18n",
+      "exitCode": 0
+    },
+    {
+      "command": "yarn vitest run --config vitest.privacy-runtime.config.ts",
+      "exitCode": 0,
+      "note": "20 tests"
+    },
+    {
+      "command": "yarn vitest run --config vitest.browser-privacy-ui.config.ts",
+      "exitCode": 0,
+      "note": "35 tests"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/model-tests.mjs",
+      "exitCode": 0,
+      "note": "10 checks"
+    }
+  ],
+  "redactions": "Committed copies replace /Users/<operator> with $HOME and measured public IPv4/IPv6 with documentation ranges. Raw browser profiles, SQLite databases and archives are not committed."
+}

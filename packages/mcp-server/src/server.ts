@@ -27,7 +27,7 @@ import { ActivityLog } from "./ActivityLog.js";
 import { resolveProfileNumber, withProfileNumber } from "./ProfileSelector.js";
 import { AUTOMATION_TOOLS, AUTOMATION_TOOL_NAMES, AUTOMATION_REPORT_TOOL_NAMES, LEGACY_TASK_CONTEXT_TOOL_NAMES, TASK_CONTEXT_INPUT_SCHEMA, MAX_REPORT_RESPONSE_BYTES, type AutomationMcpGateway } from "./automation.js";
 import { normalizeProfileNetwork, profileSearchStatus, SEARCH_PROVIDER_IDS } from "@multizen/types";
-import { parseBrowserPrivacyPolicy, FONT_PRESET_REVISION, FONT_PRESET_COUNTRIES } from "@multizen/types";
+import { parseBrowserPrivacyPolicy, FONT_PRESET_REVISIONS, FONT_PRESET_COUNTRIES } from "@multizen/types";
 import type { ProfileNetworkState } from "@multizen/types";
 
 // ── Security gates (engine-independent, enforced in the MCP dispatch layer) ──
@@ -793,10 +793,10 @@ const PRIVACY_JSON_SCHEMA = {
     fonts: { anyOf: [
       { type: "object", additionalProperties: false, required: ["mode"], properties: { mode: { const: "engine-default" } } },
       { type: "object", additionalProperties: false, required: ["mode", "regionSource", "presetRevision"], properties: {
-        mode: { const: "region-preset" }, regionSource: { const: "proxy" }, presetRevision: { const: FONT_PRESET_REVISION },
+        mode: { const: "region-preset" }, regionSource: { const: "proxy" }, presetRevision: { enum: [...FONT_PRESET_REVISIONS] },
       } },
       { type: "object", additionalProperties: false, required: ["mode", "regionSource", "country", "presetRevision"], properties: {
-        mode: { const: "region-preset" }, regionSource: { const: "fixed" }, presetRevision: { const: FONT_PRESET_REVISION },
+        mode: { const: "region-preset" }, regionSource: { const: "fixed" }, presetRevision: { enum: [...FONT_PRESET_REVISIONS] },
         country: { type: "string", pattern: `^(?:${FONT_PRESET_COUNTRIES.map(country => [...country].map(char => `[${char}${char.toLowerCase()}]`).join("")).join("|")})$`, description: "Supported fixed region, normalized to uppercase." },
       } },
     ] },

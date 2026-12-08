@@ -6,7 +6,7 @@ import { createDecipheriv, createCipheriv, scryptSync } from "node:crypto";
 import Database from "better-sqlite3";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, FONT_PRESET_REVISION, defaultBrowserPrivacyPolicy, type BrowserPrivacyPolicyV1 } from "../../packages/types/src/index";
+import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, FONT_PRESET_REVISION, FONT_PRESET_REVISION_MACOS, defaultBrowserPrivacyPolicy, type BrowserPrivacyPolicyV1 } from "../../packages/types/src/index";
 import { ProfileManager } from "../../packages/profile-manager/src/ProfileManager";
 import { defaultFingerprint, reconcileFingerprint } from "../../packages/profile-manager/src/fingerprint";
 import { exportProfile, importProfile } from "../../packages/profile-manager/src/archive";
@@ -19,6 +19,7 @@ const report:{result:string;checks:string[];error?:string}={result:"RUNNING",che
 const check=(name:string)=>report.checks.push(name);
 const invalid=(fn:()=>unknown)=>assert.throws(fn,e=>(e as {errorCode?:string}).errorCode==="PRIVACY_INVALID");
 const fixed={schemaVersion:1,fonts:{mode:"region-preset",regionSource:"fixed",country:"US",presetRevision:FONT_PRESET_REVISION},webrtc:"disabled"} as const;
+const macFixed={...fixed,fonts:{...fixed.fonts,presetRevision:FONT_PRESET_REVISION_MACOS}} as const;
 let pm:ProfileManager|undefined,client:Client|undefined,server:ReturnType<typeof createMultizenMcpServer>["server"]|undefined;
 
 async function run(){
@@ -26,6 +27,7 @@ async function run(){
   for(const value of [null,{},[],{schemaVersion:2},{schemaVersion:1,webrtc:"allow"},{schemaVersion:1,webrtc:null},{schemaVersion:1,rawArgs:[]},{schemaVersion:1,fonts:null},{schemaVersion:1,fonts:{mode:"engine-default",country:"US"}},{schemaVersion:1,fonts:{mode:"region-preset",regionSource:"proxy",country:"US",presetRevision:FONT_PRESET_REVISION}},{schemaVersion:1,fonts:{mode:"region-preset",regionSource:"fixed",country:"ZZ",presetRevision:FONT_PRESET_REVISION}},{schemaVersion:1,fonts:{mode:"region-preset",regionSource:"fixed",country:"US",presetRevision:"future"}}])invalid(()=>parseBrowserPrivacyPolicy(value));
   const normalized=parseBrowserPrivacyPolicy({...fixed,fonts:{...fixed.fonts,country:"us"}})!;
   assert.deepEqual(normalized,fixed);assert.notEqual(normalized.fonts,fixed.fonts);
+  assert.deepEqual(parseBrowserPrivacyPolicy(macFixed),macFixed);
   check("strict policy parsing rejects unknown/null fields and normalizes detached fixed regions");
   assert.deepEqual(mergeBrowserPrivacyPolicy(fixed,{schemaVersion:1,webrtc:"real"}),{schemaVersion:1,webrtc:"real"});
   assert.deepEqual(mergeBrowserPrivacyPolicy(fixed,{schemaVersion:1,fonts:{mode:"engine-default"}}),{schemaVersion:1,fonts:{mode:"engine-default"}});
@@ -100,7 +102,7 @@ async function run(){
   ({server}=createMultizenMcpServer({profileManager:pm,browserDriver:new MockBrowserDriver()}));
   const [one,two]=InMemoryTransport.createLinkedPair();client=new Client({name:"privacy-model-tests",version:"1"});await server.connect(two);await client.connect(one);
   const tools=(await client.listTools()).tools;
-  for(const name of ["create_profile","update_profile"]){const schema=tools.find(t=>t.name===name)!.inputSchema;assert.ok(JSON.stringify(schema).includes('"privacy"'));assert.ok(JSON.stringify(schema).includes(FONT_PRESET_REVISION));}
+  for(const name of ["create_profile","update_profile"]){const schema=tools.find(t=>t.name===name)!.inputSchema;const serialized=JSON.stringify(schema);assert.ok(serialized.includes('"privacy"'));assert.ok(serialized.includes(FONT_PRESET_REVISION));assert.ok(serialized.includes(FONT_PRESET_REVISION_MACOS));}
   const response=await client.callTool({name:"create_profile",arguments:{name:"MCP Privacy",fingerprint:{privacy:fixed}}});assert.notEqual(response.isError,true);
   const value=JSON.parse((response.content as {text:string}[])[0]!.text);assert.deepEqual(value.fingerprint.privacy,fixed);assert.equal(value.fingerprint.privacyState,undefined);
   const result=await client.callTool({name:"update_profile",arguments:{profile_id:value.id,fingerprint:{localeId:"en-US",privacy:{schemaVersion:1,fonts:{mode:"engine-default"},webrtc:"disabled"}}}});assert.notEqual(result.isError,true);

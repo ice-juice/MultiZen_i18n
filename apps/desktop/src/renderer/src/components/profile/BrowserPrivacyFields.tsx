@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type JSX, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  FONT_PRESET_COUNTRIES, FONT_PRESET_REVISION, parseBrowserPrivacyPolicy, browserPrivacyCapabilities,
+  FONT_PRESET_COUNTRIES, parseBrowserPrivacyPolicy, browserPrivacyCapabilities,
   type BrowserEngine, type BrowserPrivacyApplication, type BrowserPrivacyPolicyV1, type FontPresetCountry,
 } from "@multizen/types";
 import { formatUiError } from "../../i18n/errors";
@@ -28,22 +28,24 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
   const [pendingEnabled, setPendingEnabled] = useState(false);
   const prefix = useId();
   const capabilities = browserPrivacyCapabilities(engine, host ?? {}, device);
-  const fontsSupported = capabilities.fonts.regionPreset;
+  const fontRevision = capabilities.fonts.presetRevision;
+  const fontsSupported = capabilities.fonts.regionPreset && fontRevision !== undefined;
   const rtcEnabledSupported = capabilities.webrtc.real || capabilities.webrtc.masked;
   const fonts = value?.fonts;
   const fontMode = fonts?.mode === "region-preset" ? fonts.regionSource : "engine-default";
   const rtc = value?.webrtc;
   const rtcEnabled = rtc === "real" || rtc === "masked";
   useEffect(() => { setPendingEnabled(false); }, [engine, rtc]);
-  const requestedUnsupported = (fonts?.mode === "region-preset" && !fontsSupported)
+  const fontRevisionMismatch = fonts?.mode === "region-preset" && fontRevision !== undefined && fonts.presetRevision !== fontRevision;
+  const requestedUnsupported = (fonts?.mode === "region-preset" && (!fontsSupported || fontRevisionMismatch))
     || (rtc !== undefined && !capabilities.webrtc[rtc]);
   const awaitingNextLaunch = runtimeState !== undefined
     && (runtimeState.engine !== engine || policyKey(runtimeState.requested) !== policyKey(value));
   const setFonts = (mode: string): void => {
     const next: BrowserPrivacyPolicyV1 = { ...value, schemaVersion: 1 };
     if (mode === "engine-default") next.fonts = { mode: "engine-default" };
-    else if (fontsSupported && mode === "proxy") next.fonts = { mode: "region-preset", regionSource: "proxy", presetRevision: FONT_PRESET_REVISION };
-    else if (fontsSupported && mode === "fixed") next.fonts = { mode: "region-preset", regionSource: "fixed", country: fonts?.mode === "region-preset" && fonts.regionSource === "fixed" ? fonts.country : "US", presetRevision: FONT_PRESET_REVISION };
+    else if (fontsSupported && fontRevision && mode === "proxy") next.fonts = { mode: "region-preset", regionSource: "proxy", presetRevision: fontRevision };
+    else if (fontsSupported && fontRevision && mode === "fixed") next.fonts = { mode: "region-preset", regionSource: "fixed", country: fonts?.mode === "region-preset" && fonts.regionSource === "fixed" ? fonts.country : "US", presetRevision: fontRevision };
     else return;
     onChange(next);
   };
@@ -74,10 +76,11 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
     {fontMode === "fixed" && <PrivacyField id={`${prefix}-country`} label={t("privacy.fontRegion")}>
       <Select id={`${prefix}-country`} aria-label={t("privacy.fontRegion")} className="w-full" value={fonts?.mode === "region-preset" && fonts.regionSource === "fixed" ? fonts.country : ""}
         disabled={!fontsSupported} onValueChange={country => {
-          if (fontsSupported && (FONT_PRESET_COUNTRIES as readonly string[]).includes(country)) onChange({ ...value, schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: country as FontPresetCountry, presetRevision: FONT_PRESET_REVISION } });
+          if (fontsSupported && fontRevision && (FONT_PRESET_COUNTRIES as readonly string[]).includes(country)) onChange({ ...value, schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: country as FontPresetCountry, presetRevision: fontRevision } });
         }} options={FONT_PRESET_COUNTRIES.map(country => ({ value: country, label: countryNameFromCc(country, i18n.resolvedLanguage) ?? country }))} />
     </PrivacyField>}
     {!fontsSupported && <p className="text-[11px] leading-relaxed text-slate-400">{t(host === undefined ? "privacy.checkingPlatform" : "privacy.fontsUnsupported")}</p>}
+    {fontRevisionMismatch && <p role="alert" className="text-[11px] leading-relaxed text-amber-300">{t("privacy.fontPresetMismatch")}</p>}
     {fontMode !== "engine-default" && <details className="text-[11px] leading-relaxed text-slate-400">
       <summary className="cursor-pointer">{t("privacy.fontsHelpTitle")}</summary>
       <p className="mt-1">{t("privacy.fontsHelp")}</p>

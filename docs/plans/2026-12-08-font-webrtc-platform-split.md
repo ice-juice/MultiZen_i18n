@@ -86,6 +86,8 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 
 ### MAC-03：字体资源、隔离和模拟设备
 
+> 2026-12-09 状态：macOS arm64 `camoufox-mac-v1` 字体预设已完成 macOS/Windows persona、固定地区与代理地区、三种 URL 字体路径和恢复默认验证并开放；字体与 WebRTC 保持独立。报告见 [MAC-03 记录](../audit/font-webrtc-macos-2026-12-09-fonts.md)。
+
 依赖：MAC-01。MAC-02 可独立交付，不必等待字体。
 
 1. 取证 Mac 内核实际字体文件、字体族、摘要、许可证与激活行为。确认是否可使用 `gfx.bundled-fonts.activate` 和 `font.system.whitelist`，通过实验决定最终方案。

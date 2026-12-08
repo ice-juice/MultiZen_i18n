@@ -1,12 +1,19 @@
-/** Versioned, engine-neutral choices. Missing policy retains legacy behavior. */
+/** Versioned, engine-neutral choices. Missing policy retains legacy behavior.
+ * The Windows revision remains the historical Windows x64 preset; the macOS
+ * revision identifies the natively measured macOS arm64 resource/policy set.
+ * They are distinct so a Mac profile never silently applies an unverified
+ * Windows request (and vice versa). */
 export const FONT_PRESET_REVISION = "camoufox-win-v1" as const;
+export const FONT_PRESET_REVISION_MACOS = "camoufox-mac-v1" as const;
+export const FONT_PRESET_REVISIONS = [FONT_PRESET_REVISION, FONT_PRESET_REVISION_MACOS] as const;
+export type FontPresetRevision = typeof FONT_PRESET_REVISIONS[number];
 export const FONT_PRESET_COUNTRIES = ["US", "GB", "SG", "CN", "TW", "HK", "JP", "KR"] as const;
 export type FontPresetCountry = typeof FONT_PRESET_COUNTRIES[number];
 export type WebRtcMode = "disabled" | "masked" | "real";
 export type FontPolicy =
   | { mode: "engine-default" }
-  | { mode: "region-preset"; regionSource: "proxy"; presetRevision: typeof FONT_PRESET_REVISION }
-  | { mode: "region-preset"; regionSource: "fixed"; country: FontPresetCountry; presetRevision: typeof FONT_PRESET_REVISION };
+  | { mode: "region-preset"; regionSource: "proxy"; presetRevision: FontPresetRevision }
+  | { mode: "region-preset"; regionSource: "fixed"; country: FontPresetCountry; presetRevision: FontPresetRevision };
 
 export interface BrowserPrivacyPolicyV1 {
   schemaVersion: 1;
@@ -19,18 +26,29 @@ export interface BrowserPrivacyHost {
   arch?: string;
 }
 
+export interface BrowserPrivacyFontCapability {
+  regionPreset: boolean;
+  /** Host's measured preset revision; present even when the selected device is
+   * not eligible, so callers can distinguish "wrong device" from "no host". */
+  presetRevision?: FontPresetRevision;
+}
+
 /** Configuration eligibility only. Launch still verifies the exact engine files
- * and applied behavior. macOS arm64 registers WebRTC after its native MAC-02
- * verification; macOS fonts remain unregistered until MAC-03. */
+ * and applied behavior. macOS arm64 registers WebRTC (MAC-02) and its measured
+ * font preset (MAC-03); macOS x64 remains unregistered. */
 export function browserPrivacyCapabilities(
   engine: "camoufox" | "cloakbrowser", host: BrowserPrivacyHost, device?: string,
-): { webrtc: Record<WebRtcMode, boolean>; fonts: { regionPreset: boolean } } {
+): { webrtc: Record<WebRtcMode, boolean>; fonts: BrowserPrivacyFontCapability } {
   const windowsCamoufox = engine === "camoufox" && host.platform === "win32" && host.arch === "x64";
   const macosArmCamoufox = engine === "camoufox" && host.platform === "darwin" && host.arch === "arm64";
   const webrtcSupported = windowsCamoufox || macosArmCamoufox;
+  const presetRevision = windowsCamoufox ? FONT_PRESET_REVISION : macosArmCamoufox ? FONT_PRESET_REVISION_MACOS : undefined;
+  const windowsDevice = device === undefined || device.startsWith("windows");
+  const macDevice = device === undefined || device.startsWith("mac") || device.startsWith("imac");
+  const regionPreset = windowsCamoufox ? windowsDevice : macosArmCamoufox ? macDevice || windowsDevice : false;
   return {
     webrtc: { disabled: webrtcSupported, real: webrtcSupported, masked: false },
-    fonts: { regionPreset: windowsCamoufox && (device === undefined || device.startsWith("windows")) },
+    fonts: { regionPreset, ...(presetRevision ? { presetRevision } : {}) },
   };
 }
 
@@ -86,14 +104,15 @@ export function parseBrowserPrivacyPolicy(value: unknown): BrowserPrivacyPolicyV
       if (Object.keys(fonts).some(key => key !== "mode")) throw privacyError();
       result.fonts = { mode: "engine-default" };
     } else if (fonts.mode === "region-preset") {
-      if (fonts.presetRevision !== FONT_PRESET_REVISION) throw privacyError();
+      if (!(FONT_PRESET_REVISIONS as readonly string[]).includes(fonts.presetRevision as string)) throw privacyError();
+      const presetRevision = fonts.presetRevision as FontPresetRevision;
       if (fonts.regionSource === "proxy") {
         if (Object.hasOwn(fonts, "country")) throw privacyError();
-        result.fonts = { mode: "region-preset", regionSource: "proxy", presetRevision: FONT_PRESET_REVISION };
+        result.fonts = { mode: "region-preset", regionSource: "proxy", presetRevision };
       } else if (fonts.regionSource === "fixed") {
         const country = typeof fonts.country === "string" ? fonts.country.toUpperCase() : "";
         if (!(FONT_PRESET_COUNTRIES as readonly string[]).includes(country)) throw privacyError();
-        result.fonts = { mode: "region-preset", regionSource: "fixed", country: country as FontPresetCountry, presetRevision: FONT_PRESET_REVISION };
+        result.fonts = { mode: "region-preset", regionSource: "fixed", country: country as FontPresetCountry, presetRevision };
       } else throw privacyError();
     } else throw privacyError();
   }
