@@ -2,6 +2,8 @@
 
 日期：2026-12-08。用户明确要求按 Windows/macOS 分工：当前 Windows 设备继续调整和验证，macOS 原生实现由 Mac 端独立完成，本文提交到仓库作为交接入口。
 
+2026-12-09 更新：用户决定继续完善 Camoufox，暂停 CloakBrowser 受控字体文件隔离开发。Windows 已修复默认模式网页字体、禁用 CloakBrowser 字体控件并加入原因气泡，候选范围与剩余发布资格见 [最终 Windows 字体候选验收](../audit/font-final-windows-2026-12-09.md)。本次没有扩展 Mac 能力；以下 Mac 原生任务继续独立执行。
+
 起点为 `main@59269611`。接手时先更新 `origin/main`，以包含本文和共用能力契约的提交为开发基线。本文是实施任务，不是 macOS 功能已通过的声明。
 
 ## 1. 分工与交付

@@ -6,6 +6,7 @@ import {
 } from "@multizen/types";
 import { formatUiError } from "../../i18n/errors";
 import { Select } from "../atoms/Select";
+import { HelpTip } from "../atoms/HelpTip";
 import { countryNameFromCc } from "../atoms/Flag";
 import { useBrowserPrivacyHost } from "../../lib/useBrowserPrivacyHost";
 
@@ -63,8 +64,8 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
       <button type="button" className="rounded-md border border-white/15 px-2.5 py-1.5 text-slate-200 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         onClick={() => onChange({ schemaVersion: 1 })}>{t("privacy.restoreLegacy")}</button>
     </div>}
-    <PrivacyField id={`${prefix}-fonts`} label={t("privacy.fonts")}>
-      <Select id={`${prefix}-fonts`} aria-label={t("privacy.fonts")} className="w-full" value={fontMode} onValueChange={setFonts} disabled={invalidPolicy}
+    <PrivacyField id={`${prefix}-fonts`} label={t("privacy.fonts")} help={engine === "cloakbrowser" ? t("privacy.cloakFontsUnavailable") : !fontsSupported ? t(host === undefined ? "privacy.checkingPlatform" : "privacy.fontsUnsupported") : t("privacy.fontsHelp")}>
+      <Select id={`${prefix}-fonts`} aria-label={t("privacy.fonts")} className="w-full" value={fontMode} onValueChange={setFonts} disabled={invalidPolicy || engine === "cloakbrowser"}
         options={[
           { value: "engine-default", label: t("privacy.fontsDefault") },
           { value: "proxy", label: t("privacy.fontsProxy"), disabled: !fontsSupported },
@@ -77,11 +78,9 @@ export function BrowserPrivacyFields({ engine, device, value: rawValue, runtimeS
           if (fontsSupported && (FONT_PRESET_COUNTRIES as readonly string[]).includes(country)) onChange({ ...value, schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: country as FontPresetCountry, presetRevision: FONT_PRESET_REVISION } });
         }} options={FONT_PRESET_COUNTRIES.map(country => ({ value: country, label: countryNameFromCc(country, i18n.resolvedLanguage) ?? country }))} />
     </PrivacyField>}
-    {!fontsSupported && <p className="text-[11px] leading-relaxed text-slate-400">{t(host === undefined ? "privacy.checkingPlatform" : "privacy.fontsUnsupported")}</p>}
-    {fontMode !== "engine-default" && <details className="text-[11px] leading-relaxed text-slate-400">
-      <summary className="cursor-pointer">{t("privacy.fontsHelpTitle")}</summary>
-      <p className="mt-1">{t("privacy.fontsHelp")}</p>
-    </details>}
+    {engine === "cloakbrowser" && fontMode !== "engine-default" && !invalidPolicy && <button type="button"
+      className="self-start rounded-md border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+      onClick={() => setFonts("engine-default")}>{t("privacy.restoreDefaultFonts")}</button>}
     <PrivacyField id={`${prefix}-rtc`} label={t("privacy.webrtc")}>
       <Select id={`${prefix}-rtc`} aria-label={t("privacy.webrtc")} className="w-full" value={rtcEnabled || pendingEnabled ? "enabled" : rtc === undefined ? "legacy" : "disabled"} onValueChange={setRtc} disabled={invalidPolicy}
         options={[
@@ -122,6 +121,6 @@ function policyKey(value?: BrowserPrivacyPolicyV1): string {
     fonts?.mode === "region-preset" ? fonts.presetRevision : undefined]);
 }
 
-function PrivacyField({ id, label, children }: { id: string; label: string; children: ReactNode }): JSX.Element {
-  return <div className="flex flex-col gap-1.5"><label htmlFor={id} className="text-[11px] font-medium text-slate-400">{label}</label>{children}</div>;
+function PrivacyField({ id, label, help, children }: { id: string; label: string; help?: string; children: ReactNode }): JSX.Element {
+  return <div className="flex flex-col gap-1.5"><div className="flex items-center gap-1.5"><label htmlFor={id} className="text-[11px] font-medium text-slate-400">{label}</label>{help && <HelpTip label={label}>{help}</HelpTip>}</div>{children}</div>;
 }

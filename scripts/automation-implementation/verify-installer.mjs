@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { parseRuntimeManifest, parseSourceManifest } from '../../apps/desktop/src/shared/xray/asset-contract.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const desktop = join(repo, 'apps/desktop');
@@ -268,19 +269,24 @@ try {
   report.checks.push('Packaged MIT license preserves the original and current maintainer copyright notices');
 
   const xray = join(payload, 'resources/xray');
-  const pin = JSON.parse(await readFile(join(xray, 'manifest.json'), 'utf8'));
-  const hostPin = JSON.parse(await readFile(join(xray, 'host-integrity.json'), 'utf8'));
-  const sourcePin = JSON.parse(await readFile(join(desktop, 'resources/xray/manifest.json'), 'utf8'));
-  const sourceHostPin = JSON.parse(await readFile(join(desktop, 'resources/xray/host-integrity.json'), 'utf8'));
-  check(pin.architecture === 'x64' && pin.version === sourcePin.version && pin.executableSha256 === sourcePin.executableSha256, 'XRAY_MANIFEST_MISMATCH');
-  check(hostPin.sha256 === sourceHostPin.sha256, 'XRAY_HOST_MANIFEST_MISMATCH');
-  check(await sha256(join(xray, 'xray.exe')) === pin.executableSha256, 'XRAY_BINARY_HASH_MISMATCH');
-  check(await sha256(join(xray, 'XrayHost.exe')) === hostPin.sha256, 'XRAY_HOST_HASH_MISMATCH');
+  const runtimePath = join(xray, 'manifest.runtime.json');
+  const pin = parseRuntimeManifest(JSON.parse(await readFile(runtimePath, 'utf8')), 'win32-x64');
+  const sourcePath = join(desktop, 'resources/xray/manifest.json');
+  const sourcePin = parseSourceManifest(JSON.parse(await readFile(sourcePath, 'utf8')));
+  check(pin.version === sourcePin.version && pin.sourceManifestSha256 === await sha256(sourcePath), 'XRAY_MANIFEST_MISMATCH');
+  check(pin.core.sha256 === sourcePin.assets['win32-x64'].upstreamExecutableSha256 && pin.core.upstreamSha256 === pin.core.sha256, 'XRAY_UPSTREAM_HASH_MISMATCH');
+  check(JSON.stringify((await readdir(xray)).sort()) === JSON.stringify(['LICENSE', 'NOTICE.txt', 'XrayHost.exe', 'manifest.runtime.json', 'xray.exe'].sort()), 'XRAY_PACKAGE_CONTENT_INVALID');
+  for (const file of ['manifest.runtime.json', 'xray.exe', 'XrayHost.exe', 'LICENSE', 'NOTICE.txt']) {
+    check(await sha256(join(xray, file)) === await sha256(join(builtPayload, 'resources/xray', file)), 'XRAY_PAYLOAD_MISMATCH');
+  }
+  check(await sha256(join(xray, 'xray.exe')) === pin.core.sha256, 'XRAY_BINARY_HASH_MISMATCH');
+  check(await sha256(join(xray, 'XrayHost.exe')) === pin.host.sha256, 'XRAY_HOST_HASH_MISMATCH');
   check(await machine(join(xray, 'xray.exe')) === 0x8664 && await machine(join(xray, 'XrayHost.exe')) === 0x8664, 'XRAY_NOT_AMD64');
   check(/Mozilla Public License Version 2/.test(await readFile(join(xray, 'LICENSE'), 'utf8'))
     && /Corresponding source/.test(await readFile(join(xray, 'NOTICE.txt'), 'utf8')), 'XRAY_LICENSE_MISSING');
   check((await stat(join(payload, 'resources/tray/icon.ico'))).size > 0, 'TRAY_ICON_MISSING');
-  report.xray = { version: pin.version, architecture: 'AMD64', executableSha256: pin.executableSha256, hostSha256: hostPin.sha256 };
+  report.xray = { version: pin.version, architecture: 'AMD64', sourceCommit: pin.sourceCommit,
+    sourceManifestSha256: pin.sourceManifestSha256, executableSha256: pin.core.sha256, hostSha256: pin.host.sha256 };
   report.checks.push('Xray and its process host match pinned hashes and AMD64 headers; required notices and tray resource exist');
 
   const nativeFiles = extractedFiles.filter(path => path.endsWith('.node'));
