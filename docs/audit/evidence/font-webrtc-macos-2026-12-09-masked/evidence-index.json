@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "at": "2026-12-08T18:02:19.346Z",
+  "retained": [
+    {
+      "path": "receipt.json",
+      "bytes": 9379,
+      "sha256": "a726cce0cfa9c91401455e7db3a521ff80f0cee3951e951bde0e61e5e4db8f26"
+    },
+    {
+      "path": "capability-matrix.json",
+      "bytes": 1542,
+      "sha256": "ed725f4beafa59e312830db0cfd3dd811f83879dff280f600a0f75ec0e204860"
+    },
+    {
+      "path": "preflight-report.json",
+      "bytes": 7304,
+      "sha256": "9837d711d8a2ff37f99a13262a556cf49ba5ad6e4ae31382cce29b19c9c41c77"
+    }
+  ],
+  "raw": [
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac05-1796752900369/preflight-report.json",
+      "bytes": 7332,
+      "sha256": "91c33a011203a979765f94eeef4a17cb79339046af8845d54ed390b51622f684"
+    }
+  ],
+  "commands": [
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-masked-preflight.mjs",
+      "exitCode": 0,
+      "note": "prerequisite inventory; status BLOCKED"
+    },
+    {
+      "command": "yarn vitest run --config vitest.privacy-runtime.config.ts -t \"rejects masked\"",
+      "exitCode": 0,
+      "note": "1 passed / 19 skipped"
+    }
+  ],
+  "redactions": "Committed copies replace /Users/<operator> with $HOME and public IPv4/IPv6 with documentation ranges; observed egress hashes remain non-reversible identifiers."
+}

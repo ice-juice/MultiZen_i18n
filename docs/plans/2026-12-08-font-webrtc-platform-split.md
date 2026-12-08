@@ -118,7 +118,7 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 
 ### MAC-05：WebRTC 伪装另立验证任务
 
-> 2026-12-09：MAC-02/03/04 已完成 macOS arm64 的禁止/真实、字体和安装产物验收；`masked` 仍未开放，等待本任务公网专项。
+> 2026-12-09 状态：MAC-05 前置条件核查完成，**BLOCKED**——无受控公网 STUN/TURN、接收日志、WAN 抓包、第二设备或受控 IPv6 路径；未实现/未开放 `masked`，继续返回 `PRIVACY_WEBRTC_MASK_UNVERIFIED`。报告见 [MAC-05 记录](../audit/font-webrtc-macos-2026-12-09-masked.md)。
 
 本轮不开放 `masked`。需要受控公网 STUN/TURN、远端接收日志和有权限的抓包条件，分别验证 IPv4/IPv6、mDNS、失败回退、代理断连、跨设备 DataChannel 和音视频。网页候选/SDP 显示代理 IP 或一次网站检测通过都不能代替真实源地址证据。
 

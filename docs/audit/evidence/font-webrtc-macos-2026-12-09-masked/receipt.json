@@ -1,0 +1,310 @@
+{
+  "at": "2026-12-08T18:02:19.345Z",
+  "task": "MAC-05 WebRTC masked public-transport certification",
+  "status": "BLOCKED",
+  "candidate": {
+    "commit": "054ee6d8bf3baffa8784523a5c59994a84c5b0197ba10beca22915f424804ed3",
+    "branch": "feat/macos-font-webrtc"
+  },
+  "host": {
+    "hostname": "Mac",
+    "platform": "darwin",
+    "arch": "arm64",
+    "release": "25.6.0"
+  },
+  "conclusion": "Masked WebRTC cannot be certified or opened: no controlled public STUN/TURN endpoint, no remote receiver logs, no privileged packet capture, no second device, and no masked implementation exists to test. Keep PRIVACY_WEBRTC_MASK_UNVERIFIED.",
+  "prerequisites": {
+    "controlledPublicStunTurn": {
+      "available": false,
+      "reason": "No controlled public STUN/TURN endpoint, credentials, server console or receiver logs were provided. Public STUN reachability is not a controlled receiver."
+    },
+    "remoteReceiverLogs": {
+      "available": false,
+      "reason": "No remote host/network whose source-address logs can be inspected."
+    },
+    "packetCapture": {
+      "tcpdump": [
+        "1.ap1 [Up, Running, Wireless, Not associated]",
+        "2.en0 [Up, Running, Wireless, Associated]",
+        "3.awdl0 [Up, Running, Wireless, Associated]",
+        "4.llw0 [Up, Running, Connection status unknown]",
+        "5.utun0 [Up, Running]"
+      ],
+      "tcpdumpCode": 0,
+      "nonInteractiveSudo": false,
+      "captureCode": 1,
+      "captureError": "tcpdump: lo0: You don't have permission to capture on that device"
+    },
+    "secondDevice": {
+      "available": false,
+      "reason": "No second device or remote peer was available for DataChannel/audio-video/TURN tests."
+    },
+    "ipv6Path": {
+      "available": false,
+      "reason": "No controlled IPv6-only or dual-stack receiver path was available."
+    },
+    "proxyDisconnect": {
+      "available": false,
+      "reason": "A controlled proxy and receiver combination is required to test disconnect/failure fallback."
+    }
+  },
+  "observations": {
+    "publicStun": {
+      "note": "Uncontrolled public STUN only; XOR-MAPPED-ADDRESS is not a controlled receiver log and cannot certify masked transport.",
+      "ipv4": {
+        "reachable": true,
+        "parsed": true,
+        "mapped": [
+          {
+            "port": 6897,
+            "ip": "203.0.113.10",
+            "family": "IPv4"
+          }
+        ],
+        "bytes": 32
+      },
+      "ipv6Address": [
+        "2606:4700:49::"
+      ],
+      "ipv6": {
+        "reachable": true,
+        "parsed": true,
+        "mapped": [
+          {
+            "port": 54439,
+            "ip": "203.0.113.10",
+            "family": "IPv4"
+          }
+        ],
+        "bytes": 44
+      }
+    },
+    "egress": {
+      "direct": {
+        "ip": "2001:db8::10",
+        "country": "CN",
+        "sha256": "543e7e17d1de3ead06e4a2cae05cde2088bfb10ad469e56b6a1516873399ba75"
+      },
+      "proxy": {
+        "ip": "203.0.113.10",
+        "country": "US",
+        "sha256": "abc144f6f994d041791946a43501a5e4db2a60a4744693acf54c185c3449c6ff"
+      },
+      "note": "Egress addresses are recorded as hashes; they are not controlled receiver evidence."
+    },
+    "interfaces": {
+      "lo0": [
+        {
+          "family": "IPv4",
+          "internal": true,
+          "address": "127.0.0.1"
+        },
+        {
+          "family": "IPv6",
+          "internal": true,
+          "address": "<ipv6>"
+        },
+        {
+          "family": "IPv6",
+          "internal": true,
+          "address": "<ipv6>"
+        }
+      ],
+      "en0": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        },
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        },
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        },
+        {
+          "family": "IPv4",
+          "internal": false,
+          "address": "192.168.0.83"
+        }
+      ],
+      "awdl0": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "llw0": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun0": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun1": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun2": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun3": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun4": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun5": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun6": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "utun7": [
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "bridge100": [
+        {
+          "family": "IPv4",
+          "internal": false,
+          "address": "10.211.55.2"
+        },
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        },
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ],
+      "bridge101": [
+        {
+          "family": "IPv4",
+          "internal": false,
+          "address": "10.37.129.2"
+        },
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        },
+        {
+          "family": "IPv6",
+          "internal": false,
+          "address": "<ipv6>"
+        }
+      ]
+    },
+    "maskedGate": {
+      "resolveError": "PRIVACY_WEBRTC_MASK_UNVERIFIED",
+      "uiOption": "disabled",
+      "implementation": "none"
+    }
+  },
+  "checks": [
+    {
+      "name": "controlled public STUN/TURN endpoint",
+      "status": "missing"
+    },
+    {
+      "name": "remote receiver source-address logs",
+      "status": "missing"
+    },
+    {
+      "name": "privileged WAN packet capture",
+      "status": "missing"
+    },
+    {
+      "name": "second device / cross-device media",
+      "status": "missing"
+    },
+    {
+      "name": "controlled IPv6-only/dual-stack path",
+      "status": "missing"
+    },
+    {
+      "name": "controlled proxy disconnect and failure fallback",
+      "status": "missing"
+    },
+    {
+      "name": "masked implementation candidate",
+      "status": "absent",
+      "detail": "resolvePrivacyLaunch rejects masked; Camoufox input only emits disabled/real."
+    }
+  ],
+  "maskedGate": {
+    "resolveError": "PRIVACY_WEBRTC_MASK_UNVERIFIED",
+    "uiOptionDisabled": true,
+    "implementation": "none",
+    "evidence": [
+      "MAC-02 native driver rejected masked before launch",
+      "MAC-04 UI keeps the masked option disabled",
+      "privacy-runtime contract test rejects masked on both engines"
+    ]
+  },
+  "requirementsToUnblock": [
+    "Provide a controlled public STUN/TURN endpoint with credentials, server console and receiver source-address logs.",
+    "Capture WAN traffic with a privileged position (root/BPF/controlled network) and compare direct, HTTP/SOCKS and Xray paths.",
+    "Verify IPv4, IPv6, mDNS, candidate/SDP/stat paths and actual remote source address; public candidate display alone is insufficient.",
+    "Provide a second device/remote peer for cross-device DataChannel, audio/video and TURN/TCP/TLS.",
+    "Exercise proxy disconnect, route change, address expiry and failure fallback without silently falling back to real.",
+    "Implement a masked candidate only after the above design; then repeat on macOS arm64/x64 and Windows before opening the capability."
+  ],
+  "noCapabilityOpened": true,
+  "evidence": {
+    "mac02Masked": "docs/audit/evidence/font-webrtc-macos-2026-12-09-webrtc/receipt.json",
+    "mac04Ui": "docs/audit/evidence/font-webrtc-macos-2026-12-09-install/ui-report.json",
+    "contractTest": "privacy-runtime.test.ts: rejects masked requests on both engines"
+  },
+  "sourceHashes": {
+    "packages/types/src/privacy.ts": "f64d78a8f80072203728acad72b2ad3fb69139fddaf39312cd0a82c62e5b0985",
+    "apps/desktop/src/main/privacy/browserPrivacy.ts": "d15e10cdf9c749e3078010f91483026072e62872f55bb4d785383b3a4b79840a",
+    "apps/desktop/src/renderer/src/components/profile/BrowserPrivacyFields.tsx": "7c513bef1935b5eff506563abd7a1ef4d022cfda05dc30d5438a3f85aa337e8b",
+    "apps/desktop/tests/privacy-runtime.test.ts": "18383e00df809e903d887abcf61b26a1d6a6fccffb2793b03dfea0220595331e",
+    "scripts/font-webrtc-preflight/macos-masked-preflight.mjs": "8e7d6ca12283515387f00a24399ae7a8135af73585b2c638585afa90d7447d76",
+    "scripts/font-webrtc-preflight/macos-mac05-receipt.mjs": "0f721112249f5d22b259b360ca3f0a0aabcefe4f74676644a6326758b2280fa7"
+  },
+  "redactions": "Committed copies replace /Users/<operator> with $HOME and public IPv4/IPv6 with documentation ranges; observed egress hashes remain non-reversible identifiers."
+}
