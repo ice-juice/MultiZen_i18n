@@ -50,7 +50,12 @@ describe("new profile host-aware privacy defaults", () => {
     click("Use legacy"); click("Browser"); click("Choose Chromium"); click("Choose Camoufox"); click("Fingerprint");
     expect(screen.getByTestId("policy").textContent).toBe('{"schemaVersion":1}');
   });
-  it.each([["darwin", "arm64"], ["darwin", "x64"], ["win32", "arm64"], ["win32", undefined]])("does not inject an unlaunchable default for %s/%s", async (platform, arch) => {
+  it("uses the measured macOS arm64 WebRTC default while font capability stays unregistered", async () => {
+    info.mockResolvedValue({ platform: "darwin", arch: "arm64" });
+    await mount(); await selectCamoufox();
+    expect(screen.getByTestId("policy").textContent).toBe('{"schemaVersion":1,"webrtc":"disabled"}');
+  });
+  it.each([["darwin", "x64"], ["win32", "arm64"], ["win32", undefined]])("does not inject an unlaunchable default for %s/%s", async (platform, arch) => {
     info.mockResolvedValue({ platform, arch });
     await mount(); await selectCamoufox();
     expect(screen.getByTestId("policy").textContent).toBe("absent");

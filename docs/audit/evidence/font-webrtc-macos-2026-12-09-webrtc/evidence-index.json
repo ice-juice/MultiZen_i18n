@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "at": "2026-12-08T17:02:17.662Z",
+  "retained": [
+    {
+      "path": "receipt.json",
+      "bytes": 12454,
+      "sha256": "067f48a8d0e34d8087a7e4fd9b41f7a9bf58b7e32404f4ed19534e1c396eb1cf"
+    },
+    {
+      "path": "capability-matrix.json",
+      "bytes": 5642,
+      "sha256": "ff6d63ac928d8384434e1053d520f29f11516ea93289d90d6a8930f9a207c7ee"
+    },
+    {
+      "path": "mac02-report.json",
+      "bytes": 7641,
+      "sha256": "a83d06a738887572ca4745b0f4cdbc6395b93499a471682d9295c9dd333b94ad"
+    },
+    {
+      "path": "mac02-host.log",
+      "bytes": 512,
+      "sha256": "b48412b5de91f55adddd64b8edf3e99200c567e6d56ef66648be2cfcb7d7d234"
+    },
+    {
+      "path": "ui-report.json",
+      "bytes": 1538,
+      "sha256": "5a56b338922a89c0095dba4d5ab3ab5bc1c3418f265ede6b3e2b503f9520f316"
+    },
+    {
+      "path": "mac02-wide.png",
+      "bytes": 203139,
+      "sha256": "017eacd69ccd707ef0288aeffb0afb1131dba89a78e2642af65274b07d52ed30"
+    },
+    {
+      "path": "mac02-narrow.png",
+      "bytes": 178784,
+      "sha256": "0d78d2cf66425d792fce3cfcabdb4b26643fa1f59b2a2e0f2b0352f2976b5171"
+    }
+  ],
+  "raw": [
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac02-1796749303887/mac02-report.json",
+      "bytes": 7641,
+      "sha256": "a83d06a738887572ca4745b0f4cdbc6395b93499a471682d9295c9dd333b94ad"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac02-1796749303887/mac02-host.log",
+      "bytes": 518,
+      "sha256": "231071b28647546b3f5f0d4a144f442267a6724924a7aa0fedb22804973c8e9c"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac02-ui-1796749235272/report.json",
+      "bytes": 1538,
+      "sha256": "5a56b338922a89c0095dba4d5ab3ab5bc1c3418f265ede6b3e2b503f9520f316"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac02-ui-1796749235272/mac02-wide.png",
+      "bytes": 203139,
+      "sha256": "017eacd69ccd707ef0288aeffb0afb1131dba89a78e2642af65274b07d52ed30"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac02-ui-1796749235272/mac02-narrow.png",
+      "bytes": 178784,
+      "sha256": "0d78d2cf66425d792fce3cfcabdb4b26643fa1f59b2a2e0f2b0352f2976b5171"
+    }
+  ],
+  "commands": [
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-webrtc.mjs",
+      "exitCode": 0,
+      "note": "MAC02_PROXY=1; 5 checks, 8 modes"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-webrtc-ui.mjs",
+      "exitCode": 0,
+      "note": "5 Electron UI checks"
+    },
+    {
+      "command": "yarn typecheck",
+      "exitCode": 0
+    },
+    {
+      "command": "yarn vitest run --config vitest.privacy-runtime.config.ts",
+      "exitCode": 0,
+      "note": "18 tests"
+    },
+    {
+      "command": "yarn vitest run --config vitest.browser-privacy-ui.config.ts",
+      "exitCode": 0,
+      "note": "34 tests"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/model-tests.mjs",
+      "exitCode": 0,
+      "note": "10 checks"
+    }
+  ],
+  "redactions": "Committed copies replace /Users/<operator> with $HOME. Raw browser profiles, SQLite databases and archives are not committed."
+}

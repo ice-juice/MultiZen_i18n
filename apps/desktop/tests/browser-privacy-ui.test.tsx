@@ -74,9 +74,17 @@ describe("browser privacy policy editor", () => {
     choose("Font visibility", "engine-default"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: { mode: "engine-default" } });
   });
   it("disables unverified host platforms without changing saved choices", async () => {
-    api.system.info.mockResolvedValue({ platform: "darwin" }); const save = vi.fn();
+    api.system.info.mockResolvedValue({ platform: "darwin", arch: "x64" }); const save = vi.fn();
     await mount(<Fields onSaved={save} />); choose("Font visibility", "fixed"); choose("WebRTC", "enabled");
     expect(save).not.toHaveBeenCalled();
+  });
+  it("enables macOS arm64 WebRTC while keeping font presets unavailable", async () => {
+    api.system.info.mockResolvedValue({ platform: "darwin", arch: "arm64" }); const save = vi.fn();
+    await mount(<Fields onSaved={save} />);
+    choose("Font visibility", "fixed"); expect(save).not.toHaveBeenCalled();
+    choose("WebRTC", "disabled"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, webrtc: "disabled" });
+    choose("WebRTC", "enabled"); expect(save).toHaveBeenCalledTimes(1);
+    choose("Address handling", "real"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, webrtc: "real" });
   });
   it.each(["arm64", "ia32", undefined])("keeps unverified Windows architecture %s unavailable and preserves saved requests", async arch => {
     api.system.info.mockResolvedValue({ platform: "win32", arch } as never);

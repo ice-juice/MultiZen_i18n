@@ -41,6 +41,7 @@ async function run(){
   pm=new ProfileManager({dbPath,profilesRoot});
   const legacy=pm.create({name:"Legacy",engine:"cloakbrowser"});assert.equal(legacy.fingerprint.privacy,undefined);
   const cam=pm.create({name:"New Firefox",engine:"camoufox"});assert.deepEqual(cam.fingerprint.privacy,defaultBrowserPrivacyPolicy("camoufox",{platform:process.platform,arch:process.arch}));
+  if(process.platform==="darwin"&&process.arch==="arm64")assert.deepEqual(cam.fingerprint.privacy,{schemaVersion:1,webrtc:"disabled"});
   const custom=pm.create({name:"Custom",engine:"camoufox",fingerprint:{privacy:fixed}});assert.deepEqual(custom.fingerprint.privacy,fixed);
   const before=readdirSync(profilesRoot).length;
   invalid(()=>pm!.create({name:"Invalid",fingerprint:{privacy:null as never}}));assert.equal(readdirSync(profilesRoot).length,before);
@@ -48,11 +49,11 @@ async function run(){
   const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
   const archDescriptor = Object.getOwnPropertyDescriptor(process, "arch")!;
   try {
-    for (const [platform, arch] of [["darwin", "arm64"], ["darwin", "x64"], ["win32", "arm64"], ["win32", "ia32"]]) {
+    for (const [platform, arch, eligible] of [["darwin", "arm64", true], ["darwin", "x64", false], ["win32", "arm64", false], ["win32", "ia32", false]] as const) {
       Object.defineProperty(process, "platform", { ...platformDescriptor, value: platform });
       Object.defineProperty(process, "arch", { ...archDescriptor, value: arch });
-      const created = pm.create({ name: `Unsupported default ${platform}/${arch}`, engine: "camoufox" });
-      assert.equal(created.fingerprint.privacy, undefined);
+      const created = pm.create({ name: `Default ${platform}/${arch}`, engine: "camoufox" });
+      assert.deepEqual(created.fingerprint.privacy, eligible ? { schemaVersion: 1, webrtc: "disabled" } : undefined);
       const explicit = pm.create({ name: `Explicit ${platform}/${arch}`, engine: "camoufox", fingerprint: { privacy: fixed } });
       assert.deepEqual(pm.get(explicit.id)!.fingerprint.privacy, fixed);
     }
@@ -60,7 +61,7 @@ async function run(){
     Object.defineProperty(process, "platform", platformDescriptor);
     Object.defineProperty(process, "arch", archDescriptor);
   }
-  check("host-contract simulation: unverified platforms receive no new default while explicit persisted requests remain intact; not native Mac evidence");
+  check("host-contract simulation: macOS arm64 gets the verified WebRTC default, unverified platforms get none, and explicit persisted requests remain intact; not native Mac evidence");
   let updated=pm.update(custom.id,{fingerprint:{locale:"en-US",privacy:undefined}});assert.deepEqual(updated.fingerprint.privacy,fixed);
   updated=pm.update(custom.id,{fingerprint:{privacy:{schemaVersion:1,fonts:{mode:"engine-default"},webrtc:"disabled"}}});assert.equal(updated.fingerprint.privacy?.webrtc,"disabled");
   updated=pm.update(custom.id,{fingerprint:{privacy:{schemaVersion:1,fonts:{mode:"engine-default"}}}});assert.equal(updated.fingerprint.privacy?.webrtc,undefined);

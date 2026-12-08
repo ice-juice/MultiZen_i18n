@@ -20,13 +20,16 @@ export interface BrowserPrivacyHost {
 }
 
 /** Configuration eligibility only. Launch still verifies the exact engine files
- * and applied behavior. Native macOS capabilities are intentionally unregistered. */
+ * and applied behavior. macOS arm64 registers WebRTC after its native MAC-02
+ * verification; macOS fonts remain unregistered until MAC-03. */
 export function browserPrivacyCapabilities(
   engine: "camoufox" | "cloakbrowser", host: BrowserPrivacyHost, device?: string,
 ): { webrtc: Record<WebRtcMode, boolean>; fonts: { regionPreset: boolean } } {
   const windowsCamoufox = engine === "camoufox" && host.platform === "win32" && host.arch === "x64";
+  const macosArmCamoufox = engine === "camoufox" && host.platform === "darwin" && host.arch === "arm64";
+  const webrtcSupported = windowsCamoufox || macosArmCamoufox;
   return {
-    webrtc: { disabled: windowsCamoufox, real: windowsCamoufox, masked: false },
+    webrtc: { disabled: webrtcSupported, real: webrtcSupported, masked: false },
     fonts: { regionPreset: windowsCamoufox && (device === undefined || device.startsWith("windows")) },
   };
 }

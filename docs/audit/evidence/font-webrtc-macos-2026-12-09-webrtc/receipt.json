@@ -1,0 +1,284 @@
+{
+  "at": "2026-12-08T17:02:17.660Z",
+  "task": "MAC-02 native macOS WebRTC disabled/real",
+  "scope": "macOS arm64 native host, actual Camoufox 152.0.4-beta.30, product FirefoxBrowserDriver, direct and SOCKS product proxy paths; no public STUN/TURN or cross-device media certification",
+  "candidate": {
+    "commit": "b408375370f9c7a6d6b207c1d12db77c97c8bf1f2fc6ce5a5a16ca3bc1fd9c39",
+    "branch": "feat/macos-font-webrtc",
+    "worktreeStatus": "M .gitignore\n M apps/desktop/src/main/privacy/browserPrivacy.ts\n M apps/desktop/src/main/privacy/fontResources.ts\n M apps/desktop/tests/browser-privacy-ui-defaults.test.tsx\n M apps/desktop/tests/browser-privacy-ui.test.tsx\n M apps/desktop/tests/privacy-runtime.test.ts\n M docs/plans/2026-12-08-font-webrtc-platform-split.md\n M packages/types/src/privacy.ts\n M scripts/font-webrtc-preflight/macos-baseline.electron.ts\n M scripts/font-webrtc-preflight/model-suite.ts\n?? scripts/font-webrtc-preflight/macos-mac02-receipt.mjs\n?? scripts/font-webrtc-preflight/macos-webrtc-ui.mjs\n?? scripts/font-webrtc-preflight/macos-webrtc.electron.ts\n?? scripts/font-webrtc-preflight/macos-webrtc.mjs"
+  },
+  "environment": {
+    "os": "26.7",
+    "build": "25G229",
+    "arch": "arm64",
+    "platform": "darwin",
+    "rosetta": "0",
+    "electron": "33.4.11",
+    "node": "20.18.3",
+    "chrome": "130.0.6723.191"
+  },
+  "kernel": {
+    "version": {
+      "version": "152.0.4",
+      "release": "beta.30"
+    },
+    "expectedArchiveSha256": "3b43e766574f286a6a63296cf58b660b7a3120952086c869b4df4c9a71604bc3",
+    "executableSha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+    "files": {
+      "Camoufox.app/Contents/MacOS/camoufox": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+      "Camoufox.app/Contents/MacOS/XUL": "a2493491a898c1b994955a90efd2cf02e6d9841884a6cf3a8a32dc9f565e00b8",
+      "Camoufox.app/Contents/Resources/camoufox.cfg": "d6fe06646948cb38911a36797fbba2c569d88ff8215984b45f6af384c9b2ea61",
+      "Camoufox.app/Contents/Resources/properties.json": "10d5cfb6c8eb3824485734362a3920e07b36c3801770fffcc14a3546e56f81f4",
+      "Camoufox.app/Contents/Resources/browser/omni.ja": "44abc31460b31c3a7507b95d6a49aaa732294cfacdcc0439cf042528a840fb54",
+      "Camoufox.app/Contents/Resources/omni.ja": "bed61930f353ef21011487c4c0fc84e64103b00617b5f8dd0538fb261d0732a5",
+      "Camoufox.app/Contents/Resources/distribution/policies.json": "10eae90f5e057e5586b4a0dde0b7bee0cf7d19e174ee861a4a084162aa446f24"
+    },
+    "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857"
+  },
+  "native": {
+    "checks": [
+      {
+        "name": "default → disabled → real → disabled → restore on one profile",
+        "status": "pass"
+      },
+      {
+        "name": "an existing explicit disabled profile now applies WebRTC disabled instead of being blocked",
+        "status": "pass"
+      },
+      {
+        "name": "real WebRTC works with a Windows persona while macOS font presets stay unavailable",
+        "status": "pass"
+      },
+      {
+        "name": "corrupt, masked, unsupported-platform and proxy-change paths fail closed",
+        "status": "pass"
+      },
+      {
+        "name": "a modified macOS kernel is rejected before launch",
+        "status": "pass"
+      },
+      {
+        "name": "product proxy: disabled blocks WebRTC; real exposes host-path candidates and its measured same-page DataChannel result",
+        "status": "pass"
+      }
+    ],
+    "modes": [
+      {
+        "name": "default",
+        "url": "http://127.0.0.1:53423/",
+        "state": "applied",
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6,
+        "dataChannel": {
+          "available": true,
+          "connected": true,
+          "received": "multizen-preflight"
+        }
+      },
+      {
+        "name": "disabled",
+        "url": "http://127.0.0.1:53423/",
+        "state": "applied",
+        "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0,
+        "dataChannel": {
+          "available": false
+        }
+      },
+      {
+        "name": "real",
+        "url": "http://127.0.0.1:53423/",
+        "state": "applied",
+        "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6,
+        "dataChannel": {
+          "available": true,
+          "connected": true,
+          "received": "multizen-preflight"
+        }
+      },
+      {
+        "name": "disabled-again",
+        "url": "http://127.0.0.1:53423/",
+        "state": "applied",
+        "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0,
+        "dataChannel": {
+          "available": false
+        }
+      },
+      {
+        "name": "restored",
+        "url": "http://127.0.0.1:53423/",
+        "state": "applied",
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6,
+        "dataChannel": {
+          "available": true,
+          "connected": true,
+          "received": "multizen-preflight"
+        }
+      },
+      {
+        "name": "existing-disabled",
+        "state": "applied",
+        "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0
+      },
+      {
+        "name": "windows-persona-real",
+        "state": "applied",
+        "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6,
+        "dataChannel": {
+          "available": true,
+          "connected": true,
+          "received": "multizen-preflight"
+        }
+      },
+      {
+        "name": "proxy-disabled",
+        "url": "https://example.com/",
+        "state": "applied",
+        "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0
+      },
+      {
+        "name": "proxy-real",
+        "url": "https://example.com/",
+        "state": "applied",
+        "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6,
+        "dataChannel": {
+          "available": true,
+          "connected": true,
+          "received": "multizen-preflight"
+        }
+      }
+    ],
+    "failurePaths": [
+      "invalid stored policy rejects with PRIVACY_INVALID",
+      "masked request rejects with PRIVACY_WEBRTC_MASK_UNVERIFIED and is preserved",
+      "darwin/x64 explicit request rejects with PRIVACY_PLATFORM_UNSUPPORTED",
+      "network route change rejects with PRIVACY_ROUTE_CHANGED",
+      "modified kernel resource rejects with PRIVACY_KERNEL_UNVERIFIED before launch"
+    ],
+    "preferenceRelease": "Final restore released application-owned media prefs and left multizen-privacy-preferences.json originals empty"
+  },
+  "ui": {
+    "checks": [
+      "macOS host exposes WebRTC controls while font presets stay unavailable",
+      "780px layout has no document horizontal overflow",
+      "actual UI, IPC and SQLite persist macOS real WebRTC without font policy",
+      "edit autosave switches the same macOS profile from real to disabled",
+      "no renderer page errors"
+    ],
+    "pageErrors": [],
+    "screenshots": [
+      "mac02-wide.png",
+      "mac02-narrow.png"
+    ]
+  },
+  "automatedSuites": {
+    "typecheck": "all workspaces passed",
+    "privacyRuntime": "18 tests passed",
+    "privacyUi": "34 tests passed (3 files)",
+    "model": "10 checks passed on native macOS (real SQLite/MCP/archive; host simulations labelled)",
+    "nativeWebrtc": "6 checks / 9 modes passed",
+    "electronUi": "5 checks passed"
+  },
+  "capabilityMatrix": "capability-matrix.json",
+  "nativeReport": "mac02-report.json",
+  "nativeHostLog": "mac02-host.log",
+  "uiReport": "ui-report.json",
+  "sourceHashes": {
+    "packages/types/src/privacy.ts": "ee69e91af0ca29f1b2e79e552cbbcd085215dd897f0285a1e47fc0ac84eb97d6",
+    "apps/desktop/src/main/privacy/browserPrivacy.ts": "2eb1507c37e8bf6dab6266739f71804aaf575da2c635b5a6ea122e6ae886bb4e",
+    "apps/desktop/src/main/privacy/fontResources.ts": "04cfc8240aa32fd9e869f8ad4780f38353d6c5dd6916220a99f4000d9918a2a2",
+    "apps/desktop/src/main/privacy/managedPreferences.ts": "7f4ef1ad017a8de608d9310bb8bc4c996b8c3315fd2ea644d48a215868709b95",
+    "apps/desktop/src/main/FirefoxBrowserDriver.ts": "b35a723a01a384796144bee04849162cd55ab1711097532af80dd898a75b19d6",
+    "apps/desktop/src/main/index.ts": "6ed8896ffa1794f3bee8bd564211fe98f7d8a39bcae83d7eeb1cc9d0ff2e4720",
+    "apps/desktop/src/preload/index.ts": "dbae3340ae12c03d753be04c3e3d4a6e19457fa2d31e353705a67aca5afa3b1e",
+    "apps/desktop/src/renderer/src/components/profile/BrowserPrivacyFields.tsx": "7fc9f308e7f52f0d3b035639497d51b148b515837084fd286dd3ae6164e1818a",
+    "apps/desktop/src/renderer/src/components/profile/NewProfileSheet.tsx": "57839f807df15a765c9eef08810b48d9d1b1b54872d131f600d06f887a7b50ae",
+    "apps/desktop/src/renderer/src/lib/useBrowserPrivacyHost.ts": "32f10292ce449b571f25e70ec456aabf33d3273e2ff2f130a176f02522347841",
+    "apps/desktop/tests/privacy-runtime.test.ts": "0bc75e938549ae1ff2abd8137bd9f4e7e8cfb100f3677de9379308d05fe3d9ad",
+    "apps/desktop/tests/browser-privacy-ui.test.tsx": "69a28c8fa5829af546d1a8009d9419da66e820d7627cf842daaf13c1af321f9f",
+    "apps/desktop/tests/browser-privacy-ui-defaults.test.tsx": "049366436d25e3120db803c958079143aa7a6486bd216c131ab60b39d7d431b8",
+    "scripts/font-webrtc-preflight/model-suite.ts": "ff287fc5762182fd88134d7580635c863fb0d8e4079f5d410b919b3eff4a9d37",
+    "scripts/font-webrtc-preflight/macos-webrtc.electron.ts": "70811170141b2cb919363aedca99b7fa382cf9f5471e8a48391d71f52f66c960",
+    "scripts/font-webrtc-preflight/macos-webrtc.mjs": "e4b4f2d3b29ec561ddf23d3253ba1b1bbbcdf2fb2cb5207e5c64752d1c4fcd15",
+    "scripts/font-webrtc-preflight/macos-webrtc-ui.mjs": "a16ed46f305519b20e093e4be419c713edfde1284d50ea7367db738064eb6f36",
+    "scripts/font-webrtc-preflight/macos-mac02-receipt.mjs": "bae6f15d7794206e841784b2bf3fa2da1f33ba1b8f732e80f93a7055098bc2eb"
+  },
+  "builtMainSha256": "b3cd27a84e472f3a3dd808aee2f5cde1f3a3491bb4b3f96b484b78216d2e128f",
+  "redactions": "Committed copies replace /Users/<operator> with $HOME. Raw browser profiles, SQLite databases and archives are not committed.",
+  "limitations": [
+    "API and same-page DataChannel only; no public STUN/TURN receiver, WAN capture, cross-device media or IPv6 leak certification.",
+    "real + product SOCKS proxy uses the host path: example.com loaded through the proxy, while ICE exposed host UDP/TCP/srflx and the same-page DataChannel connected. This is the warned real-mode leak path, not proxy protection.",
+    "macOS fonts remain unverified and unopened (MAC-03); the font capability is still false.",
+    "darwin/x64 has no machine and remains untested; Windows results are historical and were not re-run.",
+    "The shared kernel verifier, manifest layout and engine identity changed. Windows native regression is required; only contract/type checks ran here.",
+    "No installer, signing, notarization, upgrade/rollback or macOS 13 minimum-version acceptance (MAC-04).",
+    "One arm64 machine and one Camoufox version only."
+  ]
+}

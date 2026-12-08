@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 1,
+  "task": "MAC-02 native macOS WebRTC disabled/real",
+  "at": "2026-12-08T17:01:44.292Z",
+  "scope": "macOS arm64 native host, actual Camoufox 152.0.4-beta.30, product FirefoxBrowserDriver, direct and SOCKS product proxy paths; no public STUN/TURN or cross-device media certification",
+  "candidate": {
+    "commit": "b408375370f9c7a6d6b207c1d12db77c97c8bf1f2fc6ce5a5a16ca3bc1fd9c39",
+    "branch": "feat/macos-font-webrtc",
+    "worktreeStatus": "M .gitignore\n M apps/desktop/src/main/privacy/browserPrivacy.ts\n M apps/desktop/src/main/privacy/fontResources.ts\n M apps/desktop/tests/browser-privacy-ui-defaults.test.tsx\n M apps/desktop/tests/browser-privacy-ui.test.tsx\n M apps/desktop/tests/privacy-runtime.test.ts\n M docs/plans/2026-12-08-font-webrtc-platform-split.md\n M packages/types/src/privacy.ts\n M scripts/font-webrtc-preflight/macos-baseline.electron.ts\n M scripts/font-webrtc-preflight/model-suite.ts\n?? scripts/font-webrtc-preflight/macos-mac02-receipt.mjs\n?? scripts/font-webrtc-preflight/macos-webrtc-ui.mjs\n?? scripts/font-webrtc-preflight/macos-webrtc.electron.ts\n?? scripts/font-webrtc-preflight/macos-webrtc.mjs"
+  },
+  "environment": {
+    "os": "26.7",
+    "build": "25G229",
+    "arch": "arm64",
+    "platform": "darwin",
+    "rosetta": "0",
+    "electron": "33.4.11",
+    "node": "20.18.3",
+    "chrome": "130.0.6723.191"
+  },
+  "checks": [
+    {
+      "name": "default → disabled → real → disabled → restore on one profile",
+      "status": "pass"
+    },
+    {
+      "name": "an existing explicit disabled profile now applies WebRTC disabled instead of being blocked",
+      "status": "pass"
+    },
+    {
+      "name": "real WebRTC works with a Windows persona while macOS font presets stay unavailable",
+      "status": "pass"
+    },
+    {
+      "name": "corrupt, masked, unsupported-platform and proxy-change paths fail closed",
+      "status": "pass"
+    },
+    {
+      "name": "a modified macOS kernel is rejected before launch",
+      "status": "pass"
+    },
+    {
+      "name": "product proxy: disabled blocks WebRTC; real exposes host-path candidates and its measured same-page DataChannel result",
+      "status": "pass"
+    }
+  ],
+  "modes": [
+    {
+      "name": "default",
+      "requested": {
+        "schemaVersion": 1
+      },
+      "state": "applied",
+      "effective": {
+        "schemaVersion": 1
+      },
+      "rtc": {
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6
+      },
+      "dataChannel": {
+        "available": true,
+        "connected": true,
+        "received": "multizen-preflight",
+        "states": [
+          "connected",
+          "connected"
+        ],
+        "errors": []
+      },
+      "url": "http://127.0.0.1:53423/"
+    },
+    {
+      "name": "disabled",
+      "requested": {
+        "schemaVersion": 1,
+        "webrtc": "disabled"
+      },
+      "state": "applied",
+      "effective": {
+        "schemaVersion": 1,
+        "webrtc": "disabled"
+      },
+      "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+      "rtc": {
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0
+      },
+      "dataChannel": {
+        "available": false
+      },
+      "url": "http://127.0.0.1:53423/"
+    },
+    {
+      "name": "real",
+      "requested": {
+        "schemaVersion": 1,
+        "webrtc": "real"
+      },
+      "state": "applied",
+      "effective": {
+        "schemaVersion": 1,
+        "webrtc": "real"
+      },
+      "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+      "rtc": {
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6
+      },
+      "dataChannel": {
+        "available": true,
+        "connected": true,
+        "received": "multizen-preflight",
+        "states": [
+          "connected",
+          "connected"
+        ],
+        "errors": []
+      },
+      "url": "http://127.0.0.1:53423/"
+    },
+    {
+      "name": "disabled-again",
+      "requested": {
+        "schemaVersion": 1,
+        "webrtc": "disabled"
+      },
+      "state": "applied",
+      "effective": {
+        "schemaVersion": 1,
+        "webrtc": "disabled"
+      },
+      "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+      "rtc": {
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0
+      },
+      "dataChannel": {
+        "available": false
+      },
+      "url": "http://127.0.0.1:53423/"
+    },
+    {
+      "name": "restored",
+      "requested": {
+        "schemaVersion": 1
+      },
+      "state": "applied",
+      "effective": {
+        "schemaVersion": 1
+      },
+      "rtc": {
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6
+      },
+      "dataChannel": {
+        "available": true,
+        "connected": true,
+        "received": "multizen-preflight",
+        "states": [
+          "connected",
+          "connected"
+        ],
+        "errors": []
+      },
+      "url": "http://127.0.0.1:53423/"
+    },
+    {
+      "name": "existing-disabled",
+      "state": "applied",
+      "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+      "rtc": {
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0
+      }
+    },
+    {
+      "name": "windows-persona-real",
+      "requested": {
+        "schemaVersion": 1,
+        "webrtc": "real"
+      },
+      "state": "applied",
+      "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+      "rtc": {
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6
+      },
+      "dataChannel": {
+        "available": true,
+        "connected": true,
+        "received": "multizen-preflight",
+        "states": [
+          "connected",
+          "connected"
+        ],
+        "errors": []
+      }
+    },
+    {
+      "name": "proxy-disabled",
+      "state": "applied",
+      "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+      "url": "https://example.com/",
+      "rtc": {
+        "available": false,
+        "candidateCount": 0,
+        "protocols": [],
+        "sdp": false,
+        "stats": 0
+      }
+    },
+    {
+      "name": "proxy-real",
+      "state": "applied",
+      "engineIdentity": "cb6e3d61cec5cec22895c1e2466a3b4513af26e5b318304c42faefc91d0ae857",
+      "url": "https://example.com/",
+      "rtc": {
+        "available": true,
+        "candidateCount": 7,
+        "protocols": [
+          "udp/host",
+          "tcp/host",
+          "udp/srflx",
+          "end/-"
+        ],
+        "sdp": true,
+        "stats": 6
+      },
+      "dataChannel": {
+        "available": true,
+        "connected": true,
+        "received": "multizen-preflight",
+        "states": [
+          "connected",
+          "connected"
+        ],
+        "errors": []
+      }
+    }
+  ],
+  "failures": [],
+  "limitations": []
+}

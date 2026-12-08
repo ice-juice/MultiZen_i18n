@@ -1,3 +1,7 @@
+// HISTORICAL MAC-01 baseline runner: asserts the pre-MAC-02 behavior where a
+// new darwin/arm64 Camoufox profile had no explicit policy. After MAC-02 the
+// default is { webrtc: "disabled" }; run this against the MAC-01 commit for
+// exact reproduction and use macos-webrtc.electron.ts for current behavior.
 import { app } from "electron";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

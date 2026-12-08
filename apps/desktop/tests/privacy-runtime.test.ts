@@ -12,7 +12,7 @@ const fixed = { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: 
 describe("privacy capability boundaries", () => {
   it.each([
     ["win32", "arm64"], ["win32", "ia32"], ["win32", undefined],
-    ["darwin", "arm64"], ["darwin", "x64"], ["linux", "x64"], [undefined, undefined],
+    ["darwin", "x64"], ["linux", "x64"], [undefined, undefined],
   ])("keeps unverified %s/%s defaults and explicit requests distinct", (platform, arch) => {
     const host = { platform, arch };
     expect(defaultBrowserPrivacyPolicy("camoufox", host)).toBeUndefined();
@@ -22,6 +22,22 @@ describe("privacy capability boundaries", () => {
     if (platform && arch) for (const webrtc of ["disabled", "real"] as const) {
       expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc }), "camoufox", { hasProxy: false, platform, arch })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
     }
+  });
+  it("registers macOS arm64 WebRTC for both simulated devices while keeping font presets unavailable", () => {
+    const host = { platform: "darwin", arch: "arm64" };
+    expect(defaultBrowserPrivacyPolicy("camoufox", host)).toEqual({ schemaVersion: 1, webrtc: "disabled" });
+    expect(defaultBrowserPrivacyPolicy("cloakbrowser", host)).toBeUndefined();
+    for (const device of ["macbook-air-13-m3", "windows-desktop-intel"]) {
+      expect(browserPrivacyCapabilities("camoufox", host, device)).toEqual({
+        webrtc: { disabled: true, real: true, masked: false }, fonts: { regionPreset: false },
+      });
+      for (const webrtc of ["disabled", "real"] as const) {
+        const explicit = { ...profile({ schemaVersion: 1, webrtc }), fingerprint: { device, privacy: { schemaVersion: 1, webrtc } } } as Profile;
+        expect(resolvePrivacyLaunch(explicit, "camoufox", { hasProxy: false, ...host }).webrtc).toBe(webrtc);
+      }
+    }
+    expect(() => resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, ...host })).toThrow("PRIVACY_PLATFORM_UNSUPPORTED");
+    expect(() => resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "masked" }), "camoufox", { hasProxy: false, ...host })).toThrow("PRIVACY_WEBRTC_MASK_UNVERIFIED");
   });
   it("allows Windows x64 WebRTC for a Mac persona while keeping its font preset unavailable", () => {
     const host = { platform: "win32", arch: "x64" };
@@ -67,6 +83,15 @@ describe("privacy capability boundaries", () => {
     const dir = await mkdtemp(join(tmpdir(), "mz-privacy-invalid-"));
     const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
     await expect(verifyPrivacyKernel(join(dir, "camoufox.exe"), plan)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
+    const mac = resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "disabled" }), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });
+    await expect(verifyPrivacyKernel(join(dir, "camoufox"), mac)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
+    await expect(verifyPrivacyKernel(join(dir, "camoufox.exe"), mac)).rejects.toThrow("PRIVACY_KERNEL_UNVERIFIED");
+  });
+  it("does not make the WebRTC manifest depend on font resources or Windows font sentinels", async () => {
+    const plan = resolvePrivacyLaunch(profile({ schemaVersion: 1, webrtc: "disabled" }), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });
+    expect(plan.fonts).toBeUndefined();
+    expect(camoufoxPrivacyPrefs(plan)).toEqual({ "media.peerconnection.enabled": false });
+    await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: false, unexpectedFonts: ["SimSun"] }) }, plan)).resolves.toBeUndefined();
   });
   it("rejects a browser that ignored the requested runtime policy", async () => {
     const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });

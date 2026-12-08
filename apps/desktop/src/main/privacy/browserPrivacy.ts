@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   parseBrowserPrivacyPolicy, privacyError, FONT_PRESET_COUNTRIES, browserPrivacyCapabilities,
   type BrowserPrivacyPolicyV1, type BrowserPrivacyApplication, type Profile, type BrowserEngine,
 } from "@multizen/types";
-import { CAMOUFOX_PRIVACY_FILES, CAMOUFOX_FONT_FILES, CAMOUFOX_RESOURCE_VARIANTS, BUNDLED_FONT_FAMILIES } from "./fontResources";
+import { BUNDLED_FONT_FAMILIES, camoufoxFontFiles, camoufoxKernelManifest } from "./fontResources";
 
 const applications = new Map<string, BrowserPrivacyApplication>();
 
@@ -136,28 +136,58 @@ async function digestFile(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
-/** Exact measured candidate only; checking each launch also covers offline replacement/rollback. */
-export async function verifyPrivacyKernel(executable: string, plan: PrivacyLaunchPlan): Promise<string | undefined> {
+/** Exact measured candidate only; checking each launch also covers offline replacement/rollback.
+ * WebRTC policies verify only the platform kernel manifest; font resources are
+ * not part of that path and are checked only when the font preset is requested. */
+export async function verifyPrivacyKernel(
+  executable: string,
+  plan: PrivacyLaunchPlan,
+  host: { platform?: string; arch?: string } = {},
+): Promise<string | undefined> {
   if (!plan.requiresKernelVerification) return undefined;
   try {
-    const manifest = { ...CAMOUFOX_PRIVACY_FILES, ...(plan.fonts ? CAMOUFOX_FONT_FILES : {}) };
-    const identity = createHash("sha256");
+    const platform = host.platform ?? process.platform;
+    const arch = host.arch ?? process.arch;
+    const manifest = camoufoxKernelManifest(platform, arch);
+    if (!manifest) throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
     const base = dirname(executable);
-    // Unknown preference sources can lock and override a requested policy.
-    for (const [directory, expected] of [["defaults", ["pref"]], ["defaults/pref", ["channel-prefs.js"]], ["distribution", ["policies.json"]]] as const) {
-      const names = (await readdir(join(base, directory))).sort();
-      if (JSON.stringify(names) !== JSON.stringify(expected)) throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
-    }
-    const omni = await digestFile(join(base, "omni.ja")), policies = await digestFile(join(base, "distribution/policies.json"));
-    if (!CAMOUFOX_RESOURCE_VARIANTS.some(variant => variant["omni.ja"] === omni && variant["distribution/policies.json"] === policies)) throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
-    identity.update(omni).update(policies);
-    for (const [file, expected] of Object.entries(manifest)) {
-      const actual = await digestFile(join(dirname(executable), file));
+    // A different executable at an accepted path must not borrow this
+    // manifest's identity (e.g. a search-adopted or replaced binary).
+    if (basename(executable) !== manifest.executable) throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
+    const resourceRoot = join(base, manifest.resourceRoot);
+    const identity = createHash("sha256").update(`${platform}\0${arch}\0`);
+    const verifyFile = async (path: string, expected: string, key: string): Promise<void> => {
+      const actual = await digestFile(path);
       if (actual !== expected) throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
-      identity.update(file).update(actual);
+      // Hash the manifest key, never the install path, so moving an identical
+      // verified install does not change the engine identity.
+      identity.update(key).update(actual);
+    };
+    for (const [file, expected] of Object.entries(manifest.executableFiles)) await verifyFile(join(base, file), expected, `exe:${file}`);
+    for (const [file, expected] of Object.entries(manifest.resourceFiles)) await verifyFile(join(resourceRoot, file), expected, `res:${file}`);
+    // Unknown preference sources can lock and override a requested policy.
+    for (const check of manifest.directoryChecks) {
+      const directory = join(resourceRoot, check.path);
+      if (check.absent) {
+        try { await readdir(directory); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; throw error; }
+        throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
+      }
+      const names = (await readdir(directory)).sort();
+      if (JSON.stringify(names) !== JSON.stringify(check.names)) throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
+    }
+    const omni = await digestFile(join(resourceRoot, "omni.ja"));
+    const policies = await digestFile(join(resourceRoot, "distribution/policies.json"));
+    if (!manifest.resourceVariants.some(variant => variant["omni.ja"] === omni && variant["distribution/policies.json"] === policies)) throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
+    identity.update("res:omni.ja").update(omni).update("res:distribution/policies.json").update(policies);
+    if (plan.fonts) {
+      for (const [file, expected] of Object.entries(camoufoxFontFiles())) await verifyFile(join(resourceRoot, file), expected, `font:${file}`);
     }
     return identity.digest("hex");
-  } catch { throw privacyError("PRIVACY_KERNEL_UNVERIFIED"); }
+  } catch (error) {
+    if ((error as { errorCode?: string }).errorCode === "PRIVACY_KERNEL_UNVERIFIED") throw error;
+    throw privacyError("PRIVACY_KERNEL_UNVERIFIED");
+  }
 }
 
 /** Read back critical page-visible behavior before exposing a successful launch. */

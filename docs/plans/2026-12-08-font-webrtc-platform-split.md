@@ -61,6 +61,8 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 
 ### MAC-02：先验证并接入 WebRTC 禁止/真实
 
+> 2026-12-09 状态：macOS arm64 WebRTC 禁止/真实已完成原生驱动、代理路径、失败路径与完整应用验证并开放；字体和伪装仍关闭。报告见 [MAC-02 记录](../audit/font-webrtc-macos-2026-12-09-webrtc.md)。
+
 依赖：MAC-01 已明确内核及平台身份；字体适配不作为依赖。
 
 重点文件：
