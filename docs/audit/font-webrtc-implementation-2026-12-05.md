@@ -1,6 +1,6 @@
 # 字体与 WebRTC 实施及本机验收记录
 
-日期：2026-12-05。用户已确认没有可供使用的公网测试服务器，先完成本机可验证部分，公网传输认证保留为开放门槛。
+日期：2026-12-05，2026-12-08 补充 macOS arm64。用户已确认没有可供使用的公网测试服务器，先完成本机可验证部分，公网传输认证保留为开放门槛。
 
 ## 已交付范围
 
@@ -9,6 +9,7 @@
 | 能力 | 当前状态 |
 | --- | --- |
 | Windows x64 Camoufox 152.0.4-beta.30 字体控制 | 已实现，启动前校验内核与字体资源身份 |
+| macOS arm64 Camoufox 152.0.4-beta.30 字体/WebRTC | 2026-12-08 已实现并验证；macOS x64 未实测，不可选 |
 | 字体：内核默认／按代理地区／固定地区预设 | 已实现；支持 US、GB、SG、CN、TW、HK、JP、KR |
 | Camoufox WebRTC：沿用原配置／禁止／启用真实 | 已实现，真实模式显示可能暴露实际公网地址的说明 |
 | WebRTC：启用伪装 | 保留请求结构与 UI 入口，但不可选择；导入或 MCP 请求会在启动前明确拒绝 |
@@ -55,7 +56,65 @@
 - 应用记录自己接管的 Firefox 偏好原值，切回默认时只恢复这些键，随后释放所有权。验证覆盖了“真实后再禁止”和“字体限制后恢复默认”，防止上一次会话的 prefs 残留。
 - 损坏数据可以在界面看到并明确恢复，不会自动被清空；编辑窗口只刷新运行状态，不覆盖未保存的草稿。
 
+## macOS arm64 补充验证（2026-12-08）
+
+用户要求补齐 macOS 平台。本轮在 macOS 26.7（Darwin 25.6.0，arm64）上，使用同一 pinned Camoufox 152.0.4-beta.30 `mac.arm64` 构建，完成字体预设与 WebRTC 的本机验收。Windows 证据仍来自 2026-12-05，没有用 macOS 结果代验 Windows；本轮 Windows 侧只做了平台清单化改动，并由单元/类型检查覆盖。
+
+### 平台能力
+
+- `PRIVACY_HOST_PLATFORMS` 现为 win32/x64 与 darwin/arm64 两项；macOS x64 未实测，仍不可选，界面按 `system:info` 的 platform/arch 判断。
+- 内核身份按平台拆分：macOS 校验 `Camoufox.app/Contents/MacOS/camoufox`、`XUL`、`Contents/Resources/camoufox.cfg`、`properties.json`、`browser/omni.ja`、`omni.ja`、`distribution/policies.json` 以及 17 个字体文件。macOS 构建没有 Windows 的 `defaults/pref` 目录，清单要求该目录缺失，出现即判定未验证。
+- 引擎身份不再随“本次是否请求字体”变化，统一包含字体资源；WebRTC-only 策略同样会校验字体资源，避免同一内核出现两个身份。
+
+### 字体
+
+沿用 `camoufox-win-v1` Windows persona 预设与 8 个 bundled OFL 字体家族。macOS persona 的字体预设本轮仍未开放：预设按模拟 Windows 系统设计，只验证了 macOS 宿主上运行 Windows persona。实测结果：
+
+- 基线（无策略）可见 Arial、Times New Roman、SimSun、Microsoft YaHei、PingFang SC、Heiti SC、Songti SC、Hiragino Sans GB、Helvetica、Menlo、Monaco 等 17 个宿主/内核字体；
+- 受控后 23 个探测家族全部不可区分，包含 PingFang SC、Songti SC、Helvetica、Menlo、Bahnschrift 与不存在字体哨兵；主页面与 iframe、Worker/OffscreenCanvas 的测量一致；
+- CSS `@font-face src:local()` 别名无法绕过，SimSun、PingFang SC、Helvetica 等别名宽度均与 fallback 相同；
+- 网页 URL 字体仍实际请求并参与排版（`FontFace.status=loaded`，测量宽度与 fallback 不同）；主页面和 iframe 的简中、繁中、日文、韩文、英文、货币符号与对勾显示正常，无方块。
+
+### WebRTC
+
+- 禁止：`RTCPeerConnection` 不可用，候选、SDP、`getStats` 和 DataChannel 均不存在。
+- 真实（无代理）：API、UDP/TCP host、srflx、`getStats` 与同页 DataChannel 通过；宿主 IPv4/IPv6 和 mDNS 候选可见，符合“真实”语义。
+- 真实（SOCKS 代理页面）：产品页保留 WebRTC API、SDP 与 TCP host 候选，但 Gecko 对代理页面保持 TCP-only，同页 DataChannel 不能连通。本轮把它记录为内核代理策略，不记作 UDP/媒体传输通过，也不宣称 macOS 上“真实”会绕过代理。
+- 禁止 + 真实代理地区字体：真实代理出口解析为 US，字体预设应用，WebRTC 禁止。
+- 伪装仍返回 `PRIVACY_WEBRTC_MASK_UNVERIFIED`，没有静默回退。
+
+### 验证方式与结果
+
+| 验证 | 结果 |
+| --- | --- |
+| 真实产品驱动（FirefoxBrowserDriver + 真实 macOS Camoufox） | 13 项通过：4 种模式、代理真实/禁止、masked 拒绝，含字体、iframe/Worker、CSS local、网页字体与内核身份 |
+| 内核 preflight（4 模式） | 字体隔离、WebRTC 禁止/真实、候选与统计符合上述范围 |
+| 模型／归档／MCP | 9 组通过 |
+| Electron UI（macOS） | 5 项通过：重新生成保留、780px 无横向溢出、创建、编辑、IPC/SQLite 读回 |
+| 单元／UI 测试 | 隐私运行时 11 项、UI 24 项通过 |
+| TypeScript | types、desktop 检查通过 |
+
+证据：[receipt.json](evidence/font-webrtc-macos/receipt.json)；同目录保留 preflight 报告、四张内核截图和两张 UI 截图。提交版本把实测公网 IPv4/IPv6 替换为文档地址（`203.0.113.10`／`2001:db8::10`），本机用户目录替换为 `$HOME`；原始值仅保留在本机 `.xiaojiu/font-webrtc-macos/`。
+
+复现命令（macOS arm64；原生 Gecko/Electron 沙箱需要脱离 DSH 文件沙箱运行）：
+
+```bash
+export CAMOUFOX_INSTALL_DIR="$HOME/Library/Application Support/MultiZen/camoufox"
+export MULTIZEN_PRIVACY_EVIDENCE_ROOT=.xiaojiu/font-webrtc-macos
+node scripts/font-webrtc-preflight/macos-verify.mjs
+node scripts/font-webrtc-preflight/verify-implementation.mjs
+node scripts/font-webrtc-preflight/model-tests.mjs
+yarn workspace @multizen/desktop exec electron-vite build
+rm -rf apps/desktop/.privacy-build && cp -R apps/desktop/out apps/desktop/.privacy-build
+node scripts/font-webrtc-preflight/ui-acceptance.mjs
+node scripts/font-webrtc-preflight/macos-receipt.mjs
+```
+
+未完成：macOS x64 未实测；未做安装包/发布；未做公网 STUN/TURN、WAN 抓包或跨设备媒体；代理页面上的 UDP/媒体传输未认证；阿拉伯、印地文字与跨机器同名字体替换未验证。
+
 ## 验证结果
+
+以下为 2026-12-05 Windows x64 的证据；macOS arm64 的补充结果见上一节。
 
 | 验证 | 结果 |
 | --- | --- |
@@ -76,5 +135,5 @@
 
 1. 提供受控公网 STUN/TURN 或具备适当权限的网络抓包环境，验证对端真实源地址、IPv6、失败回退和跨设备通信；通过后再开放伪装。
 2. CloakBrowser 需要通过字体隔离、禁止和真实模式的原生契约验证，不能仅将界面选项解禁。
-3. 新内核／新平台重新验证文件身份与能力；阿拉伯、印地文字及跨机器字体替换另行补验。
-4. 如需发布，继续做实际安装包升级与最终用户环境验收。本轮没有提交、推送或发布。
+3. 新内核／新平台重新验证文件身份与能力；macOS x64、Linux 等其他平台仍未认证，阿拉伯、印地文字及跨机器字体替换另行补验。
+4. 如需发布，继续做实际安装包升级与最终用户环境验收。本次未提交实现代码、未推送、未发布。
