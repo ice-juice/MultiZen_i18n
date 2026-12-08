@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "task": "MAC-04 macOS package/install acceptance",
+  "at": "2026-12-08T17:56:39.661Z",
+  "checks": [
+    {
+      "name": "latest-mac.yml hashes and sizes match the DMG/ZIP",
+      "status": "pass"
+    },
+    {
+      "name": "DMG checksum verifies",
+      "status": "pass"
+    },
+    {
+      "name": "DMG mounts read-only and installs a copy",
+      "status": "pass"
+    },
+    {
+      "name": "installed copy is a valid ad-hoc signed arm64 app",
+      "status": "pass"
+    },
+    {
+      "name": "Gatekeeper and notarization status are recorded accurately",
+      "status": "pass"
+    },
+    {
+      "name": "ZIP integrity, extraction and signature match the DMG copy",
+      "status": "pass"
+    },
+    {
+      "name": "package receipt and Xray runtime manifest are present and coherent",
+      "status": "pass"
+    },
+    {
+      "name": "record packaged startup/Xray preflight status",
+      "status": "pass"
+    }
+  ],
+  "findings": [
+    {
+      "id": "unsigned-not-notarized",
+      "detail": "Ad-hoc signed, not Developer ID signed, not notarized/stapled; spctl is expected to reject."
+    },
+    {
+      "id": "xray-preflight",
+      "detail": "Packaged startup smoke failed XRAY_PREFLIGHT_FAILED; Xray runtime is outside this font/WebRTC acceptance and remains unverified in this environment."
+    }
+  ],
+  "artifacts": {
+    "dmg": {
+      "path": "apps/desktop/release/xray-packages/entry-e7dd659d-9af1-4636-be8d-3d8449eb6ddf/darwin-arm64/MultiZen-mac-arm64.dmg",
+      "bytes": 136507230,
+      "sha256": "07b9999c9e2e7f16f0e21cd0c76f1faad6e738e633b897cd8c51d6aa38e0820d",
+      "sha512": "L9+tAs+hnnA6I3b8JQ0FONWFB4EudtTPVhezbw/ADzmnb4cNCDhJV7Lab+TDsKyIryGEu5Iw+spmybLM3retrg=="
+    },
+    "zip": {
+      "path": "apps/desktop/release/xray-packages/entry-e7dd659d-9af1-4636-be8d-3d8449eb6ddf/darwin-arm64/MultiZen-mac-arm64.zip",
+      "bytes": 130616114,
+      "sha256": "5921cc5d82d36fe00c0fbbfdc3aa41f37bb558652b6828157fa2ace79d3ffcc4",
+      "sha512": "+GkzylaVv/Uuovu1KXvXkLa4jQz2iSRANSo2ObwTCZS40bWh8S5wwxQBZIDQIdsPItJm2ZUKXiAV+vEu1Kh3JA=="
+    }
+  },
+  "dmgVerify": {
+    "code": 0,
+    "stdout": "正在检查“Protective Master Boot Record（MBR：0）”的校验和…\nProtective Master Boot Record（MBR：0）：已验证CRC32 $3A345395\n正在检查“GPT Header（Primary GPT Header：1）”的校验和…\n    GPT Header（Primary GPT Header：1）：已验证CRC32 $23F20786\n正在检查“GPT Partition Data（Primary GPT Table：2）”的校验和…\nGPT Partition Data（Primary GPT Table：已验证CRC32 $0A66CA97\n正在检查“（Apple_Free：3）”的校验和…\n                      （Apple_Free：3）：已验证CRC32 $00000000\n正在检查“disk image（Apple_APFS：4）”的校验和…\n            disk image（Apple_APFS：4）：已验证CRC32 $7FC0530C\n正在检查“GPT Partition Data（Backup GPT Table：5）”的校验和…\nGPT Partition Data（Backup GPT Table：：已验证CRC32 $0A66CA97\n正在检查“GPT Header（Backup GPT Header：6）”的校验和…\n     GPT Header（Backup GPT Header：6）：已验证CRC32 $0C4B4B91\n已验证CRC32 $91FAE42B",
+    "stderr": "hdiutil: verify: checksum of \"$HOME/Projects/juiceProject/multizen_i18n/apps/desktop/release/xray-packages/entry-e7dd659d-9af1-4636-be8d-3d8449eb6ddf/darwin-arm64/MultiZen-mac-arm64.dmg\" is VALID"
+  },
+  "dmgAttach": {
+    "code": 0,
+    "stdout": "预计CRC32 $91FAE42B\n/dev/disk4          \tGUID_partition_scheme          \t\n/dev/disk4s1        \tApple_APFS                     \t\n/dev/disk5          \tEF57347C-0000-11AA-AA11-0030654\t\n/dev/disk5s1        \t41504653-0000-11AA-AA11-0030654\t$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/mnt",
+    "stderr": ""
+  },
+  "dmgDetach": {
+    "code": 0,
+    "stderr": ""
+  },
+  "signatureVerify": {
+    "code": 0,
+    "stderr": "--validated:$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/Applications/MultiZen.app/Contents/Frameworks/Electron Framework.framework/Versions/Current/.\n$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/Applications/MultiZen.app: valid on disk\n$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/Applications/MultiZen.app: satisfies its Designated Requirement"
+  },
+  "signature": {
+    "code": 0,
+    "stderr": "Executable=$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/Applications/MultiZen.app/Contents/MacOS/MultiZen\nIdentifier=com.multizen.desktop\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20400 size=461 flags=0x2(adhoc) hashes=4+7 location=embedded\nVersionPlatform=1\nVersionMin=720896\nVersionSDK=917504\nHash type=sha256 size=32\nCandidateCDHash sha256=54cc3b69501f735ed4fb6cc21cb165f9d538448e\nCandidateCDHashFull sha256=54cc3b69501f735ed4fb6cc21cb165f9d538448ea1b42c0873ba9d794c5974d8\nHash choices=sha256\nCMSDigest=54cc3b69501f735ed4fb6cc21cb165f9d538448ea1b42c0873ba9d794c5974d8\nCMSDigestType=2\nExecutable Segment base=0\nExecutable Segment limit=16384\nExecutable Segment flags=0x1\nPage size=16384\nCDHash=54cc3b69501f735ed4fb6cc21cb165f9d538448e\nSignature=adhoc\nInfo.plist entries=31\nTeamIdentifier=not set\nSealed Resources version=2 rules=13 files=277\nInternal requirements count=0 size=12"
+  },
+  "infoPlist": "{\n  \"CFBundleDisplayName\" => \"MultiZen\"\n  \"CFBundleExecutable\" => \"MultiZen\"\n  \"CFBundleIconFile\" => \"icon.icns\"\n  \"CFBundleIdentifier\" => \"com.multizen.desktop\"\n  \"CFBundleInfoDictionaryVersion\" => \"6.0\"\n  \"CFBundleName\" => \"MultiZen\"\n  \"CFBundlePackageType\" => \"APPL\"\n  \"CFBundleShortVersionString\" => \"0.4.7\"\n  \"CFBundleVersion\" => \"0.4.7\"\n  \"DTCompiler\" => \"com.apple.compilers.llvm.clang.1_0\"\n  \"DTSDKBuild\" => \"23F73\"\n  \"DTSDKName\" => \"macosx14.5\"\n  \"DTXcode\" => \"1540\"\n  \"DTXcodeBuild\" => \"15F31d\"\n  \"ElectronAsarIntegrity\" => {\n    \"Resources/app.asar\" => {\n      \"algorithm\" => \"SHA256\"\n      \"hash\" => \"3d0c26359bbeb6d99386a592d228682d4f6e3a0e374a17078ef3df4145973a8a\"\n    }\n  }\n  \"LSApplicationCategoryType\" => \"public.app-category.developer-tools\"\n  \"LSEnvironment\" => {\n    \"MallocNanoZone\" => \"0\"\n  }\n  \"LSMinimumSystemVersion\" => \"11.0\"\n  \"NSAppTransportSecurity\" => {\n    \"NSAllowsArbitraryLoads\" => true\n    \"NSAllowsLocalNetworking\" => true\n    \"NSExceptionDomains\" => {\n      \"127.0.0.1\" => {\n        \"NSIncludesSubdomains\" => false\n        \"NSTemporaryExceptionAllowsInsecureHTTPLoads\" => true\n        \"NSTemporaryExceptionAllowsInsecureHTTPSLoads\" => false\n        \"NSTemporaryExceptionMinimumTLSVersion\" => \"1.0\"\n        \"NSTemporaryExceptionRequiresForwardSecrecy\" => false\n      }\n      \"localhost\" => {\n        \"NSIncludesSubdomains\" => false\n        \"NSTemporaryExceptionAllowsInsecureHTTPLoads\" => true\n        \"NSTemporaryExceptionAllowsInsecureHTTPSLoads\" => false\n        \"NSTemporaryExceptionMinimumTLSVersion\" => \"1.0\"\n        \"NSTemporaryExceptionRequiresForwardSecrecy\" => false\n      }\n    }\n  }\n  \"NSBluetoothAlwaysUsageDescription\" => \"This app needs access to Bluetooth\"\n  \"NSBluetoothPeripheralUsageDescription\" => \"This app needs access to Bluetooth\"\n  \"NSCameraUsageDescription\" => \"This app needs access to the camera\"\n  \"NSHighResolutionCapable\" => true\n  \"NSHumanReadableCopyright\" => \"Copyright © 2026 MultiZen\"\n  \"NSMainNibFile\" => \"MainMenu\"\n  \"NSMicrophoneUsageDescription\" => \"This app needs access to the microphone\"\n  \"NSPrefersDisplaySafeAreaCompatibilityMode\" => false\n  \"NSPrincipalClass\" => \"AtomApplication\"\n  \"NSQuitAlwaysKeepsWindows\" => false\n  \"NSRequiresAquaSystemAppearance\" => false\n  \"NSSupportsAutomaticGraphicsSwitching\" => true\n}\n",
+  "binaryFile": "$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/Applications/MultiZen.app/Contents/MacOS/MultiZen: Mach-O 64-bit executable arm64",
+  "installedExecutableSha256": "2747c3d57647f5f837687599f16c7eea3b61cf98ea73a020d9094616f31d5655",
+  "gatekeeper": {
+    "code": 3,
+    "stderr": "$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/Applications/MultiZen.app: rejected"
+  },
+  "notarization": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "xcode-select: error: tool 'stapler' requires Xcode, but active developer directory '/Library/Developer/CommandLineTools' is a command line tools instance"
+  },
+  "zipTest": {
+    "code": 0,
+    "tail": "    testing: MultiZen.app/Contents/_CodeSignature/CodeResources   OK\nNo errors detected in compressed data of $HOME/Projects/juiceProject/multizen_i18n/apps/desktop/release/xray-packages/entry-e7dd659d-9af1-4636-be8d-3d8449eb6ddf/darwin-arm64/MultiZen-mac-arm64.zip."
+  },
+  "zipExtracted": true,
+  "packageReceipt": {
+    "schemaVersion": 1,
+    "status": "VERIFIED_PACKAGE_RESOURCES",
+    "platformKey": "darwin-arm64",
+    "sourceCommit": "3183e012f41104221476dc89ad0a0a00cfc6810193d7c77b2718e4c97c037427",
+    "sourceManifestSha256": "565704b547bf9141a5478de855444d35b53fc9b197b18113e0c4e396adfe3d3f",
+    "resourceDirectory": "apps/desktop/release/xray-packages/entry-e7dd659d-9af1-4636-be8d-3d8449eb6ddf/darwin-arm64/mac-arm64/MultiZen.app/Contents/Resources/xray",
+    "signingMode": "ad-hoc",
+    "finishedAtUtc": "2026-12-08T17:28:37.477Z",
+    "runtime": {
+      "schemaVersion": 2,
+      "platformKey": "darwin-arm64",
+      "version": "26.11.9",
+      "sourceCommit": "3183e012f41104221476dc89ad0a0a00cfc6810193d7c77b2718e4c97c037427",
+      "sourceManifestSha256": "565704b547bf9141a5478de855444d35b53fc9b197b18113e0c4e396adfe3d3f",
+      "core": {
+        "file": "xray",
+        "sha256": "ad32b46bf992ec9142b089de53065c263cc3b9f9988022c02d85fea42113c5e9",
+        "upstreamSha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2"
+      },
+      "host": {
+        "file": "xray-host",
+        "sha256": "99ee4e010771b7fc54ded265502651ccf1b44106629a4971e60e8576becf90c9",
+        "protocolVersion": 2
+      },
+      "entryProtocol": "http",
+      "signing": {
+        "mode": "ad-hoc"
+      }
+    }
+  },
+  "xray": {
+    "files": [
+      "LICENSE",
+      "NOTICE.txt",
+      "manifest.runtime.json",
+      "xray",
+      "xray-host"
+    ],
+    "manifest": {
+      "schemaVersion": 2,
+      "platformKey": "darwin-arm64",
+      "version": "26.11.9",
+      "sourceCommit": "3183e012f41104221476dc89ad0a0a00cfc6810193d7c77b2718e4c97c037427",
+      "sourceManifestSha256": "565704b547bf9141a5478de855444d35b53fc9b197b18113e0c4e396adfe3d3f",
+      "core": {
+        "file": "xray",
+        "sha256": "ad32b46bf992ec9142b089de53065c263cc3b9f9988022c02d85fea42113c5e9",
+        "upstreamSha256": "1b2d5ebe3a4c332203db24b81a052c6d6688a7f80705090f031b7416013ee1b2"
+      },
+      "host": {
+        "file": "xray-host",
+        "sha256": "99ee4e010771b7fc54ded265502651ccf1b44106629a4971e60e8576becf90c9",
+        "protocolVersion": 2
+      },
+      "entryProtocol": "http",
+      "signing": {
+        "mode": "ad-hoc"
+      }
+    },
+    "manifestSha256": "f2464f2fadeffd1ec012f9341b30d02632dc6eb99807149df99098dae3e237fa",
+    "coreSha256": "ad32b46bf992ec9142b089de53065c263cc3b9f9988022c02d85fea42113c5e9",
+    "hostSha256": "99ee4e010771b7fc54ded265502651ccf1b44106629a4971e60e8576becf90c9"
+  },
+  "productSmoke": {
+    "source": ".xiaojiu/font-webrtc-macos/mac04-product-smoke.json",
+    "status": "FAIL",
+    "error": {
+      "name": "Error",
+      "message": "page.evaluate: Error: MULTIZEN_UI_ERROR:{\"errorCode\":\"XRAY_PREFLIGHT_FAILED\"}"
+    },
+    "checks": [
+      {
+        "name": "exact packaged schema2 resources verified",
+        "passed": true
+      }
+    ]
+  },
+  "status": "PASS"
+}

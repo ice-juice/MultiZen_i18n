@@ -103,6 +103,8 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 
 ### MAC-04：完整应用与安装产物验收
 
+> 2026-12-09 状态：macOS arm64 DMG/ZIP、ad-hoc 安装副本、完整 UI→IPC→SQLite→生产驱动与归档/MCP 流程已完成；11 项应用检查和 8 项产物检查通过。签名/公证、升级回滚、macOS 13 和 Xray preflight 仍待验；编辑取消语义发现为自动保存。报告见 [MAC-04 记录](../audit/font-webrtc-macos-2026-12-09-install.md)。
+
 依赖：拟开放能力对应的 MAC-02/MAC-03 通过。
 
 - 用同一最终提交构建对应架构 Mac 应用，通过真实 UI → IPC → SQLite → 生产驱动验证。
@@ -115,6 +117,8 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 退出条件：准确说明可开放的架构/模式/设备组合；安装产物和源码摘要闭合；无机器、无签名或未执行的路径明确保留。
 
 ### MAC-05：WebRTC 伪装另立验证任务
+
+> 2026-12-09：MAC-02/03/04 已完成 macOS arm64 的禁止/真实、字体和安装产物验收；`masked` 仍未开放，等待本任务公网专项。
 
 本轮不开放 `masked`。需要受控公网 STUN/TURN、远端接收日志和有权限的抓包条件，分别验证 IPv4/IPv6、mDNS、失败回退、代理断连、跨设备 DataChannel 和音视频。网页候选/SDP 显示代理 IP 或一次网站检测通过都不能代替真实源地址证据。
 

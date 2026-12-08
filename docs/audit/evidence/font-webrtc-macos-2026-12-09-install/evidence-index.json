@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "at": "2026-12-08T17:59:11.883Z",
+  "retained": [
+    {
+      "path": "receipt.json",
+      "bytes": 21298,
+      "sha256": "29f9ec2a47f8b74ba3933cd4c18aa279215910df8717ca2e12ff77267d13fbc8"
+    },
+    {
+      "path": "capability-matrix.json",
+      "bytes": 3720,
+      "sha256": "41dc23abbab4d2ccefb11aed0a420e0cb280b1bf9a9d265adfe2c86ad6cf86b0"
+    },
+    {
+      "path": "ui-report.json",
+      "bytes": 6129,
+      "sha256": "cc77a4c547633f59af730e8b2c25211ec273f8478e893db2bc64edb689630c6e"
+    },
+    {
+      "path": "artifact-report.json",
+      "bytes": 11869,
+      "sha256": "be8338dfad007def037dde11a1dd2b560d00ac80f4a0a6d47435265a201d9a75"
+    },
+    {
+      "path": "create.png",
+      "bytes": 173054,
+      "sha256": "129b21097bc98171604e78a4a6ddb592a97ecbe16de91bc17805a832ab9d8c73"
+    },
+    {
+      "path": "unsupported.png",
+      "bytes": 160886,
+      "sha256": "4026f7e25187c86b697232d2f324bdf08a0adcd7daa2000556cb2ca873a31c69"
+    },
+    {
+      "path": "main.png",
+      "bytes": 153179,
+      "sha256": "0c9b7f134eb40c6e328a73eadfd8d407ffacf9b80235a181e33249e571eb0aee"
+    }
+  ],
+  "raw": [
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac04-installed/report.json",
+      "bytes": 6141,
+      "sha256": "a3d1708c214a5e6211175cf0fa724be04a91f8c37653d740aef523825739d4ee"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac04-artifact/artifact-report.json",
+      "bytes": 11923,
+      "sha256": "d12e19b7a622289dceacc873bec096105de7a019a077fdcb05bffec1ed9bd55d"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac04-product-smoke.json",
+      "bytes": 1715,
+      "sha256": "744ad258a02824579d37ac6a6cf78f1edfd283e1348bffd077884f6375fefc4e"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac04-installed/create.png",
+      "bytes": 173054,
+      "sha256": "129b21097bc98171604e78a4a6ddb592a97ecbe16de91bc17805a832ab9d8c73"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac04-installed/unsupported.png",
+      "bytes": 160886,
+      "sha256": "4026f7e25187c86b697232d2f324bdf08a0adcd7daa2000556cb2ca873a31c69"
+    },
+    {
+      "path": ".xiaojiu/font-webrtc-macos/mac04-installed/main.png",
+      "bytes": 153179,
+      "sha256": "0c9b7f134eb40c6e328a73eadfd8d407ffacf9b80235a181e33249e571eb0aee"
+    }
+  ],
+  "commands": [
+    {
+      "command": "yarn workspace @multizen/desktop build:mac:arm64",
+      "exitCode": 0,
+      "note": "official Xray staging + electron-builder; package receipt sourceCommit 3183e012"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-mac04.mjs (packaged build)",
+      "exitCode": 0,
+      "note": "11 checks"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-mac04-artifact.mjs",
+      "exitCode": 0,
+      "note": "8 artifact checks"
+    },
+    {
+      "command": "node scripts/font-webrtc-preflight/macos-mac04.mjs (DMG-installed copy)",
+      "exitCode": 0,
+      "note": "11 checks"
+    },
+    {
+      "command": "node apps/desktop/scripts/xray/tests/product-package-smoke.mjs",
+      "exitCode": 0,
+      "note": "smoke FAIL XRAY_PREFLIGHT_FAILED; retained as finding"
+    }
+  ],
+  "redactions": "Committed copies replace /Users/<operator> with $HOME and measured public IPv4/IPv6 with documentation ranges. Raw user data, installed app copies, DMG mount and archives are not committed."
+}

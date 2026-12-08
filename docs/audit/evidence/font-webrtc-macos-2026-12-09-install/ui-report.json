@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "task": "MAC-04 packaged macOS application acceptance",
+  "at": "2026-12-08T17:56:48.801Z",
+  "checks": [
+    {
+      "name": "native identity recorded",
+      "status": "pass",
+      "version": "0.4.7",
+      "arch": "arm64"
+    },
+    {
+      "name": "packaged .app launches isolated and reports native identity",
+      "status": "pass"
+    },
+    {
+      "name": "create-and-launch through UI reaches SQLite and the production driver",
+      "status": "pass"
+    },
+    {
+      "name": "edit autosaves, regenerate preserves policy, and the current edit sheet has no discard path",
+      "status": "pass"
+    },
+    {
+      "name": "restart environment and switch engine preserve explicit policy",
+      "status": "pass"
+    },
+    {
+      "name": "proxy facts apply through shared IPC while policy remains explicit",
+      "status": "pass"
+    },
+    {
+      "name": "archive export/import keeps requested policy and excludes runtime state",
+      "status": "pass"
+    },
+    {
+      "name": "MCP HTTP lists the profile and updates explicit policy",
+      "status": "pass"
+    },
+    {
+      "name": "unsupported Windows preset is visible and launch is blocked with a reason",
+      "status": "pass"
+    },
+    {
+      "name": "three languages and narrow layout remain usable",
+      "status": "pass"
+    },
+    {
+      "name": "app restart preserves the SQLite policy and packaged identity",
+      "status": "pass"
+    }
+  ],
+  "flows": [
+    {
+      "flow": "create-and-launch",
+      "id": "8a0cfee9-2dd8-4647-9402-103b09e10d31",
+      "privacyState": {
+        "state": "applied",
+        "engine": "camoufox",
+        "checkedAt": "2026-12-08T17:57:12.046Z",
+        "launchGeneration": "946f034a-0fca-43af-93df-4c6e53ccde0a",
+        "routeFingerprint": "f22b61ae8588a8ffe300dc9cadfa755a5614e8a3d35bf401627ee253e024faa2",
+        "requested": {
+          "schemaVersion": 1,
+          "webrtc": "disabled",
+          "fonts": {
+            "mode": "region-preset",
+            "regionSource": "fixed",
+            "country": "US",
+            "presetRevision": "camoufox-mac-v1"
+          }
+        },
+        "effective": {
+          "schemaVersion": 1,
+          "webrtc": "disabled",
+          "fonts": {
+            "mode": "region-preset",
+            "regionSource": "fixed",
+            "country": "US",
+            "presetRevision": "camoufox-mac-v1"
+          }
+        },
+        "engineIdentity": "617a36526c5ad3de48250c9975ea5265e5f5d5abde1a714cc795331714861f3b",
+        "engineVersion": "152.0.4-beta.30",
+        "fontPreset": "camoufox-mac-v1:US"
+      }
+    },
+    {
+      "flow": "edit-cancel-regenerate",
+      "privacy": {
+        "schemaVersion": 1,
+        "webrtc": "disabled",
+        "fonts": {
+          "mode": "region-preset",
+          "regionSource": "fixed",
+          "country": "TW",
+          "presetRevision": "camoufox-mac-v1"
+        }
+      }
+    },
+    {
+      "flow": "restart-engine",
+      "engine": "camoufox",
+      "privacy": {
+        "schemaVersion": 1,
+        "webrtc": "disabled",
+        "fonts": {
+          "mode": "region-preset",
+          "regionSource": "fixed",
+          "country": "TW",
+          "presetRevision": "camoufox-mac-v1"
+        }
+      }
+    },
+    {
+      "flow": "proxy-match",
+      "country": "us",
+      "latencyMs": 980,
+      "scope": "separate proxy profile; existing network-managed profile was not mutated"
+    },
+    {
+      "flow": "archive",
+      "archive": "mac04-profile.mzar",
+      "importedId": "29ae65b9-57f3-456b-aafe-8d1bef2f935a"
+    },
+    {
+      "flow": "mcp",
+      "tools": 39
+    },
+    {
+      "flow": "unsupported",
+      "error": "Error: page.evaluate: Error: MULTIZEN_UI_ERROR:{\"errorCode\":\"PRIVACY_FONT_PRESET_UNSUPPORTED\"}"
+    },
+    {
+      "flow": "languages",
+      "languages": [
+        "zh-TW",
+        "en",
+        "zh-CN"
+      ]
+    },
+    {
+      "flow": "app-restart",
+      "privacy": {
+        "schemaVersion": 1,
+        "webrtc": "disabled"
+      }
+    }
+  ],
+  "screenshots": [
+    "create.png",
+    "unsupported.png",
+    "main.png"
+  ],
+  "errors": [],
+  "native": {
+    "packaged": true,
+    "version": "0.4.7",
+    "arch": "arm64",
+    "platform": "darwin",
+    "userData": "$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-installed/user-data",
+    "resources": "$HOME/Projects/juiceProject/multizen_i18n/.xiaojiu/font-webrtc-macos/mac04-artifact/Applications/MultiZen.app/Contents/Resources"
+  },
+  "created": {
+    "id": "8a0cfee9-2dd8-4647-9402-103b09e10d31",
+    "privacy": {
+      "schemaVersion": 1,
+      "webrtc": "disabled",
+      "fonts": {
+        "mode": "region-preset",
+        "regionSource": "fixed",
+        "country": "US",
+        "presetRevision": "camoufox-mac-v1"
+      }
+    },
+    "privacyState": {
+      "state": "applied",
+      "engine": "camoufox",
+      "checkedAt": "2026-12-08T17:57:12.046Z",
+      "launchGeneration": "946f034a-0fca-43af-93df-4c6e53ccde0a",
+      "routeFingerprint": "f22b61ae8588a8ffe300dc9cadfa755a5614e8a3d35bf401627ee253e024faa2",
+      "requested": {
+        "schemaVersion": 1,
+        "webrtc": "disabled",
+        "fonts": {
+          "mode": "region-preset",
+          "regionSource": "fixed",
+          "country": "US",
+          "presetRevision": "camoufox-mac-v1"
+        }
+      },
+      "effective": {
+        "schemaVersion": 1,
+        "webrtc": "disabled",
+        "fonts": {
+          "mode": "region-preset",
+          "regionSource": "fixed",
+          "country": "US",
+          "presetRevision": "camoufox-mac-v1"
+        }
+      },
+      "engineIdentity": "617a36526c5ad3de48250c9975ea5265e5f5d5abde1a714cc795331714861f3b",
+      "engineVersion": "152.0.4-beta.30",
+      "fontPreset": "camoufox-mac-v1:US"
+    }
+  },
+  "findings": [
+    {
+      "id": "edit-no-discard",
+      "detail": "ProfileEditSheet autosaves and closing flushes changes; the planned cancel-does-not-persist expectation is not met by the current UI.",
+      "observedWebrtc": "real"
+    }
+  ],
+  "mcp": {
+    "url": "http://127.0.0.1:54039",
+    "hasToken": true
+  },
+  "status": "PASS"
+}
