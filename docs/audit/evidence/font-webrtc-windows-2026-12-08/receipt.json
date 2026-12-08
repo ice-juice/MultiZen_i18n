@@ -1,0 +1,520 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-08T16:04:48.399Z",
+  "result": "PASS_WITH_DECLARED_SCOPE",
+  "baseCommit": "59269611b8bf7f4f1bfa38c1564c72c404016e34cb76373c02df7204cc4d9ef6",
+  "codeCommit": "b99ced460456c72b0aaabfc5f028f5004c5df2982e99f7e1436fe261e5ff19f1",
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v22.23.5",
+    "electron": "33.4.11",
+    "camoufox": "152.0.4-beta.30",
+    "runtimeDependencies": [
+      {
+        "name": "camoufox-js",
+        "version": "0.12.0",
+        "comparedEntry": "dist/utils.js",
+        "sha256": "c638c37160b36ec747d9017d333b9a464af5850827a176a95eff29a7b671985a"
+      },
+      {
+        "name": "better-sqlite3",
+        "version": "11.10.0",
+        "comparedEntry": "lib/database.js",
+        "sha256": "50fe0b490f29174d961c4d1ae54f22973447ff1255fd710e785d201c0ebfb4d0"
+      }
+    ],
+    "electronBinarySha256": "1925f358e7f0e9675a5ac4198fb076613f0db318da56d388799a97be74a5b19c",
+    "nativeDependencyNote": "Reused existing same-version Electron 130 ABI dependencies in isolated test entrypoints; ordinary Node dependencies were not replaced."
+  },
+  "automatedSuites": [
+    {
+      "name": "privacy-runtime",
+      "files": 1,
+      "tests": 17,
+      "passed": 17,
+      "result": "PASS",
+      "raw": {
+        "path": ".cache/privacy-platform-20261208/runtime-tests.json",
+        "bytes": 6293,
+        "sha256": "79b3ac7d17e1fc3d817cee00279c9e24aa53e6f166f4d7f2e4977dbf6006b5e7"
+      }
+    },
+    {
+      "name": "privacy-ui",
+      "files": 3,
+      "tests": 33,
+      "passed": 33,
+      "result": "PASS",
+      "raw": {
+        "path": ".cache/privacy-platform-20261208/ui-tests.json",
+        "bytes": 12404,
+        "sha256": "ecf1af76b643d94b5eb2b82ceb1ed983cf9bc5d46e34603d63b3ae1b07800473"
+      }
+    },
+    {
+      "name": "related-ui",
+      "files": 3,
+      "tests": 40,
+      "passed": 40,
+      "result": "PASS",
+      "raw": {
+        "path": "apps/desktop/.cache/privacy-platform-20261208/regression-tests.json",
+        "bytes": 15654,
+        "sha256": "b2664ac5457f21c5c237ebf43a04d0980a995f6361ece2054bf992b3ecc9f7c5"
+      }
+    }
+  ],
+  "model": {
+    "result": "PASS",
+    "checks": [
+      "strict policy parsing rejects unknown/null fields and normalizes detached fixed regions",
+      "omission/undefined preserve the whole policy; explicit envelopes replace and can restore legacy WebRTC",
+      "device/locale reconciliation preserves policy and seed without migrating legacy fingerprints",
+      "new Camoufox uses host-eligible defaults; Chromium/legacy stay absent; invalid create leaves no directory",
+      "host-contract simulation: unverified platforms receive no new default while explicit persisted requests remain intact; not native Mac evidence",
+      "persistent updates preserve omitted privacy and reject injected runtime outcome metadata",
+      "corrupt stored policies remain listable/repairable, are not silently erased, and reject unrelated rewrites",
+      "archive round trip keeps requested policy, excludes outcomes, and imports old Camoufox data without new defaults",
+      "invalid policy archive is rejected before extracting profile files",
+      "actual MCP schemas/dispatch accept safe choices, honor explicit replacement, reject malformed requests and return saved state only"
+    ],
+    "raw": {
+      "path": ".xiaojiu/font-webrtc-implementation/model-tests.json",
+      "bytes": 1150,
+      "sha256": "79d62f41e91ceabbcd548ffb46c1574e663e3e37b3b5759c65721ea07547a928"
+    }
+  },
+  "native": {
+    "scope": "Windows x64 production Firefox driver, loopback fixtures and same-page DataChannel; no public transport or installer acceptance",
+    "checks": [
+      "disabled-fonts: initial stylesheet URL font is fetched and changes DOM text width",
+      "disabled-fonts: dynamic FontFace affects Canvas and DOM layout",
+      "disabled-fonts: dynamic CSS font affects Canvas and DOM layout",
+      "disabled-fonts: product driver applies verified system font policy",
+      "disabled-fonts: WebRTC API and DataChannel unavailable",
+      "real-fonts: initial stylesheet URL font is fetched and changes DOM text width",
+      "real-fonts: dynamic FontFace affects Canvas and DOM layout",
+      "real-fonts: dynamic CSS font affects Canvas and DOM layout",
+      "real-fonts: product driver applies verified system font policy",
+      "real: WebRTC and same-page DataChannel work",
+      "disabled-after-real: initial stylesheet URL font is fetched and changes DOM text width",
+      "disabled-after-real: dynamic FontFace affects Canvas and DOM layout",
+      "disabled-after-real: dynamic CSS font affects Canvas and DOM layout",
+      "disabled-after-real: product driver applies verified system font policy",
+      "disabled-after-real: WebRTC API and DataChannel unavailable",
+      "restoring defaults removes the persisted system whitelist",
+      "font policy alone keeps direct-profile default WebRTC behavior",
+      "Windows host with simulated Mac device applies WebRTC independently of Windows font presets",
+      "uncertified masked mode rejected before launch"
+    ],
+    "failures": [],
+    "skipped": [
+      "Proxy-country integration and ping0; local-only run",
+      "Public STUN/TURN, IPv6 leak protection and cross-device communication"
+    ],
+    "engineIdentities": [
+      "24c1ac015e808969946e8b7ac613840e663d2a94190b70a2e6bffaf22af54567",
+      "9a471870a012b408099cd9709a4b11bc01b119ec21d92905a016686998cd0034"
+    ],
+    "cases": [
+      {
+        "mode": "disabled-fonts",
+        "requested": {
+          "schemaVersion": 1,
+          "webrtc": "disabled",
+          "fonts": {
+            "mode": "region-preset",
+            "regionSource": "fixed",
+            "country": "US",
+            "presetRevision": "camoufox-win-v1"
+          }
+        },
+        "state": "applied",
+        "webfont": {
+          "status": "loaded",
+          "fallbackWidth": 311.1166687011719,
+          "renderedWidth": 315.6499938964844,
+          "fallbackDom": 311.1166687011719,
+          "renderedDom": 315.6499938964844,
+          "cssFallback": 311.1166687011719,
+          "cssRendered": 312.2166748046875,
+          "cssFallbackDom": 311.1166687011719,
+          "cssRenderedDom": 312.2166748046875,
+          "initialWidth": 312.2166748046875,
+          "initialFallback": 311.1166687011719,
+          "initialDynamic": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "initialDynamicCss": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "fontFaceWaitMs": 51,
+          "cssWaitMs": 52,
+          "requests": 2
+        },
+        "webrtcApi": false,
+        "dataChannelReceived": false
+      },
+      {
+        "mode": "real-fonts",
+        "requested": {
+          "schemaVersion": 1,
+          "webrtc": "real",
+          "fonts": {
+            "mode": "region-preset",
+            "regionSource": "fixed",
+            "country": "US",
+            "presetRevision": "camoufox-win-v1"
+          }
+        },
+        "state": "applied",
+        "webfont": {
+          "status": "loaded",
+          "fallbackWidth": 311.1166687011719,
+          "renderedWidth": 315.6499938964844,
+          "fallbackDom": 311.1166687011719,
+          "renderedDom": 315.6499938964844,
+          "cssFallback": 311.1166687011719,
+          "cssRendered": 312.2166748046875,
+          "cssFallbackDom": 311.1166687011719,
+          "cssRenderedDom": 312.2166748046875,
+          "initialWidth": 312.2166748046875,
+          "initialFallback": 311.1166687011719,
+          "initialDynamic": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "initialDynamicCss": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "fontFaceWaitMs": 54,
+          "cssWaitMs": 52,
+          "requests": 2
+        },
+        "webrtcApi": true,
+        "dataChannelReceived": true
+      },
+      {
+        "mode": "disabled-after-real",
+        "requested": {
+          "schemaVersion": 1,
+          "webrtc": "disabled",
+          "fonts": {
+            "mode": "region-preset",
+            "regionSource": "fixed",
+            "country": "US",
+            "presetRevision": "camoufox-win-v1"
+          }
+        },
+        "state": "applied",
+        "webfont": {
+          "status": "loaded",
+          "fallbackWidth": 311.1166687011719,
+          "renderedWidth": 315.6499938964844,
+          "fallbackDom": 311.1166687011719,
+          "renderedDom": 315.6499938964844,
+          "cssFallback": 311.1166687011719,
+          "cssRendered": 312.2166748046875,
+          "cssFallbackDom": 311.1166687011719,
+          "cssRenderedDom": 312.2166748046875,
+          "initialWidth": 312.2166748046875,
+          "initialFallback": 311.1166687011719,
+          "initialDynamic": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "initialDynamicCss": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "fontFaceWaitMs": 51,
+          "cssWaitMs": 50,
+          "requests": 2
+        },
+        "webrtcApi": false,
+        "dataChannelReceived": false
+      },
+      {
+        "mode": "restore-legacy",
+        "requested": {
+          "schemaVersion": 1
+        },
+        "state": "applied",
+        "webfont": {
+          "probeError": "[Exception... \"Failure\"  nsresult: \"0x80004005 (NS_ERROR_FAILURE)\"  location: \"JS frame :: http://127.0.0.1:56304/ line 1 > injectedScript :: result< :: line 3\"  data: no]",
+          "requests": 0
+        },
+        "webrtcApi": true,
+        "dataChannelReceived": true
+      },
+      {
+        "mode": "fonts-only",
+        "requested": {
+          "schemaVersion": 1,
+          "fonts": {
+            "mode": "region-preset",
+            "regionSource": "fixed",
+            "country": "US",
+            "presetRevision": "camoufox-win-v1"
+          }
+        },
+        "state": "applied",
+        "webrtcApi": true,
+        "dataChannelReceived": false
+      },
+      {
+        "mode": "webrtc-only-mac-persona-on-windows",
+        "requested": {
+          "schemaVersion": 1,
+          "webrtc": "real"
+        },
+        "state": "applied",
+        "webrtcApi": true,
+        "dataChannelReceived": true
+      }
+    ],
+    "raw": {
+      "path": ".xiaojiu/font-webrtc-implementation/driver-1796745628101/driver-report.json",
+      "bytes": 136928,
+      "sha256": "72f5e6e554fb6a883e547d3b9b0022bb270ccec42c00c75050d743b11dac8bac"
+    }
+  },
+  "electronUI": {
+    "checks": [
+      "regenerate preserves explicit font and WebRTC policy",
+      "780px layout has no document horizontal overflow",
+      "actual UI, IPC, and SQLite persist the chosen policy",
+      "edit autosave can restore legacy WebRTC and engine-default fonts",
+      "no renderer page errors"
+    ],
+    "pageErrors": [],
+    "screenshots": [
+      "privacy-wide.png",
+      "privacy-narrow.png"
+    ],
+    "raw": {
+      "path": ".xiaojiu/font-webrtc-implementation/ui-1796744791721/report.json",
+      "bytes": 393,
+      "sha256": "de2f5b96308a545cb9a79a4136ee5ae125eea9dfcef971f9d34258c029433397"
+    }
+  },
+  "otherChecks": {
+    "desktopTypecheck": "PASS",
+    "typesTypecheck": "PASS",
+    "profileManagerTypecheck": "PASS",
+    "mcpServerTypecheck": "PASS",
+    "i18n": "PASS (3 languages)",
+    "productionBuild": "PASS (main/preload/renderer)",
+    "builtMainSha256": "d89a338e9bb8aff08f12484231859216af5da03f18c32d5a232f45d3b0964f11"
+  },
+  "sourceBindings": [
+    {
+      "path": "apps/desktop/src/main/index.ts",
+      "checkedOutSha256": "aff871accd7d9d4f8051d21d7da0ae6ffc545433fc837b8a838b6edbb23a72f0",
+      "committedContentSha256": "6ed8896ffa1794f3bee8bd564211fe98f7d8a39bcae83d7eeb1cc9d0ff2e4720"
+    },
+    {
+      "path": "apps/desktop/src/main/privacy/browserPrivacy.ts",
+      "checkedOutSha256": "09e4bff0c0211203069575f3cd271d6d28ba17043ac0ec20bf285edfe8262523",
+      "committedContentSha256": "38c9bc883164b0ad78491750d0ca81bdd3b35664acbb99814bcd534d9f4d048b"
+    },
+    {
+      "path": "apps/desktop/src/preload/index.ts",
+      "checkedOutSha256": "4900aa27f2f369cb67fea48e8cc86c83c9e554298f5d963fbc217d0bf4559924",
+      "committedContentSha256": "dbae3340ae12c03d753be04c3e3d4a6e19457fa2d31e353705a67aca5afa3b1e"
+    },
+    {
+      "path": "apps/desktop/src/renderer/src/components/profile/BrowserPrivacyFields.tsx",
+      "checkedOutSha256": "4d4e1de7826f855e4e41b75af60146a278e8371d7ebb71fcfcfdf116ed0f2820",
+      "committedContentSha256": "7fc9f308e7f52f0d3b035639497d51b148b515837084fd286dd3ae6164e1818a"
+    },
+    {
+      "path": "apps/desktop/src/renderer/src/components/profile/NewProfileSheet.tsx",
+      "checkedOutSha256": "7e7617c914af103d9b8a3f0bed43089857375cb9854d824514f0a0087813c237",
+      "committedContentSha256": "57839f807df15a765c9eef08810b48d9d1b1b54872d131f600d06f887a7b50ae"
+    },
+    {
+      "path": "apps/desktop/src/renderer/src/lib/useBrowserPrivacyHost.ts",
+      "checkedOutSha256": "32f10292ce449b571f25e70ec456aabf33d3273e2ff2f130a176f02522347841",
+      "committedContentSha256": "32f10292ce449b571f25e70ec456aabf33d3273e2ff2f130a176f02522347841"
+    },
+    {
+      "path": "apps/desktop/src/renderer/src/types.ts",
+      "checkedOutSha256": "d6020225b21b8646fa14a913ef38928c8a8cc0ed43063bbda883661188157c45",
+      "committedContentSha256": "e993754e60520d621e60f9d2091dbf96561023d58876a1b6404b4cdc813d8931"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/en/fingerprint.json",
+      "checkedOutSha256": "73a2ddd884430c3379f91e82489d8872180bcef12a274a446242df0c0dba4c7e",
+      "committedContentSha256": "65100ead49f88e3115a54d3b3cb57b98b3f542fe256de6811dec756c0309449e"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/zh-CN/fingerprint.json",
+      "checkedOutSha256": "d648242916ba7a8302920f1d4ca24bbf71d8b802f8f39fe858f1097601da107c",
+      "committedContentSha256": "cf9f7242c54b94a97dd391b790872141a102c5a1289ccb6bb7987faf42e93a77"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/zh-TW/fingerprint.json",
+      "checkedOutSha256": "9cf2f348be83632226d79c2d15b8349ef2ae275e1954465d874cf057ff7ec243",
+      "committedContentSha256": "f63d4721fc77ac835d1c9d94648fbac31529e0e5099ba4fa44fc5d0ec5dc94e4"
+    },
+    {
+      "path": "apps/desktop/tests/browser-privacy-ui-defaults.test.tsx",
+      "checkedOutSha256": "97cda68063b09fa8b8783b6f1fe92485617db72a97cd524f3630694dfc45c937",
+      "committedContentSha256": "97cda68063b09fa8b8783b6f1fe92485617db72a97cd524f3630694dfc45c937"
+    },
+    {
+      "path": "apps/desktop/tests/browser-privacy-ui.test.tsx",
+      "checkedOutSha256": "e9306a0c48f0d05d7d53bd80c93c29ea4413fa0edd7affeec2fa1cb5b8ecb134",
+      "committedContentSha256": "552677ef74e3baa4e58607dac0ea394cb0661f839f2b460964fc1becd49fe4e8"
+    },
+    {
+      "path": "apps/desktop/tests/privacy-driver.electron.ts",
+      "checkedOutSha256": "9cbbbc42be9519af1bc125da56598c5af413c86f2165099d8914bd28887b40f3",
+      "committedContentSha256": "9f1f50ba827c968e25fd1a7d65431675663f80a56b9f503b3c9ba47dcec2602e"
+    },
+    {
+      "path": "apps/desktop/tests/privacy-runtime.test.ts",
+      "checkedOutSha256": "9ec8408e4f64a64e8f8ffdfdd3cdfe3c48888cf5ab827b6cb1cfa8ad236a7466",
+      "committedContentSha256": "d745358ddd77398deb796f334e77d1f425426ac4dc05a42aefa7a5d2e886abac"
+    },
+    {
+      "path": "packages/profile-manager/src/ProfileManager.ts",
+      "checkedOutSha256": "33487f5c1b08f25b97841dfe722464aac2e975eafbbe889635750ee295478d49",
+      "committedContentSha256": "28e855af09dd070b4170c8fd221ee387445482c5301f640bc9d4338493ee55c2"
+    },
+    {
+      "path": "packages/types/src/privacy.ts",
+      "checkedOutSha256": "9691dc8825fe62f97647ab1a1acf709e8c2af8e00c948ff2c00f001a7be54fdf",
+      "committedContentSha256": "b31fa47372049add8495a9e1cb9738ca1005446a9e429a5a419e9bd74a1834cd"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/model-suite.ts",
+      "checkedOutSha256": "d438be808f2e20f50a01372439f03600282c79046394396e7596fdca4c578a58",
+      "committedContentSha256": "7ffe15edd21166d766a69e922209a4465ef18c27c9ed7e936226e1f789b73dc3"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/model-tests.mjs",
+      "checkedOutSha256": "9ae38ce93a719adcb9815b4b136b8f22b697e8686a2328cebefea3ae33474343",
+      "committedContentSha256": "518e72db740376936b3d6283ee03b5ba95460ada059a258a381f9528375f6bc4"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/ui-acceptance.mjs",
+      "checkedOutSha256": "a4940383e6a6c6f5be4ed8650da26491d30201307254fe444ffbc09f15b98a0e",
+      "committedContentSha256": "52dc7fa47a5585deeb19bafb5095cd3603288a7298b0e3b6158545211221598c"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/verify-implementation.mjs",
+      "checkedOutSha256": "fc7e73d2af9fb15eaa1d148cd2bad21c4c9ee06bc224e951063ee061d83f6792",
+      "committedContentSha256": "b9a42c4737b7d2f78e6a024879474de6045eb34015318c429459f2214739f4b4"
+    }
+  ],
+  "explorations": [
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796744602353/driver-report.json",
+        "bytes": 134143,
+        "sha256": "e152454144e7937b685201fc13c6a455360e9cd859ff8987ae359f57e77dbaf5"
+      },
+      "finalAccepted": false,
+      "checks": 13,
+      "failures": 0
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796744904522/driver-report.json",
+        "bytes": 24809,
+        "sha256": "93f956ae091b38fb00e7836020057356fbd8652a9f0c6f8c6c0588dbb7496d05"
+      },
+      "finalAccepted": false,
+      "checks": 0,
+      "failures": 0,
+      "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:"
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796745038564/driver-report.json",
+        "bytes": 24893,
+        "sha256": "a975ae18453ebf2816b75a79b84c80372e6ff6722ac9214552e026f1e2186c35"
+      },
+      "finalAccepted": false,
+      "checks": 0,
+      "failures": 0,
+      "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:"
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796745138286/driver-report.json",
+        "bytes": 25067,
+        "sha256": "9d2b40a4e110478ac76992210791c1ef09f302e341e8802577caebdfbbde5453"
+      },
+      "finalAccepted": false,
+      "checks": 0,
+      "failures": 0,
+      "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:"
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796745216188/driver-report.json",
+        "bytes": 25067,
+        "sha256": "4f018b0968df64dd1f833d2c52e1f8794ac408cef9ec2c27d65bbf1934fc9eb0"
+      },
+      "finalAccepted": false,
+      "checks": 0,
+      "failures": 0,
+      "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:"
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796745304369/driver-report.json",
+        "bytes": 25156,
+        "sha256": "09749255fcae1b0c2416306443abb972090b75ef637a827e13cd284169b0158b"
+      },
+      "finalAccepted": false,
+      "checks": 0,
+      "failures": 0,
+      "error": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:"
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796745430706/driver-report.json",
+        "bytes": 78219,
+        "sha256": "fce5048511fe769341a5b9110647045cbd10cf29893592032c427aa61e6b857e"
+      },
+      "finalAccepted": false,
+      "checks": 10,
+      "failures": 5,
+      "error": "Error: page.goto: Navigation to \"http://127.0.0.1:59275/\" is interrupted by another navigation to \"about:blank\""
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796745540954/driver-report.json",
+        "bytes": 137244,
+        "sha256": "9cd128116af3a23c7a5cd0b06e2280a640799247d69cbb6f9f062549b1b57e0f"
+      },
+      "finalAccepted": false,
+      "checks": 19,
+      "failures": 0
+    },
+    {
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/driver-1796745628101/driver-report.json",
+        "bytes": 136928,
+        "sha256": "72f5e6e554fb6a883e547d3b9b0022bb270ccec42c00c75050d743b11dac8bac"
+      },
+      "finalAccepted": true,
+      "checks": 19,
+      "failures": 0
+    }
+  ],
+  "limitations": [
+    "Native scope is Windows x64 and the identified Camoufox version. Mac conditions in contracts are simulated, not native Mac evidence.",
+    "Local-only: no new proxy-country, ping0, public STUN/TURN, cross-device media or IPv6 leak certification.",
+    "Masked WebRTC and CloakBrowser explicit policies remain unavailable.",
+    "Development production build plus real browser driver; no installer upgrade, signed release or publication."
+  ]
+}
