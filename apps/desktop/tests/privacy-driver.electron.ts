@@ -94,7 +94,7 @@ app.whenReady().then(async () => {
       webfont.requests = fontRequests - beforeFontRequests;
       await writeFile(join(directory, mode + ".png"), Buffer.from((await driver.screenshot(id)).pngBase64, "base64"));
       report.cases.push({ mode, launch, fonts, rtc, dataChannel, webfont });
-      if (mode !== "restore-legacy") {
+      {
         assert.equal(webfont.status, "loaded"); assert.ok(beforeFontRequests > 0); assert.ok(webfont.requests >= 2);
         assert.ok(Math.abs(webfont.initialWidth - webfont.initialFallback) > 0.1);
         check(mode + ": initial stylesheet URL font is fetched and changes DOM text width");
@@ -105,6 +105,8 @@ app.whenReady().then(async () => {
           const name = `${mode}: ${kind} affects Canvas and DOM layout`;
           if (applied) check(name); else { report.failures.push(name); console.error("FAIL " + name); }
         }
+      }
+      if (mode !== "restore-legacy") {
         assert.equal(fonts.entries.find((x: any) => x.name === "SimSun").present, false);
         assert.equal(fonts.entries.find((x: any) => x.name === "Microsoft YaHei").present, false);
         assert.equal(launch.privacyState?.state, "applied"); check(mode + ": product driver applies verified system font policy");

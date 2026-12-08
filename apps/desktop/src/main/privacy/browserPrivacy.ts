@@ -40,6 +40,7 @@ export interface PrivacyLaunchPlan {
   country?: string;
   fontSeed?: number;
   webrtc?: "disabled" | "real";
+  normalizeDefaultFonts?: boolean;
   requiresKernelVerification: boolean;
 }
 
@@ -54,13 +55,14 @@ export function resolvePrivacyLaunch(
   facts: { hasProxy: boolean; country?: string; platform?: string; arch?: string } = { hasProxy: false },
 ): PrivacyLaunchPlan {
   const requested = parseBrowserPrivacyPolicy(profile.fingerprint?.privacy);
-  const plan: PrivacyLaunchPlan = { requested, requiresKernelVerification: false };
+  const host = { platform: facts.platform ?? process.platform, arch: facts.arch ?? process.arch };
+  const plan: PrivacyLaunchPlan = { requested, requiresKernelVerification: false,
+    normalizeDefaultFonts: engine === "camoufox" && host.platform === "win32" && host.arch === "x64" };
   if (!requested) return plan;
   if (requested.webrtc === "masked") throw privacyError("PRIVACY_WEBRTC_MASK_UNVERIFIED");
   const controlledFonts = requested.fonts?.mode === "region-preset";
   if (!controlledFonts && !requested.webrtc) return plan;
   if (engine !== "camoufox") throw privacyError("PRIVACY_ENGINE_UNSUPPORTED");
-  const host = { platform: facts.platform ?? process.platform, arch: facts.arch ?? process.arch };
   const capabilities = browserPrivacyCapabilities(engine, host, profile.fingerprint.device);
   if (requested.webrtc && !capabilities.webrtc[requested.webrtc]) throw privacyError("PRIVACY_PLATFORM_UNSUPPORTED");
   if (controlledFonts) {
@@ -86,17 +88,36 @@ export function camoufoxPrivacyInput(plan: PrivacyLaunchPlan): Record<string, un
   };
 }
 
-/** The kernel's config.fonts also blocks downloaded fonts. Use Gecko's system
- * font whitelist instead; remove the library-generated broad native list only
- * for this explicit policy. Preserve all other identity/env values. */
-export function camoufoxPrivacyEnvironment(env: Record<string, string | undefined> | undefined, plan: PrivacyLaunchPlan): Record<string, string | undefined> | undefined {
-  if (!plan.fonts) return env;
+function nativeFontConfig(env: Record<string, string | undefined> | undefined): Record<string, unknown> {
   const chunks = Object.entries(env ?? {}).filter(([key]) => /^CAMOU_CONFIG_\d+$/.test(key)).sort(([a], [b]) => Number(a.slice(13)) - Number(b.slice(13)));
+  const config = JSON.parse(chunks.map(([, value]) => value).join("")) as Record<string, unknown>;
+  if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error();
+  return config;
+}
+
+/** Keep the generated default system-font list while separating it from the
+ * kernel's FontFace gate. This compatibility fix is validated on Windows x64. */
+export function camoufoxDefaultFontPrefs(env: Record<string, string | undefined> | undefined, plan: PrivacyLaunchPlan): Record<string, string> {
+  if (plan.fonts || !plan.normalizeDefaultFonts) return {};
+  if (!Object.keys(env ?? {}).some(key => /^CAMOU_CONFIG_\d+$/.test(key))) return {};
   try {
-    const config = JSON.parse(chunks.map(([, value]) => value).join("")) as Record<string, unknown>;
-    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error();
+    const fonts = nativeFontConfig(env).fonts;
+    if (fonts === undefined) return {};
+    if (!Array.isArray(fonts) || fonts.some(font => typeof font !== "string" || !font.trim() || /[,\r\n\0]/.test(font))) throw new Error();
+    return fonts.length ? { "font.system.whitelist": fonts.join(",") } : {};
+  } catch { throw privacyError("PRIVACY_KERNEL_UNVERIFIED"); }
+}
+
+/** The kernel's config.fonts also blocks downloaded fonts. System-font lists
+ * belong in Gecko preferences, including when restoring the generated default.
+ * Preserve the default spacing seed and all other native identity values. */
+export function camoufoxPrivacyEnvironment(env: Record<string, string | undefined> | undefined, plan: PrivacyLaunchPlan): Record<string, string | undefined> | undefined {
+  if (!plan.fonts && !plan.normalizeDefaultFonts) return env;
+  if (!plan.fonts && !Object.keys(env ?? {}).some(key => /^CAMOU_CONFIG_\d+$/.test(key))) return env;
+  try {
+    const config = nativeFontConfig(env);
     delete config.fonts;
-    config["fonts:spacing_seed"] = plan.fontSeed;
+    if (plan.fonts) config["fonts:spacing_seed"] = plan.fontSeed;
     const result = Object.fromEntries(Object.entries(env ?? {}).filter(([key]) => !/^CAMOU_CONFIG_\d+$/.test(key)));
     const encoded = JSON.stringify(config);
     for (let index = 0; index < encoded.length; index += 2047) result[`CAMOU_CONFIG_${Math.floor(index / 2047) + 1}`] = encoded.slice(index, index + 2047);
