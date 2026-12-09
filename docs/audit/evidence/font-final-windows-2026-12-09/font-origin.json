@@ -1,0 +1,274 @@
+{
+  "scope": "Windows temporary session fonts, two fresh browser processes per phase; no persistent font installation",
+  "fixtures": [
+    {
+      "family": "Arimo",
+      "sha256": "a8759d4b96e98d85260682f75b6df8eae98db2f2ed1f9e57c216e2aba42c147b",
+      "sourceSha256": "829e776e4929eb6467838b92c7b700085fac2073801e6b54b224661affb34688"
+    },
+    {
+      "family": "MultiZenHostOnly",
+      "sha256": "b3940c8d756cec908ef784c379648b141cb4aaec12764aead3bb626bc74cd79d",
+      "sourceSha256": "829e776e4929eb6467838b92c7b700085fac2073801e6b54b224661affb34688"
+    }
+  ],
+  "cleanup": [
+    {
+      "font": "MultiZenHostOnly.ttf",
+      "removed": true
+    },
+    {
+      "font": "Arimo.ttf",
+      "removed": true
+    }
+  ],
+  "checks": [
+    "positive control observes both registered fixtures",
+    "CSS Arimo matches known bundled bytes; local-only matches stay bundled or unavailable across host collision",
+    "static CSS and dynamic FontFace fall back from blocked local fonts to the expected URL font",
+    "host-only fonts remain unavailable in DOM, Canvas, iframe and Worker",
+    "controlled Arimo and system-ui remain stable across host font registration"
+  ],
+  "baseline": {
+    "platform": "win32",
+    "arch": "x64",
+    "control": {
+      "serif": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "Arimo": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "BundleReference": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "LocalArimoAlias": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "LocalHostAlias": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "StaticLocalArimo": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "StaticHostAlias": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "StaticLocalThenUrl": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "LocalThenUrl": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "MultiZenHostOnly": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "system-ui": {
+        "canvas": 347.5,
+        "dom": 347.5
+      }
+    },
+    "engineIdentity": "24c1ac015e808969946e8b7ac613840e663d2a94190b70a2e6bffaf22af54567",
+    "camoufox": {
+      "loads": {
+        "BundleReference": "loaded",
+        "LocalArimoAlias": "loaded",
+        "LocalHostAlias": "loaded",
+        "LocalThenUrl": "loaded"
+      },
+      "metrics": {
+        "serif": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "Arimo": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "BundleReference": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "LocalArimoAlias": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "LocalHostAlias": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "StaticLocalArimo": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "StaticHostAlias": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "StaticLocalThenUrl": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "LocalThenUrl": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "MultiZenHostOnly": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "system-ui": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        }
+      },
+      "iframeWidths": {
+        "serif": 311.7166748046875,
+        "Arimo": 316.1333312988281,
+        "MultiZenHostOnly": 311.7166748046875,
+        "SimSun": 311.7166748046875,
+        "system-ui": 311.7166748046875
+      },
+      "worker": {
+        "serif": 311.7166748046875,
+        "Arimo": 316.1333312988281,
+        "MultiZenHostOnly": 311.7166748046875,
+        "SimSun": 311.7166748046875,
+        "system-ui": 316.1333312988281
+      }
+    },
+    "fontRequests": 4
+  },
+  "collision": {
+    "platform": "win32",
+    "arch": "x64",
+    "control": {
+      "serif": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "Arimo": {
+        "canvas": 312.05078125,
+        "dom": 312.0625
+      },
+      "BundleReference": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "LocalArimoAlias": {
+        "canvas": 312.05078125,
+        "dom": 312.0625
+      },
+      "LocalHostAlias": {
+        "canvas": 312.05078125,
+        "dom": 312.0625
+      },
+      "StaticLocalArimo": {
+        "canvas": 312.05078125,
+        "dom": 312.0625
+      },
+      "StaticHostAlias": {
+        "canvas": 312.05078125,
+        "dom": 312.0625
+      },
+      "StaticLocalThenUrl": {
+        "canvas": 312.05078125,
+        "dom": 312.0625
+      },
+      "LocalThenUrl": {
+        "canvas": 260,
+        "dom": 260
+      },
+      "MultiZenHostOnly": {
+        "canvas": 312.05078125,
+        "dom": 312.0625
+      },
+      "system-ui": {
+        "canvas": 347.5,
+        "dom": 347.5
+      }
+    },
+    "engineIdentity": "24c1ac015e808969946e8b7ac613840e663d2a94190b70a2e6bffaf22af54567",
+    "camoufox": {
+      "loads": {
+        "BundleReference": "loaded",
+        "LocalArimoAlias": "loaded",
+        "LocalHostAlias": "loaded",
+        "LocalThenUrl": "loaded"
+      },
+      "metrics": {
+        "serif": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "Arimo": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "BundleReference": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "LocalArimoAlias": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "LocalHostAlias": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "StaticLocalArimo": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "StaticHostAlias": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "StaticLocalThenUrl": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "LocalThenUrl": {
+          "canvas": 316.1333312988281,
+          "dom": 316.1333312988281
+        },
+        "MultiZenHostOnly": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        },
+        "system-ui": {
+          "canvas": 311.7166748046875,
+          "dom": 311.7166748046875
+        }
+      },
+      "iframeWidths": {
+        "serif": 311.7166748046875,
+        "Arimo": 316.1333312988281,
+        "MultiZenHostOnly": 311.7166748046875,
+        "SimSun": 311.7166748046875,
+        "system-ui": 311.7166748046875
+      },
+      "worker": {
+        "serif": 311.7166748046875,
+        "Arimo": 316.1333312988281,
+        "MultiZenHostOnly": 311.7166748046875,
+        "SimSun": 311.7166748046875,
+        "system-ui": 316.1333312988281
+      }
+    },
+    "fontRequests": 3
+  },
+  "localOnlyUnavailable": true,
+  "passed": true
+}

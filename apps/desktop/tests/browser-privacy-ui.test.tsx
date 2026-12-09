@@ -71,7 +71,17 @@ describe("browser privacy policy editor", () => {
     expect(screen.getAllByRole("alert").some(e => e.textContent?.includes("Launch will be blocked"))).toBe(true);
     choose("WebRTC", "disabled"); expect(save).not.toHaveBeenCalled();
     choose("WebRTC", "legacy"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: fixedFonts });
-    choose("Font visibility", "engine-default"); expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: { mode: "engine-default" } });
+    expect((screen.getByRole("combobox", { name: "Font visibility" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Restore engine default fonts" }));
+    expect(save).toHaveBeenLastCalledWith({ schemaVersion: 1, fonts: { mode: "engine-default" } });
+  });
+  it("keeps CloakBrowser font controls disabled and explains why in an accessible bubble", async () => {
+    const save = vi.fn(); await mount(<Fields engine="cloakbrowser" onSaved={save} />);
+    expect((screen.getByRole("combobox", { name: "Font visibility" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.focus(screen.getByRole("button", { name: /Font visibility/ }));
+    expect(screen.getByRole("tooltip").textContent).toContain("cannot reliably restrict");
+    expect(save).not.toHaveBeenCalled();
   });
   it("disables unverified host platforms without changing saved choices", async () => {
     api.system.info.mockResolvedValue({ platform: "darwin", arch: "x64" }); const save = vi.fn();

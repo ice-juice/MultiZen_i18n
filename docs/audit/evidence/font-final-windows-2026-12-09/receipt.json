@@ -1,0 +1,461 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2026-12-08T23:35:28.311Z",
+  "sourceCommit": "777332c127f1993c48a286700d0d135b19e24f90051fadf641019a57fd3a821e",
+  "result": "PASS_WINDOWS_FONT_AND_LOCAL_PACKAGE_SCOPE_RELEASE_NOT_PUBLISHED",
+  "scope": {
+    "platform": "win32",
+    "arch": "x64",
+    "camoufox": "152.0.4-beta.30",
+    "node": "v22.23.5",
+    "electron": "33.4.11",
+    "desktop": "0.4.7"
+  },
+  "suites": {
+    "desktop": {
+      "files": 78,
+      "passed": 1014,
+      "skipped": 12,
+      "failed": 0,
+      "raw": {
+        "path": " .cache/unused.json",
+        "bytes": 450237,
+        "sha256": "3c0ddc1bdf223bf60fa65858b089a0ae29f6a42d1a09aad2a38edfa7d93b4b3f"
+      }
+    },
+    "privacyUi": {
+      "files": 3,
+      "passed": 34
+    },
+    "model": {
+      "result": "PASS",
+      "checks": [
+        "strict policy parsing rejects unknown/null fields and normalizes detached fixed regions",
+        "omission/undefined preserve the whole policy; explicit envelopes replace and can restore legacy WebRTC",
+        "device/locale reconciliation preserves policy and seed without migrating legacy fingerprints",
+        "new Camoufox uses host-eligible defaults; Chromium/legacy stay absent; invalid create leaves no directory",
+        "host-contract simulation: unverified platforms receive no new default while explicit persisted requests remain intact; not native Mac evidence",
+        "persistent updates preserve omitted privacy and reject injected runtime outcome metadata",
+        "corrupt stored policies remain listable/repairable, are not silently erased, and reject unrelated rewrites",
+        "archive round trip keeps requested policy, excludes outcomes, and imports old Camoufox data without new defaults",
+        "invalid policy archive is rejected before extracting profile files",
+        "actual MCP schemas/dispatch accept safe choices, honor explicit replacement, reject malformed requests and return saved state only"
+      ],
+      "raw": {
+        "path": ".xiaojiu/font-webrtc-implementation/model-tests.json",
+        "bytes": 1150,
+        "sha256": "79d62f41e91ceabbcd548ffb46c1574e663e3e37b3b5759c65721ea07547a928"
+      }
+    },
+    "releaseContracts": {
+      "passed": 7
+    },
+    "typechecks": [
+      "desktop",
+      "types",
+      "profile-manager",
+      "mcp-server"
+    ],
+    "i18n": "PASS"
+  },
+  "native": {
+    "checks": [
+      "disabled-fonts: initial stylesheet URL font is fetched and changes DOM text width",
+      "disabled-fonts: dynamic FontFace affects Canvas and DOM layout",
+      "disabled-fonts: dynamic CSS font affects Canvas and DOM layout",
+      "disabled-fonts: product driver applies verified system font policy",
+      "disabled-fonts: WebRTC API and DataChannel unavailable",
+      "real-fonts: initial stylesheet URL font is fetched and changes DOM text width",
+      "real-fonts: dynamic FontFace affects Canvas and DOM layout",
+      "real-fonts: dynamic CSS font affects Canvas and DOM layout",
+      "real-fonts: product driver applies verified system font policy",
+      "real: WebRTC and same-page DataChannel work",
+      "disabled-after-real: initial stylesheet URL font is fetched and changes DOM text width",
+      "disabled-after-real: dynamic FontFace affects Canvas and DOM layout",
+      "disabled-after-real: dynamic CSS font affects Canvas and DOM layout",
+      "disabled-after-real: product driver applies verified system font policy",
+      "disabled-after-real: WebRTC API and DataChannel unavailable",
+      "restore-legacy: initial stylesheet URL font is fetched and changes DOM text width",
+      "restore-legacy: dynamic FontFace affects Canvas and DOM layout",
+      "restore-legacy: dynamic CSS font affects Canvas and DOM layout",
+      "restoring defaults removes the persisted system whitelist",
+      "font policy alone keeps direct-profile default WebRTC behavior",
+      "Windows host with simulated Mac device applies WebRTC independently of Windows font presets",
+      "uncertified masked mode rejected before launch"
+    ],
+    "failures": [],
+    "scope": "Windows x64 production Firefox driver, loopback fixtures and same-page DataChannel; no public transport or installer acceptance",
+    "skipped": [
+      "Proxy-country integration and ping0; local-only run",
+      "Public STUN/TURN, IPv6 leak protection and cross-device communication"
+    ],
+    "raw": {
+      "path": ".xiaojiu/font-webrtc-implementation/driver-1796772639546/driver-report.json",
+      "bytes": 139026,
+      "sha256": "fefd0eb79e16a901c721fd4c02c55eeb7704af0523d9ded93ecce73a0bca1ef9"
+    },
+    "cases": [
+      {
+        "mode": "disabled-fonts",
+        "state": "applied",
+        "engineIdentity": "24c1ac015e808969946e8b7ac613840e663d2a94190b70a2e6bffaf22af54567",
+        "webfont": {
+          "status": "loaded",
+          "fallbackWidth": 311.1166687011719,
+          "renderedWidth": 315.6499938964844,
+          "fallbackDom": 311.1166687011719,
+          "renderedDom": 315.6499938964844,
+          "cssFallback": 311.1166687011719,
+          "cssRendered": 312.2166748046875,
+          "cssFallbackDom": 311.1166687011719,
+          "cssRenderedDom": 312.2166748046875,
+          "initialWidth": 312.2166748046875,
+          "initialFallback": 311.1166687011719,
+          "initialDynamic": {
+            "canvas": 315.6499938964844,
+            "dom": 315.6499938964844
+          },
+          "initialDynamicCss": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "fontFaceWaitMs": 0,
+          "cssWaitMs": 51,
+          "requests": 2
+        },
+        "rtcAvailable": false,
+        "dataChannelReceived": false
+      },
+      {
+        "mode": "real-fonts",
+        "state": "applied",
+        "engineIdentity": "24c1ac015e808969946e8b7ac613840e663d2a94190b70a2e6bffaf22af54567",
+        "webfont": {
+          "status": "loaded",
+          "fallbackWidth": 311.1166687011719,
+          "renderedWidth": 315.6499938964844,
+          "fallbackDom": 311.1166687011719,
+          "renderedDom": 315.6499938964844,
+          "cssFallback": 311.1166687011719,
+          "cssRendered": 312.2166748046875,
+          "cssFallbackDom": 311.1166687011719,
+          "cssRenderedDom": 312.2166748046875,
+          "initialWidth": 312.2166748046875,
+          "initialFallback": 311.1166687011719,
+          "initialDynamic": {
+            "canvas": 315.6499938964844,
+            "dom": 315.6499938964844
+          },
+          "initialDynamicCss": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "fontFaceWaitMs": 0,
+          "cssWaitMs": 52,
+          "requests": 2
+        },
+        "rtcAvailable": true,
+        "dataChannelReceived": true
+      },
+      {
+        "mode": "disabled-after-real",
+        "state": "applied",
+        "engineIdentity": "24c1ac015e808969946e8b7ac613840e663d2a94190b70a2e6bffaf22af54567",
+        "webfont": {
+          "status": "loaded",
+          "fallbackWidth": 311.1166687011719,
+          "renderedWidth": 315.6499938964844,
+          "fallbackDom": 311.1166687011719,
+          "renderedDom": 315.6499938964844,
+          "cssFallback": 311.1166687011719,
+          "cssRendered": 312.2166748046875,
+          "cssFallbackDom": 311.1166687011719,
+          "cssRenderedDom": 312.2166748046875,
+          "initialWidth": 312.2166748046875,
+          "initialFallback": 311.1166687011719,
+          "initialDynamic": {
+            "canvas": 315.6499938964844,
+            "dom": 315.6499938964844
+          },
+          "initialDynamicCss": {
+            "canvas": 311.1166687011719,
+            "dom": 311.1166687011719
+          },
+          "fontFaceWaitMs": 0,
+          "cssWaitMs": 51,
+          "requests": 2
+        },
+        "rtcAvailable": false,
+        "dataChannelReceived": false
+      },
+      {
+        "mode": "restore-legacy",
+        "state": "applied",
+        "webfont": {
+          "status": "loaded",
+          "fallbackWidth": 312.20001220703125,
+          "renderedWidth": 316.73333740234375,
+          "fallbackDom": 312.20001220703125,
+          "renderedDom": 316.73333740234375,
+          "cssFallback": 312.20001220703125,
+          "cssRendered": 313.29998779296875,
+          "cssFallbackDom": 312.20001220703125,
+          "cssRenderedDom": 313.29998779296875,
+          "initialWidth": 313.29998779296875,
+          "initialFallback": 312.20001220703125,
+          "initialDynamic": {
+            "canvas": 316.73333740234375,
+            "dom": 316.73333740234375
+          },
+          "initialDynamicCss": {
+            "canvas": 312.20001220703125,
+            "dom": 312.20001220703125
+          },
+          "fontFaceWaitMs": 0,
+          "cssWaitMs": 51,
+          "requests": 2
+        },
+        "rtcAvailable": true,
+        "dataChannelReceived": true
+      },
+      {
+        "mode": "fonts-only",
+        "state": "applied",
+        "engineIdentity": "24c1ac015e808969946e8b7ac613840e663d2a94190b70a2e6bffaf22af54567",
+        "rtcAvailable": true,
+        "dataChannelReceived": false
+      },
+      {
+        "mode": "webrtc-only-mac-persona-on-windows",
+        "state": "applied",
+        "engineIdentity": "9a471870a012b408099cd9709a4b11bc01b119ec21d92905a016686998cd0034",
+        "rtcAvailable": true,
+        "dataChannelReceived": true
+      }
+    ]
+  },
+  "fontOrigin": {
+    "checks": [
+      "positive control observes both registered fixtures",
+      "CSS Arimo matches known bundled bytes; local-only matches stay bundled or unavailable across host collision",
+      "static CSS and dynamic FontFace fall back from blocked local fonts to the expected URL font",
+      "host-only fonts remain unavailable in DOM, Canvas, iframe and Worker",
+      "controlled Arimo and system-ui remain stable across host font registration"
+    ],
+    "localOnlyUnavailable": true,
+    "cleanup": [
+      {
+        "font": "MultiZenHostOnly.ttf",
+        "removed": true
+      },
+      {
+        "font": "Arimo.ttf",
+        "removed": true
+      }
+    ],
+    "raw": {
+      "path": ".xiaojiu/font-origin-final-20261209-fallback/receipt.json",
+      "bytes": 7469,
+      "sha256": "643cbc9aca5e56193d3530b366656a0640300fadedc0972554d8f1b438d0f0be"
+    }
+  },
+  "packagedUi": {
+    "checks": [
+      "CloakBrowser font settings remain disabled with a keyboard-accessible reason bubble",
+      "regenerate preserves explicit font and WebRTC policy",
+      "780px layout has no document horizontal overflow",
+      "actual UI, IPC, and SQLite persist the chosen policy",
+      "edit autosave can restore legacy WebRTC and engine-default fonts",
+      "no renderer page errors"
+    ],
+    "pageErrors": [],
+    "screenshots": [
+      "cloak-fonts-unavailable.png",
+      "privacy-wide.png",
+      "privacy-narrow.png"
+    ],
+    "packaged": true,
+    "raw": {
+      "path": ".xiaojiu/font-webrtc-implementation/ui-1796772743265/report.json",
+      "bytes": 539,
+      "sha256": "e7cd66b2ed94f55355c2797bf431ff4f484bb6c3e3431b4e6d2aaa7bc4a76f0a"
+    }
+  },
+  "package": {
+    "version": "0.4.7",
+    "installer": {
+      "path": "apps/desktop/release/automation-staging/288a17fe-878a-43a5-b05b-198d0e2a9f81/output-fonts-final/MultiZen-0.4.7-windows-x64-setup.exe",
+      "bytes": 106986675,
+      "sha256": "c79a19de70f0a1312f6512b0b86e7619722fc924a26e5600b2ba0a5b2f15a1b9"
+    },
+    "blockmap": {
+      "path": "apps/desktop/release/automation-staging/288a17fe-878a-43a5-b05b-198d0e2a9f81/output-fonts-final/MultiZen-0.4.7-windows-x64-setup.exe.blockmap",
+      "bytes": 111720,
+      "sha256": "4c3a6457b96edeb12789783008d765ce17cbe50041b98d134b1dba3941a721b0"
+    },
+    "metadata": {
+      "path": "apps/desktop/release/automation-staging/288a17fe-878a-43a5-b05b-198d0e2a9f81/output-fonts-final/latest.yml",
+      "bytes": 369,
+      "sha256": "5146cf038ac7bee4713e627c2a6b5f049e23418f94cf216bfff2880ea1756934"
+    },
+    "executableSha256": "52f6bb360ca5113340b6b09574edcbafbdcfcf9fd7df3ab59a5a6afef6d58b2c",
+    "mainSourceSha256": "ceea6e9664b8a8ee0b3d633f02a72d957f52e0b8cf6530f9a2921ffad29ecb92",
+    "verifier": {
+      "path": "apps/desktop/release/verification/installer-0.4.7-5f90b549-0b95-469b-a0cc-e3c26e93f1a4.json",
+      "bytes": 3962,
+      "sha256": "d67c1e1deca4cd41b0fd7e4918ab282d2132efa6be1b843c0d28335514f75c56"
+    },
+    "checks": [
+      "Installer SHA-256 and byte size match the build manifest",
+      "NSIS embedded payload extracted into a verified temporary directory without running the installer",
+      "Payload EXE and ASAR equal the built application; packaged version and main bundle match the candidate",
+      "Packaged updater targets ice-juice/MultiZen_i18n",
+      "Packaged MIT license preserves the original and current maintainer copyright notices",
+      "Xray and its process host match pinned hashes and AMD64 headers; required notices and tray resource exist",
+      "Every extracted native module is AMD64 and equals the built payload; SQLite hashes match the stage manifest",
+      "Extracted Electron RunAsNode loads every packaged SQLite binding and passes in-memory Unicode and rollback checks"
+    ],
+    "unsigned": true
+  },
+  "publication": {
+    "published": false,
+    "tagCreated": false,
+    "readinessError": "XRAY_ACCEPTANCE_INCOMPLETE: M6",
+    "reason": "Existing five-platform publisher requires unfinished native Mac M6 and release qualifications. Windows-only scope awaits user selection; actual installation/upgrade of this candidate is not established by extraction or UI checks."
+  },
+  "sourceBindings": [
+    {
+      "path": "apps/desktop/src/main/FirefoxBrowserDriver.ts",
+      "bytes": 26994,
+      "sha256": "dd20ef605ce3caa6cb33f72b9f9bddeeba18aaa90aaea11ccd987ae4f1983dd3",
+      "gitBlob": "2930fef34a9531ed95b73cac410ea4ca10de200520c544951a6623d3d0320b78",
+      "normalizedLfSha256": "1be3157a52bb04d4d347ef703111f0814aca00cf1bd9d63192fdf2427db71ce9"
+    },
+    {
+      "path": "apps/desktop/src/main/privacy/browserPrivacy.ts",
+      "bytes": 12854,
+      "sha256": "25585a4b05c2cb4cb659f84ea8daf3ea71a548560999f2f0908a47aae7f88213",
+      "gitBlob": "9656b15eabe548dbbe5390a6e48e56b45d9ebcb6334f616fbd55897a4fd65048",
+      "normalizedLfSha256": "3135c7313b7ca22611389788b8aba3bb7e4d0ab325239e11b4b85c328eddf366"
+    },
+    {
+      "path": "apps/desktop/src/renderer/src/components/profile/BrowserPrivacyFields.tsx",
+      "bytes": 9652,
+      "sha256": "8ff890e77405bf311ffece335b263cfd6caf482793c9797158263acf9ad7699c",
+      "gitBlob": "5a330353efc8af363c564fd59a57f82f14aa42332939fd438e7c0a1e042072f9",
+      "normalizedLfSha256": "76fb735daaa9e7c655957c5aad2da39c9ec24112aff42ec41c074461b4e2bcc5"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/en/fingerprint.json",
+      "bytes": 4673,
+      "sha256": "eb5fdd2be8553593537e0ac94d142e2d89a5680a14b6f84d51c3d913ac5e7032",
+      "gitBlob": "ada17ee699bffb239f3fd97d42620b368f9cdb3bd7bd47aa179df364a80c48ed",
+      "normalizedLfSha256": "9efb34191e74f01ea814fff83dbfc0dc64f0badc5e4a6126c9bbb76b25dabc81"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/zh-CN/fingerprint.json",
+      "bytes": 4586,
+      "sha256": "806302e79e702aa552c4dfcd423344c6778b5433a3f8cf351584b3f1d25d96b3",
+      "gitBlob": "147b3821a27dc9fbd97e53314ba93ef4f6a429bd667f32633c613132fed5572c",
+      "normalizedLfSha256": "a7772fc4776c6387d50c55fd3e40508712537e7a6c5d7d5a5b9b9f015a398bbd"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/zh-TW/fingerprint.json",
+      "bytes": 4669,
+      "sha256": "55157eebaec9d55ce223b57ba1d407105208ad2e47ad59e090e1b161ec9d620c",
+      "gitBlob": "d4d11c24a962743157e44b02ea69fdd646f942326260c374d166db4f3ad2b3a5",
+      "normalizedLfSha256": "1b227875e37bb2a51ecbdddf70edce0e2a142abdbf5af9634b37b0b6cab999ac"
+    },
+    {
+      "path": "apps/desktop/tests/browser-privacy-ui.test.tsx",
+      "bytes": 13190,
+      "sha256": "c6fcf431afe5c2cf6122f16f43f458d25465550a2d12f1424229c9d91d60c499",
+      "gitBlob": "438f6f794d1ac2b1e928c01fb42f6ba5aeb1379c56bd78ac721a34c6ce57b5c3",
+      "normalizedLfSha256": "7042cf017a1a85da947bf648de737e88ac6175c1af9ba67f699453eaf8319ab4"
+    },
+    {
+      "path": "apps/desktop/tests/privacy-driver.electron.ts",
+      "bytes": 14971,
+      "sha256": "a9df4146bcbbd451ff15c3819efec16d868b801ae27507210c069d5a10b49cff",
+      "gitBlob": "227fb7e16007e495fb150f10ee902bdbfab3e765b2bfbc29ef3c7d82330904b1",
+      "normalizedLfSha256": "7540a6ededd076caf1e561635fd89e6f576875c67bac8d3d3bca911d48f37397"
+    },
+    {
+      "path": "apps/desktop/tests/privacy-runtime.test.ts",
+      "bytes": 11782,
+      "sha256": "43385742c75bf97bc220c11301304963e631cdff69c5f73377edaafc382b4e43",
+      "gitBlob": "8f6a367b72a6201cebf7e134f88691b623ef97eb02c17c60667200aad9bfade0",
+      "normalizedLfSha256": "a50354ffa7ae6f133967fc9440df8332fd4f5cc7378c0de191d698c79ebc8614"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/README.md",
+      "bytes": 2797,
+      "sha256": "e71844350a4830bc2e0afbaed441571d589c99ac2cef8c350db6cc7c62cb3e33",
+      "gitBlob": "52a6ed8ae41fc705722972e22f7ca2d6f05cfc3e20e3b414b837e585f32da152",
+      "normalizedLfSha256": "e71844350a4830bc2e0afbaed441571d589c99ac2cef8c350db6cc7c62cb3e33"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/font-origin-acceptance.py",
+      "bytes": 7890,
+      "sha256": "b7f3d9f7ac6685d414f0d32fda7d56b79a4f4628a75f2d084e6387a007cde5e3",
+      "gitBlob": "df4422aaa4e22fcfea13588212c1edaf619de8b2faf99645b414098f972af1d2",
+      "normalizedLfSha256": "b7f3d9f7ac6685d414f0d32fda7d56b79a4f4628a75f2d084e6387a007cde5e3"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/font-origin-probe.mjs",
+      "bytes": 7467,
+      "sha256": "0942dcaf09a7b57f4380dff27e08c481edb759b9addd4c4d4cb2eedf24a9000d",
+      "gitBlob": "d28c09649f8357de8e00124c6df928bfeeb1a2a5b6cc5dae9b99054993422168",
+      "normalizedLfSha256": "0942dcaf09a7b57f4380dff27e08c481edb759b9addd4c4d4cb2eedf24a9000d"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/ui-acceptance.mjs",
+      "bytes": 7183,
+      "sha256": "be7972507cbbff78002d7e4059bbbcf864324e0ba21c5be087b1123f5d0f2518",
+      "gitBlob": "2c47265867d96af56a22905e37690ca973822329a1a4df2a8c61e8b9ae7ffe14",
+      "normalizedLfSha256": "fb0371449e9617d2a532bff3b0ecd6ab3e6d76874689695538f64c01338d762e"
+    }
+  ],
+  "limits": [
+    "Native macOS and Windows ARM64 not validated; no platform capability expanded.",
+    "Same-name font evidence covers the selected Arimo conflict and host-only fixture on this host, not arbitrary fonts or all machines.",
+    "Some local-only bundled font aliases are unavailable; CSS and FontFace local-to-URL fallback is verified.",
+    "FontFace.status is not treated as proof of real font loading.",
+    "No public WebRTC/STUN/TURN or IPv6 privacy certification; masked mode stays disabled.",
+    "No actual NSIS installation/uninstallation or upgrade of this final candidate on this workstation.",
+    "CloakBrowser controlled font-file isolation development is suspended and its font controls remain disabled."
+  ],
+  "earlierEvidence": [
+    {
+      "path": ".xiaojiu/font-origin-final-20261209/receipt.json",
+      "bytes": 645,
+      "sha256": "6fec97f2372ca140cba7773e70ade46408583567142757985cf547480e653aa6"
+    },
+    {
+      "path": ".xiaojiu/font-origin-final-20261209-node/receipt.json",
+      "bytes": 2425,
+      "sha256": "d77f32788d59744881d5bc33886b800d3b53e697870175dfa723ec3471e9f50d"
+    },
+    {
+      "path": ".xiaojiu/font-origin-final-20261209-dom/receipt.json",
+      "bytes": 5371,
+      "sha256": "6f3bf36478e2ba864e69e2eab174c6a95ca58314c5ac5cc15489473450cff66d"
+    },
+    {
+      "path": ".xiaojiu/font-origin-final-20261209-fullname/receipt.json",
+      "bytes": 5399,
+      "sha256": "b44399bddedf9edf63e2e9fe4957223436ffa9aa98446201a58e7695f6288d0d"
+    },
+    {
+      "path": "apps/desktop/.cache/camoufox-final-all-desktop-tests.json",
+      "bytes": 464221,
+      "sha256": "13c21bccb52a1f36756b1b2593b4261991584858da73fc40e02cf9a63ea41e18"
+    },
+    {
+      "path": "apps/desktop/release/verification/installer-0.4.7-0bf76d06-8305-4137-be34-f4c4bd0e98e3.json",
+      "bytes": 2155,
+      "sha256": "2a6631fb13e52cefaeb15e522e0f6933927b6b313b5b4e75fd2f0a49baf4e67f"
+    }
+  ],
+  "sourceBindingNote": "sha256 retains the working-file bytes recorded at acceptance. Git core.autocrlf may change LF/CRLF on checkout; gitBlob and normalizedLfSha256 bind the committed content independently. All normalized current contents match the accepted product source commit."
+}

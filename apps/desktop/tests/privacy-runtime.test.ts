@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { browserPrivacyCapabilities, defaultBrowserPrivacyPolicy, type Profile } from "@multizen/types";
-import { resolvePrivacyLaunch, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, beginPrivacyApplication, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication } from "../src/main/privacy/browserPrivacy";
+import { resolvePrivacyLaunch, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxDefaultFontPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, beginPrivacyApplication, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication } from "../src/main/privacy/browserPrivacy";
 import { prepareManagedPrivacyPreferences } from "../src/main/privacy/managedPreferences";
 
 const profile = (privacy?: unknown) => ({ id: "privacy-runtime-test", fingerprint: { device: "windows-desktop-intel", privacy } }) as Profile;
@@ -125,6 +125,31 @@ describe("privacy capability boundaries", () => {
     expect(plan.fonts).toBeUndefined();
     expect(camoufoxPrivacyPrefs(plan)).toEqual({ "media.peerconnection.enabled": false });
     await expect(verifyAppliedPrivacy({ evaluate: async () => ({ rtc: false, unexpectedFonts: ["SimSun"] }) }, plan)).resolves.toBeUndefined();
+  });
+  it.each([undefined, { schemaVersion: 1 }, { schemaVersion: 1, fonts: { mode: "engine-default" } }])("keeps the default native font visibility while allowing arbitrary webfont names %#", privacy => {
+    const plan = resolvePrivacyLaunch(profile(privacy), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
+    const env = { CAMOU_CONFIG_2: 'un"],"fonts:spacing_seed":17,"locale:language":"ja"}', CAMOU_CONFIG_1: '{"fonts":["Arial","SimS', KEEP: "unchanged" };
+    expect(camoufoxDefaultFontPrefs(env, plan)).toEqual({ "font.system.whitelist": "Arial,SimSun" });
+    const normalized = camoufoxPrivacyEnvironment(env, plan)!;
+    expect(JSON.parse(normalized.CAMOU_CONFIG_1!)).toEqual({ "fonts:spacing_seed": 17, "locale:language": "ja" });
+    expect(normalized.KEEP).toBe("unchanged");
+    expect(env.CAMOU_CONFIG_2).toContain('"fonts:spacing_seed":17');
+    expect(plan.requested).toEqual(privacy);
+  });
+  it("keeps default normalization scoped to the verified host and rejects malformed native lists", () => {
+    const mac = resolvePrivacyLaunch(profile(), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });
+    const env = { CAMOU_CONFIG_1: '{"fonts":["Arial"]}' };
+    expect(camoufoxDefaultFontPrefs(env, mac)).toEqual({});
+    expect(camoufoxPrivacyEnvironment(env, mac)).toBe(env);
+    const win = resolvePrivacyLaunch(profile(), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });
+    expect(camoufoxDefaultFontPrefs(undefined, win)).toEqual({});
+    expect(camoufoxPrivacyEnvironment(undefined, win)).toBeUndefined();
+    expect(() => camoufoxPrivacyEnvironment(undefined, resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" }))).toThrow("PRIVACY_KERNEL_UNVERIFIED");
+    for (const fonts of [["Arial,Unlisted"], [42], "Arial", null]) {
+      expect(() => camoufoxDefaultFontPrefs({ CAMOU_CONFIG_1: JSON.stringify({ fonts }) }, win)).toThrow("PRIVACY_KERNEL_UNVERIFIED");
+    }
+    expect(camoufoxDefaultFontPrefs({ CAMOU_CONFIG_1: '{}' }, win)).toEqual({});
+    expect(camoufoxDefaultFontPrefs(env, resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" }))).toEqual({});
   });
   it("rejects a browser that ignored the requested runtime policy", async () => {
     const plan = resolvePrivacyLaunch(profile(fixed), "camoufox", { hasProxy: false, platform: "win32", arch: "x64" });

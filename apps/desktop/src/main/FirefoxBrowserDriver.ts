@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { privacyError } from "@multizen/types";
 import { probeProxyGeo } from "./proxyGeo";
 import { prepareManagedPrivacyPreferences } from "./privacy/managedPreferences";
-import { beginPrivacyApplication, resolvePrivacyLaunch, privacyNeedsProxyCountry, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication, type PrivacyLaunchPlan } from "./privacy/browserPrivacy";
+import { beginPrivacyApplication, resolvePrivacyLaunch, privacyNeedsProxyCountry, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxDefaultFontPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication, type PrivacyLaunchPlan } from "./privacy/browserPrivacy";
 import { randomUUID } from "node:crypto";
 import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
@@ -279,11 +279,12 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       if (search.executablePath) opts.executablePath = search.executablePath;
       if (search.firefoxUserPrefs) opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...search.firefoxUserPrefs };
       if (search.browserEnv) opts.env = { ...opts.env, ...search.browserEnv };
+      const managedPrivacyPrefs = { ...camoufoxDefaultFontPrefs(opts.env, privacyPlan), ...camoufoxPrivacyPrefs(privacyPlan) };
       opts.env = camoufoxPrivacyEnvironment(opts.env, privacyPlan) as typeof opts.env;
-      opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...camoufoxPrivacyPrefs(privacyPlan) };
+      opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...managedPrivacyPrefs };
       privacyIdentity = await verifyPrivacyKernel(opts.executablePath!, privacyPlan);
       if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
-      await prepareManagedPrivacyPreferences(userDataDir, camoufoxPrivacyPrefs(privacyPlan));
+      await prepareManagedPrivacyPreferences(userDataDir, managedPrivacyPrefs);
       assertCamoufoxSearchLaunchPath(opts.executablePath!);
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
