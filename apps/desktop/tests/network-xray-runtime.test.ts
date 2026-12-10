@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { performance } from "node:perf_hooks";
 import type { Socket } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 import type { ProfileManager } from "@multizen/profile-manager";
@@ -173,6 +174,59 @@ describe("Xray runtime integration", () => {
     const f = fixture();
     await expect(f.runtime.preflight()).resolves.toEqual({ version: "26.11.9", platform: "linux-x64", integrity: true, loopback: true, storage: true });
     expect(f.checkConfiguration).not.toHaveBeenCalled(); expect(f.startOwned).not.toHaveBeenCalled();
+  });
+  it("starts the loopback preflight budget after an OS storage authorization delay", async () => {
+    const f = fixture();
+    let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      f.encryption.mockImplementation(() => { now += 15000; });
+      await expect(f.runtime.preflight()).resolves.toMatchObject({ integrity: true, loopback: true, storage: true });
+      expect(f.encryption).toHaveBeenCalledOnce();
+      expect(f.loopback).toHaveBeenCalledOnce();
+      expect(f.startOwned).not.toHaveBeenCalled();
+    } finally { clock.mockRestore(); }
+  });
+  it("still rejects denied storage after a long authorization wait without testing loopback", async () => {
+    const f = fixture(); let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      f.encryption.mockImplementation(() => { now += 15000; throw networkError("PROXY_SECRET_UNAVAILABLE"); });
+      await expect(f.runtime.preflight()).rejects.toMatchObject({ errorCode: "PROXY_SECRET_UNAVAILABLE" });
+      expect(f.loopback).not.toHaveBeenCalled(); expect(f.startOwned).not.toHaveBeenCalled();
+    } finally { clock.mockRestore(); }
+  });
+  it("does not renew the absolute instance startup budget after storage authorization", async () => {
+    const f = fixture({ startupTimeoutMs: 30 }); let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    try {
+      f.encryption.mockImplementation(() => { now += 50; });
+      await expect(f.runtime.enable("instance0")).rejects.toMatchObject({ errorCode: "XRAY_LOOPBACK_FAILED" });
+      expect(f.loopback).not.toHaveBeenCalled(); expect(f.checkConfiguration).not.toHaveBeenCalled();
+      expect(f.startOwned).not.toHaveBeenCalled(); expect(f.rows[0].enabled).toBe(false);
+    } finally { clock.mockRestore(); }
+  });
+  it("bounds preflight resource verification and local I/O independently without retries", async () => {
+    vi.useFakeTimers();
+    try {
+      const resources = fixture(); resources.verify.mockImplementation(() => new Promise<never>(() => {}));
+      const resourceResult = resources.runtime.preflight().catch(error => error);
+      await vi.advanceTimersByTimeAsync(10001);
+      expect(await resourceResult).toMatchObject({ errorCode: "XRAY_PREFLIGHT_TIMEOUT" });
+      expect(resources.encryption).not.toHaveBeenCalled(); expect(resources.loopback).not.toHaveBeenCalled();
+      expect(resources.verify).toHaveBeenCalledOnce();
+      const local = fixture(); local.loopback.mockImplementation(() => new Promise<never>(() => {}));
+      const localResult = local.runtime.preflight().catch(error => error);
+      await vi.advanceTimersByTimeAsync(2001);
+      expect(await localResult).toMatchObject({ errorCode: "XRAY_LOOPBACK_FAILED" });
+      expect(local.encryption).toHaveBeenCalledOnce(); expect(local.loopback).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+  it("reports real loopback failures distinctly without exposing their raw message", async () => {
+    const f = fixture();
+    f.loopback.mockRejectedValue(Error("private OS diagnostic"));
+    await expect(f.runtime.preflight()).rejects.toMatchObject({ message: "XRAY_LOOPBACK_FAILED", errorCode: "XRAY_LOOPBACK_FAILED" });
+    expect(f.startOwned).not.toHaveBeenCalled();
   });
 
   it("permits explicit legacy Windows serve but never invents an independent configuration check", async () => {
