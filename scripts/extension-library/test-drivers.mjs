@@ -50,7 +50,7 @@ const result = await req("esbuild").build({
           namespace: "driver-fixture",
         }));
         build.onLoad({ filter: /companion/, namespace: "driver-fixture" }, () => ({
-          contents: "export function companionDir(){return null;}",
+          contents: `export function companionDir(){return ${JSON.stringify(join(desktop, "resources/companion"))};}`,
         }));
       },
     },
@@ -64,7 +64,35 @@ for (const path of Object.keys(result.metafile.inputs)) {
     .update(await readFile(resolve(path)))
     .digest("hex");
 }
+for (const path of [
+  "apps/desktop/resources/companion/manifest.json",
+  "apps/desktop/resources/companion/cs.js",
+])
+  inputs[path] = createHash("sha256")
+    .update(await readFile(resolve(path)))
+    .digest("hex");
 await writeFile(join(out, "source-hashes.json"), JSON.stringify(inputs, null, 2));
+await writeFile(
+  join(out, "build-receipt.json"),
+  JSON.stringify(
+    {
+      compiledHost: entry,
+      compiledSha256: createHash("sha256")
+        .update(await readFile(entry))
+        .digest("hex"),
+      runnerSha256: createHash("sha256")
+        .update(await readFile(resolve("scripts/extension-library/test-drivers.mjs")))
+        .digest("hex"),
+      fixtureHelperSha256: createHash("sha256")
+        .update(await readFile(resolve("scripts/extension-library/acceptance-fixtures.mjs")))
+        .digest("hex"),
+      scope:
+        "Frozen compiled host; Electron app/net and companion path relocation are explicit test context adapters",
+    },
+    null,
+    2,
+  ),
+);
 const child = spawn(req("electron"), [entry], {
   cwd: root,
   env: {

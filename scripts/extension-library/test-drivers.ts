@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile, cp } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   ProfileManager,
   generateFingerprint,
@@ -49,7 +49,7 @@ const report: any = {
   startedAt: new Date().toISOString(),
   checks: [],
   scope:
-    "Actual ChromiumBrowserDriver and FirefoxBrowserDriver with production ExtensionRuntime, ExtensionsService, ProfileManager and native fingerprint identity adapters. Readonly local binary locator replaces bootstrap downloads. Electron app/net and companion placement are test context stubs. Local proxy fixture supplies a stable route object and controlled geography; no public-IP geolocation is tested. Headless Windows x64.",
+    "Actual ChromiumBrowserDriver and FirefoxBrowserDriver with production ExtensionRuntime, ExtensionsService, ProfileManager and native fingerprint identity adapters. Readonly local binary locator replaces bootstrap downloads. Electron app/net are test context stubs; the companion locator points to the real bundled source without replacing its code. Local proxy fixture supplies a stable route object and controlled geography; no public-IP geolocation is tested. Headless Windows x64.",
   engines: { chrome, fox },
 };
 const save = () => writeFile(join(out, "report.json"), JSON.stringify(report, null, 2));
@@ -566,7 +566,8 @@ try {
   await check("no-user-plugin-environments-preserve-ordinary-driver-behavior", async () => {
     const results = [];
     for (const engine of ["cloakbrowser", "camoufox"] as const) {
-      const p = create("Empty " + engine, engine);
+      let p = create("Empty " + engine, engine);
+      if (engine === "cloakbrowser") p = pm.update(p.id, { searchProvider: "google" });
       const before = JSON.stringify(fingerprintSource(pm.get(p.id)!.fingerprint));
       const { context, status } = await launch(p.id);
       const page = context.pages()[0] ?? (await context.newPage());
@@ -577,10 +578,66 @@ try {
         userAgent: navigator.userAgent,
         locale: navigator.language,
       }));
+      const search = engine === "cloakbrowser" ? chromiumDriver.getSearchState(p.id) : undefined;
+      if (search) {
+        assert.equal(search.state, "applied", JSON.stringify(search));
+        assert.equal(search.actualProvider, "google");
+      }
+      let liveCompanion: any;
+      if (engine === "cloakbrowser") {
+        const internal = await context.newPage();
+        try {
+          await internal.goto("chrome://extensions/", { waitUntil: "domcontentloaded" });
+          const inventory = await internal.evaluate(
+            () =>
+              new Promise<any[]>((done, fail) => {
+                const api = (globalThis as any).chrome?.developerPrivate;
+                if (!api?.getExtensionsInfo) {
+                  fail(new Error("Native extensions WebUI API unavailable"));
+                  return;
+                }
+                api.getExtensionsInfo({ includeDisabled: true, includeTerminated: true }, done);
+              }),
+          );
+          liveCompanion = inventory.find((item) => item.name === "MultiZen Companion");
+          assert.ok(liveCompanion, "native WebUI must observe the bundled companion");
+          assert.equal(liveCompanion.state, "ENABLED", JSON.stringify(liveCompanion));
+        } finally {
+          await internal.close();
+        }
+      }
       await stop(p.id);
       assert.equal(JSON.stringify(fingerprintSource(pm.get(p.id)!.fingerprint)), before);
       assert.ok(pm.get(p.id)!.fingerprint.identity!.snapshots![engine]);
-      results.push({ engine, status, observed });
+      let companion: unknown;
+      if (engine === "cloakbrowser") {
+        const prefs = JSON.parse(
+          await readFile(
+            join(browserDataDirForEngine(p.dataDir, engine), "Default", "Secure Preferences"),
+            "utf8",
+          ),
+        );
+        const expectedPath = resolve("apps/desktop/resources/companion").toLowerCase();
+        const found = Object.entries(prefs.extensions?.settings ?? {}).find(
+          ([, item]: [string, any]) =>
+            typeof item.path === "string" && resolve(item.path).toLowerCase() === expectedPath,
+        ) as [string, any] | undefined;
+        assert.ok(found, "actual bundled companion is registered by the native browser");
+        assert.match(found[0], /^[a-p]{32}$/);
+        assert.deepEqual(found[1].disable_reasons, []);
+        assert.equal(found[0], liveCompanion.id);
+        companion = {
+          id: found[0],
+          state: liveCompanion.state,
+          name: liveCompanion.name,
+          version: liveCompanion.version,
+          disableReasons: found[1].disable_reasons,
+          path: found[1].path,
+          identity: "unkeyed bundled directory; observed actual native ID",
+          scope: "registration/enabled only; Web Store button interaction not tested",
+        };
+      }
+      results.push({ engine, status, observed, search, companion });
     }
     return results;
   });
@@ -802,6 +859,21 @@ try {
       });
       await save();
       await stop(p.id);
+      if (action === "remove") {
+        const dataDirectory = browserDataDirForEngine(p.dataDir, "camoufox");
+        assert.equal(
+          existsSync(join(dataDirectory, "extensions", signed!.browserExtensionId + ".xpi")),
+          false,
+        );
+        const registration = JSON.parse(
+          await readFile(join(dataDirectory, "extensions.json"), "utf8"),
+        );
+        assert.equal(
+          registration.addons.some((addon: any) => addon.id === signed!.browserExtensionId),
+          false,
+        );
+        stages.at(-1).nativeRemovalVerified = true;
+      }
     }
     assert.deepEqual(sameRunControl, baseline, "same-run no-plugin page observation differs");
     const stable = (observation: any) => {
