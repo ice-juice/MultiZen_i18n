@@ -4,6 +4,8 @@
 
 2026-12-09 更新：用户决定继续完善 Camoufox，暂停 CloakBrowser 受控字体文件隔离开发。Windows 已修复默认模式网页字体、禁用 CloakBrowser 字体控件并加入原因气泡，候选范围与剩余发布资格见 [最终 Windows 字体候选验收](../audit/font-final-windows-2026-12-09.md)。本次没有扩展 Mac 能力；以下 Mac 原生任务继续独立执行。
 
+2026-12-10 更新：Mac 默认字体与 Xray preflight 修复已推送，用户确认两项验证通过，按反馈关闭这两个缺口。验收来源、原始证据归档状态与发布剩余项见 [修复及复验记录](2026-12-10-macos-font-preflight-fixes.md)。M6 跨平台发行门禁仍未完成。
+
 起点为 `main@59269611`。接手时先更新 `origin/main`，以包含本文和共用能力契约的提交为开发基线。本文是实施任务，不是 macOS 功能已通过的声明。
 
 ## 1. 分工与交付
@@ -90,6 +92,8 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 
 > 2026-12-09 状态：macOS arm64 `camoufox-mac-v1` 字体预设已完成 macOS/Windows persona、固定地区与代理地区、三种 URL 字体路径和恢复默认验证并开放；字体与 WebRTC 保持独立。报告见 [MAC-03 记录](../audit/font-webrtc-macos-2026-12-09-fonts.md)。
 
+> 2026-12-10 补充：默认模式网页字体兼容缺口已修复，用户确认 Mac 端验证通过；原 2026-12-09 报告保留为历史记录。
+
 依赖：MAC-01。MAC-02 可独立交付，不必等待字体。
 
 1. 取证 Mac 内核实际字体文件、字体族、摘要、许可证与激活行为。确认是否可使用 `gfx.bundled-fonts.activate` 和 `font.system.whitelist`，通过实验决定最终方案。
@@ -106,6 +110,8 @@ Windows 实施结果、命令及限制见 [Windows 调整与验证](../audit/fon
 ### MAC-04：完整应用与安装产物验收
 
 > 2026-12-09 状态：macOS arm64 DMG/ZIP、ad-hoc 安装副本、完整 UI→IPC→SQLite→生产驱动与归档/MCP 流程已完成；11 项应用检查和 8 项产物检查通过。签名/公证、升级回滚、macOS 13 和 Xray preflight 仍待验；编辑取消语义发现为自动保存。报告见 [MAC-04 记录](../audit/font-webrtc-macos-2026-12-09-install.md)。
+
+> 2026-12-10 补充：Xray preflight 修复已获用户确认验证通过；签名/公证、升级回滚、macOS 13 等独立项目不由此关闭。
 
 依赖：拟开放能力对应的 MAC-02/MAC-03 通过。
 
