@@ -62,6 +62,7 @@ export interface FingerprintReconcilePatch {
   localeId?: string;
   screen?: { width: number; height: number };
   timezone?: string;
+  timezonePolicy?: "fixed" | "proxy";
   hardwareConcurrency?: number;
   deviceMemory?: number;
 }
@@ -127,6 +128,7 @@ const api = {
     },
   },
   profiles: {
+    createIdentityCopy: (id: string, name: string): Promise<Profile> => invokeUi("profiles:createIdentityCopy", id, name),
     searchState: (id: ProfileId): Promise<import("@multizen/types").ProfileSearchStatus> => invokeUi("profiles:searchState", id),
     onSearchChanged: (cb: (profileId: ProfileId) => void): (() => void) => {
       const listener = (_: unknown, change: { profileId: ProfileId }): void => cb(change.profileId);
@@ -137,8 +139,8 @@ const api = {
     get: (id: ProfileId): Promise<Profile | null> => ipcRenderer.invoke("profiles:get", id),
     create: (input: CreateProfileInput, automation?: { jevEnabled: boolean }): Promise<Profile> =>
       invokeUi("profiles:create", input, automation),
-    update: (id: ProfileId, patch: UpdateProfileInput): Promise<Profile> =>
-      invokeUi("profiles:update", id, patch),
+    update: (id: ProfileId, patch: UpdateProfileInput, expectedFingerprintRevision?: number): Promise<Profile> =>
+      invokeUi("profiles:update", id, patch, expectedFingerprintRevision),
     delete: (id: ProfileId): Promise<void> => ipcRenderer.invoke("profiles:delete", id),
     launch: (id: ProfileId): Promise<LaunchedProfile> =>
       invokeUi("profiles:launch", id),
@@ -316,6 +318,8 @@ const api = {
     },
   },
   fingerprint: {
+    revisions: (id: string): Promise<Array<{ revision: number; createdAt: string; reason: string }>> => invokeUi("fingerprint:revisions", id),
+    restore: (id: string, revision: number, expectedRevision?: number): Promise<Profile> => invokeUi("fingerprint:restore", id, revision, expectedRevision),
     generate: (): Promise<FingerprintConfig> =>
       ipcRenderer.invoke("fingerprint:generate"),
     devices: (): Promise<ReadonlyArray<DeviceCatalogEntry>> =>

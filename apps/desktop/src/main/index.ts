@@ -712,7 +712,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   });
   uiHandle(
     "profiles:update", "PROFILE_UPDATE_FAILED",
-    (_e, id: string, patch: Parameters<ProfileManager["update"]>[1]) => {
+    (_e, id: string, patch: Parameters<ProfileManager["update"]>[1], expectedFingerprintRevision?: number) => {
       // A profile's engine can't change while it's running — the live browser
       // is tied to the current engine's binary + user-data-dir. Reject only a
       // real change (the edit sheet autosaves the whole form, so an unrelated
@@ -725,7 +725,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
         }
       }
       const before = profileManager.get(id);
-      const updated = profileManager.update(id, patch);
+      const updated = profileManager.update(id, patch, expectedFingerprintRevision === undefined ? undefined : { expectedFingerprintRevision });
       if (before?.searchProvider !== updated.searchProvider || before?.searchProviderManaged !== updated.searchProviderManaged) {
         sendToRenderer("profiles:search-changed", { profileId: id });
       }
@@ -1105,6 +1105,16 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   // Fingerprint generator IPC — called from create + edit forms when the
   // user hits Regen. Returns a fresh, internally-consistent preset.
   handle("fingerprint:generate", () => generateFingerprint());
+  uiHandle("fingerprint:revisions", "PROFILE_UPDATE_FAILED", (_e, id: string) => profileManager.listFingerprintRevisions(id));
+  uiHandle("fingerprint:restore", "PROFILE_UPDATE_FAILED", (_e, id: string, revision: number, expectedRevision?: number) => {
+    const release = browserDriver.reserveStoppedProfile(id);
+    try { return profileManager.restoreFingerprintRevision(id, revision, expectedRevision); }
+    finally { release(); }
+  });
+  uiHandle("profiles:createIdentityCopy", "PROFILE_UPDATE_FAILED", (_e, id: string, name: string) => {
+    if (typeof name !== "string" || !name.trim() || name.length > 200) throw Object.assign(new Error("FINGERPRINT_IDENTITY_INVALID"), { errorCode: "FINGERPRINT_IDENTITY_INVALID" });
+    return profileManager.createIdentityCopy(id, name.trim());
+  });
   handle("fingerprint:devices", () => deviceCatalog());
   handle("fingerprint:locales", () => localeCatalog());
   handle("fingerprint:localeForCountry", (_e, cc: string) =>
@@ -1163,6 +1173,16 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
     async (_e, id: string, passphrase: string): Promise<{ ok: true; path: string } | ({ ok: false; reason: string } & UiErrorDetails)> => {
       const profile = profileManager.get(id);
       if (!profile) return { ok: false, reason: "not_found", errorCode: "PROFILE_NOT_FOUND" };
+      let release: (() => void) | undefined;
+      try {
+        const releaseBrowser = browserDriver.reserveStoppedProfile(id);
+        try {
+          const releaseData = profileManager.reserveProfileData(id);
+          release = () => { releaseData(); releaseBrowser(); };
+        } catch (error) { releaseBrowser(); throw error; }
+      }
+      catch { return { ok: false, reason: "profile_busy", errorCode: "FINGERPRINT_PROFILE_BUSY" }; }
+      try {
       const result = await dialog.showSaveDialog(mainWindow ?? undefined!, {
         title: nativeText("archive.export"),
         buttonLabel: nativeText("save"),
@@ -1186,6 +1206,7 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
       } catch (e) {
         return { ok: false, reason: e instanceof Error ? e.message : String(e), errorCode: "ARCHIVE_EXPORT_FAILED" };
       }
+      } finally { release(); }
     },
   );
 

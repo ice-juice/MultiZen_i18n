@@ -1,0 +1,78 @@
+{
+  "scope": "Windows x64, real ChromiumBrowserDriver + Electron SQLite, isolated headless profile; no visible-window/DPI or external detection acceptance",
+  "checks": [
+    {
+      "check": "complete restart preserves actual identity and storage",
+      "attempt": 1
+    },
+    {
+      "check": "native session restores both tabs before fixture navigation",
+      "attempt": 2
+    },
+    {
+      "check": "complete restart preserves actual identity and storage",
+      "attempt": 2
+    },
+    {
+      "check": "real SQLite snapshot CAS rejects a stale startup revision"
+    },
+    {
+      "check": "system Chrome is refused before native identity startup"
+    }
+  ],
+  "failures": [],
+  "observations": [
+    {
+      "attempt": 1,
+      "firstLocale": "en-US",
+      "firstLanguage": "en-US",
+      "locale": "en-US",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+      "cpu": 4,
+      "memory": 8,
+      "screen": [
+        1280,
+        720,
+        1280,
+        672
+      ],
+      "gpu": [
+        "Google Inc. (Intel)",
+        "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      ],
+      "canvas": "2794 bytes; exact value compared",
+      "cookie": "identity=kept",
+      "storage": "kept",
+      "audio": 172.67173396679573
+    },
+    {
+      "restoredUrls": [
+        "http://127.0.0.1:55922/",
+        "http://127.0.0.1:55922/?second-tab"
+      ]
+    },
+    {
+      "attempt": 2,
+      "firstLocale": "en-US",
+      "firstLanguage": "en-US",
+      "locale": "en-US",
+      "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36",
+      "cpu": 4,
+      "memory": 8,
+      "screen": [
+        1280,
+        720,
+        1280,
+        672
+      ],
+      "gpu": [
+        "Google Inc. (Intel)",
+        "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)"
+      ],
+      "canvas": "2794 bytes; exact value compared",
+      "cookie": "identity=kept",
+      "storage": "kept",
+      "audio": 172.67173396679573
+    }
+  ]
+}

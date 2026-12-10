@@ -52,6 +52,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private firefoxDriver: FirefoxBrowserDriver | null = null;
   private firefoxCreation: Promise<FirefoxBrowserDriver> | null = null;
   private shuttingDown = false;
+  private readonly offlineReservations = new Set<ProfileId>();
   private readonly launches = new Map<ProfileId, Promise<LaunchedProfile>>();
   private readonly closes = new Map<ProfileId, Promise<void>>();
   private closing: Promise<void> | null = null;
@@ -140,7 +141,17 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     this.shuttingDown = true;
   }
 
+  /** Keep offline identity/archive operations from racing a GUI or MCP launch. */
+  reserveStoppedProfile(profileId: ProfileId): () => void {
+    if (this.bindings.has(profileId) || this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId)) {
+      throw Object.assign(new Error("FINGERPRINT_PROFILE_BUSY"), { code: "FINGERPRINT_PROFILE_BUSY", errorCode: "FINGERPRINT_PROFILE_BUSY" });
+    }
+    this.offlineReservations.add(profileId);
+    return () => { this.offlineReservations.delete(profileId); };
+  }
+
   launch(profileId: ProfileId): Promise<LaunchedProfile> {
+    if (this.offlineReservations.has(profileId)) return Promise.reject(Object.assign(new Error("FINGERPRINT_PROFILE_BUSY"), { code: "FINGERPRINT_PROFILE_BUSY", errorCode: "FINGERPRINT_PROFILE_BUSY" }));
     if (this.shuttingDown) return Promise.reject(new Error("Application is shutting down"));
     const closing = this.closes.get(profileId);
     if (closing) return closing.then(() => this.launch(profileId));

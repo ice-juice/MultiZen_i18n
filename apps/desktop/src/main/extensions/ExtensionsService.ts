@@ -113,26 +113,35 @@ export class ExtensionsService {
 
   /** Install from a local .crx / .zip / unpacked folder into a profile. */
   async installFromFile(profileId: string, sourcePath: string): Promise<ExtensionConfig> {
-    const profile = this.requireProfile(profileId);
-    const cfg = await this.prepareFromFile(sourcePath);
-    await this.persist(profile, cfg);
-    return cfg;
+    const release = this.pm.beginProfileDataMutation(profileId);
+    try {
+      const profile = this.requireProfile(profileId);
+      const cfg = await this.prepareFromFile(sourcePath);
+      await this.persist(profile, cfg);
+      return cfg;
+    } finally { release(); }
   }
 
   /** Install by Chrome Web Store URL or bare ID into a profile. */
   async installFromWebStore(profileId: string, urlOrId: string): Promise<ExtensionConfig> {
-    const profile = this.requireProfile(profileId);
-    const cfg = await this.prepareFromWebStore(urlOrId);
-    await this.persist(profile, cfg);
-    return cfg;
+    const release = this.pm.beginProfileDataMutation(profileId);
+    try {
+      const profile = this.requireProfile(profileId);
+      const cfg = await this.prepareFromWebStore(urlOrId);
+      await this.persist(profile, cfg);
+      return cfg;
+    } finally { release(); }
   }
 
   async remove(profileId: string, extId: string): Promise<void> {
-    const profile = this.requireProfile(profileId);
-    const cfg = (profile.extensions ?? []).find((e) => e.id === extId);
-    const next = (profile.extensions ?? []).filter((e) => e.id !== extId);
-    this.pm.update(profileId, { extensions: next });
-    if (cfg) await this.reclaim(profile, cfg);
+    const release = this.pm.beginProfileDataMutation(profileId);
+    try {
+      const profile = this.requireProfile(profileId);
+      const cfg = (profile.extensions ?? []).find((e) => e.id === extId);
+      const next = (profile.extensions ?? []).filter((e) => e.id !== extId);
+      this.pm.update(profileId, { extensions: next });
+      if (cfg) await this.reclaim(profile, cfg);
+    } finally { release(); }
   }
 
   setEnabled(profileId: string, extId: string, enabled: boolean): void {
@@ -146,6 +155,7 @@ export class ExtensionsService {
   // ─── internals ──────────────────────────────────────────────────────
 
   private requireProfile(profileId: string): Profile {
+    this.pm.assertProfileWritable(profileId);
     const p = this.pm.get(profileId);
     if (!p) throw new Error(`Profile ${profileId} not found`);
     return p;

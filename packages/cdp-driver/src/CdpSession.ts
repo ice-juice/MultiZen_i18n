@@ -217,11 +217,9 @@ export class CdpSession {
       // Best-effort — root is already covered.
     }
 
-    await Target.setAutoAttach({
-      autoAttach: true,
-      waitForDebuggerOnStart: true,
-      flatten: true,
-    });
+    // Install the listener before enabling auto-attach: Chromium may emit an
+    // attached event before the command resolves. Losing that event would
+    // leave the new target paused indefinitely.
     client.on(
       "Target.attachedToTarget",
       (params: { sessionId: string; targetInfo: { type: string } }) => {
@@ -247,6 +245,11 @@ export class CdpSession {
         })();
       },
     );
+    await Target.setAutoAttach({
+      autoAttach: true,
+      waitForDebuggerOnStart: true,
+      flatten: true,
+    });
   }
 
   /**

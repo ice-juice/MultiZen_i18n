@@ -1,22 +1,21 @@
-import { app } from "electron";
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { FirefoxBrowserDriver } from "../src/main/FirefoxBrowserDriver";
 import { camoufoxConfigForProfile } from "../src/main/firefoxFingerprint";
-import { defaultFingerprint, reconcileFingerprint } from "../../../packages/profile-manager/src/fingerprint";
+import { defaultFingerprint, reconcileFingerprint, ProfileManager } from "@multizen/profile-manager";
 import { fontProbe, rtcProbe, dataChannelProbe } from "../../../scripts/font-webrtc-preflight/probes.mjs";
-import type { Profile } from "@multizen/types";
 const directory = process.env.MULTIZEN_PRIVACY_TEST_ROOT!;
-const localOnly = process.env.MULTIZEN_PRIVACY_LOCAL_ONLY === "1";
-app.setPath("userData", join(directory, "electron"));
-const report: { checks: string[]; failures: string[]; cases: unknown[]; scope: string; platform: string; arch: string; skipped: string[]; error?: string } = {
-  checks: [], failures: [], cases: [], platform: process.platform, arch: process.arch,
+const publicNetwork = process.env.MULTIZEN_PRIVACY_PUBLIC_NETWORK === "1" && process.env.MULTIZEN_PRIVACY_LOCAL_ONLY !== "1";
+const localOnly = !publicNetwork;
+const report: { checks: string[]; failures: string[]; cases: unknown[]; scope: string; platform: string; arch: string; skipped: string[]; error?: string; result: string } = {
+  result: "RUNNING", checks: [], failures: [], cases: [], platform: process.platform, arch: process.arch,
   scope: localOnly ? "Windows x64 production Firefox driver, loopback fixtures and same-page DataChannel; no public transport or installer acceptance" : "Windows x64 production Firefox driver with configured proxy integration; no public transport or installer acceptance",
   skipped: localOnly ? ["Proxy-country integration and ping0; local-only run", "Public STUN/TURN, IPv6 leak protection and cross-device communication"] : ["Public transport certification"],
 };
-app.whenReady().then(async () => {
+async function run(): Promise<void> {
+  await mkdir(directory, { recursive: true });
   let fontRequests = 0;
   const server = createServer(async (request, response) => {
     if (request.url?.startsWith("/webfont.ttf")) { fontRequests++; response.writeHead(200, { "content-type": "font/ttf", "cache-control": "no-store" }); response.end(await readFile(join(process.env.CAMOUFOX_INSTALL_DIR!, request.url.includes("arimo") ? "fonts/Arimo-Regular.ttf" : "fonts/Cousine-Regular.ttf"))); return; }
@@ -25,9 +24,11 @@ app.whenReady().then(async () => {
   });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-  const id = "privacy-production-driver";
-  let profile: Profile = { id, name: "Privacy verification", dataDir: join(directory, "profile"), tags: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), startUrl: url, fingerprint: reconcileFingerprint(defaultFingerprint(id), { device: "windows-desktop-intel", localeId: "en-US" }), engine: "camoufox" };
-  const driver = new FirefoxBrowserDriver({ profileManager: { get: () => profile, markOpened() {} } as never, browserDataDir: p => p.dataDir, buildFingerprintConfig: camoufoxConfigForProfile });
+  const manager = new ProfileManager({ dbPath: join(directory, "profiles.sqlite"), profilesRoot: join(directory, "profiles") });
+  let profile = manager.create({ name: "Privacy verification", startUrl: url, fingerprint: reconcileFingerprint(defaultFingerprint("privacy-production-driver"), { device: "windows-desktop-intel", localeId: "en-US", screen: { width: 1920, height: 1080 } }), engine: "camoufox" });
+  const id = profile.id;
+  manager.update(id, { searchProvider: null });
+  const driver = new FirefoxBrowserDriver({ profileManager: manager, browserDataDir: p => p.dataDir, buildFingerprintConfig: p => ({ ...camoufoxConfigForProfile(p), headless: process.env.MULTIZEN_PRIVACY_HEADFUL !== "1" }) });
   const check = (name: string) => { report.checks.push(name); console.log("PASS " + name); };
   async function waitForStartPage(target = url): Promise<void> {
     const deadline = Date.now() + 20000;
@@ -47,7 +48,7 @@ app.whenReady().then(async () => {
   try {
     await mkdir(profile.dataDir, { recursive: true });
     for (const mode of ["disabled-fonts", "real-fonts", "disabled-after-real", "restore-legacy"] as const) {
-      profile = { ...profile, fingerprint: { ...profile.fingerprint, privacy: mode === "restore-legacy" ? { schemaVersion: 1 } : { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-win-v1" }, webrtc: mode === "real-fonts" ? "real" : "disabled" } } };
+      profile = manager.update(id, { fingerprint: { privacy: mode === "restore-legacy" ? { schemaVersion: 1 } : { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-win-v1" }, webrtc: mode === "real-fonts" ? "real" : "disabled" } } })!;
       const launch = await driver.launch(id);
       await waitForStartPage();
       const fonts = await mainProbe(fontProbe);
@@ -116,7 +117,7 @@ app.whenReady().then(async () => {
       await driver.close(id);
       await writeFile(join(directory, "driver-report.json"), JSON.stringify(report, null, 2));
     }
-    profile = { ...profile, fingerprint: { ...profile.fingerprint, privacy: { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-win-v1" } } } };
+    profile = manager.update(id, { fingerprint: { privacy: { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "fixed", country: "US", presetRevision: "camoufox-win-v1" } } } });
     const fontsOnly = await driver.launch(id);
     await waitForStartPage();
     const isolatedFonts = await mainProbe(fontProbe);
@@ -127,19 +128,12 @@ app.whenReady().then(async () => {
     check("font policy alone keeps direct-profile default WebRTC behavior");
     await driver.close(id);
 
-    profile = { ...profile, fingerprint: { ...reconcileFingerprint(profile.fingerprint, { device: "macbook-air-13-m3" }), privacy: { schemaVersion: 1, webrtc: "real" } } };
-    const rtcOnly = await driver.launch(id);
-    await waitForStartPage();
-    const macRtc = await mainProbe(rtcProbe, { iceServers: [], timeout: 1000 });
-    const macDataChannel = await mainProbe(dataChannelProbe);
-    assert.equal(macRtc.available, true);
-    assert.equal(macDataChannel.received, "multizen-preflight");
-    report.cases.push({ mode: "webrtc-only-mac-persona-on-windows", launch: rtcOnly, rtc: macRtc, dataChannel: macDataChannel });
-    check("Windows host with simulated Mac device applies WebRTC independently of Windows font presets");
-    await driver.close(id);
+    profile = manager.update(id, { fingerprint: { ...reconcileFingerprint(profile.fingerprint, { device: "macbook-air-13-m3" }), privacy: { schemaVersion: 1, webrtc: "real" } } });
+    await assert.rejects(driver.launch(id), /FINGERPRINT_DPR_UNSUPPORTED/);
+    check("Unverified Windows DPR 2 is rejected before native process creation");
 
     if (!localOnly) {
-    profile = { ...profile, startUrl: "https://ping0.cc/env", proxy: { type: "socks5", host: "127.0.0.1", port: 10808 }, fingerprint: { ...reconcileFingerprint(profile.fingerprint, { device: "windows-desktop-intel" }), privacy: { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "proxy", presetRevision: "camoufox-win-v1" }, webrtc: "disabled" } } };
+    profile = manager.update(id, { startUrl: "https://ping0.cc/env", proxy: { type: "socks5", host: "127.0.0.1", port: 10808 }, fingerprint: { ...reconcileFingerprint(profile.fingerprint, { device: "windows-desktop-intel" }), privacy: { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "proxy", presetRevision: "camoufox-win-v1" }, webrtc: "disabled" } } });
     const automatic = await driver.launch(id);
     await waitForStartPage("https://ping0.cc/env");
     const fonts = await mainProbe(fontProbe);
@@ -151,8 +145,10 @@ app.whenReady().then(async () => {
     check("real proxy route resolves a supported country and applies fonts with WebRTC disabled");
     await driver.close(id);
     }
-    profile = { ...profile, fingerprint: { ...profile.fingerprint, privacy: { schemaVersion: 1, webrtc: "masked" } } };
+    profile = manager.update(id, { proxy: null, fingerprint: { privacy: { schemaVersion: 1, webrtc: "masked" } } })!;
     await assert.rejects(driver.launch(id), /PRIVACY_WEBRTC_MASK_UNVERIFIED/); check("uncertified masked mode rejected before launch");
-  } catch (error) { report.error = String(error); console.error(error); }
-  finally { await driver.closeAll(); await new Promise<void>(resolve => server.close(() => resolve())); await writeFile(join(directory, "driver-report.json"), JSON.stringify(report, null, 2)); app.exit(report.error || report.failures.length ? 1 : 0); }
-});
+    report.result = report.failures.length ? "FAIL" : "PASS";
+  } catch (error) { report.error = String(error); report.result = "FAIL"; console.error(error); }
+  finally { await driver.closeAll(); manager.close(); await new Promise<void>(resolve => server.close(() => resolve())); await writeFile(join(directory, "driver-report.json"), JSON.stringify(report, null, 2)); process.exitCode = report.error || report.failures.length ? 1 : 0; }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
