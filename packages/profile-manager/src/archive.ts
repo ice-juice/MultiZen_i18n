@@ -13,16 +13,20 @@ import { promisify } from "node:util";
 import type { Profile } from "@multizen/types";
 import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint, defaultAutomationConfig, normalizeImportedSearchConfig } from "@multizen/types";
 import type { ArchivedProxy,ArchivedXray } from "@multizen/types";
-import { parseBrowserPrivacyPolicy } from "@multizen/types";
+import { parseBrowserPrivacyPolicy, fingerprintIdentityError } from "@multizen/types";
+import { ensureFingerprintIdentity } from "./identity.js";
+import { migrateLegacyArchiveFingerprint } from "./fingerprint.js";
 
 const scrypt = promisify(scryptCb);
 
 const MAGIC = "MZAR";
 /** v1 = profile user-data-dir only. v2 = also bundles shared-store extension
  *  code so a fresh machine gets working extensions, not dangling references. */
-const VERSION = 4;
+// v5 requires portable identity snapshots. Older apps must refuse this format
+// instead of accepting the browser data while silently losing its identity.
+const VERSION = 5;
 /** Archive versions this build can read. */
-const SUPPORTED_VERSIONS = new Set([1, 2, 3,4]);
+const SUPPORTED_VERSIONS = new Set([1, 2, 3, 4, 5]);
 /** AES-256-GCM */
 const ALGO = "aes-256-gcm";
 const KEY_LEN = 32;
@@ -211,6 +215,12 @@ export async function importProfile(
   cursor += manifestLen;
   if (manifest.version !== version || manifest.magic !== MAGIC) throw new Error("Not a MultiZen archive");
   parseBrowserPrivacyPolicy(manifest.profile.fingerprint?.privacy);
+  if (version >= 5 && (!manifest.profile.fingerprint.identity || !manifest.profile.fingerprint.seed)) {
+    throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
+  }
+  // Materialize legacy seed using the archive's ORIGINAL id, before resolving
+  // a local collision. The imported record id is not the browser identity.
+  manifest.profile.fingerprint = migrateLegacyArchiveFingerprint(manifest.profile.fingerprint, manifest.profile.id, version, manifest.profile.engine);
   if (version < 3 && (manifest.profile.network !== undefined || manifest.proxies !== undefined)) throw networkError("NETWORK_ARCHIVE_INVALID");
   const network = manifest.profile.network === undefined ? undefined : normalizeProfileNetwork(manifest.profile.network);
   const proxies = validateArchiveProxies(networkProxyIds(network), manifest.proxies ?? []);
@@ -269,7 +279,7 @@ export async function importProfile(
 /** The portable profile does not transfer a machine's model consent or secrets. */
 function portableProfile(profile: Profile): Profile {
   const privacy = parseBrowserPrivacyPolicy(profile.fingerprint.privacy);
-  const fingerprint = { ...profile.fingerprint };
+  const fingerprint = ensureFingerprintIdentity(profile.fingerprint, profile.id);
   if (privacy !== undefined) fingerprint.privacy = privacy;
   else delete fingerprint.privacy;
   return {

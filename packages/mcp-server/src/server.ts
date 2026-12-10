@@ -348,6 +348,7 @@ const FingerprintInputSchema = z
     device: z.enum(DEVICE_FAMILIES).optional(),
     localeId: z.string().min(1).optional(),
     timezone: z.string().min(1).optional(),
+    timezonePolicy: z.enum(["fixed", "proxy"]).optional(),
     screen: z
       .object({
         width: z.number().int().positive(),
@@ -602,7 +603,9 @@ async function dispatch(
         patch.fingerprint = reconcileFingerprint(existing.fingerprint, input.fingerprint);
       }
 
-      const updated = profileManager.update(input.profile_id, patch);
+      const updated = profileManager.update(input.profile_id, patch, patch.fingerprint === undefined ? undefined : {
+        expectedFingerprintRevision: existing.fingerprint.identity?.revision ?? 0,
+      });
       if (updated.searchProvider !== existing.searchProvider || updated.searchProviderManaged !== existing.searchProviderManaged) notifySearchChanged(updated.id);
       return {
         id: updated.id,
@@ -822,6 +825,11 @@ const FINGERPRINT_JSON_SCHEMA = {
     timezone: {
       type: "string",
       description: "IANA timezone; must belong to the chosen locale.",
+    },
+    timezonePolicy: {
+      type: "string",
+      enum: ["fixed", "proxy"],
+      description: "fixed (default) preserves the saved timezone. proxy resolves it through the active complete route before launch; unavailable geography prevents launch. This does not change the chosen language.",
     },
     screen: {
       type: "object",
@@ -1178,6 +1186,8 @@ function fingerprintSummary(fp: FingerprintConfig): {
   device: string;
   locale: string;
   timezone: string;
+  timezonePolicy: "fixed" | "proxy";
+  identityRevision?: number;
   screen: { width: number; height: number };
   userAgent: string;
   /** Saved request, never an assertion that a running browser applied it. */
@@ -1187,6 +1197,8 @@ function fingerprintSummary(fp: FingerprintConfig): {
     device: fp.device,
     locale: fp.locale,
     timezone: fp.timezone,
+    timezonePolicy: fp.timezonePolicy ?? "fixed",
+    ...(fp.identity ? { identityRevision: fp.identity.revision } : {}),
     screen: fp.screen,
     userAgent: fp.userAgent,
     ...(fp.privacy !== undefined ? { privacy: parseBrowserPrivacyPolicy(fp.privacy) } : {}),

@@ -31,7 +31,7 @@ async function run(){
   assert.deepEqual(mergeBrowserPrivacyPolicy(fixed,{schemaVersion:1,fonts:{mode:"engine-default"}}),{schemaVersion:1,fonts:{mode:"engine-default"}});
   assert.deepEqual(mergeBrowserPrivacyPolicy(fixed,undefined),fixed);
   check("omission/undefined preserve the whole policy; explicit envelopes replace and can restore legacy WebRTC");
-  const fp={...defaultFingerprint("privacy"),seed:"stable",privacy:fixed};
+  const fp={...defaultFingerprint("stable"),privacy:fixed};
   const reconciled=reconcileFingerprint(fp,{localeId:"en-US"});
   assert.deepEqual(reconciled.privacy,fixed);assert.equal(reconciled.seed,"stable");
   assert.equal(reconcileFingerprint(defaultFingerprint("legacy"),{localeId:"en-US"}).privacy,undefined);
@@ -45,7 +45,7 @@ async function run(){
   const before=readdirSync(profilesRoot).length;
   invalid(()=>pm!.create({name:"Invalid",fingerprint:{privacy:null as never}}));assert.equal(readdirSync(profilesRoot).length,before);
   check("new explicit Camoufox defaults disabled; Chromium/legacy stay absent; invalid create leaves no directory");
-  let updated=pm.update(custom.id,{fingerprint:{locale:"en-US",privacy:undefined}});assert.deepEqual(updated.fingerprint.privacy,fixed);
+  let updated=pm.update(custom.id,{fingerprint:reconcileFingerprint(custom.fingerprint,{localeId:"en-US"})});assert.deepEqual(updated.fingerprint.privacy,fixed);
   updated=pm.update(custom.id,{fingerprint:{privacy:{schemaVersion:1,fonts:{mode:"engine-default"},webrtc:"disabled"}}});assert.equal(updated.fingerprint.privacy?.webrtc,"disabled");
   updated=pm.update(custom.id,{fingerprint:{privacy:{schemaVersion:1,fonts:{mode:"engine-default"}}}});assert.equal(updated.fingerprint.privacy?.webrtc,undefined);
   assert.throws(()=>pm!.update(custom.id,{privacyState:{state:"applied"}} as never),/PRIVACY_METADATA_READ_ONLY/);
@@ -94,6 +94,17 @@ async function run(){
   const unknown=await client.callTool({name:"update_profile",arguments:{profile_id:value.id,fingerprint:{privacyState:"applied"}}});assert.equal(unknown.isError,true);
   const legacyResult=await client.callTool({name:"update_profile",arguments:{profile_id:value.id,fingerprint:{privacy:{schemaVersion:1,fonts:{mode:"engine-default"}}}}});assert.notEqual(legacyResult.isError,true);assert.equal(pm.get(value.id)?.fingerprint.privacy?.webrtc,undefined);
   check("actual MCP schemas/dispatch accept safe choices, honor explicit replacement, reject malformed requests and return saved state only");
+  const beforePolicy=pm.get(value.id)!.fingerprint;
+  const proxyTimezone=await client.callTool({name:"update_profile",arguments:{profile_id:value.id,fingerprint:{timezonePolicy:"proxy"}}});
+  assert.notEqual(proxyTimezone.isError,true);
+  const policyResult=JSON.parse((proxyTimezone.content as {text:string}[])[0]!.text);
+  assert.equal(policyResult.fingerprint.timezonePolicy,"proxy");
+  assert.equal(policyResult.fingerprint.identityRevision,beforePolicy.identity!.revision+1);
+  assert.equal(pm.get(value.id)!.fingerprint.seed,beforePolicy.seed);
+  assert.deepEqual(pm.get(value.id)!.fingerprint.webgl,beforePolicy.webgl);
+  const invalidTimezone=await client.callTool({name:"update_profile",arguments:{profile_id:value.id,fingerprint:{timezonePolicy:"silent-fallback"}}});
+  assert.equal(invalidTimezone.isError,true);
+  check("MCP timezone policy is explicit, rejects unknown modes and preserves hardware/noise while advancing identity revision");
 }
 
 app.whenReady().then(async()=>{try{await run();report.result="PASS";}catch(e){report.result="FAIL";report.error=e instanceof Error?e.stack:String(e);}finally{await client?.close();await server?.close();pm?.close();writeFileSync(reportPath,JSON.stringify(report,null,2));app.exit(report.result==="PASS"?0:1);}});

@@ -1,0 +1,23 @@
+import { createRequire } from 'node:module';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+const root=process.cwd(), desktop=resolve('apps/desktop'), require=createRequire(join(desktop,'package.json'));
+const owned=await mkdtemp(join(desktop,'.fingerprint-camoufox-'));
+await writeFile(join(owned,'.gitignore'),'*\n');
+const out=resolve('.xiaojiu/fingerprint-consistency/camoufox-'+new Date().toISOString().replace(/[:.]/g,'-'));
+await mkdir(out,{recursive:true});
+const executable=resolve(process.argv[2] || 'apps/desktop/release/network-acceptance/engines/camoufox/camoufox.exe');
+const entry=join(owned,'host.mjs');
+await require('esbuild').build({entryPoints:[resolve('apps/desktop/tests/camoufox-identity.electron.ts')],outfile:entry,bundle:true,platform:'node',format:'esm',target:'node20',packages:'external',alias:{'@multizen/types':resolve('packages/types/src/index.ts'),'@multizen/profile-manager':resolve('packages/profile-manager/src/index.ts'),'@multizen/browser-automation/execution':resolve('packages/browser-automation/src/execution/index.ts')},banner:{js:"import { createRequire as makeRequire } from 'node:module'; const require = makeRequire(import.meta.url);"},logLevel:'warning'});
+const sourceFiles=['apps/desktop/src/main/camoufoxIdentity.ts','apps/desktop/src/main/firefoxFingerprint.ts','apps/desktop/src/main/FirefoxBrowserDriver.ts','packages/profile-manager/src/identity.ts','packages/profile-manager/src/ProfileManager.ts','packages/types/src/fingerprintIdentity.ts'];
+const hashes=Object.fromEntries(await Promise.all(sourceFiles.map(async p=>[p,createHash('sha256').update(await readFile(resolve(p))).digest('hex')])));
+await writeFile(join(out,'source-hashes.json'),JSON.stringify({files:hashes,compiledHostSha256:createHash('sha256').update(await readFile(entry)).digest('hex')},null,2));
+const child=spawn(require('electron'),[entry],{cwd:root,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',MULTIZEN_CAMOUFOX_IDENTITY_REPORT:out,MULTIZEN_CAMOUFOX_IDENTITY_BINARY:executable},windowsHide:true,stdio:['ignore','pipe','pipe']});
+child.stdout.pipe(process.stdout);child.stderr.pipe(process.stderr);
+const timer=setTimeout(()=>child.kill(),300000);
+const exit=await new Promise((ok,no)=>{child.once('exit',ok);child.once('error',no)});clearTimeout(timer);
+console.log('Report:',join(out,'report.json'));
+if(exit!==0)process.exitCode=1;
+else {const report=JSON.parse(await readFile(join(out,'report.json'),'utf8'));console.log(JSON.stringify({result:report.result,restarts:report.runs.length,checks:report.checks}));}

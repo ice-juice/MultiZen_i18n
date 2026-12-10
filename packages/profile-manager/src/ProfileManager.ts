@@ -13,8 +13,9 @@ import type {
   ExtensionConfig,
   BrowserEngine,
   SearchProviderId,
+  EngineFingerprintSnapshot,
 } from "@multizen/types";
-import { defaultFingerprint } from "./fingerprint.js";
+import { defaultFingerprint, generateFingerprint, reconcileFingerprint, localeCatalog, assertFingerprintCoherence } from "./fingerprint.js";
 import { ProxyCatalogStore, type ProxySecretCodec } from "./ProxyCatalogStore.js";
 import { XrayInstanceStore } from "./XrayInstanceStore.js";
 import { networkInstanceId } from "@multizen/types";
@@ -22,8 +23,10 @@ import { networkError, normalizeProfileNetwork, networkProxyIds } from "@multize
 import type { ArchivedProxy, ProfileNetwork,ArchivedXray } from "@multizen/types";
 import { defaultAutomationConfig, parseAutomationConfig } from "@multizen/types";
 import type { ProfileAutomationConfig, ProfileAutomationState } from "@multizen/types";
-import { DEFAULT_SEARCH_PROVIDER, assertSearchProviderId, normalizeImportedSearchConfig, searchConfigError } from "@multizen/types";
+import { DEFAULT_SEARCH_PROVIDER, assertSearchProviderId, isSearchProviderId, normalizeImportedSearchConfig, searchConfigError } from "@multizen/types";
 import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, privacyDiagnostic, privacyError } from "@multizen/types";
+import { fingerprintIdentityError, parseFingerprintIdentity, parseEngineFingerprintSnapshot } from "@multizen/types";
+import { ensureFingerprintIdentity as materializeFingerprintIdentity, createFingerprintIdentity, reviseFingerprint, fingerprintSemanticKey, fingerprintSnapshotKey } from "./identity.js";
 
 interface ProfileRow {
   profile_number: number;
@@ -59,6 +62,8 @@ export interface ProfileManagerOptions {
 }
 
 export class ProfileManager {
+  private readonly dataReservations = new Set<ProfileId>();
+  private readonly dataMutations = new Map<ProfileId, number>();
   private readonly automationListeners = new Set<(profileId: ProfileId, state: ProfileAutomationState) => void>();
   readonly xrayInstances: XrayInstanceStore;
   validateInstanceReady?: (id:string)=>void;
@@ -110,6 +115,14 @@ export class ProfileManager {
         last_opened_at TEXT
       );
       CREATE INDEX IF NOT EXISTS idx_profiles_name ON profiles(name);
+      CREATE TABLE IF NOT EXISTS fingerprint_history (
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL,
+        fingerprint TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        PRIMARY KEY(profile_id, revision)
+      );
     `);
     // Idempotent column add — existing DBs predate proxy_country.
     const cols = this.db.prepare(`PRAGMA table_info(profiles)`).all() as Array<{ name: string }>;
@@ -237,11 +250,150 @@ export class ProfileManager {
     return this.rowToProfile(row);
   }
 
+  /** Reserve a stopped profile while its configuration and data are exported. */
+  reserveProfileData(id: ProfileId): () => void {
+    this.assertProfileWritable(id);
+    if ((this.dataMutations.get(id) ?? 0) > 0) throw fingerprintIdentityError("FINGERPRINT_PROFILE_BUSY");
+    if (!this.get(id)) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+    this.dataReservations.add(id);
+    let released = false;
+    return () => { if (!released) { released = true; this.dataReservations.delete(id); } };
+  }
+
+  /** Extension/file owners call this BEFORE touching a profile directory. */
+  assertProfileWritable(id: ProfileId): void {
+    if (this.dataReservations.has(id)) throw fingerprintIdentityError("FINGERPRINT_PROFILE_BUSY");
+  }
+
+  /** Tracks an async file mutation through its final cleanup. Nested writers
+   * may share the profile; an export cannot begin until every writer releases. */
+  beginProfileDataMutation(id: ProfileId): () => void {
+    this.assertProfileWritable(id);
+    if (!this.get(id)) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+    this.dataMutations.set(id, (this.dataMutations.get(id) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const remaining = (this.dataMutations.get(id) ?? 1) - 1;
+      if (remaining > 0) this.dataMutations.set(id, remaining);
+      else this.dataMutations.delete(id);
+    };
+  }
+
+  private assertFingerprintRevision(profile: Profile, expectedRevision: number | undefined): void {
+    if (expectedRevision === undefined) return;
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
+    if ((profile.fingerprint.identity?.revision ?? 0) !== expectedRevision) throw fingerprintIdentityError("FINGERPRINT_IDENTITY_CONFLICT");
+  }
+
+  /** Idempotent metadata migration. Never regenerates hardware or native noise. */
+  ensureFingerprintIdentity(id: ProfileId): Profile {
+    return this.db.transaction(() => {
+      const profile = this.get(id);
+      if (!profile) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+      const next = materializeFingerprintIdentity(profile.fingerprint, profile.id);
+      if (fingerprintSnapshotKey(next) !== fingerprintSnapshotKey(profile.fingerprint)) {
+        this.assertProfileWritable(id);
+        this.rememberFingerprint(profile, "migration");
+        this.db.prepare("UPDATE profiles SET fingerprint=? WHERE id=?").run(JSON.stringify(next), id);
+      }
+      return { ...profile, fingerprint: next };
+    }).immediate();
+  }
+
+  /** Persist only the fingerprint column; never overwrite concurrent profile edits. */
+  saveEngineFingerprintSnapshot(id: ProfileId, engine: BrowserEngine, value: EngineFingerprintSnapshot, expectedRevision: number): Profile {
+    this.assertProfileWritable(id);
+    if (engine !== "camoufox" && engine !== "cloakbrowser") throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
+    const snapshot = parseEngineFingerprintSnapshot(value);
+    return this.db.transaction(() => {
+      const profile = this.get(id);
+      if (!profile) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+      const identity = parseFingerprintIdentity(profile.fingerprint.identity);
+      if (!identity || identity.revision !== expectedRevision || snapshot.identityRevision !== expectedRevision) {
+        throw fingerprintIdentityError("FINGERPRINT_IDENTITY_CONFLICT");
+      }
+      if (fingerprintSemanticKey(snapshot.sourceFingerprint) !== fingerprintSemanticKey(profile.fingerprint)) {
+        throw fingerprintIdentityError("FINGERPRINT_IDENTITY_CONFLICT");
+      }
+      const previous = identity.snapshots?.[engine];
+      if (previous?.identityRevision === expectedRevision && fingerprintSnapshotKey(previous) !== fingerprintSnapshotKey(snapshot)) {
+        throw fingerprintIdentityError("FINGERPRINT_SNAPSHOT_CONFLICT");
+      }
+      const fingerprint = { ...profile.fingerprint, identity: { ...identity, snapshots: { ...identity.snapshots, [engine]: snapshot } } };
+      this.db.prepare("UPDATE profiles SET fingerprint=? WHERE id=?").run(JSON.stringify(fingerprint), id);
+      return { ...profile, fingerprint };
+    }).immediate();
+  }
+
+  listFingerprintRevisions(id: ProfileId): Array<{ revision: number; createdAt: string; reason: string }> {
+    const profile = this.get(id);
+    if (!profile) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+    const rows = this.db.prepare("SELECT revision,created_at AS createdAt,reason FROM fingerprint_history WHERE profile_id=? ORDER BY revision DESC").all(id) as Array<{ revision: number; createdAt: string; reason: string }>;
+    return [{ revision: profile.fingerprint.identity?.revision ?? 0, createdAt: profile.updatedAt, reason: "current" }, ...rows];
+  }
+
+  /** Restores identity configuration, not browser storage or engine binaries. */
+  restoreFingerprintRevision(id: ProfileId, revision: number, expectedRevision?: number): Profile {
+    this.assertProfileWritable(id);
+    if (!Number.isSafeInteger(revision) || revision < 0) throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
+    return this.db.transaction(() => {
+      const original = this.get(id);
+      if (!original) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+      this.assertFingerprintRevision(original, expectedRevision);
+      const current = this.ensureFingerprintIdentity(id);
+      if (current.fingerprint.identity!.revision === revision) return current;
+      const row = this.db.prepare("SELECT fingerprint FROM fingerprint_history WHERE profile_id=? AND revision=?").get(id, revision) as { fingerprint: string } | undefined;
+      if (!row) throw fingerprintIdentityError("FINGERPRINT_REVISION_NOT_FOUND");
+      const restored = materializeFingerprintIdentity(JSON.parse(row.fingerprint) as FingerprintConfig, id);
+      const nextRevision = current.fingerprint.identity!.revision + 1;
+      const snapshots = restored.identity!.snapshots;
+      if (snapshots) for (const snapshot of Object.values(snapshots)) {
+        if (snapshot?.identityRevision === restored.identity!.revision) snapshot.identityRevision = nextRevision;
+      }
+      const fingerprint: FingerprintConfig = { ...restored, identity: { ...restored.identity!, revision: nextRevision } };
+      this.rememberFingerprint(current, "restore");
+      const updatedAt = new Date().toISOString();
+      this.db.prepare("UPDATE profiles SET fingerprint=?,updated_at=? WHERE id=?").run(JSON.stringify(fingerprint), updatedAt, id);
+      return { ...current, fingerprint, updatedAt };
+    }).immediate();
+  }
+
+  private rememberFingerprint(profile: Profile, reason: string): void {
+    this.db.prepare("INSERT OR IGNORE INTO fingerprint_history(profile_id,revision,fingerprint,created_at,reason) VALUES(?,?,?,?,?)")
+      .run(profile.id, profile.fingerprint.identity?.revision ?? 0, JSON.stringify(profile.fingerprint), new Date().toISOString(), reason);
+  }
+
+  /** A new identity and empty browser directory, never a clone of authenticated storage. */
+  createIdentityCopy(id: ProfileId, name: string): Profile {
+    const source = this.get(id);
+    if (!source) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+    if (typeof name !== "string" || !name.trim()) throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
+    const fp = source.fingerprint;
+    const locale = localeCatalog().find(candidate => candidate.locale === fp.locale);
+    if (!locale) throw fingerprintIdentityError("FINGERPRINT_INCOHERENT");
+    const fingerprint = reconcileFingerprint(generateFingerprint(), {
+      device: fp.device, localeId: locale.id, timezone: fp.timezone, screen: fp.screen,
+      hardwareConcurrency: fp.hardwareConcurrency, deviceMemory: fp.deviceMemory,
+      timezonePolicy: fp.timezonePolicy ?? "fixed", privacy: fp.privacy,
+    });
+    const created = this.create({
+      name: name.trim(), notes: source.notes, tags: [...source.tags], icon: source.icon, startUrl: source.startUrl,
+      proxy: source.network ? undefined : source.proxy, network: source.network, engine: source.engine, fingerprint,
+      extensions: source.extensions?.filter(extension => extension.scope === "shared").map(extension => ({ ...extension })),
+      searchProvider: isSearchProviderId(source.searchProvider) ? source.searchProvider : undefined,
+    });
+    return source.searchProviderManaged === true && isSearchProviderId(source.searchProvider)
+      ? created : this.update(created.id, { searchProvider: null });
+  }
+
   create(input: CreateProfileInput, trusted?: { automation?: ProfileAutomationConfig }): Profile {
     rejectPrivacyMetadata(input);
     rejectProfileNumber(input);
     rejectAutomationMetadata(input);
     rejectSearchManagementMetadata(input);
+    if (input.fingerprint?.identity?.snapshots !== undefined) throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
     const searchProvider = input.searchProvider === undefined ? this.getDefaultSearchProvider() : input.searchProvider;
     assertSearchProviderId(searchProvider);
     const parsedAutomation = parseAutomationConfig(trusted?.automation);
@@ -252,15 +404,18 @@ export class ProfileManager {
     const id = uuidv4();
     const now = new Date().toISOString();
     const dataDir = join(this.profilesRoot, id);
-    mkdirSync(dataDir, { recursive: true });
 
-    const fingerprint: FingerprintConfig = {
-      ...defaultFingerprint(id),
+    let fingerprint: FingerprintConfig = {
+      ...defaultFingerprint(input.fingerprint?.seed ?? id),
       ...input.fingerprint,
     };
+    fingerprint.identity = input.fingerprint?.identity ?? createFingerprintIdentity(fingerprint.seed!);
     if (privacy !== undefined) fingerprint.privacy = privacy;
     else if (input.engine === "camoufox") fingerprint.privacy = { schemaVersion: 1, webrtc: "disabled" };
     else delete fingerprint.privacy;
+    fingerprint = materializeFingerprintIdentity(fingerprint, id);
+    assertFingerprintCoherence(fingerprint);
+    mkdirSync(dataDir, { recursive: true });
 
     const profile: Profile = {
       automation: parsedAutomation.config,
@@ -327,8 +482,9 @@ export class ProfileManager {
    * before extracting files.
    */
   insertImported(profile: Profile): Profile {
+    this.assertProfileWritable(profile.id);
     const privacy = parseBrowserPrivacyPolicy(profile.fingerprint.privacy);
-    profile = { ...profile, fingerprint: { ...profile.fingerprint, ...(privacy !== undefined ? { privacy } : {}) }, privacyDiagnostic: undefined, privacyState: undefined, ...normalizeImportedSearchConfig(profile), profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
+    profile = { ...profile, fingerprint: materializeFingerprintIdentity({ ...profile.fingerprint, ...(privacy !== undefined ? { privacy } : {}) }, profile.id), privacyDiagnostic: undefined, privacyState: undefined, ...normalizeImportedSearchConfig(profile), profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
     if (profile.network) profile = { ...profile, network: this.validNetwork(profile.network,false) };
     if (this.get(profile.id)) {
       throw new Error(`Profile ${profile.id} already exists`);
@@ -363,17 +519,34 @@ export class ProfileManager {
         profile.profileNumber,
         profile.searchProviderManaged === true ? 1 : 0,
       );
+      if (profile.fingerprint.identity?.migration) {
+        // The exact sparse fields are retained in identity.migration. Revision
+        // zero restores their explicit completed projection, including the old
+        // seed material, rather than guessing again from this device's OS/id.
+        this.db.prepare("INSERT OR IGNORE INTO fingerprint_history(profile_id,revision,fingerprint,created_at,reason) VALUES(?,?,?,?,?)")
+          .run(profile.id, 0, JSON.stringify(profile.fingerprint), new Date().toISOString(), "legacy-archive");
+      }
     }).immediate();
     return this.get(profile.id)!;
   }
 
-  update(id: ProfileId, patch: UpdateProfileInput): Profile {
+  update(id: ProfileId, patch: UpdateProfileInput, options?: { expectedFingerprintRevision: number }): Profile {
+    this.assertProfileWritable(id);
+    return this.db.transaction(() => {
+      const original = this.get(id);
+      if (!original) throw fingerprintIdentityError("PROFILE_NOT_FOUND");
+      this.assertFingerprintRevision(original, options?.expectedFingerprintRevision);
+      return this.updateWithinTransaction(id, patch);
+    }).immediate();
+  }
+
+  private updateWithinTransaction(id: ProfileId, patch: UpdateProfileInput): Profile {
     rejectPrivacyMetadata(patch);
     rejectProfileNumber(patch);
     rejectAutomationMetadata(patch);
     rejectSearchManagementMetadata(patch);
     if (patch.searchProvider !== undefined && patch.searchProvider !== null) assertSearchProviderId(patch.searchProvider);
-    const existing = this.get(id);
+    const existing = patch.fingerprint === undefined ? this.get(id) : this.ensureFingerprintIdentity(id);
     if (!existing) throw new Error(`Profile ${id} not found`);
 
     const network = patch.network === undefined ? existing.network : this.validNetwork(patch.network,JSON.stringify(patch.network)!==JSON.stringify(existing.network));
@@ -385,9 +558,18 @@ export class ProfileManager {
       JSON.stringify(network) !== JSON.stringify(existing.network);
 
     const privacy = mergeBrowserPrivacyPolicy(existing.fingerprint.privacy, patch.fingerprint?.privacy);
-    const fingerprint = { ...existing.fingerprint, ...patch.fingerprint };
+    let fingerprint = { ...existing.fingerprint, ...patch.fingerprint };
     if (privacy !== undefined) fingerprint.privacy = privacy;
     else delete fingerprint.privacy;
+    if (patch.fingerprint !== undefined) {
+      if (patch.fingerprint.identity && patch.fingerprint.seed === existing.fingerprint.seed
+        && patch.fingerprint.identity.revision !== existing.fingerprint.identity!.revision) {
+        throw fingerprintIdentityError("FINGERPRINT_IDENTITY_CONFLICT");
+      }
+      fingerprint = reviseFingerprint(existing.fingerprint, fingerprint);
+      assertFingerprintCoherence(fingerprint, existing.fingerprint);
+      if (fingerprint.identity!.revision !== existing.fingerprint.identity!.revision) this.rememberFingerprint(existing, "edit");
+    }
     const merged: Profile = {
       ...existing,
       privacyDiagnostic: undefined,
@@ -455,6 +637,7 @@ export class ProfileManager {
 
   /** Trusted UI only. Ordinary metadata and MCP paths must never call this setter. */
   setAutomationPolicy(id: ProfileId, expectedRevision: number, patch: { jevEnabled: boolean }): ProfileAutomationState {
+    this.assertProfileWritable(id);
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || !patch || typeof patch !== "object"
       || Array.isArray(patch) || typeof patch.jevEnabled !== "boolean" || Object.keys(patch).some(key => key !== "jevEnabled")) {
       throw automationError("AUTOMATION_INVALID_INPUT");
@@ -493,6 +676,7 @@ export class ProfileManager {
 
   /** All-or-nothing adoption: encrypted credential write and reference switch use one DB. */
   adoptLegacyProxy(id: string, name: string): Profile {
+    this.assertProfileWritable(id);
     return this.db.transaction(() => {
       const profile = this.get(id);
       if (!profile?.proxy || profile.network) throw networkError("NETWORK_LEGACY_CONFLICT");
@@ -503,6 +687,7 @@ export class ProfileManager {
 
   /** Archive records are already authenticated by archive GCM before reaching here. */
   insertImportedNetwork(profile: Profile, proxies: ArchivedProxy[],xray?:ArchivedXray): Profile {
+    this.assertProfileWritable(profile.id);
     return this.db.transaction(() => {
       const network = profile.network ? normalizeProfileNetwork(profile.network) : undefined;
       const instanceId=networkInstanceId(network);
@@ -528,12 +713,14 @@ export class ProfileManager {
   }
 
   setProxyCountry(id: ProfileId, country: string | null): void {
+    this.assertProfileWritable(id);
     this.db
       .prepare(`UPDATE profiles SET proxy_country = ? WHERE id = ?`)
       .run(country, id);
   }
 
   delete(id: ProfileId): void {
+    this.assertProfileWritable(id);
     // Remove the on-disk profile directory (cookies, Chromium state, and any
     // installed extensions under dataDir/extensions/) so deleting a profile
     // doesn't orphan its data. Best-effort — a locked dir shouldn't block the
@@ -550,6 +737,7 @@ export class ProfileManager {
   }
 
   markOpened(id: ProfileId): void {
+    this.assertProfileWritable(id);
     const now = new Date().toISOString();
     this.db.prepare(`UPDATE profiles SET last_opened_at = ? WHERE id = ?`).run(now, id);
   }
@@ -580,6 +768,7 @@ export class ProfileManager {
   private rowToProfile(row: ProfileRow): Profile {
     const automation = automationState(row);
     const fingerprint = JSON.parse(row.fingerprint) as FingerprintConfig;
+    if (fingerprint.identity !== undefined) fingerprint.identity = parseFingerprintIdentity(fingerprint.identity);
     const diagnostic = privacyDiagnostic(fingerprint.privacy);
     if (!diagnostic && fingerprint.privacy !== undefined) fingerprint.privacy = parseBrowserPrivacyPolicy(fingerprint.privacy);
     return {

@@ -4,7 +4,9 @@ import type {
   FingerprintConfig,
   BrowserPrivacyPolicyV1,
 } from "@multizen/types";
-import { mergeBrowserPrivacyPolicy } from "@multizen/types";
+import { mergeBrowserPrivacyPolicy, fingerprintIdentityError, LEGACY_FINGERPRINT_KEYS, type BrowserEngine, type FingerprintJsonValue } from "@multizen/types";
+import { randomUUID } from "node:crypto";
+import { createFingerprintIdentity, ensureFingerprintIdentity } from "./identity.js";
 
 /**
  * Coherent fingerprint generator.
@@ -1298,7 +1300,9 @@ export function localeCatalog(): ReadonlyArray<LocaleCatalogEntry> {
  * profiles get a stable fingerprint on every read.
  */
 export function generateFingerprint(seed?: string): FingerprintConfig {
-  const rand = seed ? seededRand(seed) : Math.random;
+  const material = seed ?? randomUUID();
+  const identity = createFingerprintIdentity(material);
+  const rand = seededRand(material);
   // Device family must match the host OS — claiming Windows on a Mac
   // binary is detectable via V8/Blink/CSS-feature signatures (browserscan,
   // FingerprintJS, DataDome all compare actual platform behaviour vs the
@@ -1314,7 +1318,7 @@ export function generateFingerprint(seed?: string): FingerprintConfig {
   const mem = pick(device.deviceMemory, rand);
   const webgl = pick(device.webgl, rand);
 
-  return assemble(device, locale, screen, tz, hwc, mem, webgl);
+  return { ...assemble(device, locale, screen, tz, hwc, mem, webgl), seed: material, timezonePolicy: "fixed", identity };
 }
 
 /** Returns "mac" | "windows" | "linux" for the running Node/Electron host. */
@@ -1347,6 +1351,130 @@ export function defaultFingerprint(seed: string): FingerprintConfig {
   return generateFingerprint(seed);
 }
 
+/** The first archive schema predates device/CH/language/DPR fields. Complete
+ * only that known sparse shape, and only at an explicit old archive boundary.
+ * Existing observations are retained; missing fields are documented estimates,
+ * not a claim that the original browser's full identity can be reconstructed. */
+export function migrateLegacyArchiveFingerprint(value: unknown, originalId: string, archiveVersion: number, engine?: BrowserEngine): FingerprintConfig {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
+  const old = value as Record<string, unknown>;
+  const sparse = Object.keys(old).every(key => (LEGACY_FINGERPRINT_KEYS as readonly string[]).includes(key));
+  if (archiveVersion >= 5 || !sparse) return ensureFingerprintIdentity(value as FingerprintConfig, originalId);
+  function incomplete(): never { throw fingerprintIdentityError("FINGERPRINT_LEGACY_INCOMPLETE"); }
+  if (![1, 2, 3, 4].includes(archiveVersion)) incomplete();
+  if (typeof old.locale !== "string" || typeof old.timezone !== "string" || !old.screen || typeof old.screen !== "object" || Array.isArray(old.screen)) incomplete();
+  const screen = old.screen as { width?: unknown; height?: unknown };
+  if (Object.keys(screen).some(key => key !== "width" && key !== "height") || ![screen.width, screen.height].every(n => Number.isSafeInteger(n) && Number(n) > 0 && Number(n) <= 32768)) incomplete();
+  const dimensions = { width: Number(screen.width), height: Number(screen.height) };
+  let localeInfo: Intl.Locale;
+  try { localeInfo = new Intl.Locale(old.locale); new Intl.DateTimeFormat("en", { timeZone: old.timezone }).format(); }
+  catch { return incomplete(); }
+  const locale = LOCALES.find(item => item.locale === old.locale);
+  const country = locale?.country ?? (/^[A-Z]{2}$/.test(localeInfo.region ?? "") ? localeInfo.region!.toLowerCase() : undefined);
+  if (!country) incomplete();
+  const evidence = new Set<"windows" | "mac" | "linux">();
+  if (old.platform !== undefined) {
+    if (old.platform === "Win32") evidence.add("windows");
+    else if (old.platform === "MacIntel") evidence.add("mac");
+    else if (old.platform === "Linux x86_64") evidence.add("linux");
+    else incomplete();
+  }
+  if (old.userAgent !== undefined) {
+    if (typeof old.userAgent !== "string" || !old.userAgent.length || /Android|iPhone|iPad|Mobile/i.test(old.userAgent)) incomplete();
+    if (/Windows NT/i.test(old.userAgent)) evidence.add("windows");
+    else if (/Macintosh|Mac OS X/i.test(old.userAgent)) evidence.add("mac");
+    else if (/X11|Linux/i.test(old.userAgent)) evidence.add("linux");
+    if (!/Chrome\/\d+\.\d+\.\d+\.\d+/.test(old.userAgent) && !(engine === "camoufox" && /Firefox\/\d+/.test(old.userAgent))) incomplete();
+  }
+  let webgl: WebGlPair | undefined;
+  if (old.webgl !== undefined) {
+    if (!old.webgl || typeof old.webgl !== "object" || Array.isArray(old.webgl)) incomplete();
+    const input = old.webgl as Record<string, unknown>;
+    if (Object.keys(input).some(key => key !== "vendor" && key !== "renderer") || typeof input.vendor !== "string" || !input.vendor || typeof input.renderer !== "string" || !input.renderer) incomplete();
+    webgl = { vendor: input.vendor, renderer: input.renderer };
+    const gpu = `${webgl.vendor} ${webgl.renderer}`;
+    if (/Direct3D|D3D11|D3D12/i.test(gpu)) evidence.add("windows");
+    else if (/Apple|Metal/i.test(gpu)) evidence.add("mac");
+    else if (/Mesa/i.test(gpu)) evidence.add("linux");
+  }
+  if (evidence.size !== 1) incomplete();
+  const os = [...evidence][0]!;
+  const gpuFamily = (pair: WebGlPair): string => /NVIDIA|GeForce|Quadro/i.test(pair.renderer + pair.vendor) ? "nvidia"
+    : /AMD|Radeon|ATI/i.test(pair.renderer + pair.vendor) ? "amd"
+      : /Apple/i.test(pair.renderer + pair.vendor) ? "apple" : /Intel|Iris|UHD/i.test(pair.renderer + pair.vendor) ? "intel" : "unknown";
+  const candidates = DEVICES.filter(item => deviceMatchesHost(item, os) && (!webgl || deviceGpuMatches(item, webgl)));
+  function deviceGpuMatches(item: DeviceSpec, gpu: WebGlPair): boolean {
+    return gpuFamily(gpu) !== "unknown" && item.webgl.some(pair => gpuFamily(pair) === gpuFamily(gpu));
+  }
+  const gpuModel = (pair: WebGlPair): string | undefined => /(?:RTX|GTX|RX)\s*\d{3,4}(?:\s*Ti)?|Apple\s+M\d(?:\s+(?:Pro|Max|Ultra))?|Iris(?:\(R\))?\s*(?:Xe|Plus)|UHD(?:\s+Graphics)?\s*\d+/i.exec(pair.renderer)?.[0].toLowerCase().replace(/[()\s]/g, "");
+  const score = (device: DeviceSpec): number =>
+    (webgl && device.webgl.some(pair => webglMatches(pair, webgl!)) ? 100 : 0)
+    + (webgl && gpuModel(webgl) && device.webgl.some(pair => gpuModel(pair) === gpuModel(webgl!)) ? 50 : 0)
+    + (webgl && device.webgl.some(pair => gpuFamily(pair) === gpuFamily(webgl!)) ? 20 : 0)
+    + (device.screens.some(item => item.width === dimensions.width && item.height === dimensions.height) ? 4 : 0)
+    + (device.hardwareConcurrency.includes(Number(old.hardwareConcurrency)) ? 2 : 0)
+    + (device.deviceMemory.includes(Number(old.deviceMemory)) ? 1 : 0);
+  const device = [...candidates].sort((a, b) => score(b) - score(a))[0];
+  if (!device) incomplete();
+  for (const key of ["hardwareConcurrency", "deviceMemory"]) {
+    if (old[key] !== undefined && (typeof old[key] !== "number" || !Number.isFinite(old[key]) || Number(old[key]) <= 0)) incomplete();
+  }
+  const languages = locale ? [...locale.languages] : [...new Set([old.locale, localeInfo.language])];
+  const userAgent = typeof old.userAgent === "string" ? old.userAgent : buildUserAgent(device);
+  const clientHints = buildClientHints(device);
+  const chromeVersion = /Chrome\/(\d+)\.\d+\.\d+\.\d+/.exec(userAgent)?.[0].slice(7);
+  if (chromeVersion) {
+    clientHints.secChUa = clientHints.secChUa.replace(/("(?:Chromium|Google Chrome)";v=")\d+(")/g, `$1${chromeVersion.split(".")[0]}$2`);
+    clientHints.secChUaFullVersionList = clientHints.secChUaFullVersionList.replace(/("(?:Chromium|Google Chrome)";v=")[\d.]+(")/g, `$1${chromeVersion}$2`);
+  } else if (engine === "camoufox") {
+    clientHints.secChUa = "";
+    clientHints.secChUaFullVersionList = "";
+  }
+  const fingerprint: FingerprintConfig = {
+    device: device.family, userAgent, platform: device.navigatorPlatform, clientHints,
+    locale: old.locale, languages, acceptLanguage: buildAcceptLanguage(languages), timezone: old.timezone, country,
+    screen: dimensions, availScreen: defaultAvail(dimensions, device.navigatorPlatform), dpr: device.dpr,
+    webgl: webgl ?? { ...device.webgl[0]! }, hardwareConcurrency: Number(old.hardwareConcurrency ?? device.hardwareConcurrency[0]),
+    deviceMemory: Number(old.deviceMemory ?? device.deviceMemory[0]), seed: originalId, timezonePolicy: "fixed",
+    identity: { ...createFingerprintIdentity(originalId, "legacy"), migration: {
+      schemaVersion: 1, archiveVersion: archiveVersion as 1 | 2 | 3 | 4,
+      originalFingerprint: structuredClone(old) as Record<string, FingerprintJsonValue>,
+      inferredFields: ["device", "clientHints", "languages", "acceptLanguage", "country", "availScreen", "dpr", "seed", "timezonePolicy",
+        ...["platform", "userAgent", "webgl", "hardwareConcurrency", "deviceMemory"].filter(key => old[key] === undefined)],
+    } },
+  };
+  return ensureFingerprintIdentity(fingerprint, originalId);
+}
+
+/** Persistence boundary for explicitly edited groups. Legacy reads are not normalized. */
+export function assertFingerprintCoherence(fp: FingerprintConfig, previous?: FingerprintConfig): void {
+  const changed = (keys: Array<keyof FingerprintConfig>): boolean => !previous || keys.some(key => JSON.stringify(fp[key]) !== JSON.stringify(previous[key]));
+  const need = (value: unknown): void => { if (!value) throw fingerprintIdentityError("FINGERPRINT_INCOHERENT"); };
+  const device = DEVICES.find(candidate => candidate.family === fp.device);
+  if (changed(["device", "platform", "userAgent", "clientHints"])) {
+    need(device);
+    need(fp.platform === device!.navigatorPlatform && fp.userAgent.includes(device!.uaPlatformToken));
+    need(fp.clientHints.secChUaPlatform === device!.secChUaPlatform);
+    need(fp.clientHints.secChUaArch === device!.secChUaArch && fp.clientHints.secChUaBitness === device!.secChUaBitness && fp.clientHints.secChUaMobile === "?0");
+  }
+  if (changed(["device", "webgl"])) need(device?.webgl.some(pair => webglMatches(pair, fp.webgl)));
+  if (changed(["device", "hardwareConcurrency", "deviceMemory"])) {
+    need(device && isAllowedHwc(fp.hardwareConcurrency, device) && isAllowedMem(fp.deviceMemory, device));
+  }
+  if (changed(["device", "screen", "availScreen", "dpr"])) {
+    need(device?.screens.some(screen => screen.width === fp.screen.width && screen.height === fp.screen.height));
+    need(device && fp.dpr === device.dpr);
+    need(!fp.availScreen || (fp.availScreen.width <= fp.screen.width && fp.availScreen.height <= fp.screen.height));
+  }
+  if (changed(["locale", "languages", "acceptLanguage", "timezone", "country"])) {
+    const locale = LOCALES.find(candidate => candidate.locale === fp.locale);
+    need(locale && locale.country === fp.country);
+    need(locale && JSON.stringify(locale.languages) === JSON.stringify(fp.languages));
+    need(fp.acceptLanguage === buildAcceptLanguage(fp.languages));
+    need(locale?.timezones.includes(fp.timezone));
+  }
+}
+
 /**
  * Apply user overrides while preserving as much coherence as possible.
  * If the user changes `device`, screens are constrained to that device.
@@ -1356,6 +1484,7 @@ export function reconcileFingerprint(
   current: FingerprintConfig,
   patch: Partial<{
     privacy: BrowserPrivacyPolicyV1;
+    timezonePolicy: "fixed" | "proxy";
     device: DeviceFamily;
     localeId: string;
     screen: { width: number; height: number };
@@ -1520,7 +1649,11 @@ export function reconcileFingerprint(
     webgl,
   );
   const privacy = mergeBrowserPrivacyPolicy(current.privacy, patch.privacy);
-  return { ...next, ...(current.seed ? { seed: current.seed } : {}), ...(privacy !== undefined ? { privacy } : {}) };
+  if (patch.timezonePolicy !== undefined && patch.timezonePolicy !== "fixed" && patch.timezonePolicy !== "proxy") {
+    throw new FingerprintReconcileError("timezone", "unknown timezone policy");
+  }
+  return { ...next, ...(current.seed ? { seed: current.seed } : {}), ...(current.identity ? { identity: structuredClone(current.identity) } : {}),
+    timezonePolicy: patch.timezonePolicy ?? current.timezonePolicy ?? "fixed", ...(privacy !== undefined ? { privacy } : {}) };
 }
 
 function assemble(

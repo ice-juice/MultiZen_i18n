@@ -1,12 +1,12 @@
 import { EventEmitter } from "node:events";
-import { privacyError } from "@multizen/types";
+import { privacyError, fingerprintIdentityError } from "@multizen/types";
 import { probeProxyGeo } from "./proxyGeo";
 import { prepareManagedPrivacyPreferences } from "./privacy/managedPreferences";
 import { beginPrivacyApplication, resolvePrivacyLaunch, privacyNeedsProxyCountry, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication, type PrivacyLaunchPlan } from "./privacy/browserPrivacy";
 import { randomUUID } from "node:crypto";
 import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
-import { launchOptions } from "camoufox-js";
+import { prepareCamoufoxIdentityLaunch, decodeCamoufoxConfig, encodeCamoufoxConfig, describeCamoufoxIdentityKernel, verifyCamoufoxIdentity, type PreparedCamoufoxIdentity } from "./camoufoxIdentity";
 import type { BrowserDriver } from "@multizen/mcp-server";
 import type { LaunchedProfile, Profile, ProfileId, SearchApplicationResult } from "@multizen/types";
 import { isSearchProviderId } from "@multizen/types";
@@ -65,8 +65,7 @@ export interface FirefoxBrowserDriverOptions {
   /** The persistent user-data-dir for a profile on this engine
    *  (e.g. `<profile.dataDir>/engines/camoufox`). */
   browserDataDir: (profile: Profile) => string;
-  /** T20 seam: map the profile's fingerprint to a Camoufox `launchOptions`
-   *  config. When absent, Camoufox generates its own coherent fingerprint. */
+  /** First-materialization constraints. Saved identity snapshots are reused. */
   buildFingerprintConfig?: (profile: Profile) => Record<string, unknown>;
   onSearchStateChanged?: (profileId: ProfileId, result: SearchApplicationResult) => void;
   /** App-owned versioned candidate cache, also usable before upstream bootstrap. */
@@ -169,8 +168,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       return { id: profileId, cdpEndpoint: "", pid: existing.pid, startedAt: existing.startedAt, privacyState: getPrivacyApplication(profileId, true) };
     }
 
-    const profile = this.profileManager.get(profileId);
-    if (!profile) throw new Error(`Profile ${profileId} not found`);
+    const profile = this.profileManager.ensureFingerprintIdentity(profileId);
     this.setSearchState(profileId, {
       state: profile.searchProviderManaged === true ? "pending" : "unmanaged",
       requestedProvider: isSearchProviderId(profile.searchProvider) ? profile.searchProvider : undefined,
@@ -231,18 +229,26 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     let search: PreparedCamoufoxSearch | undefined;
     let privacyPlan: PrivacyLaunchPlan;
     let privacyIdentity: string | undefined;
+    let preparedIdentity: PreparedCamoufoxIdentity;
+    let runtimeTimezone = profile.fingerprint.timezone;
     try {
       // Validate capability before making an optional proxy-country request.
       const needCountry = privacyNeedsProxyCountry(profile);
+      const needTimezone = profile.fingerprint.timezonePolicy === "proxy";
       let country: string | undefined;
-      if (needCountry) {
-        if (!proxy) throw privacyError("PRIVACY_GEO_REQUIRED");
+      if (needCountry || needTimezone) {
+        if (!proxy) throw needTimezone ? fingerprintIdentityError("FINGERPRINT_GEO_REQUIRED") : privacyError("PRIVACY_GEO_REQUIRED");
         try {
           const geo = this.networkService
             ? await this.networkService.probeRunning(profileId, 10000)
             : await probeProxyGeo(profile.proxy!, { timeoutMs: 10000 });
           country = geo.country;
-        } catch { throw privacyError("PRIVACY_GEO_REQUIRED"); }
+          if (needTimezone) {
+            if (!geo.timezone) throw new Error("Missing proxy timezone");
+            new Intl.DateTimeFormat("en-US", { timeZone: geo.timezone }).format();
+            runtimeTimezone = geo.timezone;
+          }
+        } catch { throw needTimezone ? fingerprintIdentityError("FINGERPRINT_GEO_FAILED") : privacyError("PRIVACY_GEO_REQUIRED"); }
         if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
       }
       privacyPlan = resolvePrivacyLaunch(profile, "camoufox", { hasProxy: !!proxy, country });
@@ -259,9 +265,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       }
       const launchOptionsStarted = Date.now();
       if (process.env.MULTIZEN_SEARCH_DIAGNOSTICS === "1") console.info("[multizen-search] firefox-launch-options-start", { profileId });
-      const opts = (await launchOptions(
-        config as Parameters<typeof launchOptions>[0],
-      )) as NonNullable<Parameters<typeof firefox.launchPersistentContext>[1]>;
+      preparedIdentity = await prepareCamoufoxIdentityLaunch(profile, config);
+      const opts: NonNullable<Parameters<typeof firefox.launchPersistentContext>[1]> = preparedIdentity.options;
       if (process.env.MULTIZEN_SEARCH_DIAGNOSTICS === "1") console.info("[multizen-search] firefox-launch-options-done", { profileId, elapsedMs: Date.now() - launchOptionsStarted });
       // Hand the credential-free bridge URL straight to Playwright, overriding
       // whatever camoufox produced. Keeps the socks5 scheme intact end-to-end.
@@ -277,12 +282,24 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       search = await prepareCamoufoxSearch(profile, userDataDir, opts.executablePath!, { candidatesDirectory: this.searchCandidatesDirectory });
       this.setSearchState(profileId, search.result);
       if (search.executablePath) opts.executablePath = search.executablePath;
+      if (search.executablePath && (await describeCamoufoxIdentityKernel(search.executablePath)).identity !== preparedIdentity.snapshot.kernelIdentity) {
+        throw fingerprintIdentityError("FINGERPRINT_KERNEL_CHANGED");
+      }
       if (search.firefoxUserPrefs) opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...search.firefoxUserPrefs };
       if (search.browserEnv) opts.env = { ...opts.env, ...search.browserEnv };
       opts.env = camoufoxPrivacyEnvironment(opts.env, privacyPlan) as typeof opts.env;
+      if (runtimeTimezone !== profile.fingerprint.timezone) {
+        const runtimeConfig = decodeCamoufoxConfig(opts.env);
+        runtimeConfig.timezone = runtimeTimezone;
+        opts.env = encodeCamoufoxConfig(runtimeConfig, opts.env);
+      }
       opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...camoufoxPrivacyPrefs(privacyPlan) };
       privacyIdentity = await verifyPrivacyKernel(opts.executablePath!, privacyPlan);
       if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
+      if (preparedIdentity.needsSave) this.profileManager.saveEngineFingerprintSnapshot(profileId, "camoufox", preparedIdentity.snapshot, profile.fingerprint.identity!.revision);
+      else if (this.profileManager.get(profileId)?.fingerprint.identity?.revision !== profile.fingerprint.identity!.revision) {
+        throw fingerprintIdentityError("FINGERPRINT_REVISION_CONFLICT");
+      }
       await prepareManagedPrivacyPreferences(userDataDir, camoufoxPrivacyPrefs(privacyPlan));
       assertCamoufoxSearchLaunchPath(opts.executablePath!);
       context = await firefox.launchPersistentContext(userDataDir, opts);
@@ -309,6 +326,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     if (initializationAbort.signal.aborted) throw new Error("SEARCH_BROWSER_CLOSED");
     const initial = context.pages();
     if (initial.length === 0) initial.push(await context.newPage());
+    await verifyCamoufoxIdentity(initial[0]!, { ...preparedIdentity!.snapshot, config: { ...preparedIdentity!.snapshot.config, timezone: runtimeTimezone } }, { checkWindowGeometry: !preparedIdentity!.options.headless });
     await verifyAppliedPrivacy(initial[0]!, privacyPlan!);
     for (const p of initial) pageIds.set(p, String(nextPageId++));
 
