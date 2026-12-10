@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { createServer as createTcpServer } from "node:net";
+import { resolve, join } from "node:path";
+import { ProfileManager, generateFingerprint, reconcileFingerprint } from "@multizen/profile-manager";
+import { ChromiumBrowserDriver } from "../../apps/desktop/src/main/ChromiumBrowserDriver";
+
+const root = resolve(process.env.MULTIZEN_CHROMIUM_ACCEPTANCE_ROOT!);
+const binary = resolve(process.env.MULTIZEN_CHROMIUM_ACCEPTANCE_BINARY!);
+const report: { scope: string; checks: unknown[]; failures: string[]; observations: unknown[] } = {
+  scope: "Windows x64, real ChromiumBrowserDriver + Electron SQLite, isolated headless profile; no visible-window/DPI or external detection acceptance",
+  checks: [], failures: [], observations: [],
+};
+await mkdir(root, { recursive: true });
+const manager = new ProfileManager({ dbPath: join(root, "profiles.db"), profilesRoot: join(root, "profiles") });
+const fixture = createServer((_req, response) => {
+  response.setHeader("Content-Type", "text/html; charset=utf-8");
+  response.end(`<!doctype html><script>globalThis.firstLocale=Intl.DateTimeFormat().resolvedOptions().locale;globalThis.firstLanguage=navigator.language;</script><title>Identity fixture</title><p>Local identity fixture</p>`);
+});
+await new Promise<void>(done => fixture.listen(0, "127.0.0.1", done));
+const url = `http://127.0.0.1:${(fixture.address() as { port: number }).port}/`;
+const fp = reconcileFingerprint(generateFingerprint("chromium-acceptance-v1"), { device: "windows-laptop-intel", localeId: "en-US", screen: { width: 1280, height: 720 } });
+const profile = manager.create({ name: "Isolated identity acceptance", engine: "cloakbrowser", startUrl: url, fingerprint: fp });
+// Search is a separate acceptance surface. Keep this fixture on local URLs.
+manager.update(profile.id, { searchProvider: null });
+const directNetwork = { direct: true, hops: [], summary: { fingerprint: "isolated-direct" } };
+let engineKind: "ready" | "dev-system" = "ready";
+const driver = new ChromiumBrowserDriver({
+  profileManager: manager,
+  engineRegistry: { get: () => ({ ensure: async () => ({ kind: engineKind, version: "146.0.7680.177.5" }), resolveBinaryPath: () => binary, getInstalledVersion: () => "146.0.7680.177.5" }) } as never,
+  networkService: { current: () => directNetwork } as never,
+  getDefaultEngine: () => "cloakbrowser", extensionStoreRoot: join(root, "extensions"), launchHeadlessForValidation: true,
+});
+async function selectFreePort(): Promise<void> {
+  const freePort = createTcpServer();
+  await new Promise<void>(done => freePort.listen(0, "127.0.0.1", done));
+  (driver as unknown as { nextPort: number }).nextPort = (freePort.address() as { port: number }).port;
+  await new Promise<void>(done => freePort.close(() => done()));
+}
+const expression = `JSON.stringify((()=>{const canvas=document.createElement('canvas');canvas.width=200;canvas.height=40;const context=canvas.getContext('2d');context.font='16px Arial';context.fillText('MultiZen identity 123',5,20);const gl=document.createElement('canvas').getContext('webgl');const ext=gl.getExtension('WEBGL_debug_renderer_info');return {firstLocale:globalThis.firstLocale,firstLanguage:globalThis.firstLanguage,locale:Intl.DateTimeFormat().resolvedOptions().locale,ua:navigator.userAgent,cpu:navigator.hardwareConcurrency,memory:navigator.deviceMemory,screen:[screen.width,screen.height,screen.availWidth,screen.availHeight],gpu:[gl.getParameter(ext.UNMASKED_VENDOR_WEBGL),gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)],canvas:canvas.toDataURL(),cookie:document.cookie,storage:localStorage.getItem('identity-persist')}})())`;
+async function evaluate(expression: string): Promise<unknown> {
+  const result = await driver.cdpSend(profile.id, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }) as { result?: { value?: unknown }; exceptionDetails?: unknown };
+  assert.equal(result.exceptionDetails, undefined);
+  return result.result?.value;
+}
+try {
+  let expected: unknown;
+  const rounds = Number(process.env.MULTIZEN_CHROMIUM_ACCEPTANCE_RESTARTS ?? "10");
+  assert.ok(Number.isSafeInteger(rounds) && rounds >= 2 && rounds <= 10);
+  for (let attempt = 0; attempt < rounds; attempt++) {
+    await selectFreePort();
+    await driver.launch(profile.id);
+    if (attempt > 0) {
+      let targets!: { targetInfos: Array<{ type: string; url: string }> };
+      const until = Date.now() + 10000;
+      do {
+        targets = await driver.cdpSend(profile.id, "Target.getTargets") as typeof targets;
+        if (targets.targetInfos.some(t => t.type === "page" && t.url === `${url}?second-tab`)) break;
+        await new Promise(r => setTimeout(r, 100));
+      } while (Date.now() < until);
+      report.observations.push({ restoredUrls: targets.targetInfos.filter(t => t.type === "page").map(t => t.url) });
+      assert.ok(targets.targetInfos.some(t => t.type === "page" && t.url === url), "native restore preserves main tab before any explicit navigation");
+      assert.ok(targets.targetInfos.some(t => t.type === "page" && t.url === `${url}?second-tab`), "native restore preserves the additional tab");
+      report.checks.push({ check: "native session restores both tabs before fixture navigation", attempt: attempt + 1 });
+    }
+    // Headless Chromium's native restore is tested separately below; an
+    // explicit local navigation also captures the very first page script.
+    await driver.navigate(profile.id, url);
+    if (attempt === 0) await evaluate("document.cookie='identity=kept; Max-Age=3600; SameSite=Lax';localStorage.setItem('identity-persist','kept');true");
+    const values = JSON.parse(String(await evaluate(expression)));
+    values.audio = await evaluate("(async()=>{const context=new OfflineAudioContext(1,5000,44100);const oscillator=context.createOscillator();oscillator.type='triangle';oscillator.frequency.value=10000;const compressor=context.createDynamicsCompressor();oscillator.connect(compressor);compressor.connect(context.destination);oscillator.start(0);const rendered=await context.startRendering();return Array.from(rendered.getChannelData(0)).slice(4500).reduce((sum,x)=>sum+Math.abs(x),0)})()");
+    assert.equal(values.firstLocale, "en-US"); assert.equal(values.firstLanguage, "en-US");
+    assert.match(values.cookie, /identity=kept/); assert.equal(values.storage, "kept");
+    assert.ok(values.screen[2] <= values.screen[0] && values.screen[3] <= values.screen[1]);
+    if (attempt === 0) expected = values; else assert.deepEqual(values, expected);
+    report.observations.push({ attempt: attempt + 1, ...values, canvas: values.canvas.length + " bytes; exact value compared" });
+    const snapshot = manager.get(profile.id)!.fingerprint.identity!.snapshots!.cloakbrowser!;
+    assert.equal(snapshot.engineVersion, "146.0.7680.177");
+    report.checks.push({ check: "complete restart preserves actual identity and storage", attempt: attempt + 1 });
+    if (attempt === 0) {
+      const created = await driver.cdpSend(profile.id, "Target.createTarget", { url: `${url}?second-tab` }) as { targetId: string };
+      const attached = await driver.cdpSend(profile.id, "Target.attachToTarget", { targetId: created.targetId, flatten: true }) as { sessionId: string };
+      let loaded = false;
+      const until = Date.now() + 10000;
+      do {
+        const state = await driver.cdpSend(profile.id, "Runtime.evaluate", { expression: `location.href===${JSON.stringify(`${url}?second-tab`)}&&document.readyState==='complete'`, returnByValue: true }, attached.sessionId) as { result?: { value?: boolean } };
+        loaded = state.result?.value === true;
+        if (loaded) break;
+        await new Promise(r => setTimeout(r, 100));
+      } while (Date.now() < until);
+      assert.ok(loaded, "second native tab committed before closing");
+      manager.update(profile.id, { startUrl: "about:blank" });
+    }
+    await driver.close(profile.id);
+  }
+  const snapshot = manager.get(profile.id)!.fingerprint.identity!.snapshots!.cloakbrowser!;
+  manager.update(profile.id, { fingerprint: reconcileFingerprint(manager.get(profile.id)!.fingerprint, { localeId: "de-DE" }) });
+  assert.throws(() => manager.saveEngineFingerprintSnapshot(profile.id, "cloakbrowser", snapshot, snapshot.identityRevision), /FINGERPRINT_IDENTITY_CONFLICT/);
+  report.checks.push({ check: "real SQLite snapshot CAS rejects a stale startup revision" });
+  engineKind = "dev-system";
+  await assert.rejects(driver.launch(profile.id), /FINGERPRINT_KERNEL_UNVERIFIED/);
+  report.checks.push({ check: "system Chrome is refused before native identity startup" });
+} catch (error) { report.failures.push(String(error instanceof Error ? error.stack : error)); process.exitCode = 1; }
+finally {
+  await driver.closeAll().catch(error => report.failures.push(String(error)));
+  fixture.closeAllConnections(); await new Promise<void>(done => fixture.close(() => done())); manager.close();
+  await writeFile(join(root, "report.json"), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
+}

@@ -388,7 +388,9 @@ export class ExtensionArtifactStore {
     destination: string,
     format: "zip" | "xpi" | "mzext",
     mayPublish: () => boolean = () => true,
+    temporaryId: string = randomUUID(),
   ): Promise<void> {
+    need(/^[a-f0-9-]{36}$/.test(temporaryId), "EXT_INPUT_INVALID");
     need(
       artifacts.length > 0 && artifacts.length <= EXTENSION_LIMITS.artifacts,
       "EXT_LIMIT_EXCEEDED",
@@ -398,7 +400,7 @@ export class ExtensionArtifactStore {
     if (format === "xpi") {
       const artifact = artifacts[0]!;
       need(artifact.family === "firefox", "EXT_EXPORT_FORMAT_INVALID");
-      const temporary = join(dirnamePortable(destination), `.xpi-${randomUUID()}.partial`);
+      const temporary = join(dirnamePortable(destination), `.xpi-${temporaryId}.partial`);
       await mkdir(dirnamePortable(destination), { recursive: true });
       try {
         await copyFile(this.path(artifact), temporary);
@@ -459,15 +461,31 @@ export class ExtensionArtifactStore {
     }
     const stagingOutput = join(
       dirnamePortable(destination),
-      `.extension-export-${randomUUID()}.partial`,
+      `.extension-export-${temporaryId}.partial`,
     );
     try {
-      await writeExtensionZip(stagingOutput, files);
+      await writeExtensionZip(stagingOutput, files, temporaryId);
       for (const artifact of artifacts) await this.verify(artifact);
       need(mayPublish(), "EXT_JOB_CANCELLED");
       await rename(stagingOutput, destination);
     } finally {
       await rm(stagingOutput, { force: true }).catch(() => {});
+    }
+  }
+
+  /** Only a persisted export job may reclaim its exact same-directory temporary
+   * outputs. Never enumerate or remove a user's destination or unrelated files. */
+  async recoverExport(destination: string, jobId: string): Promise<void> {
+    need(/^[a-f0-9-]{36}$/.test(jobId), "EXT_INPUT_INVALID");
+    const directory = dirnamePortable(destination);
+    if (!existsSync(directory)) return;
+    await assertNoLinks(directory);
+    for (const prefix of [".mzext-", ".xpi-", ".extension-export-"]) {
+      const path = join(directory, `${prefix}${jobId}.partial`);
+      if (!existsSync(path)) continue;
+      const info = await lstat(path);
+      need(info.isFile() && !info.isSymbolicLink(), "EXT_ARCHIVE_UNSAFE");
+      await rm(path, { force: true });
     }
   }
 }

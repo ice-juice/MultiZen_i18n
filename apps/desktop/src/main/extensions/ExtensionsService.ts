@@ -94,6 +94,15 @@ export class ExtensionsService {
   }
   private async initializeOnce(): Promise<void> {
     for (const job of this.pm.extensionLibrary.recoverInterruptedJobs()) {
+      if (job.kind === "export" && typeof job.checkpoint?.exportDestination === "string") {
+        try {
+          await this.store.recoverExport(job.checkpoint.exportDestination, job.jobId);
+        } catch (error) {
+          // A linked/locked destination remains visible as a failed recovery;
+          // no unsafe path is followed and the original output is untouched.
+          job.reasonCode = extensionErrorCode(error);
+        }
+      }
       const committed = job.checkpoint?.commits as
         | Record<string, { revision: number; bindingsHash?: string }>
         | undefined;
@@ -375,16 +384,26 @@ export class ExtensionsService {
     }
   }
   async installFromFile(profileId: string, sourcePath: string): Promise<ExtensionConfig> {
-    this.assertMutable(profileId);
-    const cfg = await this.prepareFromFile(sourcePath);
-    await this.legacyAttach(profileId, cfg);
-    return cfg;
+    const release = this.pm.beginProfileDataMutation(profileId);
+    try {
+      this.assertMutable(profileId);
+      const cfg = await this.prepareFromFile(sourcePath);
+      await this.legacyAttach(profileId, cfg);
+      return cfg;
+    } finally {
+      release();
+    }
   }
   async installFromWebStore(profileId: string, urlOrId: string): Promise<ExtensionConfig> {
-    this.assertMutable(profileId);
-    const cfg = await this.prepareFromWebStore(urlOrId);
-    await this.legacyAttach(profileId, cfg);
-    return cfg;
+    const release = this.pm.beginProfileDataMutation(profileId);
+    try {
+      this.assertMutable(profileId);
+      const cfg = await this.prepareFromWebStore(urlOrId);
+      await this.legacyAttach(profileId, cfg);
+      return cfg;
+    } finally {
+      release();
+    }
   }
   async remove(profileId: string, extId: string): Promise<void> {
     await this.serial(profileId, async () => {
@@ -494,6 +513,7 @@ export class ExtensionsService {
       { itemId: randomUUID(), state: "queued" },
     ]);
     job.artifactIds = selectedIds;
+    job.checkpoint = { ...job.checkpoint, exportDestination: destination };
     this.saveJob(job);
     this.schedule(job, async (job) => {
       const artifacts = selectedIds.map((id) => this.requireArtifact(id));
@@ -521,7 +541,7 @@ export class ExtensionsService {
       try {
         job.items[0]!.state = "running";
         this.saveJob(job);
-        await this.store.export(artifacts, destination, input.format, () => !this.cancelled(job));
+        await this.store.export(artifacts, destination, input.format, () => !this.cancelled(job), job.jobId);
         job.items[0]!.state = "pending";
         job.outputPath = destination;
       } finally {
@@ -701,7 +721,9 @@ export class ExtensionsService {
           const targetRows = rows.filter((row) => row.profileId === profileId),
             items = job.items.filter((item) => item.profileId === profileId);
           await this.serial(profileId, async () => {
+            let releaseData: (() => void) | undefined;
             try {
+              releaseData = this.pm.beginProfileDataMutation(profileId);
               this.assertMutable(profileId);
               const profile = this.requireProfile(profileId),
                 expected = targetRows[0]!.expectedRevision;
@@ -777,7 +799,11 @@ export class ExtensionsService {
                   item.reasonCode = extensionErrorCode(error);
                 }
             } finally {
-              this.saveJob(job);
+              try {
+                this.saveJob(job);
+              } finally {
+                releaseData?.();
+              }
             }
           });
         }

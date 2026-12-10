@@ -1,0 +1,64 @@
+{
+  "result": "PASS",
+  "runtime": {
+    "electron": "33.4.11",
+    "node": "20.18.3",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "checks": [
+    "1 complete headless restarts reuse identical native config and stable page/worker identity, Canvas and audio",
+    "Locale revision changes related surfaces without rotating GPU or noise",
+    "Incompatible kernel identity fails before launch without resampling",
+    "Actual FirefoxBrowserDriver launches twice with saved snapshot, policy verification and pre-navigation identity check",
+    "Default managed search applies on first launch and adopted candidate relaunch preserves the saved native kernel identity",
+    "Proxy timezone without route or with a simulated probe timeout fails before browser launch",
+    "Unsupported Windows DPR is rejected before native process creation"
+  ],
+  "runs": [
+    {
+      "iteration": 1,
+      "stable": {
+        "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0",
+        "platform": "Win32",
+        "cores": 8,
+        "language": "en-US",
+        "languages": [
+          "en-US",
+          "en"
+        ],
+        "timezone": "America/New_York",
+        "screen": [
+          1280,
+          720,
+          1280,
+          680
+        ],
+        "dpr": 1,
+        "gpu": [
+          "Google Inc. (Intel)",
+          "ANGLE (Intel, Intel(R) HD Graphics Direct3D11 vs_4_1 ps_4_1)"
+        ],
+        "canvas": "aa3cce8c08b4d9ffbc4a55cd200e0245d20087386f1e879e9c57585d3bcdd742",
+        "audio": "f0a80141f517d5b42a1eadf2b5f2df9cd95b63017477082b7b9636f4e2d126af"
+      },
+      "geometry": [
+        1280,
+        983,
+        1280,
+        1040
+      ],
+      "windowFitsScreen": false
+    }
+  ],
+  "limitations": [
+    "Headless native window height can exceed the spoofed screen; headless geometry is recorded, not accepted as headful window verification. Production headful startup checks actual geometry and refuses an unresolved contradiction before external navigation.",
+    "Windows DPR 2 probe failed SWGL startup; this adapter rejects it before launch. Verified Windows personas use DPR 1.",
+    "SharedWorker, ServiceWorker and headful interactive resizing are not established by this probe."
+  ],
+  "kernel": {
+    "identity": "08ae938ebe4ecb8122e982216ea4efaf5daa247094a7cb524c23f060f2309f40",
+    "version": "152.0.4-beta.30",
+    "properties": "10d5cfb6c8eb3824485734362a3920e07b36c3801770fffcc14a3546e56f81f4"
+  }
+}

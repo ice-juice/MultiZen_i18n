@@ -23,7 +23,7 @@ export function ExtensionLibraryDialog({ engine, profileId, onClose, onJob, onSt
   const [error, setError] = useState<unknown>(null);
   const [allowNewIdentity, setAllowNewIdentity] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ key: "manager.imported" | "manager.unpinned"; count: number } | null>(null);
   const known = useRef(new Map<string, ExtensionLibraryEntry>());
   const request = useRef(0);
   const mounted = useRef(true);
@@ -47,12 +47,12 @@ export function ExtensionLibraryDialog({ engine, profileId, onClose, onJob, onSt
   const groups = new Map<string, ExtensionLibraryEntry[]>();
   for (const item of items ?? []) { const key = identity(item); groups.set(key, [...(groups.get(key) ?? []), item]); }
   async function importItems(folder: boolean): Promise<void> {
-    setBusy(true); setError(null); setNotice("");
+    setBusy(true); setError(null); setNotice(null);
     try {
       const options = { family: family === "all" ? undefined : family, allowNewIdentity };
       const added = await (folder ? window.multizen.extensions.importFolder(options) : window.multizen.extensions.importFile(options));
       if (!mounted.current) return;
-      if (added.length) { setNotice(t("manager.imported", { count: added.length })); await load(); }
+      if (added.length) { setNotice({ key: "manager.imported", count: added.length }); await load(); }
     } catch (cause) { if (mounted.current) setError(cause); }
     finally { if (mounted.current) setBusy(false); }
   }
@@ -87,7 +87,7 @@ export function ExtensionLibraryDialog({ engine, profileId, onClose, onJob, onSt
       </div>
       <details className="ext-details"><summary>{t("manager.importOptions")}</summary><label className="ext-checkbox"><input type="checkbox" checked={allowNewIdentity} onChange={event => setAllowNewIdentity(event.target.checked)} disabled={busy} />{t("manager.allowNewIdentity")}</label><p className="ext-notice ext-warning">{t("manager.newIdentityWarning")}</p></details>
       <ExtensionError error={error} />
-      {notice && <p role="status" className="ext-notice">{notice}</p>}
+      {notice && <p role="status" className="ext-notice">{t(notice.key, { count: notice.count })}</p>}
       {onStage && chosen.some(entry => entry.family !== extensionFamilyForEngine(engine)) && <p className="ext-notice ext-warning">{t("manager.draftFamilyMismatch")}</p>}
       {items === null ? <ExtensionLoading /> : items.length === 0 ? <div className="ext-empty"><Library size={22} className="mx-auto mb-2" />{search ? t("noMatch") : t("manager.emptyLibrary")}</div> : [...groups].map(([key, entries]) => <section key={key} className="ext-section" aria-label={entries[0]!.name}>
         <span className="ext-name">{entries[0]!.name}</span><span className="ext-meta">{entries[0]!.family === "firefox" ? "Firefox" : "Chromium"} · <span className="ext-code">{entries[0]!.browserExtensionId ?? entries[0]!.sourceBrowserExtensionId ?? t("manager.unknownIdentity")}</span></span>
@@ -108,7 +108,7 @@ export function ExtensionLibraryDialog({ engine, profileId, onClose, onJob, onSt
             </dl></details>
           </div>
           {entry.pinnedInLibrary && <button type="button" className="ext-button ext-button-small btn-ghost" disabled={busy} onClick={async () => {
-            setBusy(true); setError(null); try { await window.multizen.extensions.unpinLibraryEntry(entry.artifactId); setSelected(previous => previous.filter(id => id !== entry.artifactId)); setNotice(t("manager.unpinned", { count: entry.referenceCount })); await load(); } catch (cause) { setError(cause); } finally { setBusy(false); }
+            setBusy(true); setError(null); try { await window.multizen.extensions.unpinLibraryEntry(entry.artifactId); setSelected(previous => previous.filter(id => id !== entry.artifactId)); setNotice({ key: "manager.unpinned", count: entry.referenceCount }); await load(); } catch (cause) { setError(cause); } finally { setBusy(false); }
           }}>{t("manager.unpin")}</button>}
         </div>)}
       </section>)}

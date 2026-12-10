@@ -155,8 +155,11 @@ export class ExtensionRuntime {
       close: () => closing ??= (async () => {
         closed = true; resolveFirst([]);
         if (server) { server.closeAllConnections(); await new Promise<void>(done => server!.close(() => done())); }
-        if (this.active.get(profile.id)?.prepared.runSessionId === runSessionId) this.active.delete(profile.id);
-        this.last.set(profile.id, structuredClone(report)); release();
+        if (this.active.get(profile.id)?.prepared.runSessionId === runSessionId) {
+          this.active.delete(profile.id);
+          this.last.set(profile.id, structuredClone(report));
+        }
+        release();
         // Keep the observer at one profile-owned path. Deleting an unpacked MV3
         // install between launches can leave Chromium's registered ID disabled.
         // Its expired per-launch callback token grants no access after this server closes.

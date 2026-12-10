@@ -1,12 +1,12 @@
 import { EventEmitter } from "node:events";
-import { privacyError } from "@multizen/types";
+import { privacyError, fingerprintIdentityError } from "@multizen/types";
 import { probeProxyGeo } from "./proxyGeo";
 import { prepareManagedPrivacyPreferences } from "./privacy/managedPreferences";
 import { beginPrivacyApplication, resolvePrivacyLaunch, privacyNeedsProxyCountry, camoufoxPrivacyInput, camoufoxPrivacyPrefs, camoufoxDefaultFontPrefs, camoufoxPrivacyEnvironment, verifyPrivacyKernel, verifyAppliedPrivacy, completePrivacyApplication, failPrivacyApplication, getPrivacyApplication, type PrivacyLaunchPlan } from "./privacy/browserPrivacy";
 import { randomUUID } from "node:crypto";
 import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { firefox, type BrowserContext, type Page } from "playwright-core";
-import { launchOptions } from "camoufox-js";
+import { prepareCamoufoxIdentityLaunch, decodeCamoufoxConfig, encodeCamoufoxConfig, describeCamoufoxIdentityKernel, verifyCamoufoxIdentity, type PreparedCamoufoxIdentity } from "./camoufoxIdentity";
 import type { BrowserDriver } from "@multizen/mcp-server";
 import type { LaunchedProfile, Profile, ProfileId, SearchApplicationResult } from "@multizen/types";
 import { isSearchProviderId } from "@multizen/types";
@@ -14,6 +14,7 @@ import type { ProfileManager } from "@multizen/profile-manager";
 import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { sanitizeStartUrl } from "./startPage";
+import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
 import { prepareCamoufoxSearch, resolveAdoptedCamoufoxSearchCandidate, assertCamoufoxSearchLaunchPath, type PreparedCamoufoxSearch } from "./search/camoufoxSearch";
 import { withFirefoxObserverEnvironment, type ExtensionRuntime, type PreparedExtensionLaunch } from "./extensions/ExtensionRuntime";
@@ -40,6 +41,9 @@ import { withFirefoxObserverEnvironment, type ExtensionRuntime, type PreparedExt
  */
 
 interface RunningFirefox {
+  extensionLaunch?: PreparedExtensionLaunch;
+  browserDataDir: string;
+  finalizing?: Promise<void>;
   launchGeneration: string;
   automationAbort: AbortController;
   context: BrowserContext;
@@ -67,8 +71,7 @@ export interface FirefoxBrowserDriverOptions {
   /** The persistent user-data-dir for a profile on this engine
    *  (e.g. `<profile.dataDir>/engines/camoufox`). */
   browserDataDir: (profile: Profile) => string;
-  /** T20 seam: map the profile's fingerprint to a Camoufox `launchOptions`
-   *  config. When absent, Camoufox generates its own coherent fingerprint. */
+  /** First-materialization constraints. Saved identity snapshots are reused. */
   buildFingerprintConfig?: (profile: Profile) => Record<string, unknown>;
   onSearchStateChanged?: (profileId: ProfileId, result: SearchApplicationResult) => void;
   /** App-owned versioned candidate cache, also usable before upstream bootstrap. */
@@ -170,20 +173,25 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
 
   launch(profileId: ProfileId): Promise<LaunchedProfile> {
     const prior = this.extensionLaunches.get(profileId); if (prior) return prior;
-    const pending = this.launchWithExtensions(profileId).catch(async error => { await this.extensionRuntime?.closeProfile(profileId); throw error; });
+    let extensionLaunch: PreparedExtensionLaunch | undefined;
+    const pending = this.launchWithExtensions(profileId, prepared => { extensionLaunch = prepared; }).catch(async error => {
+      const profile = this.profileManager.get(profileId);
+      if (profile) await assertExtensionProfileStopped(this.browserDataDir(profile));
+      await extensionLaunch?.close();
+      throw error;
+    });
     this.extensionLaunches.set(profileId, pending);
     void pending.finally(() => this.extensionLaunches.delete(profileId)).catch(() => {});
     return pending;
   }
 
-  private async launchWithExtensions(profileId: ProfileId): Promise<LaunchedProfile> {
+  private async launchWithExtensions(profileId: ProfileId, onPrepared: (prepared: PreparedExtensionLaunch) => void): Promise<LaunchedProfile> {
     const existing = this.running.get(profileId);
     if (existing) {
       return { id: profileId, cdpEndpoint: "", pid: existing.pid, startedAt: existing.startedAt, privacyState: getPrivacyApplication(profileId, true) };
     }
 
-    const profile = this.profileManager.get(profileId);
-    if (!profile) throw new Error(`Profile ${profileId} not found`);
+    const profile = this.profileManager.ensureFingerprintIdentity(profileId);
     this.setSearchState(profileId, {
       state: profile.searchProviderManaged === true ? "pending" : "unmanaged",
       requestedProvider: isSearchProviderId(profile.searchProvider) ? profile.searchProvider : undefined,
@@ -245,18 +253,26 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     let search: PreparedCamoufoxSearch | undefined;
     let privacyPlan: PrivacyLaunchPlan;
     let privacyIdentity: string | undefined;
+    let preparedIdentity: PreparedCamoufoxIdentity;
+    let runtimeTimezone = profile.fingerprint.timezone;
     try {
       // Validate capability before making an optional proxy-country request.
       const needCountry = privacyNeedsProxyCountry(profile);
+      const needTimezone = profile.fingerprint.timezonePolicy === "proxy";
       let country: string | undefined;
-      if (needCountry) {
-        if (!proxy) throw privacyError("PRIVACY_GEO_REQUIRED");
+      if (needCountry || needTimezone) {
+        if (!proxy) throw needTimezone ? fingerprintIdentityError("FINGERPRINT_GEO_REQUIRED") : privacyError("PRIVACY_GEO_REQUIRED");
         try {
           const geo = this.networkService
             ? await this.networkService.probeRunning(profileId, 10000)
             : await probeProxyGeo(profile.proxy!, { timeoutMs: 10000 });
           country = geo.country;
-        } catch { throw privacyError("PRIVACY_GEO_REQUIRED"); }
+          if (needTimezone) {
+            if (!geo.timezone) throw new Error("Missing proxy timezone");
+            new Intl.DateTimeFormat("en-US", { timeZone: geo.timezone }).format();
+            runtimeTimezone = geo.timezone;
+          }
+        } catch { throw needTimezone ? fingerprintIdentityError("FINGERPRINT_GEO_FAILED") : privacyError("PRIVACY_GEO_REQUIRED"); }
         if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
       }
       privacyPlan = resolvePrivacyLaunch(profile, "camoufox", { hasProxy: !!proxy, country });
@@ -273,9 +289,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       }
       const launchOptionsStarted = Date.now();
       if (process.env.MULTIZEN_SEARCH_DIAGNOSTICS === "1") console.info("[multizen-search] firefox-launch-options-start", { profileId });
-      const opts = (await launchOptions(
-        config as Parameters<typeof launchOptions>[0],
-      )) as NonNullable<Parameters<typeof firefox.launchPersistentContext>[1]>;
+      preparedIdentity = await prepareCamoufoxIdentityLaunch(profile, config);
+      const opts: NonNullable<Parameters<typeof firefox.launchPersistentContext>[1]> = preparedIdentity.options;
       if (process.env.MULTIZEN_SEARCH_DIAGNOSTICS === "1") console.info("[multizen-search] firefox-launch-options-done", { profileId, elapsedMs: Date.now() - launchOptionsStarted });
       // Hand the credential-free bridge URL straight to Playwright, overriding
       // whatever camoufox produced. Keeps the socks5 scheme intact end-to-end.
@@ -291,17 +306,30 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       search = await prepareCamoufoxSearch(profile, userDataDir, opts.executablePath!, { candidatesDirectory: this.searchCandidatesDirectory });
       this.setSearchState(profileId, search.result);
       if (search.executablePath) opts.executablePath = search.executablePath;
+      if (search.executablePath && (await describeCamoufoxIdentityKernel(search.executablePath)).identity !== preparedIdentity.snapshot.kernelIdentity) {
+        throw fingerprintIdentityError("FINGERPRINT_KERNEL_CHANGED");
+      }
       if (search.firefoxUserPrefs) opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...search.firefoxUserPrefs };
       if (search.browserEnv) opts.env = { ...opts.env, ...search.browserEnv };
       const managedPrivacyPrefs = { ...camoufoxDefaultFontPrefs(opts.env, privacyPlan), ...camoufoxPrivacyPrefs(privacyPlan) };
       opts.env = camoufoxPrivacyEnvironment(opts.env, privacyPlan) as typeof opts.env;
+      if (runtimeTimezone !== profile.fingerprint.timezone) {
+        const runtimeConfig = decodeCamoufoxConfig(opts.env);
+        runtimeConfig.timezone = runtimeTimezone;
+        opts.env = encodeCamoufoxConfig(runtimeConfig, opts.env);
+      }
       opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...managedPrivacyPrefs };
       privacyIdentity = await verifyPrivacyKernel(opts.executablePath!, privacyPlan);
       if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
+      if (preparedIdentity.needsSave) this.profileManager.saveEngineFingerprintSnapshot(profileId, "camoufox", preparedIdentity.snapshot, profile.fingerprint.identity!.revision);
+      else if (this.profileManager.get(profileId)?.fingerprint.identity?.revision !== profile.fingerprint.identity!.revision) {
+        throw fingerprintIdentityError("FINGERPRINT_REVISION_CONFLICT");
+      }
       await prepareManagedPrivacyPreferences(userDataDir, managedPrivacyPrefs);
       assertCamoufoxSearchLaunchPath(opts.executablePath!);
       extensionLaunch = await this.extensionRuntime?.prepare(profile, "camoufox", userDataDir);
       if (extensionLaunch) {
+        onPrepared(extensionLaunch);
         opts.env = withFirefoxObserverEnvironment(opts.env ?? {}, extensionLaunch.observerDirectory);
         opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...extensionLaunch.firefoxPreferences };
         if (opts.proxy && extensionLaunch.observerAddress) {
@@ -335,6 +363,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     if (initializationAbort.signal.aborted) throw new Error("SEARCH_BROWSER_CLOSED");
     const initial = context.pages();
     if (initial.length === 0) initial.push(await context.newPage());
+    await verifyCamoufoxIdentity(initial[0]!, { ...preparedIdentity!.snapshot, config: { ...preparedIdentity!.snapshot.config, timezone: runtimeTimezone } }, { checkWindowGeometry: !preparedIdentity!.options.headless });
     await verifyAppliedPrivacy(initial[0]!, privacyPlan!);
     await extensionLaunch?.finish(context.browser()?.version());
     for (const p of initial) pageIds.set(p, String(nextPageId++));
@@ -364,6 +393,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     }
 
     const record: RunningFirefox = {
+      extensionLaunch,
+      browserDataDir: userDataDir,
       launchGeneration: randomUUID(),
       automationAbort: new AbortController(),
       context,
@@ -381,19 +412,15 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     // Track tabs opened later so list/activate/close_tab can address them.
     context.on("page", (p: Page) => {
       const r = this.running.get(profileId);
-      if (r && !r.pageIds.has(p)) r.pageIds.set(p, String(r.nextPageId++));
+      if (r === record && !r.pageIds.has(p)) r.pageIds.set(p, String(r.nextPageId++));
     });
     context.on("close", () => {
       record.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
       if (record.windowWatcher) clearInterval(record.windowWatcher);
-      if (hasProxyBridge) stopBridgeForProfile(profileId);
-      const wasByRequest = record.closingByRequest;
-      this.running.delete(profileId);
-      void this.extensionRuntime?.closeProfile(profileId);
-      this.emit("running-changed", {
-        kind: "closed",
-        profileId,
-        reason: wasByRequest ? "user-close" : "external-exit",
+      if (this.running.get(profileId) !== record) return;
+      this.emit("running-changed", { kind: "closing", profileId });
+      void this.finalizeClosedProfile(profileId, record).catch(() => {
+        console.warn("[extensions] retaining runtime artifacts until Firefox ownership can be confirmed", profileId);
       });
     });
 
@@ -407,7 +434,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     let zeroSinceMs: number | null = null;
     record.windowWatcher = setInterval(() => {
       const r = this.running.get(profileId);
-      if (!r || r.closingByRequest) return;
+      if (r !== record || r.closingByRequest) return;
       if (Date.now() - new Date(r.startedAt).getTime() < 2000) return;
       if (r.context.pages().length === 0) {
         if (zeroSinceMs === null) zeroSinceMs = Date.now();
@@ -433,10 +460,26 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     if (!r) return;
     r.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
     r.closingByRequest = true;
-    // The "close" handler clears the map entry, stops the bridge, and emits the
-    // running-changed "closed" event.
+    // Join the close event's finalizer, which verifies native process exit before
+    // releasing this run's artifacts or announcing that the profile is stopped.
     await r.context.close();
-    await this.extensionRuntime?.closeProfile(profileId);
+    await this.finalizeClosedProfile(profileId, r);
+  }
+
+  private finalizeClosedProfile(profileId: ProfileId, record: RunningFirefox): Promise<void> {
+    if (record.finalizing) return record.finalizing;
+    const pending = (async () => {
+      await assertExtensionProfileStopped(record.browserDataDir);
+      await record.extensionLaunch?.close();
+      if (this.running.get(profileId) !== record) return;
+      if (record.hasProxyBridge) await stopBridgeForProfile(profileId);
+      if (this.running.get(profileId) !== record) return;
+      this.running.delete(profileId);
+      this.emit("running-changed", { kind: "closed", profileId, reason: record.closingByRequest ? "user-close" : "external-exit" });
+    })();
+    record.finalizing = pending;
+    void pending.catch(() => { if (record.finalizing === pending) record.finalizing = undefined; });
+    return pending;
   }
 
   isRunning(profileId: ProfileId): boolean {

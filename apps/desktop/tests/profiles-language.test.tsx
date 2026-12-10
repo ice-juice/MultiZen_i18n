@@ -98,7 +98,9 @@ describe("profile language isolation", () => {
     expect(screen.getByDisplayValue("Updated 客户")).toBe(name);
     await act(async () => { vi.advanceTimersByTime(201); });
     expect(api.profiles.update).toHaveBeenCalledTimes(1);
-    expect(api.profiles.update).toHaveBeenCalledWith(profile.id, expect.objectContaining({ name: "Updated 客户", fingerprint, tags: profile.tags, notes: profile.notes }));
+    expect(api.profiles.update).toHaveBeenCalledWith(profile.id, expect.objectContaining({
+      name: "Updated 客户", fingerprint: expect.objectContaining({ ...fingerprint, seed: profile.id }), tags: profile.tags, notes: profile.notes,
+    }), 0);
     await switchTo("en");
     await act(async () => { vi.advanceTimersByTime(1000); });
     expect(api.profiles.update).toHaveBeenCalledTimes(1);

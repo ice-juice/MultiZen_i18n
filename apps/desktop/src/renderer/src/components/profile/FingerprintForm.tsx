@@ -49,6 +49,10 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
   const networkKey = JSON.stringify(network);
   const latestPrivacy = useRef(fingerprint.privacy);
   latestPrivacy.current = fingerprint.privacy;
+  const latestTimezonePolicy = useRef(fingerprint.timezonePolicy);
+  latestTimezonePolicy.current = fingerprint.timezonePolicy;
+  const [updating, setUpdating] = useState(false);
+  const hasProxy = network ? network.mode !== "direct" : Boolean(proxy?.host);
 
   function applyGenerated(next: FingerprintConfig): void {
     const result = { ...next };
@@ -81,15 +85,34 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
   const currentLocale = locales.find((l) => l.locale === fingerprint.locale);
 
   async function regen(): Promise<void> {
-    const next = await window.multizen.fingerprint.generate();
-    applyGenerated(next);
+    if (updating) return;
+    setUpdating(true);
+    setDetectError(null);
+    try {
+      let next = await window.multizen.fingerprint.generate();
+      // A preserved Windows font policy must not accidentally acquire a Mac
+      // persona while replacing the rest of its identity.
+      if (latestPrivacy.current?.fonts?.mode === "region-preset" && !next.device.startsWith("windows")) {
+        next = await window.multizen.fingerprint.reconcile(next, {
+          device: fingerprint.device.startsWith("windows") ? fingerprint.device : "windows-laptop-intel",
+        });
+      }
+      applyGenerated({ ...next, timezonePolicy: latestTimezonePolicy.current ?? "fixed" });
+    } catch (error) { setDetectError({ error }); }
+    finally { setUpdating(false); }
   }
 
   async function reconcile(
     patch: Parameters<typeof window.multizen.fingerprint.reconcile>[1],
   ): Promise<void> {
-    const next = await window.multizen.fingerprint.reconcile(fingerprint, patch);
-    applyGenerated(next);
+    if (updating) return;
+    setUpdating(true);
+    setDetectError(null);
+    try {
+      const next = await window.multizen.fingerprint.reconcile(fingerprint, patch);
+      applyGenerated(next);
+    } catch (error) { setDetectError({ error }); }
+    finally { setUpdating(false); }
   }
 
   async function detectFromProxy(): Promise<void> {
@@ -153,6 +176,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
         <button
           type="button"
           onClick={() => void regen()}
+          disabled={updating || detecting}
           className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 text-[12px] font-medium text-purple-200 hover:text-white transition-colors rounded-lg"
           style={{
             background:
@@ -169,7 +193,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
           <button
             type="button"
             onClick={() => void detectFromProxy()}
-            disabled={detecting}
+            disabled={detecting || updating}
             className="inline-flex items-center gap-1.5 h-8 px-3 text-[12px] font-medium text-slate-300 hover:text-slate-100 transition-colors rounded-lg disabled:opacity-50"
             style={{
               background: "rgba(255,255,255,0.03)",
@@ -188,6 +212,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
           aria-label={tr("fingerprint:field.device")}
           className="w-full"
           value={fingerprint.device}
+          disabled={updating || detecting}
           onValueChange={(v) => void reconcile({ device: v as never })}
           options={devices.map((d) => ({ value: d.family, label: tr(`fingerprint:devices.${d.family}`, { defaultValue: d.label }) }))}
         />
@@ -198,16 +223,34 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
           aria-label={tr("fingerprint:field.locale")}
           className="w-full"
           value={currentLocale?.id ?? fingerprint.locale}
+          disabled={updating || detecting}
           onValueChange={(v) => void reconcile({ localeId: v })}
           options={locales.map((l) => ({ value: l.id, label: localeDisplayName(l.locale, i18n.resolvedLanguage) }))}
         />
       </Field>
 
+      <Field label={tr("fingerprint:field.timezonePolicy")}>
+        <Select
+          aria-label={tr("fingerprint:field.timezonePolicy")}
+          className="w-full"
+          value={fingerprint.timezonePolicy ?? "fixed"}
+          disabled={updating || detecting}
+          onValueChange={(v) => void reconcile({ timezonePolicy: v as "fixed" | "proxy" })}
+          options={[
+            { value: "fixed", label: tr("fingerprint:timezonePolicy.fixed") },
+            { value: "proxy", label: tr("fingerprint:timezonePolicy.proxy") },
+          ]}
+        />
+      </Field>
+      {fingerprint.timezonePolicy === "proxy" && !hasProxy && (
+        <p role="alert" className="text-[11px] text-amber-300">{tr("fingerprint:timezonePolicy.proxyRequired")}</p>
+      )}
       <Field label={tr("fingerprint:field.timezone")}>
         <Select
           aria-label={tr("fingerprint:field.timezone")}
           className="w-full"
           value={fingerprint.timezone}
+          disabled={updating || detecting || fingerprint.timezonePolicy === "proxy"}
           onValueChange={(v) => void reconcile({ timezone: v })}
           options={(currentLocale?.timezones ?? [fingerprint.timezone]).map(
             (tz) => ({ value: tz, label: tz }),
@@ -220,6 +263,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
           aria-label={tr("fingerprint:field.screen")}
           className="w-full"
           value={`${fingerprint.screen.width}×${fingerprint.screen.height}`}
+          disabled={updating || detecting}
           onValueChange={(v) => {
             const m = v.match(/^(\d+)×(\d+)$/);
             if (!m) return;
@@ -242,6 +286,13 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
 
       <BrowserPrivacyFields engine={engine} device={fingerprint.device} value={fingerprint.privacy} runtimeState={privacyState} onChange={changePrivacy} />
 
+      {engine === "camoufox" && (!fingerprint.identity || fingerprint.identity.origin === "legacy") && !fingerprint.identity?.snapshots?.camoufox && (
+        <p role="note" className="text-[11px] leading-relaxed text-amber-300">{tr("fingerprint:identity.firstStabilization")}</p>
+      )}
+      {Boolean(fingerprint.identity?.migration?.inferredFields.length) && (
+        <p role="note" className="text-[11px] leading-relaxed text-amber-300">{tr("fingerprint:identity.legacyCompleted")}</p>
+      )}
+
       {/* Computed-UA preview — read-only. This is the result of the
           choices above, not a user input. */}
       <div
@@ -250,10 +301,12 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
           background: "rgba(255,255,255,0.02)",
           boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.05)",
         }}
-        title={fingerprint.userAgent}
+        title={engine === "camoufox" ? String(fingerprint.identity?.snapshots?.camoufox?.config["navigator.userAgent"] ?? "") : fingerprint.userAgent}
       >
         <span className="text-slate-600">UA · </span>
-        {fingerprint.userAgent ? shortUA(fingerprint.userAgent) : tr("fingerprint:auto")}
+        {engine === "camoufox"
+          ? String(fingerprint.identity?.snapshots?.camoufox?.config["navigator.userAgent"] ?? tr("fingerprint:identity.firefoxPending"))
+          : fingerprint.userAgent ? shortUA(fingerprint.userAgent) : tr("fingerprint:auto")}
       </div>
 
       {/* Proxy-coherence warnings */}

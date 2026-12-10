@@ -6,6 +6,8 @@ export * from "./searchStatus.js";
 export * from "./privacy.js";
 export * from "./extensions.js";
 import type { ExtensionFamily } from "./extensions.js";
+export * from "./fingerprintIdentity.js";
+import type { FingerprintIdentityV1 } from "./fingerprintIdentity.js";
 import type { BrowserPrivacyPolicyV1, BrowserPrivacyApplication } from "./privacy.js";
 import type { ProfileNetwork, ProfileNetworkState } from "./network.js";
 import type { ProfileAutomationConfig, AutomationConfigDiagnostic } from "./automation.js";
@@ -107,6 +109,9 @@ export interface ClientHints {
 }
 
 export interface FingerprintConfig {
+  identity?: FingerprintIdentityV1;
+  /** Explicit policy; legacy absence is migrated to the saved fixed timezone. */
+  timezonePolicy?: "fixed" | "proxy";
   /** Missing retains the legacy engine behavior; invalid data must fail closed. */
   privacy?: BrowserPrivacyPolicyV1;
   /** Real device family this fingerprint impersonates */

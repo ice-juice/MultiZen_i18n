@@ -444,6 +444,7 @@ export function App(): JSX.Element {
       >
         {editingProfile && (
           <ProfileEditSheet
+            key={editingProfile.id}
             profile={editingProfile}
             isRunning={profiles.some((p) => p.id === editingProfile.id && p.isRunning)}
             isLaunching={launchingIds.has(editingProfile.id)}

@@ -5,6 +5,8 @@ export {
   defaultFingerprint,
   generateFingerprint,
   reconcileFingerprint,
+  assertFingerprintCoherence,
+  migrateLegacyArchiveFingerprint,
   FingerprintReconcileError,
   hostPlatformFamily,
   deviceCatalog,
@@ -19,3 +21,4 @@ export { exportProfile, importProfile } from "./archive.js";
 export type { ImportedProfile } from "./archive.js";
 export type { ExportOptions, ImportOptions } from "./archive.js";
 export { XrayInstanceStore } from "./XrayInstanceStore.js";
+export { ensureFingerprintIdentity, createFingerprintIdentity, legacyCloakbrowserSeed, fingerprintSource, fingerprintSemanticKey, FINGERPRINT_GENERATOR_VERSION } from "./identity.js";

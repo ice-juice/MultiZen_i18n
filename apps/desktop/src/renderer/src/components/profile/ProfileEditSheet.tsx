@@ -14,6 +14,7 @@ import type {
   UpdateProfileInput,
 } from "../../types";
 import { FingerprintForm } from "./FingerprintForm";
+import { FingerprintHistory } from "./FingerprintHistory";
 import { ExtensionsSection } from "./ExtensionsSection";
 import { EmojiField } from "./EmojiField";
 import { BrowserSection } from "./BrowserSection";
@@ -120,6 +121,7 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
   const [section, setSection] = useState<SectionId>("general");
   const [form, setForm] = useState<FormState>(() => toForm(profile));
   const [status, setStatus] = useState<SaveStatus>({ kind: "saved" });
+  const [identityActionBusy, setIdentityActionBusy] = useState(false);
   const [privacyState, setPrivacyState] = useState<BrowserPrivacyApplication | undefined>(profile.privacyState);
   // The opening snapshot only initializes a different profile. Subsequent
   // runtime changes come from the sequenced reads below, not stale props.
@@ -169,26 +171,54 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
   const timerRef = useRef<number | null>(null);
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
+  const savedFingerprintRef = useRef(profile.fingerprint);
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const failedDraftRef = useRef<string | null>(null);
 
   // Re-initialize when a different profile is opened.
   useEffect(() => {
     const f = toForm(profile);
     setForm(f);
     savedRef.current = JSON.stringify(f);
+    savedFingerprintRef.current = profile.fingerprint;
     setStatus({ kind: "saved" });
     setSection("general");
-  }, [profile]);
+  }, [profile.id]);
 
-  async function persist(f: FormState): Promise<void> {
-    setStatus({ kind: "saving" });
-    try {
-      await window.multizen.profiles.update(profile.id, toPatch(f));
-      savedRef.current = JSON.stringify(f);
-      setStatus({ kind: "saved" });
-      onSavedRef.current?.();
-    } catch (e) {
-      setStatus({ kind: "error", message: e });
-    }
+  function persist(f: FormState, id = profile.id): Promise<void> {
+    // Save serially and carry the last acknowledged identity revision forward.
+    // A newer local draft keeps its values; remote writers still trigger CAS.
+    const save = async (): Promise<void> => {
+      setStatus({ kind: "saving" });
+      try {
+        const previous = savedFingerprintRef.current;
+        const draft = f.fingerprint;
+        const fingerprint = draft.seed === undefined || draft.seed === previous.seed
+          ? { ...draft, seed: previous.seed ?? id, identity: previous.identity }
+          : draft;
+        const updated = await window.multizen.profiles.update(id, { ...toPatch(f), fingerprint }, previous.identity?.revision ?? 0);
+        const savedFingerprint = updated.fingerprint;
+        savedFingerprintRef.current = savedFingerprint;
+        savedRef.current = JSON.stringify({ ...f, fingerprint: savedFingerprint });
+        setForm(current => {
+          if (latestRef.current.id !== id) return current;
+          if (JSON.stringify(current) === JSON.stringify(f)) return { ...current, fingerprint: savedFingerprint };
+          if (current.fingerprint.seed === draft.seed) {
+            return { ...current, fingerprint: { ...current.fingerprint, seed: savedFingerprint.seed, identity: savedFingerprint.identity } };
+          }
+          return current;
+        });
+        setStatus({ kind: "saved" });
+        failedDraftRef.current = null;
+        onSavedRef.current?.();
+      } catch (e) {
+        failedDraftRef.current = JSON.stringify(f);
+        setStatus({ kind: "error", message: e });
+      }
+    };
+    const pending = saveQueueRef.current.then(save, save);
+    saveQueueRef.current = pending;
+    return pending;
   }
 
   // Debounced autosave: fire AUTOSAVE_MS after the last change, only when the
@@ -215,14 +245,8 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
   useEffect(() => {
     return () => {
       const { form: f, id } = latestRef.current;
-      if (JSON.stringify(f) !== savedRef.current && !validate(f)) {
-        void window.multizen.profiles
-          .update(id, toPatch(f))
-          .then(() => onSavedRef.current?.())
-          .catch(() => {
-            // Component is gone; nothing to surface. Swallow to avoid an
-            // unhandled rejection warning.
-          });
+      if (failedDraftRef.current !== JSON.stringify(f) && JSON.stringify(f) !== savedRef.current && !validate(f)) {
+        void persist(f, id);
       }
     };
   }, []);
@@ -240,6 +264,7 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
       <SectionRail
         section={section}
         onSelect={setSection}
+        disabled={identityActionBusy}
         badges={{ general: !form.name.trim() }}
         footer={<StatusPill status={status} />}
       />
@@ -295,11 +320,13 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
         {section === "automation" && <ProfileAutomationSection key={profile.id} mode="existing" profileId={profile.id} />}
 
         {section === "extensions" && (
-          <ExtensionsSection profileId={profile.id} engine={savedEngine} isRunning={isRunning} operationsLocked={isLaunching} configurationPending={extensionConfigurationPending}
+          <ExtensionsSection profileId={profile.id} engine={savedEngine} isRunning={isRunning} operationsLocked={isLaunching || identityActionBusy} configurationPending={extensionConfigurationPending}
             onBindingsChanged={() => { if (extensionConfigurationPending) void persist(form); else onSaved?.(); }} />
         )}
 
         {section === "fingerprint" && (
+          <>
+          <fieldset disabled={identityActionBusy}>
           <FingerprintForm
             engine={shownEngine}
             privacyState={privacyState}
@@ -308,6 +335,20 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
             proxy={form.network ? undefined : profile.proxy}
             network={form.network}
           />
+          </fieldset>
+          <FingerprintHistory key={profile.id} profileId={profile.id} name={form.name}
+            disabled={status.kind !== "saved" || JSON.stringify(form) !== savedRef.current}
+            running={isRunning || isLaunching}
+            currentRevision={savedFingerprintRef.current.identity?.revision ?? 0}
+            onBusyChange={setIdentityActionBusy}
+            onRestored={restored => {
+              const next = { ...latestRef.current.form, fingerprint: restored.fingerprint };
+              savedFingerprintRef.current = restored.fingerprint;
+              savedRef.current = JSON.stringify(next);
+              setForm(next);
+              onSavedRef.current?.();
+            }} onCreated={() => onSavedRef.current?.()} />
+          </>
         )}
       </div>
     </div>

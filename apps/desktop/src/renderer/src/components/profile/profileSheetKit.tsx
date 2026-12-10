@@ -28,6 +28,7 @@ export function SectionRail({
   badges,
   footer,
   hidden,
+  disabled = false,
 }: {
   section: SectionId;
   onSelect: (id: SectionId) => void;
@@ -37,6 +38,7 @@ export function SectionRail({
   footer?: ReactNode;
   /** Sections to omit from the rail (e.g. Extensions on the Camoufox engine). */
   hidden?: Partial<Record<SectionId, boolean>>;
+  disabled?: boolean;
 }): JSX.Element {
   const { t: tr } = useTranslation("profiles");
   return (
@@ -50,6 +52,7 @@ export function SectionRail({
           <button
             key={id}
             type="button"
+            disabled={disabled}
             onClick={() => onSelect(id)}
             className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] text-left transition-colors"
             style={{

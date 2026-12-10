@@ -41,6 +41,7 @@ export interface FingerprintReconcilePatch {
   localeId?: string;
   screen?: { width: number; height: number };
   timezone?: string;
+  timezonePolicy?: "fixed" | "proxy";
   hardwareConcurrency?: number;
   deviceMemory?: number;
 }
@@ -97,12 +98,13 @@ export interface MultizenApi {
   };
   language: LanguageApi;
   profiles: {
+    createIdentityCopy: (id: string, name: string) => Promise<Profile>;
     searchState: (id: ProfileId) => Promise<import("@multizen/types").ProfileSearchStatus>;
     onSearchChanged: (cb: (profileId: ProfileId) => void) => () => void;
     list: () => Promise<ProfileSummary[]>;
     get: (id: ProfileId) => Promise<Profile | null>;
     create: (input: CreateProfileInput, automation?: { jevEnabled: boolean }) => Promise<Profile>;
-    update: (id: ProfileId, patch: UpdateProfileInput) => Promise<Profile>;
+    update: (id: ProfileId, patch: UpdateProfileInput, expectedFingerprintRevision?: number) => Promise<Profile>;
     delete: (id: ProfileId) => Promise<void>;
     launch: (id: ProfileId) => Promise<LaunchedProfile>;
     close: (id: ProfileId) => Promise<void>;
@@ -216,6 +218,8 @@ export interface MultizenApi {
     setup: () => Promise<SandboxStatus>;
   };
   fingerprint: {
+    revisions: (id: string) => Promise<Array<{ revision: number; createdAt: string; reason: string }>>;
+    restore: (id: string, revision: number, expectedRevision?: number) => Promise<Profile>;
     generate: () => Promise<FingerprintConfig>;
     devices: () => Promise<ReadonlyArray<DeviceCatalogEntry>>;
     locales: () => Promise<ReadonlyArray<LocaleCatalogEntry>>;

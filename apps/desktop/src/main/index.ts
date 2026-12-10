@@ -32,6 +32,7 @@ import type {
 import { isBrowserEngine, resolveEngine, profileSearchStatus, DEFAULT_SEARCH_PROVIDER } from "@multizen/types";
 import { ChromiumBrowserDriver } from "./ChromiumBrowserDriver.ts";
 import { EngineRegistry } from "./engineRegistry.ts";
+import { updateProfileWithExtensions } from "./extensions/updateProfile";
 import { EngineRouter } from "./engineRouter.ts";
 import { getPrivacyApplication } from "./privacy/browserPrivacy";
 import { UpdaterService } from "./UpdaterService.ts";
@@ -722,28 +723,10 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   });
   uiHandle(
     "profiles:update", "PROFILE_UPDATE_FAILED",
-    async (_e, id: string, patch: Parameters<ProfileManager["update"]>[1]) => {
-      // A profile's engine can't change while it's running — the live browser
-      // is tied to the current engine's binary + user-data-dir. Reject only a
-      // real change (the edit sheet autosaves the whole form, so an unrelated
-      // edit re-sends the unchanged engine, which must still save).
-      if (patch.engine !== undefined && (browserDriver.isRunning(id) || browserDriver.isLaunching(id))) {
-        const current = profileManager.get(id);
-        const defaultEngine = cachedSettings?.browserEngine ?? "cloakbrowser";
-        if (resolveEngine(current?.engine, defaultEngine) !== resolveEngine(patch.engine, defaultEngine)) {
-          throw Object.assign(new Error("Stop the profile before changing its engine."), { errorCode: "PROFILE_RUNNING_ENGINE_CHANGE" });
-        }
-      }
+    async (_e, id: string, patch: Parameters<ProfileManager["update"]>[1], expectedFingerprintRevision?: number) => {
       const before = profileManager.get(id);
-      const changesExtensions = patch.extensions !== undefined || (patch.engine !== undefined && resolveEngine(patch.engine, cachedSettings?.browserEngine) !== resolveEngine(before?.engine, cachedSettings?.browserEngine));
-      const update = async () => {
-        if (changesExtensions) {
-          if (browserDriver.isExtensionBusy(id)) throw extensionError("EXT_SOURCE_BUSY");
-          await extensionsService.validateBindingsForEngine(patch.extensions ?? before?.extensions ?? [], resolveEngine(patch.engine === undefined ? before?.engine : patch.engine, cachedSettings?.browserEngine));
-        }
-        return profileManager.update(id, patch);
-      };
-      const updated = changesExtensions ? await extensionsService.withStoreCommit(update) : await update();
+      const updated = await updateProfileWithExtensions({ profileManager, browserDriver, extensionsService,
+        getDefaultEngine: () => cachedSettings?.browserEngine ?? "cloakbrowser" }, id, patch, expectedFingerprintRevision);
       if (before?.searchProvider !== updated.searchProvider || before?.searchProviderManaged !== updated.searchProviderManaged) {
         sendToRenderer("profiles:search-changed", { profileId: id });
       }
@@ -1154,6 +1137,16 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
   // Fingerprint generator IPC — called from create + edit forms when the
   // user hits Regen. Returns a fresh, internally-consistent preset.
   handle("fingerprint:generate", () => generateFingerprint());
+  uiHandle("fingerprint:revisions", "PROFILE_UPDATE_FAILED", (_e, id: string) => profileManager.listFingerprintRevisions(id));
+  uiHandle("fingerprint:restore", "PROFILE_UPDATE_FAILED", (_e, id: string, revision: number, expectedRevision?: number) => {
+    const release = browserDriver.reserveStoppedProfile(id);
+    try { return profileManager.restoreFingerprintRevision(id, revision, expectedRevision); }
+    finally { release(); }
+  });
+  uiHandle("profiles:createIdentityCopy", "PROFILE_UPDATE_FAILED", (_e, id: string, name: string) => {
+    if (typeof name !== "string" || !name.trim() || name.length > 200) throw Object.assign(new Error("FINGERPRINT_IDENTITY_INVALID"), { errorCode: "FINGERPRINT_IDENTITY_INVALID" });
+    return profileManager.createIdentityCopy(id, name.trim());
+  });
   handle("fingerprint:devices", () => deviceCatalog());
   handle("fingerprint:locales", () => localeCatalog());
   handle("fingerprint:localeForCountry", (_e, cc: string) =>

@@ -1,6 +1,6 @@
 import { app } from "electron";
 import { spawn, execFile, type ChildProcess } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { beginPrivacyApplication, resolvePrivacyLaunch, completePrivacyApplication, failPrivacyApplication } from "./privacy/browserPrivacy";
 import { existsSync, readFileSync } from "node:fs";
@@ -12,6 +12,7 @@ import { promisify } from "node:util";
 const execFileP = promisify(execFile);
 import type { BrowserDriver } from "@multizen/mcp-server";
 import type { ProfileManager } from "@multizen/profile-manager";
+import { fingerprintSource } from "@multizen/profile-manager";
 import type { ClientHints, FingerprintConfig, LaunchedProfile, ProfileId, SearchApplicationResult } from "@multizen/types";
 import { waitForCdpSessionReady } from "./cdpReadiness";
 import { isSearchProviderId, resolveEngine, type BrowserEngine } from "@multizen/types";
@@ -21,10 +22,11 @@ import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
 import { probeProxyGeo } from "./proxyGeo";
 import { companionDir } from "./extensions/companion";
 import { resolveLoadDir } from "./extensions/extensionStore.ts";
-import type { ExtensionRuntime } from "./extensions/ExtensionRuntime";
+import type { ExtensionRuntime, PreparedExtensionLaunch } from "./extensions/ExtensionRuntime";
 import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 import { sanitizeStartUrl } from "./startPage";
-import { applyChromiumSearchProvider, readChromiumSearchVersion } from "./search/chromiumSearch";
+import { applyChromiumSearchProvider } from "./search/chromiumSearch";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumIdentityKernelKey, equivalentLocale, fingerprintStartupError, readChromiumIdentityVersion, resolveChromiumGeography, verifyChromiumNativeLocale } from "./chromiumIdentity";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import type { AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { AutomationExecutionError } from "@multizen/browser-automation/execution";
@@ -73,6 +75,7 @@ function fallbackNeedsNoSandbox(): boolean {
 }
 
 interface RunningProcess {
+  extensionLaunch?: PreparedExtensionLaunch;
   launchGeneration: string;
   automationAbort: AbortController;
   automationBrowser?: Promise<Browser>;
@@ -94,6 +97,8 @@ export interface ChromiumBrowserDriverOptions {
   /** Internal acceptance seam; never accepted from renderer/profile launch arguments. */
   headless?: boolean;
   extensionRuntime?: ExtensionRuntime;
+  /** Isolated driver acceptance only. Never populated from settings, IPC or MCP. */
+  launchHeadlessForValidation?: boolean;
   onSearchStateChanged?: (profileId: ProfileId, result: SearchApplicationResult) => void;
   networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
@@ -176,7 +181,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
   constructor(opts: ChromiumBrowserDriverOptions) {
     super();
-    this.headless = opts.headless === true;
+    this.headless = opts.headless === true || opts.launchHeadlessForValidation === true;
     this.extensionRuntime = opts.extensionRuntime;
     this.onSearchStateChanged = opts.onSearchStateChanged;
     this.profileManager = opts.profileManager;
@@ -213,19 +218,20 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
   launch(profileId: ProfileId): Promise<LaunchedProfile> {
     const prior = this.extensionLaunches.get(profileId); if (prior) return prior;
-    const pending = this.launchWithExtensions(profileId).catch(async error => {
+    let extensionLaunch: PreparedExtensionLaunch | undefined;
+    const pending = this.launchWithExtensions(profileId, prepared => { extensionLaunch = prepared; }).catch(async error => {
       const child = this.initializingChildren.get(profileId);
       if (child?.pid && child.exitCode === null) { killPid(child.pid, "SIGKILL"); await waitForPidDeath(child.pid, 5000); }
       const profile = this.profileManager.get(profileId);
       if (profile) await assertExtensionProfileStopped(browserDataDirForEngine(profile.dataDir, resolveEngine(profile.engine, this.getDefaultEngine())));
-      await this.extensionRuntime?.closeProfile(profileId); throw error;
+      await extensionLaunch?.close(); throw error;
     });
     this.extensionLaunches.set(profileId, pending);
     void pending.finally(() => { this.extensionLaunches.delete(profileId); this.initializingChildren.delete(profileId); }).catch(() => {});
     return pending;
   }
 
-  private async launchWithExtensions(profileId: ProfileId): Promise<LaunchedProfile> {
+  private async launchWithExtensions(profileId: ProfileId, onPrepared: (prepared: PreparedExtensionLaunch) => void): Promise<LaunchedProfile> {
     const existing = this.running.get(profileId);
     if (existing) {
       return {
@@ -236,8 +242,8 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       };
     }
 
-    const profile = this.profileManager.get(profileId);
-    if (!profile) throw new Error(`Profile ${profileId} not found`);
+    if (!this.profileManager.get(profileId)) throw new Error(`Profile ${profileId} not found`);
+    const profile = this.profileManager.ensureFingerprintIdentity(profileId);
     this.setSearchState(profileId, {
       state: profile.searchProviderManaged === true ? "pending" : "unmanaged",
       requestedProvider: isSearchProviderId(profile.searchProvider) ? profile.searchProvider : undefined,
@@ -269,75 +275,66 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     if (engineStatus.kind !== "ready" && engineStatus.kind !== "dev-system") {
       throw new Error(`Engine "${engine}" is not ready to launch (status: ${engineStatus.kind}).`);
     }
+    // An ordinary system Chrome can pass locale checks while ignoring every
+    // native fingerprint switch. It is not a stable CloakBrowser identity.
+    if (process.platform === "win32" && engineStatus.kind === "dev-system")
+      throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
     const chromiumPath = bootstrap.resolveBinaryPath();
     const browserDataDir = browserDataDirForEngine(profile.dataDir, engine);
     const extensionLaunch = await this.extensionRuntime?.prepare(profile, engine, browserDataDir);
+    if (extensionLaunch) onPrepared(extensionLaunch);
     // Read the actual Chromium binary's version and reconcile the
     // profile's spoofed UA against it. Detection vendors fingerprint the
     // JS engine and compare against the claimed UA — claiming Chrome
     // 148 while running 147 is an instant flag.
-    const actualVersion = await detectChromiumVersion(chromiumPath);
+    const actualVersion = await readChromiumIdentityVersion(chromiumPath, bootstrap.getInstalledVersion());
+    const nativeLocale = process.platform === "win32";
+    // Existing non-Windows profiles retain their legacy path. New stable
+    // identities require a separately verified platform adapter.
+    if (!nativeLocale && profile.fingerprint.identity?.origin !== "legacy")
+      throw fingerprintStartupError("FINGERPRINT_PLATFORM_UNVERIFIED");
+    const kernelIdentity = nativeLocale ? await chromiumIdentityKernelKey(chromiumPath, profile.fingerprint.locale) : undefined;
+    const previousIdentity = profile.fingerprint.identity?.snapshots?.cloakbrowser;
+    if (previousIdentity && (previousIdentity.kernelIdentity !== kernelIdentity || previousIdentity.engineVersion !== actualVersion.full))
+      throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
+    if (nativeLocale) await verifyChromiumNativeLocale(chromiumPath, actualVersion, profile.fingerprint.locale, kernelIdentity);
     // Reconcile the claimed Chrome version to the actual binary version on
-    // every launch, so legacy profiles auto-fix after an engine update.
+    // every launch; previously materialized identities are kernel-bound above.
     // CloakBrowser is built for cross-platform spoofing — claiming Windows
     // on a Mac binary is exactly its job (--fingerprint-platform=windows
     // patches V8/CSS/Blink at C++ level), so we respect the persona's
     // platform choice as-is.
-    let fp = profile.fingerprint;
-    if (actualVersion) fp = reconcileVersionInFingerprint(fp, actualVersion);
+    let fp = reconcileVersionInFingerprint(profile.fingerprint, actualVersion);
 
-    // Timezone handling BEFORE we build CLI args (CloakBrowser's
-    // --fingerprint-timezone= is set at spawn time and reads fp.timezone
-    // at that moment).
-    //
-    // With a proxy: align fp.timezone to the egress IP's timezone. Detection
-    // vendors run an "IP timezone vs JS timezone" check, and attaching a proxy
-    // is an explicit "appear from here" signal, so aligning to the egress is
-    // the intended behavior.
-    //
-    // Without a proxy: honor the profile's persona timezone as configured. We
-    // deliberately do NOT snap it to the host timezone — doing so silently
-    // discarded the user's timezone selection (issue #13), leaving a persona
-    // whose locale/country said one thing and whose clock said another. Running
-    // over a naked host IP is not a genuine evasion mode anyway (the real IP is
-    // already exposed), and the one no-proxy workflow people do run — testing a
-    // persona on webbrowsertools/browserscan — is exactly the case where they
-    // want to see the persona timezone, not the host's.
-    //
-    // Known debt: the with-proxy branch below also overrides an explicitly
-    // chosen fp.timezone with the proxy geo TZ, so a deliberate persona TZ is
-    // silently replaced there too. Fixing that consistently (honor an explicit
-    // user choice on both paths) needs a "user-set" flag on FingerprintConfig
-    // and is out of scope for #13.
-    let geoCoords: { latitude: number; longitude: number } | null = null;
-    let routeIp:string|undefined;
+    // A proxy probe is part of the requested route, not a random identity
+    // fallback. Both policies require a verified IP/location; fixed never
+    // changes the saved timezone, proxy explicitly uses this route's timezone.
+    let geo;
     if (hasProxy) {
       try {
-        const geo = this.networkService ? await this.networkService.probeRunning(profileId, 4000) : await probeProxyGeo(profile.proxy!, { timeoutMs: 4000 });
-        routeIp=geo.ip;
-        if (typeof geo.latitude === "number" && typeof geo.longitude === "number") {
-          geoCoords = { latitude: geo.latitude, longitude: geo.longitude };
-        }
-        // Cache the resolved country on the profile so the GUI flag chip
-        // matches the proxy's egress (Luxembourg proxy → LU flag, not the
-        // fingerprint's timezone-derived country).
-        if (geo.country && !this.networkService) {
-          this.profileManager.setProxyCountry(profileId, geo.country.toLowerCase());
-        }
-        if (geo.timezone && geo.timezone !== fp.timezone) {
-          console.log(
-            `[multizen] aligning fingerprint timezone ${fp.timezone} → ${geo.timezone} (proxy geo)`,
-          );
-          fp = { ...fp, timezone: geo.timezone };
-        }
-      } catch (e) {
-        console.warn(
-          "[multizen] proxy IP probe failed; continuing without geo alignment:",
-          (e as Error).message,
-        );
-      }
+        geo = this.networkService
+          ? await this.networkService.probeRunning(profileId, 10000)
+          : await probeProxyGeo(profile.proxy!, { timeoutMs: 10000 });
+      } catch { throw fingerprintStartupError("FINGERPRINT_GEO_REQUIRED"); }
+      if (geo.country && !this.networkService) this.profileManager.setProxyCountry(profileId, geo.country.toLowerCase());
     }
-    // No-proxy: fp.timezone is left as the profile configured it (issue #13).
+    const geography = resolveChromiumGeography(fp, hasProxy, geo);
+    const routeIp = geography.ip;
+    const geoCoords = geography.coordinates;
+    fp = { ...fp, timezone: geography.timezone };
+    if (this.networkService && this.networkService.current(profileId) !== network)
+      throw fingerprintStartupError("FINGERPRINT_ROUTE_CHANGED");
+
+    if (kernelIdentity) {
+      const stable = reconcileVersionInFingerprint(profile.fingerprint, actualVersion);
+      this.profileManager.saveEngineFingerprintSnapshot(profileId, "cloakbrowser", {
+        schemaVersion: 1, identityRevision: profile.fingerprint.identity!.revision,
+        adapterVersion: "cloakbrowser-native-identity-v1", kernelIdentity,
+        engineVersion: actualVersion.full,
+        config: { arguments: buildCloakBrowserFingerprintArgs(profileId, stable), locale: stable.locale, languages: [...stable.languages] },
+        sourceFingerprint: fingerprintSource(profile.fingerprint),
+      }, profile.fingerprint.identity!.revision);
+    }
 
     // Clean up stale SingletonLock left behind by a Chromium that
     // crashed without unlinking its own lock. Without this, the next
@@ -538,18 +535,6 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       if (index >= 0) args[index] = bypass; else args.push(bypass);
     }
 
-    // NOTE on Sec-CH-UA: The Client Hints headers (`Sec-CH-UA`,
-    // `Sec-CH-UA-Platform`, `Sec-CH-UA-Platform-Version`, `Sec-CH-UA-Arch`,
-    // `Sec-CH-UA-Bitness`, etc.) and `navigator.userAgentData` are NOT
-    // overridable via CLI flags. They are baked into the compiled Chromium
-    // binary at build time. To make them coherent with our chosen `userAgent`
-    // we need our patched Chromium build (multizen-pro) which applies native
-    // overrides. Until that ships, system Chrome will emit its real Client
-    // Hints and detection vendors will see a UA-vs-CH mismatch.
-    //
-    // The full ClientHints object is stored in `profile.fingerprint.clientHints`
-    // and will be picked up by the patched binary's launch wrapper when present.
-
     // Build a minimal env for the child — Electron's main process
     // accumulates a pile of ELECTRON_*, CHROME_*, V8_*, DYLD_* env vars
     // that some stealth Chromium forks (CloakBrowser) interpret as
@@ -712,87 +697,90 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     const startedAt = new Date().toISOString();
     const cdpEndpoint = `http://127.0.0.1:${port}`;
 
-    // Per-target CDP bootstrap. CloakBrowser applies fingerprint / timezone
-    // / UA / UA-CH / WebRTC / screen patches natively in C++ via its
-    // --fingerprint-* flags, so we deliberately do NOT layer CDP Emulation
-    // or JS preloads on top — double-patching produces cross-layer
-    // disagreements (e.g. a CDP UA string vs the native UA-CH brand list)
-    // that composite scorers flag as "Masking detected".
-    //
-    // LOCALE is the one exception: CloakBrowser ships no native locale switch
-    // (its --fingerprint-* set has timezone but no locale/language, verified
-    // against the binary) and macOS ignores --lang, so without this nothing
-    // sets the renderer's ICU default locale and Intl.*.resolvedOptions()
-    // .locale leaks the host locale (a th-TH persona reports en-US). This
-    // fills a gap rather than shadowing a patch. navigator.language(s) come
-    // from --accept-lang and stay untouched.
-    await session
-      .bootstrapTargets(async (send) => {
-        try {
-          await send("Emulation.setLocaleOverride", { locale: fp.locale });
-        } catch (e) {
-          const msg = (e as Error).message;
-          if (!/already in effect/i.test(msg)) {
-            console.error("[multizen] setLocaleOverride (cloakbrowser) failed:", e);
-          }
-        }
-        // Diagnostic: capture what the page actually sees AFTER overrides.
-        // Logs once per session — if browserscan reports "Different browser
-        // name", these values tell us whether our override landed.
-        try {
-          const probe = await send<{
-            result?: { value?: string };
-          }>("Runtime.evaluate", {
-            expression: `JSON.stringify({
-              ua: navigator.userAgent,
-              brands: navigator.userAgentData ? navigator.userAgentData.brands : null,
-              platform: navigator.platform,
-              tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-              icuLocale: Intl.DateTimeFormat().resolvedOptions().locale,
-              calendar: Intl.DateTimeFormat().resolvedOptions().calendar,
-              lang: navigator.language,
-              langs: navigator.languages,
-              deviceMemory: navigator.deviceMemory,
-              hardwareConcurrency: navigator.hardwareConcurrency,
-              hasRTCPC: typeof window.RTCPeerConnection !== "undefined",
-            })`,
-            returnByValue: true,
-          });
-          const value = probe?.result?.value;
-          // Diagnostic only — gated behind MULTIZEN_DEBUG so it doesn't spam the
-          // console on every launch (it also fires a few times as the context settles).
-          if (value && process.env.MULTIZEN_DEBUG)
-            console.log("[multizen] post-bootstrap probe:", value);
-        } catch (e) {
-          // Non-fatal — diagnostic only.
-          void e;
-        }
-      })
-      .catch((e: unknown) => {
-        console.error("[multizen] CDP bootstrap failed:", e);
-      });
-
-    // Apply search after fingerprint bootstrap and before exposing launch ready.
-    // Windows GUI builds may not print --version; use the running protocol's
-    // product field, independently of the spoofed UA, plus exact binary hashes.
-    const searchEngineVersion = profile.searchProviderManaged === true
-      ? await readChromiumSearchVersion(() => session.cdpSend("Browser.getVersion", {}))
-      : undefined;
-    let observerTarget: string | undefined;
     try {
-      if (extensionLaunch?.chromiumObserverUrl) {
-        const target = await session.cdpSend("Target.createTarget", { url: extensionLaunch.chromiumObserverUrl, hidden: true, background: true }) as { targetId: string };
-        observerTarget = target.targetId;
+      // Windows applies --lang before any restored page or Worker starts.
+      // The isolated kernel/locale probe has already checked all six realms.
+      // Do not layer a page-only override over that native identity.
+      const protocol = await session.cdpSend("Browser.getVersion", {}) as { product?: string };
+      assertChromiumProtocolVersion(protocol.product, actualVersion);
+      if (nativeLocale) {
+        const observed = await session.cdpSend("Runtime.evaluate", {
+          expression: "({date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language})",
+          returnByValue: true,
+        }) as { result?: { value?: { date?: string; number?: string; language?: string } } };
+        const value = observed.result?.value;
+        if (!value || !equivalentLocale(value.date, fp.locale) || !equivalentLocale(value.number, fp.locale) || !equivalentLocale(value.language, fp.locale))
+          throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+      } else {
+        // Compatibility path only. Non-Windows legacy identities have not
+        // passed the v2 native-locale cross-realm acceptance suite.
+        await session
+          .bootstrapTargets(async (send) => {
+            try {
+              await send("Emulation.setLocaleOverride", { locale: fp.locale });
+            } catch (e) {
+              const msg = (e as Error).message;
+              if (!/already in effect/i.test(msg)) {
+                console.error("[multizen] setLocaleOverride (cloakbrowser) failed:", e);
+              }
+            }
+            // Diagnostic: capture what the page actually sees AFTER overrides.
+            // Logs once per session — if browserscan reports "Different browser
+            // name", these values tell us whether our override landed.
+            try {
+              const probe = await send<{
+                result?: { value?: string };
+              }>("Runtime.evaluate", {
+                expression: `JSON.stringify({
+                  ua: navigator.userAgent,
+                  brands: navigator.userAgentData ? navigator.userAgentData.brands : null,
+                  platform: navigator.platform,
+                  tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  icuLocale: Intl.DateTimeFormat().resolvedOptions().locale,
+                  calendar: Intl.DateTimeFormat().resolvedOptions().calendar,
+                  lang: navigator.language,
+                  langs: navigator.languages,
+                  deviceMemory: navigator.deviceMemory,
+                  hardwareConcurrency: navigator.hardwareConcurrency,
+                  hasRTCPC: typeof window.RTCPeerConnection !== "undefined",
+                })`,
+                returnByValue: true,
+              });
+              const value = probe?.result?.value;
+              // Diagnostic only — gated behind MULTIZEN_DEBUG so it doesn't spam the
+              // console on every launch (it also fires a few times as the context settles).
+              if (value && process.env.MULTIZEN_DEBUG)
+                console.log("[multizen] post-bootstrap probe:", value);
+            } catch (e) {
+              // Non-fatal — diagnostic only.
+              void e;
+            }
+          })
+          .catch((e: unknown) => {
+            console.error("[multizen] CDP bootstrap failed:", e);
+          });
+
       }
-      await extensionLaunch?.finish(searchEngineVersion);
-    } finally { if (observerTarget) await session.cdpSend("Target.closeTarget", { targetId: observerTarget }).catch(() => {}); }
-    this.setSearchState(profileId, await applyChromiumSearchProvider({
-      cdpEndpoint, binaryPath: chromiumPath, engineVersion: searchEngineVersion, profile,
-    }));
-    if (child.exitCode !== null || child.killed) {
+      // The verified executable and running protocol agree on actualVersion.
+      // Wake the read-only observer in a hidden target before reporting loaded.
+      let observerTarget: string | undefined;
+      try {
+        if (extensionLaunch?.chromiumObserverUrl) {
+          const target = await session.cdpSend("Target.createTarget", { url: extensionLaunch.chromiumObserverUrl, hidden: true, background: true }) as { targetId: string };
+          observerTarget = target.targetId;
+        }
+        await extensionLaunch?.finish(actualVersion.full);
+      } finally { if (observerTarget) await session.cdpSend("Target.closeTarget", { targetId: observerTarget }).catch(() => {}); }
+      this.setSearchState(profileId, await applyChromiumSearchProvider({
+        cdpEndpoint, binaryPath: chromiumPath, engineVersion: actualVersion.full, profile,
+      }));
+      if (child.exitCode !== null || child.killed) throw new Error("Chromium closed during search initialization");
+    } catch (error) {
+      await withTimeout(session.closeBrowser(), 2000);
+      if (!(await waitForPidDeath(pid, 2000))) { killPid(pid, "SIGKILL"); await waitForPidDeath(pid, 2000); }
       await session.close().catch(() => {});
       await stopBridgeForProfile(profileId).catch(() => {});
-      throw new Error("Chromium closed during search initialization");
+      throw error;
     }
 
     // Wire the companion's "Add to MultiZen" channel for this profile — scoped
@@ -834,6 +822,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     });
 
     const record: RunningProcess = {
+      extensionLaunch,
       launchGeneration: randomUUID(),
       automationAbort: new AbortController(),
       automationTabIds: new WeakMap(),
@@ -860,7 +849,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       if (this.running.get(profileId) !== record) return;
       void stopBridgeForProfile(profileId).catch(() => {});
       this.running.delete(profileId);
-      void assertExtensionProfileStopped(record.browserDataDir).then(() => this.extensionRuntime?.closeProfile(profileId)).catch(() => {
+      void assertExtensionProfileStopped(record.browserDataDir).then(() => record.extensionLaunch?.close()).catch(() => {
         // Retain artifacts if surviving processes or an unverifiable OS query still own this data directory.
         console.warn("[extensions] retaining runtime artifacts until browser ownership can be confirmed", profileId);
       });
@@ -885,8 +874,8 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // a planned close (no event emitted from there).
     this.running.delete(profileId);
     clearInterval(r.windowWatcher);
-    // Always emit "closed" — even if shutdown throws — so the GUI's terminating
-    // state can never get stranded.
+    // Confirm native exit before releasing artifacts and reporting stopped.
+    // A failed close restores the running owner so it remains actionable.
     try {
       // Kill the browser FIRST, then stop the proxy bridge. Order matters: the
       // bridge's server.close() blocks until the browser's socks connection
@@ -905,7 +894,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       console.log(`[multizen] close() done profile=${profileId} pid=${r.pid} alive=${isPidAlive(r.pid)}`);
       try { await assertExtensionProfileStopped(r.browserDataDir); }
       catch (error) { this.running.set(profileId, r); throw error; }
-      await this.extensionRuntime?.closeProfile(profileId);
+      await r.extensionLaunch?.close();
       this.emit("running-changed", { kind: "closed", profileId, reason: "user-close" });
     }
   }
@@ -1054,13 +1043,12 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
 function buildCloakBrowserFingerprintArgs(profileId: ProfileId, fp: FingerprintConfig): string[] {
   const args = [
-    `--fingerprint=${fingerprintSeed(profileId, fp)}`,
+    `--fingerprint=${chromiumFingerprintSeed(profileId, fp)}`,
     `--fingerprint-platform=${cloakBrowserPlatform(fp)}`,
     // NOTE: CloakBrowser has NO --fingerprint-locale switch (verified against
     // the binary — its --fingerprint-* set covers timezone/platform/screen/etc
-    // but not locale/language). Locale is applied via CDP
-    // Emulation.setLocaleOverride in the bootstrap step instead; passing a
-    // --fingerprint-locale here would be silently ignored.
+    // but not locale/language). Verified Windows kernels use --lang natively
+    // for every realm; the non-Windows legacy path retains its CDP fallback.
     `--fingerprint-timezone=${fp.timezone}`,
     `--fingerprint-screen-width=${fp.screen.width}`,
     `--fingerprint-screen-height=${fp.screen.height}`,
@@ -1114,16 +1102,6 @@ function deviceMemoryApiValue(physicalGb: number): number {
   return Math.min(8, 2 ** Math.round(Math.log2(physicalGb)));
 }
 
-function fingerprintSeed(profileId: ProfileId, fp: FingerprintConfig): string {
-  // CloakBrowser accepts a stable seed. Keep it numeric and deterministic
-  // so a MultiZen profile keeps the same native fingerprint across launches.
-  // When the persona carries an explicit `seed`, key off it instead of the
-  // profile id so the canvas/audio/WebGL readback noise can be rotated
-  // without changing the profile id.
-  const material = fp.seed ?? profileId;
-  const hex = createHash("sha256").update(material).digest("hex").slice(0, 8);
-  return String(10000 + (Number.parseInt(hex, 16) % 90000));
-}
 
 function cloakBrowserPlatform(fp: FingerprintConfig): "macos" | "windows" | "linux" {
   // Derive from the user's chosen device family — CloakBrowser's native
@@ -1284,68 +1262,9 @@ function createWindowWatcher(
 
 
 /**
- * Mark the profile's last exit as clean in `Default/Preferences`
- * (exit_type=Normal / exited_cleanly=true) so a relaunch reopens the previous
- * tabs (via --restore-last-session) without the "Restore tabs?" crash infobar,
- * even after we killed Chromium ungracefully. Called before each spawn —
- * Chromium must NOT be running, or we'll corrupt its pref file (it writes
- * Preferences atomically with no flock). Deliberately does NOT touch the
- * protected `restore_on_startup` pref — see the note in the body.
- */
-/**
- * Run `chromium --version` and parse the version triple. Returns null
- * if the probe fails — the caller should then trust whatever version is
- * baked into the profile.
- */
-async function detectChromiumVersion(
-  binaryPath: string,
-): Promise<{ major: number; full: string } | null> {
-  if (process.platform === "win32") {
-    try {
-      // Chrome's GUI executable may open the default profile for --version on Windows.
-      const { stdout } = await execFileP("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "[Console]::Write((Get-Item -LiteralPath $env:MULTIZEN_VERSION_BINARY).VersionInfo.ProductVersion)"], {
-        windowsHide: true, timeout: 10000, maxBuffer: 1024, env: { ...process.env, MULTIZEN_VERSION_BINARY: binaryPath },
-      });
-      const match = /\b(\d+)\.\d+\.\d+\.\d+\b/.exec(stdout);
-      return match ? { major: Number(match[1]), full: match[0] } : null;
-    } catch { return null; }
-  }
-  return new Promise((resolve) => {
-    let resolved = false;
-    const done = (v: { major: number; full: string } | null): void => {
-      if (resolved) return;
-      resolved = true;
-      resolve(v);
-    };
-    try {
-      const p = spawn(binaryPath, ["--version"], {
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      let out = "";
-      p.stdout?.on("data", (c: Buffer) => {
-        out += c.toString("utf8");
-      });
-      p.on("close", () => {
-        const m = out.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)/);
-        if (!m) return done(null);
-        done({ major: Number(m[1]), full: `${m[1]}.${m[2]}.${m[3]}.${m[4]}` });
-      });
-      p.on("error", () => done(null));
-      setTimeout(() => {
-        p.kill();
-        done(null);
-      }, 2000);
-    } catch {
-      done(null);
-    }
-  });
-}
-
-/**
  * Rewrite the version-bearing fields of a fingerprint to match the
- * actual Chromium binary. Returns a new object — does NOT persist; if
- * the user wants the persisted profile updated they should hit Regen.
+ * actual Chromium binary. The saved persona remains unchanged; the native
+ * version and effective stable arguments are recorded in the engine snapshot.
  *
  * Touches: userAgent, clientHints.secChUa, clientHints.secChUaFullVersionList.
  * Leaves device, locale, screen, etc. untouched.

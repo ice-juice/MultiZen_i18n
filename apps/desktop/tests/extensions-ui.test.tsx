@@ -135,11 +135,16 @@ describe("extension library", () => {
     await screen.findByText("Firefox Helper");
     expect((screen.getByRole("button", { name: "Import folder" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Firefox Helper 1.0.0" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import file", exact: true }));
+    await screen.findByText("Saved 1 extensions to the library.");
     await act(async () => { await language.changeLanguage("zh-CN"); });
     expect(screen.getByRole("dialog", { name: "插件库" })).toBeTruthy();
+    expect(screen.getByText("已保存 1 个插件到插件库。")).toBeTruthy();
+    expect(screen.queryByText("Saved 1 extensions to the library.")).toBeNull();
     expect((screen.getByRole("checkbox", { name: "选择 Firefox Helper 1.0.0" }) as HTMLInputElement).checked).toBe(true);
     await act(async () => { await language.changeLanguage("zh-TW"); });
     expect(screen.getByRole("dialog", { name: "擴充套件庫" })).toBeTruthy();
+    expect(screen.getByText("已儲存 1 個擴充套件至擴充套件庫。")).toBeTruthy();
   });
 });
 

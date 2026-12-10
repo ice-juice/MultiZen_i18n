@@ -317,7 +317,9 @@ export async function copyExtensionTree(
 export async function writeExtensionZip(
   destination: string,
   files: Array<{ source?: string; data?: Buffer; path: string; expectedSha256?: string }>,
+  temporaryId: string = randomUUID(),
 ): Promise<void> {
+  need(/^[a-f0-9-]{36}$/.test(temporaryId), "EXT_INPUT_INVALID");
   const registry = new PathRegistry();
   const budget = fileBudget(true);
   for (const item of files) {
@@ -331,7 +333,7 @@ export async function writeExtensionZip(
     }
   }
   await mkdir(dirname(destination), { recursive: true });
-  const temporary = join(dirname(destination), `.mzext-${randomUUID()}.partial`);
+  const temporary = join(dirname(destination), `.mzext-${temporaryId}.partial`);
   try {
     const zip = new ZipFile();
     const output = zip.outputStream as Readable;

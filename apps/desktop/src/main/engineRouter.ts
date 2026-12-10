@@ -18,7 +18,6 @@ import { kernelError } from "./kernel/KernelPackage";
 import type { FirefoxBrowserDriver } from "./FirefoxBrowserDriver.ts";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
-import { extensionError } from "@multizen/types";
 import type { ExtensionRuntime } from "./extensions/ExtensionRuntime";
 
 interface EngineRouterEvents {
@@ -147,8 +146,17 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     this.shuttingDown = true;
   }
 
+  /** Keep offline identity/archive operations from racing a GUI or MCP launch. */
+  reserveStoppedProfile(profileId: ProfileId): () => void {
+    if (this.bindings.has(profileId) || this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId)) {
+      throw Object.assign(new Error("FINGERPRINT_PROFILE_BUSY"), { code: "FINGERPRINT_PROFILE_BUSY", errorCode: "FINGERPRINT_PROFILE_BUSY" });
+    }
+    this.offlineReservations.add(profileId);
+    return () => { this.offlineReservations.delete(profileId); };
+  }
+
   launch(profileId: ProfileId): Promise<LaunchedProfile> {
-    if (this.offlineReservations.has(profileId)) return Promise.reject(extensionError("EXT_SOURCE_BUSY"));
+    if (this.offlineReservations.has(profileId)) return Promise.reject(Object.assign(new Error("FINGERPRINT_PROFILE_BUSY"), { code: "FINGERPRINT_PROFILE_BUSY", errorCode: "FINGERPRINT_PROFILE_BUSY" }));
     if (this.shuttingDown) return Promise.reject(new Error("Application is shutting down"));
     const closing = this.closes.get(profileId);
     if (closing) return closing.then(() => this.launch(profileId));
@@ -233,12 +241,6 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   /** Launch initialization owns its engine even before the browser is exposed as running. */
   isLaunching(profileId: ProfileId): boolean {
     return this.launches.has(profileId);
-  }
-
-  reserveStoppedProfile(profileId: ProfileId): () => void {
-    if (this.bindings.has(profileId) || this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId)) throw extensionError("EXT_SOURCE_BUSY");
-    this.offlineReservations.add(profileId);
-    return () => { this.offlineReservations.delete(profileId); };
   }
 
   isExtensionBusy(profileId: ProfileId): boolean {

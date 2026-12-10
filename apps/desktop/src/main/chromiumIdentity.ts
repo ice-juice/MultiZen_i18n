@@ -1,0 +1,203 @@
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { spawn, execFile, type ChildProcess } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
+import { isIP } from "node:net";
+import CDP from "chrome-remote-interface";
+import type { FingerprintConfig } from "@multizen/types";
+import type { ProxyGeoResult } from "./proxyGeo";
+
+const execFileAsync = promisify(execFile);
+export interface ChromiumVersion { major: number; full: string }
+export function fingerprintStartupError(code: string): Error & { code: string; errorCode: string } {
+  return Object.assign(new Error(code), { code, errorCode: code });
+}
+
+/** The fifth CloakBrowser release component is a patch revision, not Chrome's UA version. */
+export function parseChromiumVersion(value: unknown, release = false): ChromiumVersion | undefined {
+  if (typeof value !== "string") return undefined;
+  const match = (release ? /^(\d+\.\d+\.\d+\.\d+)(?:\.\d+)?$/ : /^(\d+\.\d+\.\d+\.\d+)$/).exec(value.trim());
+  return match ? { major: Number(match[1]!.split(".")[0]), full: match[1]! } : undefined;
+}
+
+/** Read executable metadata; never launch --version against the user's default profile. */
+export async function readChromiumIdentityVersion(binary: string, installedVersion: string | null): Promise<ChromiumVersion> {
+  const installed = parseChromiumVersion(installedVersion, true);
+  if (process.platform !== "win32") {
+    if (!installed) throw fingerprintStartupError("FINGERPRINT_ENGINE_VERSION_UNKNOWN");
+    return installed;
+  }
+  let actual: ChromiumVersion | undefined;
+  try {
+    const result = await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+      "[Console]::OutputEncoding=[Text.Encoding]::UTF8; (Get-Item -LiteralPath $env:MULTIZEN_IDENTITY_BINARY).VersionInfo.ProductVersion"], {
+      env: { ...process.env, MULTIZEN_IDENTITY_BINARY: resolve(binary) }, windowsHide: true, timeout: 10000,
+    });
+    actual = parseChromiumVersion(result.stdout.trim());
+  } catch { /* Unknown is an explicit startup failure below. */ }
+  if (!actual) throw fingerprintStartupError("FINGERPRINT_ENGINE_VERSION_UNKNOWN");
+  if (installed && actual.full !== installed.full) throw fingerprintStartupError("FINGERPRINT_ENGINE_VERSION_MISMATCH");
+  return actual;
+}
+
+export function assertChromiumProtocolVersion(product: unknown, expected: ChromiumVersion): void {
+  const actual = typeof product === "string" ? /^(?:HeadlessChrome|Chrome|Chromium)\/(\d+\.\d+\.\d+\.\d+)$/.exec(product)?.[1] : undefined;
+  if (actual !== expected.full) throw fingerprintStartupError("FINGERPRINT_ENGINE_VERSION_MISMATCH");
+}
+
+export function chromiumFingerprintSeed(profileId: string, fingerprint: FingerprintConfig): string {
+  const persisted = fingerprint.identity?.cloakbrowserSeed;
+  if (persisted !== undefined) {
+    if (!/^\d+$/.test(persisted) || Number(persisted) < 10000 || Number(persisted) > 99999)
+      throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+    return persisted;
+  }
+  const hex = createHash("sha256").update(fingerprint.seed ?? profileId).digest("hex").slice(0, 8);
+  return String(10000 + Number.parseInt(hex, 16) % 90000);
+}
+
+/** A resource alias such as de -> de-DE is equivalent; en-US -> en-PK is not. */
+export function equivalentLocale(left: unknown, right: string): boolean {
+  try { return typeof left === "string" && new Intl.Locale(left).maximize().baseName === new Intl.Locale(right).maximize().baseName; }
+  catch { return false; }
+}
+
+export function resolveChromiumGeography(fingerprint: FingerprintConfig, hasProxy: boolean, geo?: ProxyGeoResult): {
+  timezone: string; ip?: string; coordinates: { latitude: number; longitude: number } | null;
+} {
+  if (!hasProxy && fingerprint.timezonePolicy === "proxy") throw fingerprintStartupError("FINGERPRINT_GEO_REQUIRED");
+  if (hasProxy && (!geo || !isIP(geo.ip) || !Number.isFinite(geo.latitude) || !Number.isFinite(geo.longitude)
+    || Math.abs(geo.latitude!) > 90 || Math.abs(geo.longitude!) > 180)) throw fingerprintStartupError("FINGERPRINT_GEO_REQUIRED");
+  const timezone = fingerprint.timezonePolicy === "proxy" ? geo!.timezone : fingerprint.timezone;
+  try { if (!timezone) throw new Error(); new Intl.DateTimeFormat("en", { timeZone: timezone }).format(); }
+  catch { throw fingerprintStartupError(fingerprint.timezonePolicy === "proxy" ? "FINGERPRINT_GEO_REQUIRED" : "FINGERPRINT_IDENTITY_APPLY_FAILED"); }
+  return { timezone, ip: hasProxy ? geo!.ip : undefined, coordinates: hasProxy ? { latitude: geo!.latitude!, longitude: geo!.longitude! } : null };
+}
+
+export interface NativeLocaleObservation { realm: string; date: string; number: string; language: string }
+export interface NativeLocaleEvidence { engineVersion: string; locale: string; observations: NativeLocaleObservation[] }
+const localeChecks = new Map<string, Promise<NativeLocaleEvidence>>();
+
+async function digest(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+/** Bind the capability result to executable, core code and relevant language resources. */
+export async function chromiumIdentityKernelKey(binary: string, _locale?: string): Promise<string> {
+  try {
+    const directory = dirname(binary);
+    const files = [binary, join(directory, "chrome.dll"), join(directory, "resources.pak")];
+    // Include the entire locale resource set so a language edit changes identity
+    // revision, not the apparent kernel identity.
+    const locales = await readdir(join(directory, "locales"));
+    for (const name of locales.filter(name => name.endsWith(".pak")).sort()) files.push(join(directory, "locales", name));
+    return createHash("sha256").update((await Promise.all(files.map(digest))).join(":" )).digest("hex");
+  } catch { throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED"); }
+}
+
+export async function verifyChromiumNativeLocale(binary: string, version: ChromiumVersion, locale: string, kernelIdentity?: string): Promise<NativeLocaleEvidence> {
+  const key = `${kernelIdentity ?? await chromiumIdentityKernelKey(binary, locale)}:${locale}`;
+  let result = localeChecks.get(key);
+  if (!result) {
+    result = probeChromiumNativeLocale(binary, version, locale);
+    localeChecks.set(key, result);
+    void result.catch(() => { if (localeChecks.get(key) === result) localeChecks.delete(key); });
+  }
+  return result;
+}
+
+function bounded<T>(work: Promise<T>, timeout: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([work, new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED")), timeout);
+  })]).finally(() => clearTimeout(timer));
+}
+
+const observation = `(realm) => ({realm,date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language})`;
+async function listen(server: Server): Promise<string> {
+  await new Promise<void>((resolveListen, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolveListen); });
+  return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+}
+
+/** Isolated local-only fixture. It runs before the real profile may restore a website. */
+export async function probeChromiumNativeLocale(binary: string, version: ChromiumVersion, locale: string): Promise<NativeLocaleEvidence> {
+  const directory = await mkdtemp(join(tmpdir(), "multizen-fingerprint-locale-"));
+  let child: ChildProcess | undefined;
+  let client: CDP.Client | undefined;
+  const servers: Server[] = [];
+  try {
+    let frameOrigin = "";
+    const server = createServer((request, response) => {
+      const path = request.url?.split("?")[0];
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Content-Type", path?.endsWith(".js") ? "application/javascript" : "text/html; charset=utf-8");
+      if (path === "/dedicated.js") response.end(`postMessage((${observation})('dedicated-worker'))`);
+      else if (path === "/shared.js") response.end(`onconnect=e=>e.ports[0].postMessage((${observation})('shared-worker'))`);
+      else if (path === "/service.js") response.end(`addEventListener('install',()=>skipWaiting());addEventListener('activate',e=>e.waitUntil(clients.claim()));addEventListener('message',e=>e.ports[0].postMessage((${observation})('service-worker')));`);
+      else if (path === "/frame") response.end(`<script>parent.postMessage((${observation})(location.search.includes('cross')?'cross-origin-iframe':'same-origin-iframe'),'*')</script>`);
+      else response.end(`<!doctype html><script>
+        const collect=${observation};const observations=[collect('page-first-script')];
+        globalThis.identityProbe=new Promise((resolve,reject)=>{
+          function accept(v){observations.push(v);if(new Set(observations.map(x=>x.realm)).size===6)resolve(observations)}
+          addEventListener('message',e=>{if(e.data?.realm?.endsWith('iframe'))accept(e.data)});
+          const worker=new Worker('/dedicated.js');worker.onmessage=e=>{accept(e.data);worker.terminate()};worker.onerror=reject;
+          const shared=new SharedWorker('/shared.js');shared.port.onmessage=e=>{accept(e.data);shared.port.close()};shared.onerror=reject;
+          navigator.serviceWorker.register('/service.js').then(()=>navigator.serviceWorker.ready).then(r=>{const channel=new MessageChannel();channel.port1.onmessage=e=>{accept(e.data);channel.port1.close()};r.active.postMessage('probe',[channel.port2])}).catch(reject);
+        });
+        </script><iframe src='/frame'></iframe><iframe src='${frameOrigin}/frame?cross'></iframe>`);
+    });
+    const cross = createServer((request, response) => { response.setHeader("Content-Type", "text/html"); response.end(`<script>parent.postMessage((${observation})('cross-origin-iframe'),'*')</script>`); });
+    servers.push(server, cross);
+    frameOrigin = await listen(cross);
+    const origin = await listen(server);
+    // No inherited proxy, extensions, accounts, session or external navigation.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["path", "systemroot", "windir", "systemdrive", "userprofile", "appdata", "localappdata", "temp", "tmp", "programfiles", "pathext"].includes(key.toLowerCase())));
+    child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    const processHandle = child;
+    const endpoint = await bounded(new Promise<string>((resolveEndpoint, reject) => {
+      let stderr = "";
+      processHandle.stderr!.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-16384); const match = /DevTools listening on (ws:\/\/\S+)/.exec(stderr); if (match) resolveEndpoint(match[1]!); });
+      processHandle.once("error", reject);
+      processHandle.once("exit", () => reject(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED")));
+    }), 20000);
+    client = await bounded(CDP({ target: endpoint }), 5000);
+    const actual = await bounded(client.send("Browser.getVersion"), 5000) as { product?: string };
+    assertChromiumProtocolVersion(actual.product, version);
+    const targets = await bounded(client.send("Target.getTargets"), 5000) as { targetInfos: Array<{ targetId: string; type: string }> };
+    const target = targets.targetInfos.find(t => t.type === "page");
+    if (!target) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+    const attached = await bounded(client.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }), 5000) as { sessionId: string };
+    await bounded(client.send("Page.enable", undefined, attached.sessionId), 5000);
+    await bounded(client.send("Page.navigate", { url: origin }, attached.sessionId), 15000);
+    let values: NativeLocaleObservation[] | undefined;
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      const result = await bounded(client.send("Runtime.evaluate", { expression: "globalThis.identityProbe", awaitPromise: true, returnByValue: true }, attached.sessionId), 15000) as { result?: { value?: NativeLocaleObservation[] }; exceptionDetails?: unknown };
+      if (result.exceptionDetails) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+      if (result.result?.value) { values = result.result.value; break; }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    if (!Array.isArray(values) || values.length !== 6 || values.some(v => !equivalentLocale(v.date, locale) || !equivalentLocale(v.number, locale) || !equivalentLocale(v.language, locale)))
+      throw fingerprintStartupError("FINGERPRINT_LOCALE_UNSUPPORTED");
+    return { engineVersion: version.full, locale, observations: values };
+  } finally {
+    if (client) { await bounded(client.send("Browser.close"), 2000).catch(() => {}); await bounded(client.close(), 2000).catch(() => {}); }
+    if (child?.pid && child.exitCode === null) {
+      await bounded(new Promise<void>(done => { if (child!.exitCode !== null) done(); else child!.once("exit", () => done()); }), 3000).catch(async () => {
+        if (process.platform === "win32") await execFileAsync("taskkill", ["/PID", String(child!.pid), "/T", "/F"], { windowsHide: true }).catch(() => {});
+        else child!.kill("SIGKILL");
+      });
+    }
+    for (const server of servers) { server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); }
+    // Remove only the absolute directory created by this invocation under tmpdir.
+    const relativePath = relative(resolve(tmpdir()), resolve(directory));
+    if (isAbsolute(directory) && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath) && relativePath.startsWith("multizen-fingerprint-locale-"))
+      await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+  }
+}

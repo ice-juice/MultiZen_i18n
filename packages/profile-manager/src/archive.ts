@@ -16,7 +16,9 @@ import { validateExtensionArtifact } from "./ExtensionLibraryRepository.js";
 import { normalizeProfileExtensions } from "./ProfileManager.js";
 import { networkError, networkProxyIds, networkInstanceId, normalizeVless, normalizeProfileNetwork, normalizeProxyEndpoint, defaultAutomationConfig, normalizeImportedSearchConfig } from "@multizen/types";
 import type { ArchivedProxy,ArchivedXray } from "@multizen/types";
-import { parseBrowserPrivacyPolicy } from "@multizen/types";
+import { parseBrowserPrivacyPolicy, fingerprintIdentityError } from "@multizen/types";
+import { ensureFingerprintIdentity } from "./identity.js";
+import { migrateLegacyArchiveFingerprint } from "./fingerprint.js";
 
 const scrypt = promisify(scryptCb);
 
@@ -25,8 +27,8 @@ const MAGIC = "MZAR";
  *  code so a fresh machine gets working extensions, not dangling references. */
 const VERSION = 6;
 /** Archive versions this build can read. */
-// v5 belongs to the separate fingerprint-identity implementation. This baseline
-// cannot validate its identity snapshot semantics and must not silently accept it.
+// v6 preserves portable fingerprint identity and immutable extension artifacts.
+// The supported interchange boundary explicitly excludes the transitional v5.
 const SUPPORTED_VERSIONS = new Set([1, 2, 3, 4, 6]);
 /** AES-256-GCM */
 const ALGO = "aes-256-gcm";
@@ -269,6 +271,12 @@ export async function importProfile(
   if (version < 6 && (manifest.extensionArtifacts !== undefined || refs.some(ref => ref.schemaVersion === 2))) throw extensionError("EXT_ARCHIVE_VERSION_INVALID");
   if (!Array.isArray(manifest.extensions ?? []) || (manifest.extensions?.length ?? 0) > 1000 || !Array.isArray(manifest.extensionArtifacts ?? []) || (manifest.extensionArtifacts?.length ?? 0) > 1000) throw extensionError("EXT_ARCHIVE_INVALID");
   parseBrowserPrivacyPolicy(manifest.profile.fingerprint?.privacy);
+  if (version >= 5 && (!manifest.profile.fingerprint.identity || !manifest.profile.fingerprint.seed)) {
+    throw fingerprintIdentityError("FINGERPRINT_IDENTITY_INVALID");
+  }
+  // Materialize legacy seed using the archive's ORIGINAL id, before resolving
+  // a local collision. The imported record id is not the browser identity.
+  manifest.profile.fingerprint = migrateLegacyArchiveFingerprint(manifest.profile.fingerprint, manifest.profile.id, version, manifest.profile.engine);
   if (version < 3 && (manifest.profile.network !== undefined || manifest.proxies !== undefined)) throw networkError("NETWORK_ARCHIVE_INVALID");
   const network = manifest.profile.network === undefined ? undefined : normalizeProfileNetwork(manifest.profile.network);
   const proxies = validateArchiveProxies(networkProxyIds(network), manifest.proxies ?? []);
@@ -361,7 +369,7 @@ export async function importProfile(
 /** The portable profile does not transfer a machine's model consent or secrets. */
 function portableProfile(profile: Profile): Profile {
   const privacy = parseBrowserPrivacyPolicy(profile.fingerprint.privacy);
-  const fingerprint = { ...profile.fingerprint };
+  const fingerprint = ensureFingerprintIdentity(profile.fingerprint, profile.id);
   if (privacy !== undefined) fingerprint.privacy = privacy;
   else delete fingerprint.privacy;
   return {
