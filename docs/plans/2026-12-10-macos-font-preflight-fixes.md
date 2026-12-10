@@ -2,6 +2,8 @@
 
 日期：2026-12-10。基线：`7cf460f0`。状态：源码修复和 Windows 回归完成，**Mac 原生复验待执行**。这不是对原 MAC-03/MAC-04 历史报告的回填，也不解除正式发行门禁。
 
+修复源码提交：`cfc0e3b1`。当前 Windows 验证与源码绑定见 [receipt.json](../audit/evidence/macos-repair-2026-12-10-windows/receipt.json)。
+
 ## 1. 默认字体
 
 原 [MAC-03](../audit/font-webrtc-macos-2026-12-09-fonts.md) 已记录：恢复内核默认后，原生 `config.fonts` 再次阻断 FontFace API。合并后的默认字体兼容处理仅启用 Windows x64，macOS arm64 没有执行它。

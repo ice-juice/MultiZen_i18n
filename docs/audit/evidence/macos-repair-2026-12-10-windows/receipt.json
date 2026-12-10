@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-12-10T12:00:12.768335+00:00",
+  "sourceCommit": "cfc0e3b1ea149b42c5e12ff4e05233ffb99b9d023f8033ce121ed7eecb079b38",
+  "status": "SOURCE_FIXES_AND_WINDOWS_REGRESSION_PASS_MACOS_NATIVE_PENDING",
+  "beforeFix": {
+    "macDefaultFontContractFailures": 3,
+    "delayedStoragePreflightFailedWith": "XRAY_PREFLIGHT_FAILED",
+    "storageDelayMs": 15000,
+    "loopbackWasCalled": false,
+    "scope": "deterministic unit reproduction; not the historical Mac machine"
+  },
+  "afterFix": {
+    "privacyRuntime": {
+      "passed": 27
+    },
+    "networkAndDesktop": {
+      "files": 45,
+      "passed": 578,
+      "skipped": 6,
+      "failed": 0,
+      "raw": {
+        "path": " .cache/mac-repair-network.json",
+        "bytes": 200568,
+        "sha256": "c1cfdb3f7176f08085c2cf3b45a93e861a99eb6f9199e85b4e64c412e3ec9560"
+      }
+    },
+    "xrayRuntime": {
+      "passed": 34,
+      "includedInNetworkAndDesktop": true
+    },
+    "macArtifactContract": {
+      "passed": 12,
+      "nativeMacExecution": false
+    },
+    "releaseContracts": {
+      "passed": 7
+    },
+    "typescript": "desktop PASS",
+    "i18n": "PASS",
+    "productionBuild": "PASS",
+    "macRunnerCompilation": "PASS_NOT_EXECUTED"
+  },
+  "windowsNativePreflight": {
+    "platform": "win32",
+    "arch": "x64",
+    "electron": "33.4.11",
+    "scope": "Actual Windows Electron safeStorage, verified Xray resources and loopback with current production service; not macOS or packaged acceptance",
+    "result": {
+      "version": "26.11.9",
+      "platform": "win32-x64",
+      "integrity": true,
+      "loopback": true,
+      "storage": true
+    },
+    "status": "PASS",
+    "raw": {
+      "path": ".xiaojiu/macos-repair-20261210/windows-preflight-1796903678999/report.json",
+      "bytes": 380,
+      "sha256": "dbe4e7ed468a1f7a129acdd96bd452143cad514e59c7de8fe630bd62c195fb9d"
+    }
+  },
+  "windowsNativeFonts": {
+    "checks": [
+      "disabled-fonts: initial stylesheet URL font is fetched and changes DOM text width",
+      "disabled-fonts: dynamic FontFace affects Canvas and DOM layout",
+      "disabled-fonts: dynamic CSS font affects Canvas and DOM layout",
+      "disabled-fonts: product driver applies verified system font policy",
+      "disabled-fonts: WebRTC API and DataChannel unavailable",
+      "real-fonts: initial stylesheet URL font is fetched and changes DOM text width",
+      "real-fonts: dynamic FontFace affects Canvas and DOM layout",
+      "real-fonts: dynamic CSS font affects Canvas and DOM layout",
+      "real-fonts: product driver applies verified system font policy",
+      "real: WebRTC and same-page DataChannel work",
+      "disabled-after-real: initial stylesheet URL font is fetched and changes DOM text width",
+      "disabled-after-real: dynamic FontFace affects Canvas and DOM layout",
+      "disabled-after-real: dynamic CSS font affects Canvas and DOM layout",
+      "disabled-after-real: product driver applies verified system font policy",
+      "disabled-after-real: WebRTC API and DataChannel unavailable",
+      "restore-legacy: initial stylesheet URL font is fetched and changes DOM text width",
+      "restore-legacy: dynamic FontFace affects Canvas and DOM layout",
+      "restore-legacy: dynamic CSS font affects Canvas and DOM layout",
+      "restoring defaults removes the persisted system whitelist",
+      "font policy alone keeps direct-profile default WebRTC behavior",
+      "Windows host with simulated Mac device applies WebRTC independently of Windows font presets",
+      "uncertified masked mode rejected before launch"
+    ],
+    "scope": "Windows x64 production Firefox driver, loopback fixtures and same-page DataChannel; no public transport or installer acceptance",
+    "raw": {
+      "path": ".xiaojiu/font-webrtc-implementation/driver-1796903679064/driver-report.json",
+      "bytes": 143291,
+      "sha256": "9a7190991a4990845f8a23e121b51191a5ee688c5d450293d64507624b4879ba"
+    }
+  },
+  "sourceBindings": [
+    {
+      "path": "apps/desktop/scripts/xray/tests/product-package-smoke.mjs",
+      "gitBlob": "60bf0ee1809b322e879f708b3d4a44d4670cebf4dfff73e2221fd2d18b7c2c6d",
+      "normalizedLfSha256": "b8d57a34ffc18117f928e1601e01cceb51f2a78b24a6be9d55113e612d772a1d"
+    },
+    {
+      "path": "apps/desktop/src/main/privacy/browserPrivacy.ts",
+      "gitBlob": "8c179ca2dfd0ec2a170926105f19678c56e07fc8659d00478cdc546b104eebcb",
+      "normalizedLfSha256": "3d7da40c7576730cad2ec2c3ab2785e3b42dc4e2bdf07d52c04084c20b50b019"
+    },
+    {
+      "path": "apps/desktop/src/main/xray/VlessRuntimeService.ts",
+      "gitBlob": "0a21f6f74edaecd4049d171f93bea9aab536f7f06b5d7ceac2c3e6703af51545",
+      "normalizedLfSha256": "216ce220abb4d934f0d3c36e3861a92e472cccdc9981d81d5d4bc522dcd951a7"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/en/errors.json",
+      "gitBlob": "7963c9a76ba1b10542f1da3eee329d31b904d2c29521390b22dc1cc9b9a51e32",
+      "normalizedLfSha256": "cfa37de62f4b6a982751ba259297b8c9b29a210db72158738a77d7b91ecb5946"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/zh-CN/errors.json",
+      "gitBlob": "d2fb3e86cac96b8e64c8c9d8343eae33b3520b7ffef8db5972d2d93146cb87c6",
+      "normalizedLfSha256": "357dbe7137c8960cb81b73d1dd37afb47ba09eaa86bd06f6f1a0b371051bcdbc"
+    },
+    {
+      "path": "apps/desktop/src/shared/i18n/locales/zh-TW/errors.json",
+      "gitBlob": "5f067afdc379ece544d0824550c4b9a0142a78219d86018cd29a72f996bb1654",
+      "normalizedLfSha256": "cb521ee9193cf3b42bc04449c168ef6b77354e10474771d5bdad6d3cd678aeaf"
+    },
+    {
+      "path": "apps/desktop/tests/network-xray-runtime.test.ts",
+      "gitBlob": "386a8ce0536fdfd3122d62dd9f3117d4ba0ee3bdd7ee7654777dec0004ad61a3",
+      "normalizedLfSha256": "f695104d1dc7767383857047780d2fe28a08f41a4adfe0d2e9f0b4028244d715"
+    },
+    {
+      "path": "apps/desktop/tests/privacy-runtime.test.ts",
+      "gitBlob": "4e1d0ecc926e98f920813be8f13f122ec2ab8c4a1067e2ddd79e357f2db1856d",
+      "normalizedLfSha256": "1dc28c9d162bbf99c0ed69d9eb6bda4b40b22ac090c1ee9a6d5a1b7a0f690f90"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/macos-artifact-contract.mjs",
+      "gitBlob": "bb6ea2b49fea85418a3642056990186f59e06b7323f509a01c2a2194dfca37a7",
+      "normalizedLfSha256": "0c989aa90f133792407f4e999e83c87af0a965841432912c7f7e9b33308e862f"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/macos-artifact-contract.test.mjs",
+      "gitBlob": "5115769bfd01e779c0ff081e7e2e6c1643cc83660cb319a64e808deebad4e153",
+      "normalizedLfSha256": "591c5740edfb73fb0fb30d44a0bfb33e943f887600e31431ceff9ecdbcb60518"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/macos-fonts.electron.ts",
+      "gitBlob": "97d8f78681ec2af220eee0a023f3f85d391d0cbcdaaacbe6f99ac798d88b235b",
+      "normalizedLfSha256": "4a6cd362f0f6a60c934a54a1156f0fa054d56f201f21441fbf8e5705f4063976"
+    },
+    {
+      "path": "scripts/font-webrtc-preflight/macos-mac04-artifact.mjs",
+      "gitBlob": "c9cc54f793cebecc59b57e2475754cc98d5d7959c77ad530e13d0ef7de2b698e",
+      "normalizedLfSha256": "aa930d4718b0e1de6c3d71576a536943e485024e976a04a593bba091e477c83b"
+    }
+  ],
+  "limits": [
+    "The original macOS preflight report has no stage timing; the reproduced timeout is not proven to be its only cause.",
+    "No native macOS Keychain, font rendering, new DMG/ZIP, upgrade, notarization or minimum-OS acceptance was performed on this Windows host.",
+    "Real OS storage authorization remains required; no mock, plaintext fallback, ACL changes or relaxed startup deadline.",
+    "No Release or tag created; existing M6 gate unchanged."
+  ]
+}
