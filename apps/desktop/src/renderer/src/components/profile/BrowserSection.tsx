@@ -82,11 +82,6 @@ export function BrowserSection({
         {engineDisabled && engineDisabledReason ? (
           <p className="text-[10px] text-slate-600 leading-relaxed">{engineDisabledReason}</p>
         ) : null}
-        {engine === "camoufox" ? (
-          <p className="text-[10px] text-amber-400/80 leading-relaxed">
-            {tr("profiles:browser.noExtensions")}
-          </p>
-        ) : null}
       </SectionField>
 
       {searchControl}

@@ -1,4 +1,5 @@
-export { ProfileManager } from "./ProfileManager.js";
+export { ProfileManager, normalizeProfileExtensions } from "./ProfileManager.js";
+export { ExtensionLibraryRepository, validateExtensionArtifact } from "./ExtensionLibraryRepository.js";
 export { ProxyCatalogStore, type ProxySecretCodec } from "./ProxyCatalogStore.js";
 export {
   defaultFingerprint,
@@ -16,4 +17,5 @@ export {
 } from "./fingerprint.js";
 export { exportProfile, importProfile } from "./archive.js";
 export type { ImportedProfile } from "./archive.js";
+export type { ExportOptions, ImportOptions } from "./archive.js";
 export { XrayInstanceStore } from "./XrayInstanceStore.js";

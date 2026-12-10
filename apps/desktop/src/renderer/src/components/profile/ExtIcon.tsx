@@ -34,7 +34,8 @@ export function ExtIcon({
   useEffect(() => {
     // Catalog icon wins and needs no fetch; without an ext we can't resolve one.
     if (catalogSrc || !ext) return;
-    const key = `${ext.id}@${ext.version}`;
+    setManifestSrc(null);
+    const key = ext.artifactId ?? `${ext.family ?? "chromium"}:${ext.scope}:${profileId ?? ""}:${ext.dir}:${ext.id}@${ext.version}`;
     const cached = manifestIconCache.get(key);
     if (cached !== undefined) {
       setManifestSrc(cached);
@@ -44,7 +45,7 @@ export function ExtIcon({
     void window.multizen.extensions.icon(ext, profileId ?? null).then((src) => {
       manifestIconCache.set(key, src);
       if (!cancelled) setManifestSrc(src);
-    });
+    }).catch(() => { if (!cancelled) setManifestSrc(null); });
     return () => {
       cancelled = true;
     };

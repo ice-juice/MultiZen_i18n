@@ -231,13 +231,9 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  // Camoufox is Firefox — Chrome extensions don't apply, so the section is
-  // hidden for it. If the user switches to Camoufox while viewing Extensions,
-  // fall back to the Browser section so they don't sit on a hidden pane.
-  const extensionsHidden = shownEngine === "camoufox";
-  useEffect(() => {
-    if (extensionsHidden && section === "extensions") setSection("browser");
-  }, [extensionsHidden, section]);
+  // Extension operations target the persisted engine, not a pending picker edit.
+  const savedEngine: BrowserEngine = (JSON.parse(savedRef.current) as FormState).engine ?? defaultEngine;
+  const extensionConfigurationPending = shownEngine !== savedEngine;
 
   return (
     <div className="flex" style={{ height: SHEET_HEIGHT }}>
@@ -245,7 +241,6 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
         section={section}
         onSelect={setSection}
         badges={{ general: !form.name.trim() }}
-        hidden={{ extensions: extensionsHidden }}
         footer={<StatusPill status={status} />}
       />
 
@@ -299,8 +294,9 @@ export function ProfileEditSheet({ profile, isRunning = false, isLaunching = fal
 
         {section === "automation" && <ProfileAutomationSection key={profile.id} mode="existing" profileId={profile.id} />}
 
-        {section === "extensions" && !extensionsHidden && (
-          <ExtensionsSection profileId={profile.id} />
+        {section === "extensions" && (
+          <ExtensionsSection profileId={profile.id} engine={savedEngine} isRunning={isRunning} operationsLocked={isLaunching} configurationPending={extensionConfigurationPending}
+            onBindingsChanged={() => { if (extensionConfigurationPending) void persist(form); else onSaved?.(); }} />
         )}
 
         {section === "fingerprint" && (

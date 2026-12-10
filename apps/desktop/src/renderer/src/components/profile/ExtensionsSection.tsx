@@ -1,443 +1,138 @@
-import { formatUiError } from "../../i18n/errors";
-import { HelpTip } from "../atoms/HelpTip";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type JSX, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
-import { useEffect, useState, type Dispatch, type JSX, type SetStateAction } from "react";
-import { LayoutGrid, Library, Loader2, Plus, Trash2 } from "lucide-react";
-import type { ExtensionConfig } from "../../types";
-import { ExtensionCatalog } from "./ExtensionCatalog";
+import { Download, History, LayoutGrid, Library, Loader2, Plus, Trash2 } from "lucide-react";
+import { extensionFamilyForEngine, type BrowserEngine, type ExtensionConfig, type ExtensionJob, type ExtensionRuntimeReport } from "@multizen/types";
+import { HelpTip } from "../atoms/HelpTip";
 import { ExtIcon } from "./ExtIcon";
-import type { CatalogExtension } from "../../data/extensionCatalog";
+import { ExtensionCatalog } from "./ExtensionCatalog";
+import { ExtensionLibraryDialog } from "./ExtensionLibraryDialog";
+import { ExtractExtensionsDialog } from "./ExtractExtensionsDialog";
+import { ApplyExtensionsDialog } from "./ApplyExtensionsDialog";
+import { ExtensionDialog, ExtensionError, ExtensionJobs, ExtensionLoading, ExtensionReason, ExtensionStatus, useExtensionJobs } from "./ExtensionManagerShared";
 
-/**
- * Per-profile extensions manager, shared by the create + edit sheets.
- *
- * Two modes:
- *  - Live (edit, or any saved profile): `profileId` is set → installs/toggles/
- *    removes hit the backend for that profile immediately.
- *  - Staging (create): `profileId` is null and `onStagedChange` is provided →
- *    the section operates on an in-memory list. Installs unpack into the shared
- *    store (via `prepare*`, no profile yet) and the parent passes the staged
- *    list to `profiles.create({ extensions })`. "Attach existing" pulls refs
- *    already in the store from other profiles with no download.
- */
-export function ExtensionsSection({
-  profileId,
-  staged,
-  onStagedChange,
-}: {
+interface Props {
   profileId: string | null;
+  engine?: BrowserEngine;
+  isRunning?: boolean;
+  configurationPending?: boolean;
+  operationsLocked?: boolean;
+  onBindingsChanged?: () => void;
   staged?: ExtensionConfig[];
-  // A React setter (supports functional updates) so concurrent staging installs
-  // compose against the latest list rather than a stale closure snapshot.
   onStagedChange?: Dispatch<SetStateAction<ExtensionConfig[]>>;
-}): JSX.Element {
-  const { t: tr } = useTranslation("profiles");
-  if (!profileId) {
-    if (onStagedChange) {
-      return <StagingExtensions staged={staged ?? []} onChange={onStagedChange} />;
-    }
-    return (
-      <div className="text-[12px] text-slate-500 leading-relaxed">
-        {tr("extensions:saveFirst")}
-      </div>
-    );
-  }
-  return <LiveExtensions profileId={profileId} />;
+  /** Owned by NewProfileSheet so its lease survives section switches. */
+  onStageArtifacts?: (artifactIds: string[]) => Promise<void>;
 }
 
-// ─── Live mode (edit / saved profile) ─────────────────────────────────────
-
-function LiveExtensions({ profileId }: { profileId: string }): JSX.Element {
-  const { t: tr } = useTranslation("profiles");
-  const [items, setItems] = useState<ExtensionConfig[]>([]);
-  const [url, setUrl] = useState("");
+export function ExtensionsSection({ profileId, engine = "cloakbrowser", isRunning = false, configurationPending = false, operationsLocked = false, onBindingsChanged, staged, onStagedChange, onStageArtifacts }: Props): JSX.Element {
+  const { t } = useTranslation("extensions");
+  const [items, setItems] = useState<ExtensionConfig[] | null>(profileId ? null : staged ?? []);
+  const [runtime, setRuntime] = useState<ExtensionRuntimeReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [extractOpen, setExtractOpen] = useState(false);
+  const [jobsOpen, setJobsOpen] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
-  const [catalogBusyId, setCatalogBusyId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!window.multizen) return;
-    void window.multizen.extensions.list(profileId).then(setItems);
-    // A companion "Add to MultiZen" install (while editing a running profile)
-    // pushes here — refresh the list.
-    return window.multizen.extensions.onInstalled((e) => {
-      if (e.profileId === profileId) {
-        void window.multizen.extensions.list(profileId).then(setItems);
-        if (!e.ok) setError(e);
-      }
-    });
+  const [url, setUrl] = useState("");
+  const [catalogBusy, setCatalogBusy] = useState<string | null>(null);
+  const [applyIds, setApplyIds] = useState<string[] | null>(null);
+  const [removeCandidate, setRemoveCandidate] = useState<ExtensionConfig | null>(null);
+  const mounted = useRef(true), request = useRef(0);
+  const runtimeReceivedAt = useRef("");
+  useEffect(() => { runtimeReceivedAt.current = ""; setRuntime(null); setItems(profileId ? null : staged ?? []); }, [profileId]);
+  const acceptRuntime = useCallback((report: ExtensionRuntimeReport): void => {
+    if (report.profileId !== profileId || report.checkedAt < runtimeReceivedAt.current) return;
+    runtimeReceivedAt.current = report.checkedAt;
+    setRuntime(report);
   }, [profileId]);
-
-  async function run(fn: () => Promise<ExtensionConfig[]>): Promise<void> {
-    setBusy(true);
-    setError(null);
-    try {
-      setItems(await fn());
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
+  const refresh = useCallback(async (): Promise<void> => {
+    if (!profileId) return;
+    const sequence = ++request.current;
+    const responses = await Promise.allSettled([window.multizen.extensions.list(profileId), window.multizen.extensions.runtimeStatus(profileId)]);
+    if (!mounted.current || sequence !== request.current) return;
+    const [list, status] = responses;
+    if (list.status === "fulfilled") setItems(list.value); else { setError(list.reason); setItems(previous => previous ?? []); }
+    if (status.status === "fulfilled") acceptRuntime(status.value); else setError(status.reason);
+  }, [profileId, acceptRuntime]);
+  const jobs = useExtensionJobs(profileId ?? undefined, () => { void refresh(); });
+  const recordJob = (job: ExtensionJob): void => { jobs.record(job); setJobsOpen(true); void refresh(); };
+  useEffect(() => { if (!profileId) setItems(staged ?? []); }, [profileId, staged]);
+  useEffect(() => {
+    mounted.current = true;
+    void refresh();
+    const offInstalled = window.multizen.extensions.onInstalled(event => { if (event.profileId === profileId) { void refresh(); if (!event.ok) setError(event); } });
+    const offRunning = window.multizen.profiles.onRunningChanged?.(event => { if (event.profileId === profileId) void refresh(); });
+    const offRuntime = window.multizen.extensions.onRuntimeChanged(report => { if (report.profileId === profileId && mounted.current) acceptRuntime(report); });
+    return () => { mounted.current = false; ++request.current; offInstalled(); offRunning?.(); offRuntime(); };
+  }, [refresh, profileId, engine, isRunning, acceptRuntime]);
+  async function mutate(action: () => Promise<ExtensionConfig[]>): Promise<void> {
+    setBusy(true); setError(null);
+    try { const next = await action(); if (mounted.current) { setItems(next); await refresh(); onBindingsChanged?.(); } }
+    catch (cause) { if (mounted.current) setError(cause); }
+    finally { if (mounted.current) setBusy(false); }
   }
-
-  async function installFromCatalog(ext: CatalogExtension): Promise<void> {
-    setCatalogBusyId(ext.id);
-    setError(null);
+  async function fromStore(value: string): Promise<void> {
+    setBusy(true); setError(null); setCatalogBusy(value);
     try {
-      setItems(await window.multizen.extensions.addFromWebStore(profileId, ext.id));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setCatalogBusyId(null);
-    }
+      const entry = await window.multizen.extensions.prepareFromWebStore(value);
+      if (!entry.artifactId) throw { errorCode: "EXT_ARTIFACT_INVALID" };
+      if (profileId) setApplyIds([entry.artifactId]);
+      else if (onStageArtifacts) await onStageArtifacts([entry.artifactId]);
+      setUrl("");
+    } catch (cause) { if (mounted.current) setError(cause); }
+    finally { if (mounted.current) { setBusy(false); setCatalogBusy(null); } }
   }
-
-  return (
-    <div className="space-y-2.5">
-      {items.length > 0 && (
-        <div className="space-y-1.5">
-          {items.map((ext) => (
-            <ExtRow
-              key={ext.id}
-              ext={ext}
-              profileId={profileId}
-              onToggle={(enabled) =>
-                void run(() => window.multizen.extensions.toggle(profileId, ext.id, enabled))
-              }
-              onRemove={() => void run(() => window.multizen.extensions.remove(profileId, ext.id))}
-            />
-          ))}
-        </div>
-      )}
-
-      <AddRow
-        help={tr("extensions:storeHelp")}
-        url={url}
-        onUrl={setUrl}
-        busy={busy}
-        onAddWebStore={() =>
-          void run(async () => {
-            const next = await window.multizen.extensions.addFromWebStore(profileId, url.trim());
-            setUrl("");
-            return next;
-          })
-        }
-        onAddFile={() => void run(() => window.multizen.extensions.addFromFile(profileId))}
-        onAddFolder={() => void run(() => window.multizen.extensions.addFromFolder(profileId))}
-      />
-
-      <CatalogToggle open={showCatalog} onToggle={() => setShowCatalog((v) => !v)} />
-      {showCatalog && (
-        <ExtensionCatalog
-          installedIds={new Set(items.map((e) => e.id))}
-          busyId={catalogBusyId}
-          onInstall={(ext) => void installFromCatalog(ext)}
-        />
-      )}
-
-
-      {error != null && <ErrorBox message={error} />}
+  const controlsDisabled = busy || operationsLocked;
+  const addingDisabled = controlsDisabled || configurationPending;
+  const list = profileId ? items : staged ?? [];
+  const remove = (entry: ExtensionConfig): void => {
+    if (!profileId) { onStagedChange?.(current => current.filter(item => (item.bindingId ?? item.id) !== (entry.bindingId ?? entry.id))); return; }
+    void mutate(() => window.multizen.extensions.remove(profileId, entry.bindingId ?? entry.id));
+  };
+  return <div className="extension-manager">
+    <div className="ext-toolbar">
+      <button type="button" className="ext-button btn-secondary" disabled={addingDisabled} onClick={() => setLibraryOpen(true)}><Library size={14} />{t("manager.library")}</button>
+      {profileId && <button type="button" className="ext-button btn-ghost" disabled={addingDisabled} onClick={() => setExtractOpen(true)}><Download size={14} />{t("manager.extract")}</button>}
+      <button type="button" className="ext-button btn-ghost" aria-expanded={jobsOpen} onClick={() => setJobsOpen(current => !current)}><History size={14} />{t("manager.jobs")}{jobs.jobs.some(job => job.state === "running" || job.state === "queued") && <span className="w-1.5 h-1.5 rounded-full bg-purple-400" />}</button>
+      <HelpTip label={t("manager.programOnly")}>{t("stagingHelp")}</HelpTip>
     </div>
-  );
-}
-
-// ─── Staging mode (create sheet, no profile id yet) ───────────────────────
-
-function StagingExtensions({
-  staged,
-  onChange,
-}: {
-  staged: ExtensionConfig[];
-  onChange: Dispatch<SetStateAction<ExtensionConfig[]>>;
-}): JSX.Element {
-  const { t: tr } = useTranslation("profiles");
-  const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [showAttach, setShowAttach] = useState(false);
-  const [showCatalog, setShowCatalog] = useState(false);
-  const [catalogBusyId, setCatalogBusyId] = useState<string | null>(null);
-  const [available, setAvailable] = useState<ExtensionConfig[] | null>(null);
-
-  const stagedIds = new Set(staged.map((e) => e.id));
-
-  // Upsert by id so re-adding the same extension doesn't create a duplicate row.
-  // Functional update: a slow prepareFromWebStore can overlap another install,
-  // so compose against the latest list, not this render's `staged` snapshot.
-  function upsert(cfg: ExtensionConfig): void {
-    onChange((prev) => [...prev.filter((e) => e.id !== cfg.id), cfg]);
-  }
-
-  async function run(fn: () => Promise<ExtensionConfig | null>): Promise<void> {
-    setBusy(true);
-    setError(null);
-    try {
-      const cfg = await fn();
-      if (cfg) upsert(cfg);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function openAttach(): Promise<void> {
-    setShowAttach((v) => !v);
-    if (available === null) {
-      try {
-        setAvailable(await window.multizen.extensions.storeEntries());
-      } catch {
-        setAvailable([]);
-      }
-    }
-  }
-
-  async function installFromCatalog(ext: CatalogExtension): Promise<void> {
-    setCatalogBusyId(ext.id);
-    setError(null);
-    try {
-      upsert(await window.multizen.extensions.prepareFromWebStore(ext.id));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setCatalogBusyId(null);
-    }
-  }
-
-  const attachable = (available ?? []).filter((e) => !stagedIds.has(e.id));
-
-  return (
-    <div className="space-y-2.5">
-      {staged.length > 0 && (
-        <div className="space-y-1.5">
-          {staged.map((ext) => (
-            <ExtRow
-              key={ext.id}
-              ext={ext}
-              profileId={null}
-              onToggle={(enabled) =>
-                onChange((prev) =>
-                  prev.map((e) => (e.id === ext.id ? { ...e, enabled } : e)),
-                )
-              }
-              onRemove={() => onChange((prev) => prev.filter((e) => e.id !== ext.id))}
-            />
-          ))}
+    {configurationPending && <p className="ext-notice ext-warning">{t("manager.engineChangePending")}</p>}
+    <ExtensionError error={error} />
+    {list === null ? <ExtensionLoading /> : list.length === 0 ? <div className="ext-empty">{t("manager.noBindings")}</div> : <div className="mt-2">{list.map(entry => {
+      const observed = runtime?.engine === engine ? runtime.items.find(item => (entry.bindingId && item.bindingId === entry.bindingId) || (entry.artifactId && item.artifactId === entry.artifactId) || (!entry.artifactId && item.id === entry.id)) : undefined;
+      const incompatible = (entry.family ?? "chromium") !== extensionFamilyForEngine(engine);
+      const state = observed?.state ?? (!entry.enabled ? "disabled" : isRunning ? "unverified" : "pending");
+      return <div className="ext-row" key={entry.bindingId ?? `${entry.family ?? "chromium"}:${entry.id}`}>
+        <div className="pt-1"><ExtIcon id={entry.browserExtensionId ?? entry.id} ext={entry} profileId={profileId} size={18} /></div>
+        <div className="ext-row-main"><span className="ext-name">{entry.name}</span><div className="ext-meta"><span>{entry.family === "firefox" ? "Firefox" : "Chromium"}</span><span>{entry.version}</span><ExtensionStatus state={state} /></div>
+          {incompatible && <p className="ext-meta text-amber-300">{t("manager.draftFamilyMismatch")}</p>}
+          {observed?.reasonCode && <p className="ext-meta"><ExtensionReason code={observed.reasonCode} /></p>}
+          {observed?.actualVersion && observed.actualVersion !== entry.version && <p className="ext-meta text-amber-300">{t("manager.actualVersion", { version: observed.actualVersion })}</p>}
         </div>
-      )}
-
-      <AddRow
-        help={tr("extensions:stagingHelp")}
-        url={url}
-        onUrl={setUrl}
-        busy={busy}
-        onAddWebStore={() =>
-          void run(async () => {
-            const cfg = await window.multizen.extensions.prepareFromWebStore(url.trim());
-            setUrl("");
-            return cfg;
-          })
-        }
-        onAddFile={() => void run(() => window.multizen.extensions.prepareFromFile())}
-        onAddFolder={() => void run(() => window.multizen.extensions.prepareFromFolder())}
-      />
-
-      <CatalogToggle open={showCatalog} onToggle={() => setShowCatalog((v) => !v)} />
-      {showCatalog && (
-        <ExtensionCatalog
-          installedIds={stagedIds}
-          busyId={catalogBusyId}
-          onInstall={(ext) => void installFromCatalog(ext)}
-        />
-      )}
-
-      {/* Attach an extension already unpacked by another profile — no download,
-          no data (the new profile starts logged-out/fresh). */}
-      <button
-        type="button"
-        onClick={() => void openAttach()}
-        className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px] inline-flex items-center gap-1.5"
-      >
-        <Library size={12} />
-        {showAttach ? tr("extensions:hideAttached") : tr("extensions:attach")}
-      </button>
-
-      {showAttach && (
-        <div className="space-y-1.5">
-          {available === null ? (
-            <div className="text-[11px] text-slate-600 flex items-center gap-1.5">
-              <Loader2 size={11} className="animate-spin" /> {tr("extensions:loading")}
-            </div>
-          ) : attachable.length === 0 ? (
-            <div className="text-[11px] text-slate-600 leading-relaxed">
-              {tr("extensions:libraryEmpty")}
-            </div>
-          ) : (
-            attachable.map((ext) => (
-              <button
-                key={ext.id}
-                type="button"
-                onClick={() => upsert({ ...ext, enabled: true })}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left transition-colors hover:bg-white/[0.05]"
-                style={{
-                  background: "rgba(255,255,255,0.03)",
-                  boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.06)",
-                }}
-              >
-                <ExtIcon id={ext.id} ext={ext} profileId={null} />
-                <span className="flex-1 text-[12px] text-slate-200 truncate">{ext.name}</span>
-                <Plus size={13} className="text-slate-500 shrink-0" />
-              </button>
-            ))
-          )}
+        <div className="ext-actions"><label className="ext-checkbox"><input type="checkbox" checked={entry.enabled} disabled={controlsDisabled || (incompatible && !entry.enabled)} aria-label={t("manager.enableNamed", { name: entry.name })} onChange={event => {
+          const enabled = event.target.checked;
+          if (profileId) void mutate(() => window.multizen.extensions.toggle(profileId, entry.bindingId ?? entry.id, enabled));
+          else onStagedChange?.(current => current.map(item => (item.bindingId ?? item.id) === (entry.bindingId ?? entry.id) ? { ...item, enabled } : item));
+        }} />{t("enabled")}</label>
+          <button type="button" className="ext-button ext-button-small btn-ghost" aria-label={t("manager.removeNamed", { name: entry.name })} disabled={controlsDisabled} onClick={() => profileId && entry.family === "firefox" ? setRemoveCandidate(entry) : remove(entry)}><Trash2 size={14} /></button>
         </div>
-      )}
-
-
-      {error != null && <ErrorBox message={error} />}
-    </div>
-  );
-}
-
-// ─── Shared bits ──────────────────────────────────────────────────────────
-
-function ExtRow({
-  ext,
-  profileId,
-  onToggle,
-  onRemove,
-}: {
-  ext: ExtensionConfig;
-  profileId: string | null;
-  onToggle: (enabled: boolean) => void;
-  onRemove: () => void;
-}): JSX.Element {
-  const { t: tr } = useTranslation("profiles");
-  return (
-    <div
-      className="flex items-center gap-2.5 px-3 py-2 rounded-lg"
-      style={{
-        background: "rgba(255,255,255,0.03)",
-        boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.06)",
-      }}
-    >
-      <ExtIcon id={ext.id} ext={ext} profileId={profileId} />
-      <span className="flex-1 text-[12px] text-slate-200 truncate">{ext.name}</span>
-      <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={ext.enabled}
-          onChange={(e) => onToggle(e.target.checked)}
-          className="w-3.5 h-3.5 rounded accent-purple-500"
-        />
-        {tr("extensions:enabled")}
-      </label>
-      <button
-        type="button"
-        aria-label={tr("extensions:remove")}
-        onClick={onRemove}
-        className="text-slate-500 hover:text-red-400 transition-colors"
-      >
-        <Trash2 size={13} />
-      </button>
-    </div>
-  );
-}
-
-function AddRow({
-  help,
-  url,
-  onUrl,
-  busy,
-  onAddWebStore,
-  onAddFile,
-  onAddFolder,
-}: {
-  url: string;
-  onUrl: (v: string) => void;
-  busy: boolean;
-  help: string;
-  onAddWebStore: () => void;
-  onAddFile: () => void;
-  onAddFolder: () => void;
-}): JSX.Element {
-  const { t: tr } = useTranslation("profiles");
-  return (
-    <>
-      <div className="flex gap-2">
-        <input
-          value={url}
-          onChange={(e) => onUrl(e.target.value)}
-          placeholder={tr("extensions:placeholder")}
-          className="flex-1 px-2.5 h-9 rounded-lg bg-white/[0.03] text-[12px] text-slate-200 placeholder:text-slate-600 outline-none focus:bg-white/[0.05] transition-colors"
-          style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)" }}
-        />
-        <button
-          type="button"
-          disabled={busy || !url.trim()}
-          onClick={onAddWebStore}
-          className="btn-secondary px-3 py-[7px] text-[12px] rounded-[9px] whitespace-nowrap inline-flex items-center gap-1.5"
-        >
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-          {tr("extensions:add")}
-        </button>
+      </div>;
+    })}</div>}
+    {engine !== "camoufox" && <div className="ext-section">
+      <div className="ext-toolbar"><input className="ext-input" style={{ flex: "1 1 170px" }} aria-label={t("placeholder")} placeholder={t("placeholder")} value={url} onChange={event => setUrl(event.target.value)} disabled={addingDisabled} />
+        <button type="button" className="ext-button btn-secondary" disabled={addingDisabled || !url.trim()} onClick={() => void fromStore(url.trim())}>{busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}{t("add")}</button>
+        <HelpTip label={t("manager.webStore")}>{t("storeHelp")}</HelpTip>
       </div>
-
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onAddFile}
-          className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px]"
-        >
-          {tr("extensions:addFile")}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onAddFolder}
-          className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px]"
-        >
-          {tr("extensions:addFolder")}
-        </button>
-        <HelpTip label={tr("profiles:section.extensions")}>{help}</HelpTip>
-      </div>
-    </>
-  );
-}
-
-function CatalogToggle({
-  open,
-  onToggle,
-}: {
-  open: boolean;
-  onToggle: () => void;
-}): JSX.Element {
-  const { t: tr } = useTranslation("profiles");
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className="btn-ghost px-3 py-[7px] text-[12px] rounded-[9px] inline-flex items-center gap-1.5"
-    >
-      <LayoutGrid size={12} />
-      {open ? tr("extensions:hideCatalog") : tr("extensions:browseCatalog")}
-    </button>
-  );
-}
-
-function ErrorBox({ message }: { message: unknown }): JSX.Element {
-  const { t: tr } = useTranslation("profiles");
-  return (
-    <div
-      className="px-3 py-2 rounded-lg text-[12px] text-red-400"
-      style={{
-        background: "rgba(239,68,68,0.06)",
-        boxShadow: "inset 0 0 0 1px rgba(239,68,68,0.25)",
-      }}
-    >
-      {formatUiError(message, tr)}
-    </div>
-  );
+      <button type="button" className="ext-button btn-ghost mt-2" aria-expanded={showCatalog} onClick={() => setShowCatalog(value => !value)}><LayoutGrid size={13} />{t(showCatalog ? "hideCatalog" : "browseCatalog")}</button>
+      {showCatalog && <ExtensionCatalog installedIds={new Set((list ?? []).map(entry => entry.browserExtensionId ?? entry.id))} busyId={catalogBusy} onInstall={entry => { if (!addingDisabled) void fromStore(entry.id); }} />}
+    </div>}
+    {jobsOpen && <div className="ext-section"><ExtensionJobs {...jobs} onApply={ids => setApplyIds(ids)} /></div>}
+    {libraryOpen && <ExtensionLibraryDialog engine={engine} profileId={profileId ?? undefined} onClose={() => setLibraryOpen(false)} onJob={recordJob} onStage={profileId ? undefined : onStageArtifacts} />}
+    {extractOpen && profileId && <ExtractExtensionsDialog profileId={profileId} onClose={() => setExtractOpen(false)} onJob={recordJob} />}
+    {applyIds && <ApplyExtensionsDialog artifactIds={applyIds} defaultProfileId={profileId ?? undefined} onClose={() => setApplyIds(null)} onJob={recordJob} />}
+    {removeCandidate && <ExtensionDialog title={t("manager.removeTitle", { name: removeCandidate.name })} onClose={() => setRemoveCandidate(null)} width={460} footer={<>
+      <button type="button" className="ext-button btn-ghost" onClick={() => setRemoveCandidate(null)}>{t("manager.cancel")}</button>
+      <button type="button" className="ext-button btn-secondary text-red-300" onClick={() => { remove(removeCandidate); setRemoveCandidate(null); }}>{t("remove")}</button>
+    </>}><p className="ext-notice ext-warning">{t("manager.firefoxRemoveWarning")}</p></ExtensionDialog>}
+  </div>;
 }

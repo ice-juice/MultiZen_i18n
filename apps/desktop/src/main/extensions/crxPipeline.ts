@@ -149,7 +149,7 @@ export async function unpackToStore(input: UnpackToStoreInput): Promise<Extensio
 }
 
 /** Strip the CRX2/CRX3 header off a .crx, writing the inner zip to `outDir`. */
-async function crxToZip(crxPath: string, outDir: string): Promise<CrxUnwrapResult> {
+export async function crxToZip(crxPath: string, outDir: string): Promise<CrxUnwrapResult> {
   const buf = await readFile(crxPath);
   if (buf.length < 16 || buf.toString("latin1", 0, 4) !== "Cr24") {
     // Not a CRX — maybe a plain zip mislabeled. Use as-is.

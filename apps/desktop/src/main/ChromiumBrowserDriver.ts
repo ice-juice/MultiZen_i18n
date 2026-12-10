@@ -21,6 +21,8 @@ import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
 import { probeProxyGeo } from "./proxyGeo";
 import { companionDir } from "./extensions/companion";
 import { resolveLoadDir } from "./extensions/extensionStore.ts";
+import type { ExtensionRuntime } from "./extensions/ExtensionRuntime";
+import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 import { sanitizeStartUrl } from "./startPage";
 import { applyChromiumSearchProvider, readChromiumSearchVersion } from "./search/chromiumSearch";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
@@ -89,6 +91,9 @@ interface RunningProcess {
 }
 
 export interface ChromiumBrowserDriverOptions {
+  /** Internal acceptance seam; never accepted from renderer/profile launch arguments. */
+  headless?: boolean;
+  extensionRuntime?: ExtensionRuntime;
   onSearchStateChanged?: (profileId: ProfileId, result: SearchApplicationResult) => void;
   networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
@@ -149,6 +154,10 @@ interface DriverEvents {
  * calls any external API.
  */
 export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver {
+  private readonly headless: boolean;
+  private readonly extensionRuntime?: ExtensionRuntime;
+  private readonly extensionLaunches = new Map<ProfileId, Promise<LaunchedProfile>>();
+  private readonly initializingChildren = new Map<ProfileId, ChildProcess>();
   private readonly networkService?: ProfileNetworkService;
   private readonly running = new Map<ProfileId, RunningProcess>();
   private readonly searchStates = new Map<ProfileId, SearchApplicationResult>();
@@ -167,6 +176,8 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
 
   constructor(opts: ChromiumBrowserDriverOptions) {
     super();
+    this.headless = opts.headless === true;
+    this.extensionRuntime = opts.extensionRuntime;
     this.onSearchStateChanged = opts.onSearchStateChanged;
     this.profileManager = opts.profileManager;
     this.networkService = opts.networkService;
@@ -200,7 +211,21 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     return super.emit(event, ...args);
   }
 
-  async launch(profileId: ProfileId): Promise<LaunchedProfile> {
+  launch(profileId: ProfileId): Promise<LaunchedProfile> {
+    const prior = this.extensionLaunches.get(profileId); if (prior) return prior;
+    const pending = this.launchWithExtensions(profileId).catch(async error => {
+      const child = this.initializingChildren.get(profileId);
+      if (child?.pid && child.exitCode === null) { killPid(child.pid, "SIGKILL"); await waitForPidDeath(child.pid, 5000); }
+      const profile = this.profileManager.get(profileId);
+      if (profile) await assertExtensionProfileStopped(browserDataDirForEngine(profile.dataDir, resolveEngine(profile.engine, this.getDefaultEngine())));
+      await this.extensionRuntime?.closeProfile(profileId); throw error;
+    });
+    this.extensionLaunches.set(profileId, pending);
+    void pending.finally(() => { this.extensionLaunches.delete(profileId); this.initializingChildren.delete(profileId); }).catch(() => {});
+    return pending;
+  }
+
+  private async launchWithExtensions(profileId: ProfileId): Promise<LaunchedProfile> {
     const existing = this.running.get(profileId);
     if (existing) {
       return {
@@ -246,6 +271,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     }
     const chromiumPath = bootstrap.resolveBinaryPath();
     const browserDataDir = browserDataDirForEngine(profile.dataDir, engine);
+    const extensionLaunch = await this.extensionRuntime?.prepare(profile, engine, browserDataDir);
     // Read the actual Chromium binary's version and reconcile the
     // profile's spoofed UA against it. Detection vendors fingerprint the
     // JS engine and compare against the claimed UA — claiming Chrome
@@ -484,10 +510,12 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // CloakBrowser's own `extension_paths` emits; requires the persistent
     // user-data-dir we already use. Extensions live under the profile dir
     // (shared across engines), so we pass absolute paths.
+    if (this.headless) args.push("--headless=new");
     const extensionDirs: string[] = [];
     const companion = companionDir();
     if (companion) extensionDirs.push(companion);
-    for (const ext of profile.extensions ?? []) {
+    if (extensionLaunch) extensionDirs.push(...extensionLaunch.chromiumDirectories);
+    for (const ext of extensionLaunch ? [] : (profile.extensions ?? [])) {
       if (!ext.enabled) continue;
       // Resolve both shared store entries and legacy per-profile copies.
       const dir = resolveLoadDir(ext, profile.dataDir, this.extensionStoreRoot);
@@ -499,7 +527,15 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     if (extensionDirs.length > 0) {
       const joined = extensionDirs.join(",");
       args.push(`--load-extension=${joined}`);
-      args.push(`--disable-extensions-except=${joined}`);
+      // The legacy blanket allowlist disables unrelated browser-native installs.
+      // Managed v2 launches retain those installations and resolve ID conflicts before launch.
+      if (!extensionLaunch) args.push(`--disable-extensions-except=${joined}`);
+    }
+    if (hasProxy && extensionLaunch?.observerAddress) {
+      const prefix = "--proxy-bypass-list=", index = args.findIndex(arg => arg.startsWith(prefix));
+      const prior = index >= 0 ? args[index]!.slice(prefix.length) : "<-loopback>";
+      const bypass = `${prefix}${prior};${extensionLaunch.observerAddress}`;
+      if (index >= 0) args[index] = bypass; else args.push(bypass);
     }
 
     // NOTE on Sec-CH-UA: The Client Hints headers (`Sec-CH-UA`,
@@ -531,6 +567,12 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       // macOS app bundles need this to find their frameworks.
       DYLD_FALLBACK_FRAMEWORK_PATH: process.env.DYLD_FALLBACK_FRAMEWORK_PATH ?? "",
     };
+    if (process.platform === "win32") {
+      for (const key of ["SystemRoot", "WINDIR", "SystemDrive", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PROGRAMFILES", "PATHEXT"]) {
+        const entry = Object.entries(process.env).find(([name]) => name.toLowerCase() === key.toLowerCase());
+        if (entry?.[1] !== undefined) cleanEnv[key] = entry[1];
+      }
+    }
 
     // Linux GUI clients must inherit the active desktop session. Without
     // these values a headful Chromium process cannot connect to X11/Wayland
@@ -577,6 +619,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
         stdio: ["ignore", "ignore", "pipe"],
         env: cleanEnv,
       });
+      this.initializingChildren.set(profileId, child);
       const pid = child.pid;
       if (!pid) throw new Error("Failed to spawn Chromium");
       // Treat as a sandbox crash ONLY when the FATAL signature appeared on
@@ -735,6 +778,14 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     const searchEngineVersion = profile.searchProviderManaged === true
       ? await readChromiumSearchVersion(() => session.cdpSend("Browser.getVersion", {}))
       : undefined;
+    let observerTarget: string | undefined;
+    try {
+      if (extensionLaunch?.chromiumObserverUrl) {
+        const target = await session.cdpSend("Target.createTarget", { url: extensionLaunch.chromiumObserverUrl, hidden: true, background: true }) as { targetId: string };
+        observerTarget = target.targetId;
+      }
+      await extensionLaunch?.finish(searchEngineVersion);
+    } finally { if (observerTarget) await session.cdpSend("Target.closeTarget", { targetId: observerTarget }).catch(() => {}); }
     this.setSearchState(profileId, await applyChromiumSearchProvider({
       cdpEndpoint, binaryPath: chromiumPath, engineVersion: searchEngineVersion, profile,
     }));
@@ -809,6 +860,10 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       if (this.running.get(profileId) !== record) return;
       void stopBridgeForProfile(profileId).catch(() => {});
       this.running.delete(profileId);
+      void assertExtensionProfileStopped(record.browserDataDir).then(() => this.extensionRuntime?.closeProfile(profileId)).catch(() => {
+        // Retain artifacts if surviving processes or an unverifiable OS query still own this data directory.
+        console.warn("[extensions] retaining runtime artifacts until browser ownership can be confirmed", profileId);
+      });
       // Covers user exit and the current record's last-window watcher.
       this.emit("running-changed", { kind: "closed", profileId, reason: "external-exit" });
     });
@@ -848,6 +903,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       await withTimeout(stopBridgeForProfile(profileId), 2000);
     } finally {
       console.log(`[multizen] close() done profile=${profileId} pid=${r.pid} alive=${isPidAlive(r.pid)}`);
+      try { await assertExtensionProfileStopped(r.browserDataDir); }
+      catch (error) { this.running.set(profileId, r); throw error; }
+      await this.extensionRuntime?.closeProfile(profileId);
       this.emit("running-changed", { kind: "closed", profileId, reason: "user-close" });
     }
   }
@@ -1242,6 +1300,16 @@ function createWindowWatcher(
 async function detectChromiumVersion(
   binaryPath: string,
 ): Promise<{ major: number; full: string } | null> {
+  if (process.platform === "win32") {
+    try {
+      // Chrome's GUI executable may open the default profile for --version on Windows.
+      const { stdout } = await execFileP("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "[Console]::Write((Get-Item -LiteralPath $env:MULTIZEN_VERSION_BINARY).VersionInfo.ProductVersion)"], {
+        windowsHide: true, timeout: 10000, maxBuffer: 1024, env: { ...process.env, MULTIZEN_VERSION_BINARY: binaryPath },
+      });
+      const match = /\b(\d+)\.\d+\.\d+\.\d+\b/.exec(stdout);
+      return match ? { major: Number(match[1]), full: match[0] } : null;
+    } catch { return null; }
+  }
   return new Promise((resolve) => {
     let resolved = false;
     const done = (v: { major: number; full: string } | null): void => {
@@ -1251,6 +1319,7 @@ async function detectChromiumVersion(
     };
     try {
       const p = spawn(binaryPath, ["--version"], {
+        windowsHide: true,
         stdio: ["ignore", "pipe", "ignore"],
       });
       let out = "";

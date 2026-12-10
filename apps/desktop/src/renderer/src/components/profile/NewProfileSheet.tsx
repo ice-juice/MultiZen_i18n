@@ -1,17 +1,18 @@
 import { formatUiError } from "../../i18n/errors";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_SEARCH_PROVIDER, isSearchProviderId, normalizeProfileNetwork, defaultBrowserPrivacyPolicy, type ProfileNetwork, type SearchProviderId } from "@multizen/types";
+import { DEFAULT_SEARCH_PROVIDER, isSearchProviderId, normalizeProfileNetwork, defaultBrowserPrivacyPolicy, extensionFamilyForEngine, type ProfileNetwork, type SearchProviderId } from "@multizen/types";
 import { ProfileNetworkSection } from "../network/ProfileNetworkSection";
 import { ProfileAutomationSection } from "../automation/ProfileAutomationSection";
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent } from "react";
 import { Kbd } from "../atoms";
 import { FingerprintForm } from "./FingerprintForm";
 import { ExtensionsSection } from "./ExtensionsSection";
+import { useExtensionDraft } from "./useExtensionDraft";
 import { EmojiField } from "./EmojiField";
 import { BrowserSection, DEFAULT_START_URL } from "./BrowserSection";
 import { SearchProviderSelect } from "./SearchProviderSection";
 import { useBrowserPrivacyHost } from "../../lib/useBrowserPrivacyHost";
-import type { BrowserEngine, ExtensionConfig, FingerprintConfig } from "../../types";
+import type { BrowserEngine, FingerprintConfig } from "../../types";
 import {
   Field,
   Input,
@@ -56,7 +57,8 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
   const [jevEnabled, setJevEnabled] = useState(false);
   const [network, setNetwork] = useState<ProfileNetwork>({ version: 1, mode: "direct" });
   const [notes, setNotes] = useState("");
-  const [extensions, setExtensions] = useState<ExtensionConfig[]>([]);
+  const extensionDraft = useExtensionDraft();
+  const { extensions, setExtensions } = extensionDraft;
   const [fingerprint, setFingerprint] = useState<FingerprintConfig | null>(null);
   const privacyHost = useBrowserPrivacyHost();
   const [busy, setBusy] = useState(false);
@@ -116,18 +118,11 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
     }
   }, [name, tagsRaw, icon, notes, startUrl, network, extensions, jevEnabled, searchProvider, initialSearchProvider, fingerprint?.privacy, onDirtyChange]);
 
-  // Camoufox is Firefox — Chrome extensions don't apply, so the section is
-  // hidden for it (and any staged extensions are not passed to create). Switch
-  // off the Extensions pane if the user picks Camoufox while viewing it.
-  const extensionsHidden = engine === "camoufox";
-  useEffect(() => {
-    if (extensionsHidden && section === "extensions") setSection("browser");
-  }, [extensionsHidden, section]);
-
-  const canSubmit = name.trim() !== "" && !busy && !searchDefaultsLoading && searchDefaultsError === null && searchProvider !== undefined;
+  const extensionFamilyMismatch = extensions.some(entry => entry.enabled && (entry.family ?? "chromium") !== extensionFamilyForEngine(engine));
+  const canSubmit = name.trim() !== "" && !busy && !extensionDraft.busy && !extensionDraft.error && !extensionFamilyMismatch && !searchDefaultsLoading && searchDefaultsError === null && searchProvider !== undefined;
 
   async function submit(autoLaunch: boolean): Promise<void> {
-    if (busy || searchDefaultsLoading || searchDefaultsError !== null || searchProvider === undefined) return;
+    if (busy || extensionDraft.busy || extensionFamilyMismatch || searchDefaultsLoading || searchDefaultsError !== null || searchProvider === undefined) return;
     if (!name.trim()) {
       setError({ key: "profiles:validation.nameRequired" });
       setSection("general");
@@ -143,6 +138,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
     setBusy(true);
     setError(null);
     try {
+      await extensionDraft.refresh();
       const created = await window.multizen.profiles.create({
         name: name.trim(),
         tags: tagList,
@@ -153,8 +149,11 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
         engine,
         network,
         fingerprint: fingerprint ?? undefined,
-        extensions: !extensionsHidden && extensions.length > 0 ? extensions : undefined,
+        extensions: extensions.length > 0 ? extensions : undefined,
       }, { jevEnabled });
+      // The persisted profile now protects its artifacts. A cleanup failure must
+      // not turn a completed create into an apparent failure and duplicate it.
+      void extensionDraft.release().catch(() => {});
       onCreated(created.id, autoLaunch);
     } catch (e) {
       setError({ cause: e });
@@ -177,8 +176,7 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
         <SectionRail
           section={section}
           onSelect={setSection}
-          badges={{ general: name.trim() === "" }}
-          hidden={{ extensions: extensionsHidden }}
+          badges={{ general: name.trim() === "", extensions: extensionFamilyMismatch || !!extensionDraft.error }}
         />
 
         {/* Content pane — only this scrolls */}
@@ -246,11 +244,14 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
           {section === "automation" && <ProfileAutomationSection mode="draft" enabled={jevEnabled} disabled={busy} onChange={setJevEnabled} />}
 
           {/* Extensions — staged into the shared store and passed to create. */}
-          {section === "extensions" && !extensionsHidden && (
+          {section === "extensions" && (
             <ExtensionsSection
               profileId={null}
+              engine={engine}
+              operationsLocked={busy || extensionDraft.busy}
               staged={extensions}
               onStagedChange={setExtensions}
+              onStageArtifacts={extensionDraft.stageArtifacts}
             />
           )}
 
@@ -270,11 +271,13 @@ export function NewProfileSheet({ onCancel, onCreated, onDirtyChange }: Props): 
 
       {/* Action bar — always visible below the rail + content. */}
       <div
-        className="shrink-0 flex items-center gap-3 px-5 py-3"
+        className="shrink-0 flex flex-wrap items-center gap-3 px-5 py-3"
         style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}
       >
-        <div className="flex-1 min-w-0 text-[11px] leading-snug text-red-400">
+        <div className="flex-1 min-w-[120px] text-[11px] leading-snug text-red-400">
           {error && ("key" in error ? tr(error.key) : formatUiError(error.cause, tr))}
+          {extensionFamilyMismatch && <button type="button" className="text-amber-300 text-left" onClick={() => setSection("extensions")}>{tr("extensions:manager.draftFamilyMismatch")}</button>}
+          {extensionDraft.error != null && <div role="alert"><p>{formatUiError(extensionDraft.error, tr)}</p><button type="button" className="btn-ghost rounded px-2 py-1" onClick={() => void extensionDraft.refresh().catch(() => {})}>{tr("extensions:manager.refresh")}</button></div>}
           {searchDefaultsLoading && <p role="status" className="text-slate-500">{tr("search.loadingDefaults")}</p>}
           {searchDefaultsError !== null && <div role="alert" className="space-y-1">
             <p>{tr("search.defaultsUnavailable")}</p>

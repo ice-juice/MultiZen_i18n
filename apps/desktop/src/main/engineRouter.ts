@@ -18,6 +18,8 @@ import { kernelError } from "./kernel/KernelPackage";
 import type { FirefoxBrowserDriver } from "./FirefoxBrowserDriver.ts";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
+import { extensionError } from "@multizen/types";
+import type { ExtensionRuntime } from "./extensions/ExtensionRuntime";
 
 interface EngineRouterEvents {
   "running-changed": (change: RunningStateChange) => void;
@@ -25,6 +27,7 @@ interface EngineRouterEvents {
 }
 
 export interface EngineRouterOptions {
+  extensionRuntime?: ExtensionRuntime;
   networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   engineRegistry: EngineRegistry;
@@ -44,6 +47,8 @@ export interface EngineRouterOptions {
  * camoufox-js + playwright-core stay out of the Chromium-only startup path.
  */
 export class EngineRouter extends EventEmitter implements BrowserDriver {
+  private readonly extensionRuntime?: ExtensionRuntime;
+  private readonly offlineReservations = new Set<ProfileId>();
   private readonly profileManager: ProfileManager;
   private readonly engineRegistry: EngineRegistry;
   private readonly getDefaultEngine: () => BrowserEngine;
@@ -62,6 +67,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
 
   constructor(opts: EngineRouterOptions) {
     super();
+    this.extensionRuntime = opts.extensionRuntime;
     this.profileManager = opts.profileManager;
     this.engineRegistry = opts.engineRegistry;
     this.getDefaultEngine = opts.getDefaultEngine;
@@ -104,6 +110,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     if (!this.firefoxCreation) {
       this.firefoxCreation = import("./FirefoxBrowserDriver.ts").then(({ FirefoxBrowserDriver }) => {
         const driver = new FirefoxBrowserDriver({
+          extensionRuntime: this.extensionRuntime,
           profileManager: this.profileManager,
           networkService: this.networkService,
           browserDataDir: (profile) => browserDataDirForEngine(profile.dataDir, "camoufox"),
@@ -141,6 +148,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   }
 
   launch(profileId: ProfileId): Promise<LaunchedProfile> {
+    if (this.offlineReservations.has(profileId)) return Promise.reject(extensionError("EXT_SOURCE_BUSY"));
     if (this.shuttingDown) return Promise.reject(new Error("Application is shutting down"));
     const closing = this.closes.get(profileId);
     if (closing) return closing.then(() => this.launch(profileId));
@@ -225,6 +233,16 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   /** Launch initialization owns its engine even before the browser is exposed as running. */
   isLaunching(profileId: ProfileId): boolean {
     return this.launches.has(profileId);
+  }
+
+  reserveStoppedProfile(profileId: ProfileId): () => void {
+    if (this.bindings.has(profileId) || this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId)) throw extensionError("EXT_SOURCE_BUSY");
+    this.offlineReservations.add(profileId);
+    return () => { this.offlineReservations.delete(profileId); };
+  }
+
+  isExtensionBusy(profileId: ProfileId): boolean {
+    return this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId);
   }
 
   /** Includes launch initialization and close cleanup, not only visible windows. */

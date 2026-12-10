@@ -16,6 +16,7 @@ import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { sanitizeStartUrl } from "./startPage";
 import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
 import { prepareCamoufoxSearch, resolveAdoptedCamoufoxSearchCandidate, assertCamoufoxSearchLaunchPath, type PreparedCamoufoxSearch } from "./search/camoufoxSearch";
+import { withFirefoxObserverEnvironment, type ExtensionRuntime, type PreparedExtensionLaunch } from "./extensions/ExtensionRuntime";
 
 /**
  * BrowserDriver for the Firefox-family engine (Camoufox). Drives the browser
@@ -60,6 +61,7 @@ interface FirefoxDriverEvents {
 }
 
 export interface FirefoxBrowserDriverOptions {
+  extensionRuntime?: ExtensionRuntime;
   networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   /** The persistent user-data-dir for a profile on this engine
@@ -122,6 +124,8 @@ function minimalChildEnv(): Record<string, string> {
 }
 
 export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver {
+  private readonly extensionRuntime?: ExtensionRuntime;
+  private readonly extensionLaunches = new Map<ProfileId, Promise<LaunchedProfile>>();
   private readonly networkService?: ProfileNetworkService;
   private readonly running = new Map<ProfileId, RunningFirefox>();
   private readonly profileManager: ProfileManager;
@@ -133,6 +137,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
 
   constructor(opts: FirefoxBrowserDriverOptions) {
     super();
+    this.extensionRuntime = opts.extensionRuntime;
     this.profileManager = opts.profileManager;
     this.networkService = opts.networkService;
     this.browserDataDir = opts.browserDataDir;
@@ -163,7 +168,15 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     return super.emit(event, ...args);
   }
 
-  async launch(profileId: ProfileId): Promise<LaunchedProfile> {
+  launch(profileId: ProfileId): Promise<LaunchedProfile> {
+    const prior = this.extensionLaunches.get(profileId); if (prior) return prior;
+    const pending = this.launchWithExtensions(profileId).catch(async error => { await this.extensionRuntime?.closeProfile(profileId); throw error; });
+    this.extensionLaunches.set(profileId, pending);
+    void pending.finally(() => this.extensionLaunches.delete(profileId)).catch(() => {});
+    return pending;
+  }
+
+  private async launchWithExtensions(profileId: ProfileId): Promise<LaunchedProfile> {
     const existing = this.running.get(profileId);
     if (existing) {
       return { id: profileId, cdpEndpoint: "", pid: existing.pid, startedAt: existing.startedAt, privacyState: getPrivacyApplication(profileId, true) };
@@ -183,6 +196,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     this.profileManager.markOpened(profileId);
 
     const userDataDir = this.browserDataDir(profile);
+    let extensionLaunch: PreparedExtensionLaunch | undefined;
 
     // Route a configured proxy through the local SOCKS5 bridge (handles upstream
     // auth + keeps DNS remote), exactly like the Chromium engine. The browser
@@ -286,6 +300,17 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       if (this.networkService && this.networkService.current(profileId) !== network) throw privacyError("PRIVACY_ROUTE_CHANGED");
       await prepareManagedPrivacyPreferences(userDataDir, managedPrivacyPrefs);
       assertCamoufoxSearchLaunchPath(opts.executablePath!);
+      extensionLaunch = await this.extensionRuntime?.prepare(profile, "camoufox", userDataDir);
+      if (extensionLaunch) {
+        opts.env = withFirefoxObserverEnvironment(opts.env ?? {}, extensionLaunch.observerDirectory);
+        opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...extensionLaunch.firefoxPreferences };
+        if (opts.proxy && extensionLaunch.observerAddress) {
+          // Preserve all ordinary proxy routing; the only exception is this launch's read-only observer port.
+          const bypass = [opts.proxy.bypass, extensionLaunch.observerAddress].filter(Boolean).join(",");
+          opts.proxy = { ...opts.proxy, bypass };
+          opts.firefoxUserPrefs["network.proxy.no_proxies_on"] = bypass;
+        }
+      }
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
       failPrivacyApplication(profileId, e);
@@ -311,6 +336,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     const initial = context.pages();
     if (initial.length === 0) initial.push(await context.newPage());
     await verifyAppliedPrivacy(initial[0]!, privacyPlan!);
+    await extensionLaunch?.finish(context.browser()?.version());
     for (const p of initial) pageIds.set(p, String(nextPageId++));
 
     // Open the profile's start page on EVERY launch. Unlike Chromium (which
@@ -363,6 +389,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       if (hasProxyBridge) stopBridgeForProfile(profileId);
       const wasByRequest = record.closingByRequest;
       this.running.delete(profileId);
+      void this.extensionRuntime?.closeProfile(profileId);
       this.emit("running-changed", {
         kind: "closed",
         profileId,
@@ -408,7 +435,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     r.closingByRequest = true;
     // The "close" handler clears the map entry, stops the bridge, and emits the
     // running-changed "closed" event.
-    await r.context.close().catch(() => {});
+    await r.context.close();
+    await this.extensionRuntime?.closeProfile(profileId);
   }
 
   isRunning(profileId: ProfileId): boolean {

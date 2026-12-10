@@ -14,6 +14,7 @@ import type {
   UpdateStatus,
   EngineUpdateStatus,
   ExtensionConfig,
+  ExtensionManagementApi,
   BrowserEngine,
   SandboxStatus,
 } from "@multizen/types";
@@ -180,7 +181,7 @@ export interface MultizenApi {
       cb: (e: { engine: BrowserEngine; status: ChromiumStatus }) => void,
     ) => () => void;
   };
-  extensions: {
+  extensions: ExtensionManagementApi & {
     list: (profileId: string) => Promise<ExtensionConfig[]>;
     addFromFile: (profileId: string) => Promise<ExtensionConfig[]>;
     addFromFolder: (profileId: string) => Promise<ExtensionConfig[]>;
