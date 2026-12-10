@@ -426,13 +426,14 @@ try {
     port: fronts[1].port,
   });
   if (xrayRun) {
-    await page.getByRole("button", { name: "新增 VLESS 节点", exact: true }).click();
+    await page.getByRole("tab", { name: "Xray 实例", exact: true }).click();
+    await page.getByRole("button", { name: "新建 Xray 实例", exact: true }).click();
     const editor = page.getByRole("dialog");
     await editor.getByLabel("VLESS 链接（可选）").fill(xpeers[0].uri);
     await editor.getByRole("button", { name: "解析链接", exact: true }).click();
-    await editor.getByLabel("代理名称").fill("VLESS ONE");
-    await editor.getByRole("button", { name: "保存代理", exact: true }).click();
-    await page.getByRole("article", { name: "VLESS ONE" }).waitFor();
+    await editor.getByLabel("实例名称", { exact: true }).fill("Shared ONE");
+    await editor.getByRole("button", { name: "保存实例", exact: true }).click();
+    await page.getByRole("article", { name: "Shared ONE" }).waitFor();
     const node = (await api(() => window.multizen.xray.nodes()))[0];
     const node2 = await api(
       async (uri) =>
@@ -442,10 +443,6 @@ try {
         }),
       xpeers[1].uri,
     );
-    await page.getByRole("tab", { name: "Xray 实例", exact: true }).click();
-    await page.getByLabel("实例名称").fill("Shared ONE");
-    await chooseSelect(page.getByLabel("选择 VLESS 节点"), node.id);
-    await page.getByRole("button", { name: "创建实例", exact: true }).click();
     const card = page.getByRole("article", { name: "Shared ONE" });
     await card.getByRole("button", { name: "启用", exact: true }).click();
     await card.getByText("本地入口就绪", { exact: true }).waitFor();
@@ -526,6 +523,9 @@ try {
             name: `Shared ${i + 1} environment ${j + 1}`,
             engine: j === 0 ? "cloakbrowser" : "camoufox",
             startUrl: "about:blank",
+            // Camoufox carries the disposable test CA policy in its bundle;
+            // use the legacy policy so routing, not privacy, is under test.
+            fingerprint: { privacy: { schemaVersion: 1 } },
             network: {
               version: 1,
               mode: "chain",
@@ -612,7 +612,7 @@ try {
       "real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback",
     );
     stage = "configure";
-    await page.getByRole("tab", { name: "程序网络", exact: true }).click();
+    await page.getByRole("tab", { name: "程序代理", exact: true }).click();
     await chooseSelect(page.getByLabel("联网方式", { exact: true }), xrayRun ? "xray" : "catalog");
     await chooseSelect(page
       .getByLabel(xrayRun ? "选择已启用的 Xray 实例" : "请选择代理", { exact: true }), a1.id);
@@ -697,6 +697,10 @@ try {
       engine: "camoufox",
       startUrl: "http://website.invalid/",
       network: route,
+      // This matrix tests Xray routing, not privacy. Keep the legacy policy so
+      // the test CA policy can be installed in the disposable Camoufox bundle
+      // without invalidating the measured kernel's exact resource manifest.
+      fingerprint: { privacy: { schemaVersion: 1 } },
     });
     await launchProfile(p2.id, "camoufox");
     const system = await api(() => window.multizen.system.info());
@@ -773,7 +777,7 @@ try {
     });
     assert.match(JSON.stringify(finalExtract), /EXIT_TWO/);
     check("closing one browser does not interrupt the other environment proxy bridge");
-    await page.getByRole("tab", { name: "代理列表", exact: true }).click();
+    await page.getByRole("tab", { name: "环境代理", exact: true }).click();
     await screenshot("proxy-management.png");
     await api((id) => window.multizen.profiles.close(id), p2.id);
     stage = "mode-matrix";
@@ -792,6 +796,9 @@ try {
         engine,
         startUrl: "about:blank",
         network: { version: 1, mode: "direct" },
+        // The matrix exercises routing and the disposable test CA, not the
+        // measured privacy policy or its kernel manifest.
+        fingerprint: { privacy: { schemaVersion: 1 } },
       });
       for (const network of [
         { version: 1, mode: "direct" },
