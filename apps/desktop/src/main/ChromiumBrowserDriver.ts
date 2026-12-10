@@ -76,6 +76,7 @@ function fallbackNeedsNoSandbox(): boolean {
 
 interface RunningProcess {
   extensionLaunch?: PreparedExtensionLaunch;
+  finalizing?: Promise<void>;
   launchGeneration: string;
   automationAbort: AbortController;
   automationBrowser?: Promise<Browser>;
@@ -847,14 +848,11 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       // profile binding or release the profile-scoped bridge. Explicit close()
       // removes its record first and owns that close's bridge release itself.
       if (this.running.get(profileId) !== record) return;
-      void stopBridgeForProfile(profileId).catch(() => {});
-      this.running.delete(profileId);
-      void assertExtensionProfileStopped(record.browserDataDir).then(() => record.extensionLaunch?.close()).catch(() => {
+      this.emit("running-changed", { kind: "closing", profileId });
+      void this.finalizeExternalExit(profileId, record).catch(() => {
         // Retain artifacts if surviving processes or an unverifiable OS query still own this data directory.
         console.warn("[extensions] retaining runtime artifacts until browser ownership can be confirmed", profileId);
       });
-      // Covers user exit and the current record's last-window watcher.
-      this.emit("running-changed", { kind: "closed", profileId, reason: "external-exit" });
     });
 
     const privacyState = completePrivacyApplication(profileId, resolvePrivacyLaunch(profile, "cloakbrowser", { hasProxy }));
@@ -897,6 +895,22 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       await r.extensionLaunch?.close();
       this.emit("running-changed", { kind: "closed", profileId, reason: "user-close" });
     }
+  }
+
+  private finalizeExternalExit(profileId: ProfileId, record: RunningProcess): Promise<void> {
+    if (record.finalizing) return record.finalizing;
+    const pending = (async () => {
+      await assertExtensionProfileStopped(record.browserDataDir);
+      await record.extensionLaunch?.close();
+      if (this.running.get(profileId) !== record) return;
+      await stopBridgeForProfile(profileId);
+      if (this.running.get(profileId) !== record) return;
+      this.running.delete(profileId);
+      this.emit("running-changed", { kind: "closed", profileId, reason: "external-exit" });
+    })();
+    record.finalizing = pending;
+    void pending.catch(() => { if (record.finalizing === pending) record.finalizing = undefined; });
+    return pending;
   }
 
   isRunning(profileId: ProfileId): boolean {

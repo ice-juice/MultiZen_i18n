@@ -9,7 +9,7 @@ const root = process.cwd(),
   req = createRequire(join(desktop, "package.json"));
 const out = resolve(".xiaojiu/edr", randomUUID().slice(0, 8));
 await mkdir(out, { recursive: true });
-const fixtures = await prepareAcceptanceFixtures(join(out, "fixtures"));
+const fixtures = await prepareAcceptanceFixtures(join(out, "fixtures"), { older: true });
 const build = await mkdtemp(join(desktop, ".extension-driver-test-"));
 await writeFile(join(build, ".gitignore"), "*\n");
 const entry = join(build, "test.mjs");
@@ -73,6 +73,7 @@ const child = spawn(req("electron"), [entry], {
     MULTIZEN_EXTENSION_DRIVER_REPORT: out,
     MULTIZEN_EXTENSION_DRIVER_CHROMIUM_FIXTURE: fixtures.chromiumDirectory,
     MULTIZEN_EXTENSION_DRIVER_XPI: fixtures.xpiPath,
+    MULTIZEN_EXTENSION_DRIVER_OLDER_XPI: fixtures.olderXpiPath,
   },
   windowsHide: true,
   stdio: ["ignore", "pipe", "pipe"],
@@ -89,7 +90,7 @@ child.stderr.on("data", (b) => {
 const timer = setTimeout(() => {
   if (child.pid)
     execFile("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true }, () => {});
-}, 600000);
+}, 1200000);
 const code = await new Promise((done, fail) => {
   child.once("exit", done);
   child.once("error", fail);

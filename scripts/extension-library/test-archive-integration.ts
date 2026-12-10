@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
-import {createHash,randomUUID,randomBytes,scryptSync,createCipheriv,createDecipheriv} from "node:crypto";
+import {createHash,randomUUID,randomBytes,scryptSync,createCipheriv,createDecipheriv,generateKeyPairSync} from "node:crypto";
 import {existsSync} from "node:fs";
 import {cp,mkdir,readFile,writeFile,readdir,rm,lstat,utimes} from "node:fs/promises";
 import {join,dirname,resolve} from "node:path";
 import {ProfileManager,exportProfile,importProfile,fingerprintSource,type ImportedProfile} from "@multizen/profile-manager";
 import type {ExtensionArtifactV2,ExtensionConfig,ExtensionJob,Profile} from "@multizen/types";
 import {ExtensionsService} from "../../apps/desktop/src/main/extensions/ExtensionsService";
+import {computeExtensionId} from "../../apps/desktop/src/main/extensions/crxPipeline";
+import {sweepOrphans} from "../../apps/desktop/src/main/extensions/extensionStore";
 
 const out=process.env.MULTIZEN_EXTENSION_ARCHIVE_REPORT!;
 const fixtures=JSON.parse(await readFile(join(out,"fixtures.json"),"utf8"));
 const report:any={startedAt:new Date().toISOString(),checks:[],failures:[],runtime:{electron:process.versions.electron,node:process.versions.node,abi:process.versions.modules},
+ selectedCheckPattern:process.env.MULTIZEN_EXTENSION_ARCHIVE_CHECK,
  scope:"Actual ProfileManager + ExtensionsService + v6 archive parser and normal program validator, no browser or UI. Signed package hashes are pinned by acceptance-fixtures; native signature execution is a separate test."};
 const save=()=>writeFile(join(out,"report.json"),JSON.stringify(report,null,2));
 const hash=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("hex");
@@ -18,7 +21,7 @@ async function environment(name:string){const root=join(out,name);await mkdir(ro
  const service=new ExtensionsService({profileManager:pm,extensionStoreRoot:storeRoot,engineVersion:()=>"146.0.7680.177",getEngineVersion:engine=>engine==="camoufox"?"152.0.4":"146.0.7680.177"});await service.initialize();pairs.push({pm,service});return {root,pm,service,storeRoot};}
 type Environment=Awaited<ReturnType<typeof environment>>;
 function deferred(){let resolve!:()=>void;const promise=new Promise<void>(done=>{resolve=done});return {promise,resolve};}
-async function check(name:string,fn:()=>Promise<unknown>){console.log("START "+name);try{const evidence=await fn();report.checks.push({name,result:"PASS",evidence});console.log("PASS "+name);}catch(error){const failure={name,result:"FAIL",error:String((error as Error).stack??error)};report.failures.push(failure);report.checks.push(failure);console.error(failure);}await save();}
+async function check(name:string,fn:()=>Promise<unknown>){if(process.env.MULTIZEN_EXTENSION_ARCHIVE_CHECK&&!new RegExp(process.env.MULTIZEN_EXTENSION_ARCHIVE_CHECK).test(name))return;console.log("START "+name);try{const evidence=await fn();report.checks.push({name,result:"PASS",evidence});console.log("PASS "+name);}catch(error){const failure={name,result:"FAIL",error:String((error as Error).stack??error)};report.failures.push(failure);report.checks.push(failure);console.error(failure);}await save();}
 async function completed(env:Environment,job:ExtensionJob){await env.service.drain();const result=env.service.jobStatus(job.jobId)!;assert.equal(result.state,"completed",JSON.stringify(result));return result;}
 async function bind(env:Environment,p:Profile,artifacts:ExtensionArtifactV2[],map?:(b:ExtensionConfig)=>ExtensionConfig){const draft=await env.service.prepareBindings(artifacts.map(a=>a.artifactId));try{return env.pm.replaceExtensions(p.id,env.pm.getExtensionRevision(p.id),map?draft.extensions.map(map):draft.extensions);}finally{env.service.releaseDraft(draft.leaseId);}}
 async function archive(env:Environment,p:Profile,path:string){const ids=[...new Set((p.extensions??[]).flatMap(b=>b.artifactId?[b.artifactId]:[]))];const release=env.service.retainArtifacts(ids,"archive-test:"+randomUUID(),"job");try{await exportProfile(p,"test-pass",path,{extensionArtifacts:ids.map(id=>({artifact:env.service.getArtifact(id)!,dir:dirname(env.service.artifactPath(id))}))});}finally{release();}}
@@ -26,6 +29,33 @@ async function restore(env:Environment,path:string,pause?:()=>Promise<void>){ret
 function rewriteArchive(bytes:Buffer,mutate:(manifest:any)=>void){const salt=bytes.subarray(6,22),iv=bytes.subarray(22,34),decipher=createDecipheriv("aes-256-gcm",scryptSync("test-pass",salt,32),iv);decipher.setAuthTag(bytes.subarray(-16));const plain=Buffer.concat([decipher.update(bytes.subarray(34,-16)),decipher.final()]);const length=plain.readUInt32BE(0),manifest=JSON.parse(plain.subarray(4,4+length).toString());mutate(manifest);const json=Buffer.from(JSON.stringify(manifest)),prefix=Buffer.alloc(4);prefix.writeUInt32BE(json.length);const nextSalt=randomBytes(16),nextIv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",scryptSync("test-pass",nextSalt,32),nextIv);const payload=Buffer.concat([cipher.update(Buffer.concat([prefix,json,plain.subarray(4+length)])),cipher.final()]);return Buffer.concat([bytes.subarray(0,6),nextSalt,nextIv,payload,cipher.getAuthTag()]);}
 
 try{
+ await check("same-name same-version mixed legacy migration preserves identity, keyless paths and visible missing sources",async()=>{
+   const e=await environment("legacy-mixed"),p=e.pm.create({name:"Mixed legacy program identities",engine:"cloakbrowser"});
+   const key=()=>generateKeyPairSync("rsa",{modulusLength:2048,publicKeyEncoding:{type:"spki",format:"der"},privateKeyEncoding:{type:"pkcs8",format:"pem"}}).publicKey.toString("base64");
+   const keys=[key(),key()],ids=keys.map(key=>computeExtensionId({key})),name="Identical display name",version="7.1.0";
+   const shared=join(e.storeRoot,ids[0]!,version),local=join(p.dataDir,"extensions","keyed"),keyless=join(p.dataDir,"extensions","keyless");
+   for(const [path,publicKey] of [[shared,keys[0]],[local,keys[1]],[keyless,undefined]] as const){await mkdir(path,{recursive:true});await writeFile(join(path,"manifest.json"),JSON.stringify({manifest_version:3,name,version,...(publicKey?{key:publicKey}:{})}));await writeFile(join(path,"entry.js"),"// identical bytes except manifest public key\n");}
+   const legacy=(id:string,scope:"shared"|"profile",dir:string,enabled=true):ExtensionConfig=>({id,name,version,enabled,scope,dir,source:"folder"});
+   // Put the keyless item first, so a name/version-only migration would steal another program's key.
+   const original=[legacy("legacy-keyless","profile","extensions/keyless"),legacy(ids[0]!,"shared",""),legacy(ids[1]!,"profile","extensions/keyed",false),legacy("missing-source","profile","extensions/missing")];
+   e.pm.update(p.id,{extensions:original});const keylessBefore=await readFile(join(keyless,"manifest.json"));
+   const first=new ExtensionsService({profileManager:e.pm,extensionStoreRoot:e.storeRoot,engineVersion:()=>"146"});await first.initialize();
+   const migrated=e.pm.get(p.id)!,refs=migrated.extensions!;
+   assert.equal(refs.length,4);assert.equal(refs[0]!.artifactId,undefined);assert.equal(refs[0]!.dir,"extensions/keyless");assert.deepEqual(await readFile(join(keyless,"manifest.json")),keylessBefore);
+   assert.equal(refs[1]!.browserExtensionId,ids[0]);assert.equal(refs[2]!.browserExtensionId,ids[1]);assert.notEqual(refs[1]!.artifactId,refs[2]!.artifactId);assert.equal(refs[2]!.enabled,false);
+   for(const ref of refs.slice(1,3)){assert.ok(ref.artifactId);await first.verifyArtifact(ref.artifactId!);assert.equal(first.getArtifact(ref.artifactId!)!.name,name);assert.equal(first.getArtifact(ref.artifactId!)!.version,version);}
+   assert.equal(refs[3]!.artifactId,undefined);assert.equal(refs[3]!.dir,"extensions/missing");
+   const scan=await first.scanInstalled(p.id);assert.equal(scan.items.length,4);assert.ok(scan.items.some(item=>item.reasonCode==="EXT_ARTIFACT_MISSING"&&!item.extractable));assert.ok(scan.items.some(item=>item.reasonCode==="EXT_ID_UNPRESERVABLE"&&item.identityMode==="path-dependent"));
+   const second=new ExtensionsService({profileManager:e.pm,extensionStoreRoot:e.storeRoot,engineVersion:()=>"146"});await second.initialize();
+   assert.deepEqual(e.pm.get(p.id)!.extensions,refs);assert.equal(e.pm.get(p.id)!.extensionsRevision,migrated.extensionsRevision);assert.equal(e.pm.extensionLibrary.list().length,2);
+   const runtimeSentinel=join(e.storeRoot,".runtime","owned","marker"),stageSentinel=join(e.storeRoot,".v2-staging-"+randomUUID(),"marker");
+   for(const path of [runtimeSentinel,stageSentinel]){await mkdir(dirname(path),{recursive:true});await writeFile(path,"V2 namespace");await utimes(dirname(path),new Date(0),new Date(0));}
+   const swept=await sweepOrphans(e.storeRoot,e.pm.allExtensionRefs().map(({ext})=>ext));
+   assert.equal(await readFile(runtimeSentinel,"utf8"),"V2 namespace");assert.equal(await readFile(stageSentinel,"utf8"),"V2 namespace");
+   for(const ref of refs.slice(1,3))await second.verifyArtifact(ref.artifactId!);
+   assert.deepEqual(await readFile(join(keyless,"manifest.json")),keylessBefore);await first.drain();await second.drain();
+   return {sameName:name,sameVersion:version,preservedIds:ids,keylessUnmoved:true,missingVisible:true,repeatIdempotent:true,legacyCollectorKeptV2:true,legacyOrphansRemoved:swept.removed};
+ });
  const source=await environment("source"),target=await environment("target");
  const [chrome]=await source.service.importFolder(fixtures.chromiumDirectory,{family:"chromium"});
  const [firefox]=await source.service.importFile(fixtures.xpiPath,{family:"firefox"});

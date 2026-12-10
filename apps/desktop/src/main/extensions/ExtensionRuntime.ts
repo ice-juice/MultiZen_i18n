@@ -64,6 +64,11 @@ export class ExtensionRuntime {
 
   async closeProfile(profileId: string): Promise<void> { await this.active.get(profileId)?.prepared.close(); }
 
+  /** Also covers failed startup whose native process exit could not be proved. */
+  activeEngine(profileId: string): BrowserEngine | undefined { return this.active.get(profileId)?.report.engine; }
+  activeProfileIds(): string[] { return [...this.active.keys()]; }
+  isEngineInUse(engine: BrowserEngine): boolean { return [...this.active.values()].some(run => run.report.engine === engine); }
+
   status(profileId: string): ExtensionRuntimeReport {
     const profile = this.options.profileManager.get(profileId);
     if (!profile) throw extensionError("PROFILE_NOT_FOUND");

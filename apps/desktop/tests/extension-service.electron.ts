@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import fs, { existsSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { cp, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import AdmZip from "adm-zip";
@@ -17,6 +20,95 @@ import {
 import { computeExtensionId } from "../src/main/extensions/crxPipeline";
 import { assertExtensionProfileStopped } from "../src/main/extensions/ExtensionProfileGuard";
 import { chromium } from "playwright-core";
+
+// The crash fixture runs the exact frozen production service in another host
+// process. It exits only after a real temporary-file write, before the ZIP or
+// SQLite job can finish. The recovery fixture is a third, fresh process.
+async function runExportFaultChild(mode: string): Promise<void> {
+  const directory = process.env.MULTIZEN_EXTENSION_FAULT_ROOT!;
+  const manager = new ProfileManager({
+    dbPath: join(directory, "profiles.sqlite"),
+    profilesRoot: join(directory, "profiles"),
+  });
+  const library = new ExtensionsService({
+    profileManager: manager,
+    extensionStoreRoot: join(directory, "store"),
+    engineVersion: () => "146",
+  });
+  const destination = join(directory, "existing.zip");
+  if (mode === "recover") {
+    try {
+      await library.initialize();
+      const jobs = library.listJobs().filter((job) => job.kind === "export");
+      assert.equal(jobs.length, 1);
+      assert.equal(jobs[0]!.state, "failed");
+      assert.equal(jobs[0]!.items[0]!.reasonCode, "EXT_JOB_INTERRUPTED");
+      assert.equal(await readFile(destination, "utf8"), "original destination");
+      assert.deepEqual(
+        (await readdir(directory)).filter((name) => name.endsWith(".partial")),
+        [],
+      );
+      assert.equal(
+        manager.extensionLibrary.listLeases().filter((lease) => lease.kind === "job").length,
+        0,
+      );
+      await writeFile(
+        join(directory, "recovery.json"),
+        JSON.stringify(
+          { pid: process.pid, jobs, originalPreserved: true, temporaryOutputs: [], jobLeases: 0 },
+          null,
+          2,
+        ),
+      );
+    } finally {
+      manager.close();
+    }
+    return;
+  }
+  await library.initialize();
+  const [artifact] = await library.importFolder(process.env.MULTIZEN_EXTENSION_FAULT_SOURCE!, {
+    family: "chromium",
+  });
+  const original = fs.createWriteStream;
+  fs.createWriteStream = ((path: fs.PathLike, options: any) => {
+    const stream = original(path, options);
+    if (String(path).endsWith(".partial")) {
+      for (const method of ["_write", "_writev"] as const) {
+        const write = (stream as any)[method];
+        if (!write) continue;
+        (stream as any)[method] = function (...args: any[]) {
+          const callback = args.pop();
+          write.call(this, ...args, (error: Error | null) => {
+            if (!error && fs.statSync(path).size > 0) {
+              fs.writeFileSync(
+                join(directory, "crash.json"),
+                JSON.stringify({
+                  pid: process.pid,
+                  temporary: String(path),
+                  bytes: fs.statSync(path).size,
+                }),
+              );
+              process.exit(86);
+            }
+            callback(error);
+          });
+        };
+      }
+    }
+    return stream;
+  }) as typeof fs.createWriteStream;
+  syncBuiltinESMExports();
+  library.exportItems(
+    { operationId: "crash-during-export", artifactIds: [artifact!.artifactId], format: "zip" },
+    destination,
+  );
+  await library.drain();
+  throw new Error("Expected the child to exit during the actual write");
+}
+if (process.env.MULTIZEN_EXTENSION_FAULT_CHILD) {
+  await runExportFaultChild(process.env.MULTIZEN_EXTENSION_FAULT_CHILD);
+  process.exit(0);
+}
 
 const root = process.env.MULTIZEN_EXTENSION_TEST_ROOT!;
 await mkdir(root, { recursive: true });
@@ -192,6 +284,79 @@ try {
     assert.equal(again!.browserExtensionId, artifact!.browserExtensionId);
     return artifact!.browserExtensionId;
   });
+  await test("Chromium native metadata key preserves identity and a mismatched registered ID is rejected", async () => {
+    const directory = await chrome("metadata-key-only", undefined, "5.0.0");
+    const store = new ExtensionArtifactStore(storeRoot);
+    const recovered = await store.prepare(directory, {
+      family: "chromium",
+      publicKey: key,
+      expectedBrowserId: chromeId,
+    });
+    try {
+      assert.equal(recovered.artifacts[0]!.artifact.browserExtensionId, chromeId);
+      assert.equal(recovered.artifacts[0]!.artifact.identityMode, "preserved");
+    } finally {
+      await recovered.cleanup();
+    }
+    const mismatched = chromeId === "a".repeat(32) ? "b".repeat(32) : "a".repeat(32);
+    await assert.rejects(
+      store.prepare(directory, {
+        family: "chromium",
+        publicKey: key,
+        expectedBrowserId: mismatched,
+      }),
+      /EXT_ID_MISMATCH/,
+    );
+    return {
+      metadataRecoveredId: chromeId,
+      mismatchedRegistrationRejected: true,
+      evidence: "synthetic native metadata public key through the production artifact parser",
+    };
+  });
+  await test("Firefox UUID identity remains package metadata and native messaging remains an explicit dependency", async () => {
+    const id = "{0b4c8a73-42ca-41be-9603-32fc3ef7a10d}",
+      zip = new AdmZip();
+    zip.addFile(
+      "manifest.json",
+      Buffer.from(
+        JSON.stringify({
+          manifest_version: 2,
+          name: "UUID native host fixture",
+          version: "1.0.0",
+          permissions: ["nativeMessaging"],
+          browser_specific_settings: { gecko: { id } },
+        }),
+      ),
+    );
+    const path = join(fixtures, "uuid-native-host.xpi");
+    await writeFile(path, zip.toBuffer());
+    await assert.rejects(
+      service.importFile(path, { family: "firefox" }),
+      /EXT_SIGNATURE_UNVERIFIED/,
+    );
+    zip.addFile(
+      "META-INF/mozilla.rsa",
+      Buffer.from("synthetic signature marker; no native signature claim"),
+    );
+    await writeFile(path, zip.toBuffer());
+    const [artifact] = await service.importFile(path, { family: "firefox" });
+    assert.equal(artifact!.browserExtensionId, id);
+    assert.equal(artifact!.signature, "unverified");
+    assert.equal(artifact!.requirements.nativeMessaging, true);
+    assert.ok(
+      service
+        .artifactPath(artifact!.artifactId)
+        .endsWith(join(artifact!.artifactId, "package.xpi")),
+    );
+    return {
+      id,
+      storageDirectory: artifact!.artifactId,
+      signature: "unverified",
+      nativeMessaging: true,
+      scope:
+        "unsigned package rejected; UUID parser/store exercised using a synthetic signature marker only, never claimed valid or installable",
+    };
+  });
   await test("same browser ID and version with different content remain separate", async () => {
     [second] = await service.importFolder(await chrome("changed", key, "1.0.0", "changed"), {
       family: "chromium",
@@ -302,6 +467,111 @@ try {
       /EXT_SOURCE_CHANGED/,
     );
     assert.equal(await readFile(destination, "utf8"), "previous output");
+  });
+  await test("ENOSPC during actual export write preserves destination and cleans temporary output", async () => {
+    const directory = join(root, "disk-full-injection");
+    await mkdir(directory);
+    const destination = join(directory, "existing.zip");
+    await writeFile(destination, "previous output");
+    const original = fs.createWriteStream;
+    let injected = 0;
+    fs.createWriteStream = ((path: fs.PathLike, options: any) => {
+      const stream = original(path, options);
+      if (String(path).startsWith(directory) && String(path).endsWith(".partial")) {
+        const write = (stream as any)._write;
+        (stream as any)._write = function (
+          chunk: Buffer,
+          encoding: string,
+          callback: (error?: Error) => void,
+        ) {
+          write.call(this, chunk, encoding, (error: Error | undefined) => {
+            injected++;
+            callback(
+              error ??
+                Object.assign(new Error("injected disk full after real partial write"), {
+                  code: "ENOSPC",
+                }),
+            );
+          });
+        };
+      }
+      return stream;
+    }) as typeof fs.createWriteStream;
+    syncBuiltinESMExports();
+    let job: ExtensionJob;
+    try {
+      job = service.exportItems(
+        { operationId: "disk-full-export", artifactIds: [first!.artifactId], format: "zip" },
+        destination,
+      );
+      await service.drain();
+    } finally {
+      fs.createWriteStream = original;
+      syncBuiltinESMExports();
+    }
+    assert.ok(injected > 0, "the write failure must actually be injected");
+    const result = service.jobStatus(job!.jobId)!;
+    assert.equal(result.state, "failed");
+    assert.equal(result.reasonCode, "EXT_DISK_FULL");
+    assert.equal(await readFile(destination, "utf8"), "previous output");
+    assert.deepEqual(
+      (await readdir(directory)).filter((name) => name.endsWith(".partial")),
+      [],
+    );
+    return {
+      injected,
+      evidence: "injected ENOSPC after a real write; no physical disk was filled",
+      job: result,
+    };
+  });
+  await test("host exit during a real export write is cleaned by a fresh process", async () => {
+    const directory = join(root, "export-process-exit");
+    await mkdir(directory);
+    await writeFile(join(directory, "existing.zip"), "original destination");
+    const fixture = await chrome("crash-export-source");
+    async function run(mode: string) {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: "1",
+          MULTIZEN_EXTENSION_FAULT_CHILD: mode,
+          MULTIZEN_EXTENSION_FAULT_ROOT: directory,
+          MULTIZEN_EXTENSION_FAULT_SOURCE: fixture,
+        },
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let log = "";
+      child.stdout.on("data", (chunk) => {
+        log += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        log += chunk;
+      });
+      const timer = setTimeout(() => child.kill(), 30000);
+      try {
+        return {
+          code: await new Promise<number | null>((done, fail) => {
+            child.once("exit", done);
+            child.once("error", fail);
+          }),
+          log,
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const crash = await run("write-exit");
+    assert.equal(crash.code, 86, crash.log);
+    const crashEvidence = JSON.parse(await readFile(join(directory, "crash.json"), "utf8"));
+    assert.ok(crashEvidence.bytes > 0);
+    assert.ok(existsSync(crashEvidence.temporary));
+    assert.equal(await readFile(join(directory, "existing.zip"), "utf8"), "original destination");
+    const recovered = await run("recover");
+    assert.equal(recovered.code, 0, recovered.log);
+    const recovery = JSON.parse(await readFile(join(directory, "recovery.json"), "utf8"));
+    assert.notEqual(recovery.pid, crashEvidence.pid);
+    return { crash: crashEvidence, recovery };
   });
   await test("cancelled import and completed temporary export never publish final artifacts", async () => {
     const path = await chrome("cancel-import", key, "88.0.0"),
@@ -664,6 +934,61 @@ try {
     assert.equal(record.dir, "extensions/legacy");
     assert.equal(record.artifactId, undefined);
     assert.ok(existsSync(path));
+  });
+  await test("legacy keyed shared and profile programs migrate idempotently while missing programs remain visible", async () => {
+    const shared = pm.create({ name: "Legacy shared migration", engine: "cloakbrowser" });
+    const local = pm.create({ name: "Legacy profile migration", engine: "cloakbrowser" });
+    const missing = pm.create({ name: "Legacy missing migration", engine: "cloakbrowser" });
+    const source = await chrome("legacy-keyed-source", key, "41.0.0");
+    const sharedPath = join(storeRoot, chromeId, "41.0.0"),
+      localPath = join(local.dataDir, "extensions", "keyed");
+    await cp(source, sharedPath, { recursive: true });
+    await cp(source, localPath, { recursive: true });
+    const old = {
+      id: chromeId,
+      name: "Legacy keyed",
+      version: "41.0.0",
+      enabled: true,
+      source: "folder" as const,
+    };
+    pm.update(shared.id, { extensions: [{ ...old, scope: "shared", dir: "" }] });
+    pm.update(local.id, {
+      extensions: [{ ...old, enabled: false, scope: "profile", dir: "extensions/keyed" }],
+    });
+    pm.update(missing.id, {
+      extensions: [{ ...old, scope: "profile", dir: "extensions/missing" }],
+    });
+    const make = () =>
+      new ExtensionsService({
+        profileManager: pm,
+        extensionStoreRoot: storeRoot,
+        engineVersion: () => "146",
+      });
+    await make().initialize();
+    const firstShared = pm.get(shared.id)!,
+      firstLocal = pm.get(local.id)!;
+    assert.ok(firstShared.extensions![0]!.artifactId);
+    assert.equal(firstShared.extensions![0]!.artifactId, firstLocal.extensions![0]!.artifactId);
+    assert.equal(firstShared.extensions![0]!.browserExtensionId, chromeId);
+    assert.equal(firstLocal.extensions![0]!.enabled, false);
+    assert.ok(
+      existsSync(sharedPath) && existsSync(localPath),
+      "legacy paths are not prematurely removed",
+    );
+    await make().initialize();
+    assert.deepEqual(pm.get(shared.id)!.extensions, firstShared.extensions);
+    assert.deepEqual(pm.get(local.id)!.extensions, firstLocal.extensions);
+    assert.equal(pm.get(shared.id)!.extensionsRevision, firstShared.extensionsRevision);
+    const scan = await service.scanInstalled(missing.id);
+    assert.equal(scan.items.length, 1);
+    assert.equal(scan.items[0]!.extractable, false);
+    assert.equal(scan.items[0]!.reasonCode, "EXT_ARTIFACT_MISSING");
+    assert.equal(pm.get(missing.id)!.extensions![0]!.dir, "extensions/missing");
+    return {
+      artifactId: firstShared.extensions![0]!.artifactId,
+      identity: chromeId,
+      missingReason: scan.items[0]!.reasonCode,
+    };
   });
   await test("unknown kernel stays pending while known incompatible versions are rejected", async () => {
     const profile = pm.create({ name: "Kernel pending", engine: "cloakbrowser" });

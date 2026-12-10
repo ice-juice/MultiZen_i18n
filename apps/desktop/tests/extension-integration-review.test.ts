@@ -1,12 +1,15 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {EventEmitter} from "node:events";
+import {readFileSync} from "node:fs";
 
 const seam=vi.hoisted(()=>({launch:vi.fn(),identity:vi.fn(),verify:vi.fn(),stopped:vi.fn()}));
 vi.mock("electron",()=>({app:{getPath:()=>"C:/synthetic"}}));
 vi.mock("node:child_process",()=>({spawn:vi.fn(),execFile:(_file:unknown,...args:any[])=>{args[args.length-1](null,"","");}}));
 vi.mock("@multizen/profile-manager",()=>({fingerprintSource:(value:unknown)=>value}));
 vi.mock("@multizen/cdp-driver",()=>({CdpSession:class{}}));
-vi.mock("../src/main/engineRegistry",()=>({EngineRegistry:class{}}));
+vi.mock("../src/main/engineRegistry",()=>({EngineRegistry:class{},isChromiumEngine:(engine:string)=>engine==="cloakbrowser"}));
+vi.mock("../src/main/firefoxFingerprint",()=>({camoufoxConfigForProfile:()=>({})}));
+vi.mock("../src/main/kernel/KernelPackage",()=>({kernelError:(code:string)=>Object.assign(new Error(code),{errorCode:code})}));
 vi.mock("../src/main/cdpReadiness",()=>({waitForCdpSessionReady:vi.fn()}));
 vi.mock("../src/main/extensions/companion",()=>({companionDir:()=>undefined}));
 vi.mock("../src/main/extensions/extensionStore",()=>({resolveLoadDir:()=>"synthetic"}));
@@ -38,6 +41,8 @@ vi.mock("../src/main/search/camoufoxSearch",()=>({
 import {FirefoxBrowserDriver} from "../src/main/FirefoxBrowserDriver";
 import {ChromiumBrowserDriver} from "../src/main/ChromiumBrowserDriver";
 import {updateProfileWithExtensions} from "../src/main/extensions/updateProfile";
+import {EngineRouter} from "../src/main/engineRouter";
+import {join} from "node:path";
 
 function deferred(){let resolve!:(value?:unknown)=>void;const promise=new Promise<unknown>(done=>{resolve=done});return {promise,resolve};}
 class Context extends EventEmitter{
@@ -146,6 +151,33 @@ describe("independent extension and identity lifecycle integration review",()=>{
     await expect(driver.close("chrome-review")).rejects.toThrow("EXT_SOURCE_BUSY");
     expect(driver.isRunning("chrome-review")).toBe(true);expect(prepared.close).not.toHaveBeenCalled();expect(runtime.closeProfile).not.toHaveBeenCalled();
   });
+  it("Chromium external-exit finalizer retains ownership until both process guard and captured lease settle",async()=>{
+    const runtime={closeProfile:vi.fn(async()=>{})},prepared={close:vi.fn(async()=>{})};
+    const driver=new ChromiumBrowserDriver({profileManager:{} as never,extensionRuntime:runtime as never,getDefaultEngine:()=>"cloakbrowser",engineRegistry:{} as never,extensionStoreRoot:"synthetic"});
+    const record={browserDataDir:"C:/synthetic/chrome",extensionLaunch:prepared},events:any[]=[];(driver as any).running.set("chrome-review",record);driver.on("running-changed",event=>events.push(event));
+    const guard=deferred(),lease=deferred();seam.stopped.mockImplementationOnce(()=>guard.promise);prepared.close.mockImplementationOnce(()=>lease.promise);
+    const closing=(driver as any).finalizeExternalExit("chrome-review",record);
+    expect((driver as any).finalizeExternalExit("chrome-review",record)).toBe(closing);await flush();
+    expect(driver.isRunning("chrome-review")).toBe(true);expect(events).toHaveLength(0);expect(prepared.close).not.toHaveBeenCalled();
+    guard.resolve();await flush();expect(driver.isRunning("chrome-review")).toBe(true);expect(prepared.close).toHaveBeenCalledTimes(1);
+    lease.resolve();await closing;expect(driver.isRunning("chrome-review")).toBe(false);expect(events).toEqual([{kind:"closed",profileId:"chrome-review",reason:"external-exit"}]);expect(runtime.closeProfile).not.toHaveBeenCalled();
+  });
+  it("Chromium external-exit refusal remains retryable and its late finalizer cannot clear a replacement owner",async()=>{
+    const driver=new ChromiumBrowserDriver({profileManager:{} as never,getDefaultEngine:()=>"cloakbrowser",engineRegistry:{} as never,extensionStoreRoot:"synthetic"});
+    const old={browserDataDir:"C:/synthetic/chrome",extensionLaunch:{close:vi.fn(async()=>{})}},replacement={extensionLaunch:{close:vi.fn(async()=>{})}},events:any[]=[];
+    (driver as any).running.set("chrome-review",old);driver.on("running-changed",event=>events.push(event));seam.stopped.mockRejectedValueOnce(new Error("EXT_SOURCE_BUSY"));
+    await expect((driver as any).finalizeExternalExit("chrome-review",old)).rejects.toThrow("EXT_SOURCE_BUSY");await flush();expect(driver.isRunning("chrome-review")).toBe(true);expect(old.extensionLaunch.close).not.toHaveBeenCalled();expect(events).toHaveLength(0);
+    const gate=deferred();seam.stopped.mockImplementationOnce(()=>gate.promise);const retry=(driver as any).finalizeExternalExit("chrome-review",old);await flush();
+    (driver as any).running.set("chrome-review",replacement);gate.resolve();await retry;
+    expect((driver as any).running.get("chrome-review")).toBe(replacement);expect(replacement.extensionLaunch.close).not.toHaveBeenCalled();expect(old.extensionLaunch.close).toHaveBeenCalledTimes(1);expect(events).toHaveLength(0);
+  });
+  it("the native Chromium exit callback delegates to the guarded finalizer before reporting stopped",()=>{
+    const source=readFileSync(new URL("../src/main/ChromiumBrowserDriver.ts",import.meta.url),"utf8");
+    const callback=source.slice(source.indexOf('    child.on("exit", () => {'),source.indexOf('    const privacyState = completePrivacyApplication',source.indexOf('    child.on("exit", () => {')));
+    expect(callback).toContain('if (this.running.get(profileId) !== record) return');
+    expect(callback).toContain('this.finalizeExternalExit(profileId, record)');
+    expect(callback).not.toContain('this.running.delete');expect(callback).not.toContain('kind: "closed"');
+  });
 });
 
 describe("profile update across asynchronous extension validation",()=>{
@@ -183,5 +215,28 @@ describe("profile update across asynchronous extension validation",()=>{
     const result=updateProfileWithExtensions(h.deps as never,"edit-profile",{engine:null});
     await h.reached.promise;h.gate.resolve();await result;
     expect(h.validate).toHaveBeenCalledWith([],"camoufox");
+  });
+});
+
+describe("router retained initialization ownership",()=>{
+  it("blocks relaunch, export reservation and engine updates until a retained failed startup is confirmed stopped",async()=>{
+    let active=true;const profile={id:"retained-profile",engine:"camoufox",dataDir:"C:/synthetic/retained-profile"};
+    const runtime={activeEngine:vi.fn(()=>active?"cloakbrowser":undefined),isEngineInUse:(engine:string)=>active&&engine==="cloakbrowser",closeProfile:vi.fn(async()=>{active=false;})};
+    const chromium=Object.assign(new EventEmitter(),{launch:vi.fn(),close:vi.fn(),isRunning:()=>false});
+    const network={release:vi.fn(async()=>{})};
+    const router=new EngineRouter({profileManager:{get:()=>profile} as never,engineRegistry:{get:vi.fn()} as never,getDefaultEngine:()=>"camoufox",chromiumDriver:chromium as never,extensionRuntime:runtime as never,networkService:network as never});
+    const events:any[]=[];router.on("running-changed",event=>events.push(event));
+    expect(router.isRunning(profile.id)).toBe(true);expect(router.isExtensionBusy(profile.id)).toBe(true);expect(router.isEngineInUse("cloakbrowser")).toBe(true);
+    expect(()=>router.reserveStoppedProfile(profile.id)).toThrow("FINGERPRINT_PROFILE_BUSY");
+    await expect(router.launch(profile.id)).rejects.toThrow("EXT_SOURCE_BUSY");expect(chromium.launch).not.toHaveBeenCalled();
+    seam.stopped.mockRejectedValueOnce(new Error("EXT_SOURCE_BUSY"));await expect(router.close(profile.id)).rejects.toThrow("EXT_SOURCE_BUSY");
+    expect(runtime.closeProfile).not.toHaveBeenCalled();expect(network.release).not.toHaveBeenCalled();expect(events).toHaveLength(0);expect(router.isRunning(profile.id)).toBe(true);
+    const gate=deferred();seam.stopped.mockImplementationOnce(()=>gate.promise);const closed=router.close(profile.id);await flush();
+    expect(seam.stopped).toHaveBeenLastCalledWith(join(profile.dataDir,"engines","cloakbrowser"));
+    expect(()=>router.reserveStoppedProfile(profile.id)).toThrow("FINGERPRINT_PROFILE_BUSY");
+    gate.resolve();await closed;await flush();
+    expect(runtime.closeProfile).toHaveBeenCalledTimes(1);expect(network.release).toHaveBeenCalledTimes(1);
+    expect(router.isRunning(profile.id)).toBe(false);expect(router.isExtensionBusy(profile.id)).toBe(false);expect(router.isEngineInUse("cloakbrowser")).toBe(false);
+    expect(events).toEqual([{kind:"closed",profileId:profile.id,reason:"user-close"}]);router.reserveStoppedProfile(profile.id)();
   });
 });

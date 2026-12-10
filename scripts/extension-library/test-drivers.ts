@@ -4,7 +4,12 @@ import { mkdir, readFile, writeFile, cp } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { ProfileManager, defaultFingerprint } from "@multizen/profile-manager";
+import {
+  ProfileManager,
+  generateFingerprint,
+  reconcileFingerprint,
+  fingerprintSource,
+} from "@multizen/profile-manager";
 import type { ExtensionArtifactV2, Profile, BrowserEngine } from "@multizen/types";
 import {
   ChromiumBrowserDriver,
@@ -15,8 +20,15 @@ import type { EngineRegistry } from "../../apps/desktop/src/main/engineRegistry"
 import { ExtensionsService } from "../../apps/desktop/src/main/extensions/ExtensionsService";
 import { ExtensionRuntime } from "../../apps/desktop/src/main/extensions/ExtensionRuntime";
 import { camoufoxConfigForProfile } from "../../apps/desktop/src/main/firefoxFingerprint";
-import { chromium as externalChromium, type BrowserContext } from "playwright-core";
+import {
+  chromium as externalChromium,
+  firefox as nativeFirefox,
+  type BrowserContext,
+} from "playwright-core";
 import net from "node:net";
+import { spawn, execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import type { ProfileNetworkService } from "../../apps/desktop/src/main/ProfileNetworkService";
 import { connectMarionette } from "../search-engine-p0/marionette.mjs";
 
 const out = process.env.MULTIZEN_EXTENSION_DRIVER_REPORT!,
@@ -31,12 +43,13 @@ const fox =
   process.env.MULTIZEN_EXTENSION_FIREFOX ??
   join(source, "apps/desktop/release/network-acceptance/engines/camoufox/camoufox.exe");
 const chromiumFixture = process.env.MULTIZEN_EXTENSION_DRIVER_CHROMIUM_FIXTURE!,
-  xpiFixture = process.env.MULTIZEN_EXTENSION_DRIVER_XPI!;
+  xpiFixture = process.env.MULTIZEN_EXTENSION_DRIVER_XPI!,
+  olderXpiFixture = process.env.MULTIZEN_EXTENSION_DRIVER_OLDER_XPI!;
 const report: any = {
   startedAt: new Date().toISOString(),
   checks: [],
   scope:
-    "Actual ChromiumBrowserDriver and FirefoxBrowserDriver with production ExtensionRuntime, ExtensionsService and ProfileManager. Readonly local binary locator replaces bootstrap downloads. Electron app/net and companion placement are test context stubs. Headless Windows x64.",
+    "Actual ChromiumBrowserDriver and FirefoxBrowserDriver with production ExtensionRuntime, ExtensionsService, ProfileManager and native fingerprint identity adapters. Readonly local binary locator replaces bootstrap downloads. Electron app/net and companion placement are test context stubs. Local proxy fixture supplies a stable route object and controlled geography; no public-IP geolocation is tested. Headless Windows x64.",
   engines: { chrome, fox },
 };
 const save = () => writeFile(join(out, "report.json"), JSON.stringify(report, null, 2));
@@ -45,7 +58,47 @@ const pm = new ProfileManager({
   profilesRoot: join(out, "p"),
 });
 let chromiumDriver: ChromiumBrowserDriver, firefoxDriver: FirefoxBrowserDriver;
+const fixtureRoutes = new Map<string, any>();
+const directRoute = Object.freeze({
+  direct: true,
+  hops: [],
+  summary: { fingerprint: "extension-test-direct" },
+});
+const proxyProbes: string[] = [];
+const networkFixture = {
+  current: (id: string) => fixtureRoutes.get(id) ?? directRoute,
+  probeRunning: async (id: string) => {
+    assert.ok(
+      fixtureRoutes.has(id),
+      "Only the explicit controlled proxy fixture may receive synthetic geography",
+    );
+    proxyProbes.push(id);
+    return {
+      ip: "203.0.113.17",
+      country: "US",
+      timezone: "America/New_York",
+      latitude: 40.7128,
+      longitude: -74.006,
+    };
+  },
+} as unknown as ProfileNetworkService;
 const nativeControlIds = new Set<string>();
+// Add only the test-native control switches after the real identity adapter has
+// produced all options. No fingerprint generation, save or verification is replaced.
+const nativeFirefoxLaunch = nativeFirefox.launchPersistentContext.bind(nativeFirefox);
+nativeFirefox.launchPersistentContext = ((directory: string, options: any) => {
+  if (options?.env?.MOZ_MARIONETTE === "1") {
+    assert.ok(
+      directory.startsWith(join(out, "p")),
+      "Native control is isolated to this test host's profiles",
+    );
+    options = {
+      ...options,
+      args: [...(options.args ?? []), "--marionette", "--remote-allow-system-access"],
+    };
+  }
+  return nativeFirefoxLaunch(directory, options);
+}) as typeof nativeFirefox.launchPersistentContext;
 const minimalNativeEnv = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key, value]) =>
@@ -87,6 +140,7 @@ const registry = {
     return {
       ensure: async () => ({ kind: "ready", version: "146.0.7680.177.5", binaryPath: chrome }),
       resolveBinaryPath: () => chrome,
+      getInstalledVersion: () => "146.0.7680.177.5",
     };
   },
 } as unknown as EngineRegistry;
@@ -97,11 +151,13 @@ chromiumDriver = new ChromiumBrowserDriver({
   extensionStoreRoot: join(out, "store"),
   extensionRuntime: runtime,
   headless: true,
+  networkService: networkFixture,
 });
 firefoxDriver = new FirefoxBrowserDriver({
   profileManager: pm,
   browserDataDir: (p) => browserDataDirForEngine(p.dataDir, "camoufox"),
   extensionRuntime: runtime,
+  networkService: networkFixture,
   buildFingerprintConfig: (profile) => ({
     ...camoufoxConfigForProfile(profile),
     executable_path: fox,
@@ -129,10 +185,13 @@ await new Promise<void>((done) => web.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${(web.address() as any).port}/`;
 const active = new Set<string>();
 async function stop(id: string) {
+  console.log(JSON.stringify({ stage: "driver-close-begin", id }));
   await driver(id).close(id);
   active.delete(id);
+  console.log(JSON.stringify({ stage: "driver-close-complete", id }));
 }
 async function launch(id: string) {
+  console.log(JSON.stringify({ stage: "driver-launch-begin", id }));
   if (nativeControlIds.has(id)) {
     const guard = net.createServer();
     await new Promise<void>((yes, no) => {
@@ -145,6 +204,7 @@ async function launch(id: string) {
   const started = await driver(id).launch(id);
   const status = runtime.status(id);
   const context = (await driver(id).getAutomationContext(id)).context;
+  console.log(JSON.stringify({ stage: "driver-launch-complete", id }));
   return { started, status, context };
 }
 async function nativeControl(id: string) {
@@ -156,12 +216,13 @@ async function nativeControl(id: string) {
   return m;
 }
 function create(name: string, engine: BrowserEngine): Profile {
-  const fingerprint = defaultFingerprint(name);
-  fingerprint.device = "windows-laptop-intel";
-  fingerprint.platform = "Win32";
-  fingerprint.locale = "en-US";
-  fingerprint.languages = ["en-US", "en"];
-  fingerprint.timezone = "America/New_York";
+  const fingerprint = reconcileFingerprint(generateFingerprint(name), {
+    device: "windows-laptop-intel",
+    localeId: "en-US",
+    timezone: "America/New_York",
+    timezonePolicy: "fixed",
+    screen: { width: 1280, height: 720 },
+  });
   // Preserve production policy selection. Search is explicitly unmanaged in this extension-focused fixture.
   const profile = pm.create({ name, engine, fingerprint, startUrl: url });
   return pm.update(profile.id, { searchProvider: null });
@@ -181,10 +242,183 @@ async function marker(context: BrowserContext, token?: string) {
   assert.equal(value.error, undefined);
   return value;
 }
+async function formalStorage(profileId: string, extensionId: string, token?: string) {
+  const m = await nativeControl(profileId);
+  try {
+    const result = await m.asyncExec(
+      `const done=arguments[arguments.length-1];(async()=>{
+      let policy;for(let i=0;i<40;i++){policy=WebExtensionPolicy.getByID(arguments[0]);if(policy)break;await new Promise(r=>setTimeout(r,200));}
+      if(!policy)throw Error('No active native extension policy');
+      const {ExtensionStorageIDB}=ChromeUtils.importESModule('resource://gre/modules/ExtensionStorageIDB.sys.mjs');
+      const {AddonManager}=ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+      const extension=policy.extension,principal=ExtensionStorageIDB.getStoragePrincipal(extension),connection=await ExtensionStorageIDB.open(principal);
+      if(arguments[1]!==null)await connection.set({multizenAcceptanceToken:arguments[1]});
+      const data=await connection.get(['multizenAcceptanceToken']);connection.close();const addon=await AddonManager.getAddonByID(arguments[0]);
+      return {data,origin:principal.origin,temporarilyInstalled:extension.temporarilyInstalled,version:addon.version,signedState:addon.signedState,active:addon.isActive};
+    })().then(done,e=>done({error:String(e),stack:e.stack}));`,
+      [extensionId, token ?? null],
+    );
+    assert.equal(result.error, undefined, JSON.stringify(result));
+    assert.equal(result.temporarilyInstalled, false);
+    assert.ok(result.signedState > 0);
+    assert.equal(result.active, true);
+    return result;
+  } finally {
+    m.close();
+  }
+}
+async function observeFingerprint(context: BrowserContext) {
+  const page = await context.newPage();
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    const collect = async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 200;
+      canvas.height = 40;
+      const ctx = canvas.getContext("2d")!;
+      ctx.font = "16px Arial";
+      ctx.fillText("MultiZen extension identity 123", 5, 20);
+      const gl = document.createElement("canvas").getContext("webgl"),
+        debug = gl?.getExtension("WEBGL_debug_renderer_info");
+      const audio = new OfflineAudioContext(1, 5000, 44100),
+        oscillator = audio.createOscillator(),
+        compressor = audio.createDynamicsCompressor();
+      oscillator.type = "triangle";
+      oscillator.frequency.value = 10000;
+      oscillator.connect(compressor);
+      compressor.connect(audio.destination);
+      oscillator.start();
+      const samples = (await audio.startRendering()).getChannelData(0);
+      return {
+        ua: navigator.userAgent,
+        platform: navigator.platform,
+        language: navigator.language,
+        languages: [...navigator.languages],
+        locale: Intl.DateTimeFormat().resolvedOptions().locale,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        cpu: navigator.hardwareConcurrency,
+        screen: [
+          screen.width,
+          screen.height,
+          screen.availWidth,
+          screen.availHeight,
+          devicePixelRatio,
+        ],
+        gpu:
+          debug && gl
+            ? [
+                gl.getParameter(debug.UNMASKED_VENDOR_WEBGL),
+                gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+              ]
+            : null,
+        canvas: canvas.toDataURL(),
+        canvasPixels: Array.from(ctx.getImageData(0, 0, 200, 40).data),
+        audio: Array.from(samples)
+          .slice(4500)
+          .reduce((sum, v) => sum + Math.abs(v), 0),
+      };
+    };
+    // Native audio arrays belong to the page realm. Gecko's automation Xray
+    // sandbox intentionally cannot enumerate them; execute the probe as an
+    // ordinary page script and return only JSON through the DOM.
+    await page.addScriptTag({
+      content: `(${collect.toString()})().then(value=>document.documentElement.setAttribute('data-extension-identity',JSON.stringify(value)),error=>document.documentElement.setAttribute('data-extension-identity',JSON.stringify({error:String(error)})))`,
+    });
+    await page.waitForFunction(() =>
+      document.documentElement.hasAttribute("data-extension-identity"),
+    );
+    const observed = JSON.parse(
+      (await page.locator("html").getAttribute("data-extension-identity"))!,
+    );
+    assert.equal(observed.error, undefined);
+    observed.canvasPixelsSha256 = createHash("sha256")
+      .update(Buffer.from(observed.canvasPixels))
+      .digest("hex");
+    delete observed.canvasPixels;
+    const png = Buffer.from(observed.canvas.split(",")[1], "base64");
+    observed.canvasPngSha256 = createHash("sha256").update(png).digest("hex");
+    observed.canvasChunks = [];
+    for (let offset = 8; offset < png.length; ) {
+      const size = png.readUInt32BE(offset),
+        type = png.toString("ascii", offset + 4, offset + 8),
+        data = png.subarray(offset + 8, offset + 8 + size);
+      observed.canvasChunks.push({
+        type,
+        size,
+        sha256: createHash("sha256").update(data).digest("hex"),
+        ...(type === "deBG" ? { text: data.toString("ascii") } : {}),
+      });
+      offset += 12 + size;
+    }
+    delete observed.canvas;
+    return observed;
+  } finally {
+    await page.close();
+  }
+}
+async function runHostRestartPhase(phase: string) {
+  await service.initialize();
+  const statePath = join(out, "host-state.json");
+  let state: any, p: Profile;
+  if (phase === "write") {
+    const [signed] = await service.importFile(xpiFixture, { family: "firefox" });
+    p = await attach(create("Firefox host process restart", "camoufox"), signed!);
+    state = { profileId: p.id, extensionId: signed!.browserExtensionId, writerPid: process.pid };
+  } else {
+    state = JSON.parse(await readFile(statePath, "utf8"));
+    p = pm.update(state.profileId, { startUrl: url });
+  }
+  nativeControlIds.add(p.id);
+  try {
+    const { status } = await launch(p.id);
+    assert.equal(status.items[0]!.state, "loaded");
+    const data = await formalStorage(
+      p.id,
+      state.extensionId,
+      phase === "write" ? "host-persisted-token" : undefined,
+    );
+    assert.equal(data.data.multizenAcceptanceToken, "host-persisted-token");
+    const snapshot = pm.get(p.id)!.fingerprint.identity!.snapshots!.camoufox!;
+    if (phase === "write") {
+      state.snapshot = snapshot;
+      state.storage = data;
+      await writeFile(statePath, JSON.stringify(state, null, 2));
+    } else {
+      assert.deepEqual(snapshot, state.snapshot);
+      assert.equal(data.origin, state.storage.origin);
+      assert.notEqual(process.pid, state.writerPid);
+      await writeFile(
+        join(out, "host-restarted.json"),
+        JSON.stringify(
+          {
+            readerPid: process.pid,
+            writerPid: state.writerPid,
+            status,
+            data,
+            snapshotUnchanged: true,
+          },
+          null,
+          2,
+        ),
+      );
+    }
+  } finally {
+    await stop(p.id).catch(() => {});
+    await chromiumDriver.closeAll();
+    await firefoxDriver.closeAll();
+    await service.drain();
+    pm.close();
+    await new Promise<void>((done) => web.close(() => done()));
+  }
+}
+if (process.env.MULTIZEN_EXTENSION_HOST_RESTART_PHASE) {
+  await runHostRestartPhase(process.env.MULTIZEN_EXTENSION_HOST_RESTART_PHASE);
+  process.exit(0);
+}
 async function check(name: string, work: () => Promise<unknown>) {
   if (
     process.env.MULTIZEN_EXTENSION_DRIVER_FILTER &&
-    !name.includes(process.env.MULTIZEN_EXTENSION_DRIVER_FILTER)
+    !process.env.MULTIZEN_EXTENSION_DRIVER_FILTER.split("|").some((filter) => name.includes(filter))
   )
     return;
   const row: any = { name, startedAt: new Date().toISOString() };
@@ -212,8 +446,21 @@ try {
   const [artifact] = await service.importFolder(chromiumFixture, { family: "chromium" });
   const [signed] = await service.importFile(xpiFixture, { family: "firefox" });
   await check("chromium-driver-managed-restart-isolation-and-disable", async () => {
-    const a = await attach(create("Chrome driver A", "cloakbrowser"), artifact!),
-      b = await attach(create("Chrome driver B", "cloakbrowser"), artifact!);
+    const a = await attach(create("Chrome driver A", "cloakbrowser"), artifact!);
+    const scan = await service.scanInstalled(a.id),
+      sourceItem = scan.items.find((item) => item.artifactId === artifact!.artifactId)!;
+    const extraction = service.extract({
+      operationId: "driver-extract-from-A",
+      scanId: scan.scanId,
+      itemIds: [sourceItem.itemId],
+    });
+    await service.drain();
+    const extractionResult = service.jobStatus(extraction.jobId)!;
+    assert.equal(extractionResult.state, "completed");
+    assert.equal(extractionResult.items[0]!.artifactId, artifact!.artifactId);
+    const extracted = service.getArtifact(extractionResult.items[0]!.artifactId!)!;
+    const b = await attach(create("Chrome driver B", "cloakbrowser"), extracted),
+      c = await attach(create("Chrome driver C", "cloakbrowser"), extracted);
     const runs = [];
     let { status, context } = await launch(a.id);
     assert.equal(status.items[0]!.state, "loaded");
@@ -245,6 +492,12 @@ try {
     assert.equal(isolated.token, null);
     assert.equal(isolated.indexedDB, null);
     await stop(b.id);
+    ({ status, context } = await launch(c.id));
+    const isolatedC = await marker(context);
+    assert.equal(isolatedC.token, null);
+    assert.equal(isolatedC.indexedDB, null);
+    assert.equal(pm.get(c.id)!.extensions![0]!.artifactId, artifact!.artifactId);
+    await stop(c.id);
     const updatedSource = join(out, "updated-chromium");
     await cp(chromiumFixture, updatedSource, { recursive: true });
     const updatedManifest = JSON.parse(
@@ -275,7 +528,14 @@ try {
     assert.equal((await marker(context)).version, "1.0.0");
     await stop(b.id);
     assert.equal(pm.extensionLibrary.listLeases().filter((l) => l.kind === "runtime").length, 0);
-    return { runs, isolated, upgraded };
+    return {
+      extraction: extractionResult,
+      runs,
+      isolated,
+      isolatedC,
+      upgraded,
+      sharedArtifact: artifact!.artifactId,
+    };
   });
   await check("chromium-driver-mv3-worker-idle-is-not-install-failure", async () => {
     const p = await attach(create("Chrome sleeping worker", "cloakbrowser"), artifact!);
@@ -307,7 +567,7 @@ try {
     const results = [];
     for (const engine of ["cloakbrowser", "camoufox"] as const) {
       const p = create("Empty " + engine, engine);
-      const before = JSON.stringify(pm.get(p.id)!.fingerprint);
+      const before = JSON.stringify(fingerprintSource(pm.get(p.id)!.fingerprint));
       const { context, status } = await launch(p.id);
       const page = context.pages()[0] ?? (await context.newPage());
       await page.goto(url);
@@ -318,14 +578,15 @@ try {
         locale: navigator.language,
       }));
       await stop(p.id);
-      assert.equal(JSON.stringify(pm.get(p.id)!.fingerprint), before);
+      assert.equal(JSON.stringify(fingerprintSource(pm.get(p.id)!.fingerprint)), before);
+      assert.ok(pm.get(p.id)!.fingerprint.identity!.snapshots![engine]);
       results.push({ engine, status, observed });
     }
     return results;
   });
   await check("firefox-driver-signed-restarts-disable-restore-and-function", async () => {
     const p = await attach(create("Firefox actual driver", "camoufox"), signed!);
-    const before = JSON.stringify(pm.get(p.id)!.fingerprint),
+    const before = JSON.stringify(fingerprintSource(pm.get(p.id)!.fingerprint)),
       runs = [];
     for (let i = 0; i < 2; i++) {
       const { context, status } = await launch(p.id);
@@ -370,7 +631,7 @@ try {
     ({ status } = await launch(p.id));
     assert.equal(status.items[0]!.state, "loaded");
     await stop(p.id);
-    assert.equal(JSON.stringify(pm.get(p.id)!.fingerprint), before);
+    assert.equal(JSON.stringify(fingerprintSource(pm.get(p.id)!.fingerprint)), before);
     return {
       runs,
       restored: status,
@@ -490,6 +751,191 @@ try {
     evidence.restoredFunction = { blocked, routed };
     return evidence;
   });
+  await check("firefox-driver-native-snapshot-preserved-through-extension-changes", async () => {
+    const p = create("Firefox snapshot lifecycle", "camoufox");
+    const first = await launch(p.id);
+    const baseline = await observeFingerprint(first.context);
+    const sameRunControl = await observeFingerprint(first.context);
+    const fingerprint = structuredClone(pm.get(p.id)!.fingerprint);
+    assert.ok(
+      fingerprint.identity?.snapshots?.camoufox,
+      "native snapshot must be materialized by the real adapter",
+    );
+    await stop(p.id);
+    const restarted = await launch(p.id);
+    const emptyRestartControl = await observeFingerprint(restarted.context);
+    await stop(p.id);
+    const stages: any[] = [];
+    const evidence = {
+      baseline,
+      sameRunControl,
+      emptyRestartControl,
+      snapshot: fingerprint.identity!.snapshots!.camoufox,
+      stages,
+    };
+    report.checks.at(-1).evidence = evidence;
+    await save();
+    for (const action of ["attach", "disable", "enable", "remove"] as const) {
+      if (action === "attach") await attach(pm.get(p.id)!, signed!);
+      else {
+        const binding = pm.get(p.id)!.extensions![0]!;
+        if (action === "remove") await service.remove(p.id, binding.bindingId!);
+        else service.setEnabled(p.id, binding.bindingId!, action === "enable");
+      }
+      const { context, status } = await launch(p.id);
+      if (action === "attach" || action === "enable")
+        assert.equal(status.items[0]!.state, "loaded");
+      if (action === "disable") assert.equal(status.items[0]!.state, "disabled");
+      if (action === "remove") assert.equal(status.items.length, 0);
+      const observed = await observeFingerprint(context);
+      assert.deepEqual(
+        pm.get(p.id)!.fingerprint,
+        fingerprint,
+        `persisted identity/snapshot changed after ${action}`,
+      );
+      stages.push({
+        action,
+        status,
+        observed,
+        actualFingerprintUnchanged: JSON.stringify(observed) === JSON.stringify(baseline),
+        savedSnapshotUnchanged: true,
+      });
+      await save();
+      await stop(p.id);
+    }
+    assert.deepEqual(sameRunControl, baseline, "same-run no-plugin page observation differs");
+    const stable = (observation: any) => {
+      const { canvasPngSha256: _serialization, canvasChunks, ...attributes } = observation;
+      return {
+        ...attributes,
+        canvasChunks: canvasChunks.filter((chunk: any) => chunk.type !== "deBG"),
+      };
+    };
+    assert.deepEqual(
+      stable(emptyRestartControl),
+      stable(baseline),
+      "no-plugin restart changes native page attributes or canvas pixels",
+    );
+    for (const stage of stages) {
+      assert.deepEqual(
+        stable(stage.observed),
+        stable(baseline),
+        `actual stable page fingerprint changed after ${stage.action}`,
+      );
+      stage.stablePageFingerprintUnchanged = true;
+    }
+    (evidence as any).limitation =
+      "This native Camoufox kernel changes only the PNG deBG ancillary chunk on restart, including with no user extensions. Full PNG hashes and chunk bytes are recorded; serialized PNG identity is not claimed. Exact native snapshot, page attributes, raw canvas pixels, all other PNG chunks and audio remain stable across extension changes.";
+    return evidence;
+  });
+  await check("firefox-driver-real-signed-version-upgrade-and-live-drift", async () => {
+    const [older] = await service.importFile(olderXpiFixture, { family: "firefox" });
+    assert.equal(older!.browserExtensionId, signed!.browserExtensionId);
+    assert.equal(older!.version, "1.77.2");
+    assert.equal(signed!.version, "1.77.4");
+    const p = await attach(create("Firefox signed version transition", "camoufox"), older!);
+    nativeControlIds.add(p.id);
+    let { status } = await launch(p.id);
+    assert.equal(status.items[0]!.actualVersion, older!.version);
+    const before = await formalStorage(p.id, signed!.browserExtensionId!, "upgrade-persisted");
+    const preview = await service.previewApply([signed!.artifactId], [p.id]);
+    const job = service.apply({
+      operationId: "firefox-real-upgrade",
+      previewId: preview.previewId,
+      decisions: [{ profileId: p.id, artifactId: signed!.artifactId, action: "replace" }],
+    });
+    await service.drain();
+    assert.equal(service.jobStatus(job.jobId)!.items[0]!.state, "pending-restart");
+    assert.equal((await formalStorage(p.id, signed!.browserExtensionId!)).version, older!.version);
+    await stop(p.id);
+    ({ status } = await launch(p.id));
+    assert.equal(status.items[0]!.state, "loaded");
+    assert.equal(status.items[0]!.actualVersion, signed!.version);
+    const after = await formalStorage(p.id, signed!.browserExtensionId!);
+    assert.equal(after.data.multizenAcceptanceToken, "upgrade-persisted");
+    const m = await nativeControl(p.id);
+    let installed: any;
+    try {
+      installed = await m.asyncExec(
+        `const done=arguments[arguments.length-1];(async()=>{const {AddonManager}=ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');const file=Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile);file.initWithPath(arguments[0]);const install=await AddonManager.getInstallForFile(file);await new Promise((resolve,reject)=>{install.addListener({onInstallEnded(){resolve()},onInstallFailed(){reject(Error('install failed '+install.error))},onDownloadFailed(){reject(Error('download failed '+install.error))}});install.install();});const addon=await AddonManager.getAddonByID(arguments[1]);return {id:addon.id,version:addon.version,signedState:addon.signedState,active:addon.isActive,temporarilyInstalled:addon.temporarilyInstalled};})().then(done,e=>done({error:String(e),stack:e.stack}));`,
+        [olderXpiFixture.replaceAll("/", "\\"), signed!.browserExtensionId],
+      );
+      assert.equal(installed.error, undefined, JSON.stringify(installed));
+      assert.equal(installed.version, older!.version);
+      assert.ok(installed.signedState > 0);
+      assert.equal(installed.temporarilyInstalled, false);
+    } finally {
+      m.close();
+    }
+    const until = Date.now() + 12000;
+    let drift = runtime.status(p.id);
+    while (drift.items[0]?.reasonCode !== "EXT_RUNTIME_VERSION_CHANGED" && Date.now() < until) {
+      await new Promise((done) => setTimeout(done, 200));
+      drift = runtime.status(p.id);
+    }
+    assert.equal(drift.items[0]!.reasonCode, "EXT_RUNTIME_VERSION_CHANGED");
+    assert.equal(drift.items[0]!.actualVersion, older!.version);
+    assert.equal(drift.items[0]!.expectedVersion, signed!.version);
+    await stop(p.id);
+    nativeControlIds.delete(p.id);
+    return {
+      before,
+      after,
+      installed,
+      drift,
+      source:
+        "official signed release files; native AddonManager performs the live version change, not edited metadata",
+    };
+  });
+  await check("firefox-driver-state-survives-complete-host-process-restart", async () => {
+    const directory = join(out, "host-restart");
+    await mkdir(directory);
+    const phases = [];
+    for (const phase of ["write", "read"]) {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: "1",
+          MULTIZEN_EXTENSION_HOST_RESTART_PHASE: phase,
+          MULTIZEN_EXTENSION_DRIVER_REPORT: directory,
+        },
+      });
+      let log = "";
+      child.stdout.on("data", (value) => {
+        log += value;
+      });
+      child.stderr.on("data", (value) => {
+        log += value;
+      });
+      const timer = setTimeout(() => {
+        if (child.pid)
+          execFile(
+            "taskkill",
+            ["/PID", String(child.pid), "/T", "/F"],
+            { windowsHide: true },
+            () => {},
+          );
+      }, 120000);
+      let code: number | null;
+      try {
+        code = await new Promise<number | null>((done, fail) => {
+          child.once("exit", done);
+          child.once("error", fail);
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      await writeFile(join(directory, `host-${phase}.log`), log);
+      assert.equal(code, 0, log);
+      phases.push({ phase, code, pid: child.pid });
+    }
+    return {
+      phases,
+      restarted: JSON.parse(await readFile(join(directory, "host-restarted.json"), "utf8")),
+    };
+  });
   await check("both-drivers-proxy-routes-keep-observer-local-only", async () => {
     const requests: string[] = [],
       proxySockets = new Set<any>();
@@ -533,6 +979,12 @@ try {
           proxy: { type: "http", host: "127.0.0.1", port },
           startUrl: "http://multizen-proxy-test.invalid/",
         });
+        fixtureRoutes.set(profile.id, {
+          direct: false,
+          hops: [{ type: "http", host: "127.0.0.1", port }],
+          summary: { fingerprint: "extension-controlled-proxy-" + profile.id },
+          bridge: { url: `http://127.0.0.1:${port}` },
+        });
         const before = requests.length;
         const { context, status } = await launch(profile.id);
         assert.equal(status.items[0]!.state, "loaded");
@@ -556,7 +1008,15 @@ try {
         assert.ok(
           observed.some((value) => value.includes("127.0.0.1:" + (web.address() as any).port)),
         );
-        evidence.push({ engine, status, proxyRequests: observed, outboundConnections: 0 });
+        fixtureRoutes.delete(profile.id);
+        evidence.push({
+          engine,
+          status,
+          proxyRequests: observed,
+          outboundConnections: 0,
+          controlledProbeCalls: proxyProbes.filter((id) => id === profile.id).length,
+          geographyScope: "synthetic local fixture, not public geolocation",
+        });
       }
     } finally {
       for (const socket of proxySockets) socket.destroy();
