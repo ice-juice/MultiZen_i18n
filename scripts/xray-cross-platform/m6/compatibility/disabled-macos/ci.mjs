@@ -42,7 +42,11 @@ export async function gate(ctx) {
     assert.equal(prepared.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION');
     report.preparation=validateMacPreparation({source:prepared.source,basePackage:prepared.baseBinding.package,disabledPackage:prepared.package,...prepared.validation});
     report.disabledCommit=prepared.disabledCommit;assert.equal(prepared.source.disabledCommit,prepared.disabledCommit);
-    const original=join(evidence,'original-b.json');assert.equal(await hashFile(original),prepared.originalBeforeSha256);await assertPrimaryUnchanged(root,await json(original));
+    const original=join(evidence,'original-b.json');assert.equal(await hashFile(original),prepared.originalBeforeSha256);const originalManifest=await json(original);await assertPrimaryUnchanged(root,originalManifest);
+    // The preparation report intentionally omits the multi-megabyte canonical
+    // file table; the exact table is retained as original-b.json. Reattach it
+    // only for the in-memory derived-source comparison.
+    prepared.source.sourceFiles=originalManifest.files;
     await assertMacDerivedSource(prepared.source.staging.checkout,prepared.source);assert.equal(await hashFile(prepared.source.staging.marker),prepared.source.staging.markerSha256);
     assert.equal(dirname(prepared.source.staging.directory),ctx.temp);assert.equal(dirname(prepared.source.staging.checkout),prepared.source.staging.directory);
     assert.equal(await hashFile(join(evidence,'source-diff.patch')),prepared.source.diffSha256);report.preparationSha256=await hashFile(join(evidence,'preparation.json'));
