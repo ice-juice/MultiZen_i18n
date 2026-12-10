@@ -548,7 +548,6 @@ class Lease:
             record['authorization'] = {'child': core(expected), 'parentChain': copy.deepcopy(chain)}
             parent = chain[-1]
             _, before_parent, _ = query(parent, 'parentBefore', 1)
-            demand(before_parent.get('status') == 'running', 'DESCENDANT_PARENT_NOT_LIVE')
             value, actual, row = query(expected, 'second', 2)
             if actual.get('status') == 'absent':
                 demand(actual == {'pid': pid, 'status': 'absent'} and row.get('native') == {
@@ -559,16 +558,24 @@ class Lease:
             else:
                 demand(actual.get('status') == 'running', 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
             _, after_parent, _ = query(parent, 'parentAfter', 1)
-            demand(after_parent.get('status') == 'running', 'DESCENDANT_PARENT_NOT_LIVE')
-            # Only this child's disappearance may change the observed parent list.
-            others = sorted(child for child in parent['children'] if child != pid)
-            for current in (before_parent, after_parent):
-                demand(sorted(child for child in current['children'] if child != pid) == others and current['children'].count(pid) <= 1,
-                       'DESCENDANT_PARENT_CHILDREN_CHANGED')
-                if actual['status'] == 'running':
-                    demand(current['children'].count(pid) == 1, 'DESCENDANT_PARENT_EDGE_CHANGED')
-            if actual['status'] == 'absent':
-                demand(pid not in after_parent['children'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
+            if actual.get('status') == 'absent':
+                # Parent helpers and unrelated children may come and go during a
+                # real Electron launch/teardown.  The target's absence is already
+                # proved by the exact native ESRCH above; allow the parent to be
+                # running without that child, or to have exited after the first
+                # observation.  A live parent must not still list the target PID.
+                for current in (before_parent, after_parent):
+                    if current.get('status') == 'running':
+                        demand(pid not in current['children'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
+                    else:
+                        demand(current.get('status') == 'absent', 'DESCENDANT_PARENT_NOT_LIVE')
+            else:
+                demand(before_parent.get('status') == 'running' and after_parent.get('status') == 'running',
+                       'DESCENDANT_PARENT_NOT_LIVE')
+                # Unrelated helper churn is allowed; the target's parent edge
+                # and its own immutable identity remain the binding invariant.
+                for current in (before_parent, after_parent):
+                    demand(pid in current['children'], 'DESCENDANT_PARENT_EDGE_CHANGED')
             binding()
             completed = time.monotonic()
             demand(completed < retry_deadline, 'DESCENDANT_RECHECK_DEADLINE_UNKNOWN')

@@ -643,6 +643,30 @@ class RegisteredDescendantObservation(unittest.TestCase):
             self.assertEqual(record['parentAfter']['result']['start'], '2000')
             self.assertIsNone(self.instance.active_fault_child.poll())
 
+    def test_unrelated_parent_child_churn_and_parent_exit_are_accepted_only_for_an_absent_target(self):
+        # Electron helpers appear and disappear during normal launch/teardown.
+        # The target's exact native ESRCH remains the absence proof; unrelated
+        # child churn must not turn a valid recheck into a false failure.
+        values = self.responses()
+        values[1] = self.live({**self.parent, 'children': [999]})
+        values[3] = self.live({**self.parent, 'children': [888]})
+        self.command.side_effect = values
+        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+
+        parent_absent = SimpleNamespace(returncode=0, stdout=json.dumps({'status': 'absent', 'pid': 200}).encode(), stderr=b'')
+        values = [self.failure(), parent_absent, self.absent(), parent_absent]
+        self.command.reset_mock();self.command.side_effect = values
+        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+
+        values = self.responses(True)
+        values[1] = self.live({**self.parent, 'children': [1234, 999]})
+        values[3] = self.live({**self.parent, 'children': [1234, 888]})
+        self.command.reset_mock();self.command.side_effect = values
+        self.assertEqual(self.observe()['status'], 'running')
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+
     def test_observe_tree_carries_actual_root_chain_and_never_retries_a_child_first_seen_this_walk(self):
         self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
         with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
@@ -694,7 +718,6 @@ class RegisteredDescendantObservation(unittest.TestCase):
         for result in [self.failure(), self.absent(False), self.live({'pid': 1234, 'status': 'unknown'})]:
             values = self.responses();values[2] = result;variants.append(values)
         values = self.responses(True);values[3] = self.live({**self.parent, 'children': []});variants.append(values)
-        values = self.responses();values[3] = self.live({**self.parent, 'children': [999]});variants.append(values)
         values = self.responses();values[3] = self.live(self.parent);variants.append(values)
         for values in variants:
             self.command.reset_mock();self.command.side_effect = values
