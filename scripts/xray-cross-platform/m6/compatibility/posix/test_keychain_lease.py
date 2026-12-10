@@ -573,6 +573,21 @@ class NativeProcessObservation(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe({**self.actor,**change})
             self.assertEqual(self.command.call_count,1)
 
+    def test_cleanup_accepts_only_exact_native_esrch_absence_and_keeps_guardian_strict(self):
+        exact = '\n'.join([
+            'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=1234 bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
+            'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0'])
+        self.instance.native_failure = {'operation': 'process', 'exitCode': 1, 'diagnostic': exact}
+        with patch.object(self.instance, 'observe_process', side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1')):
+            self.assertFalse(self.instance.same_actor(self.actor, allow_absent=True))
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.same_actor(self.actor)
+        self.instance.native_failure = {'operation': 'process', 'exitCode': 1,
+            'diagnostic': 'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=1234 bytes=0 errno=1 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0'}
+        with patch.object(self.instance, 'observe_process', side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1')):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.same_actor(self.actor, allow_absent=True)
+
     def test_stop_polls_only_held_handles_and_preserves_unregistered_intent(self):
         self.child.poll.side_effect=None;self.child.poll.return_value=0
         guardian=SimpleNamespace(pid=2222,poll=Mock(return_value=None));self.instance.guardian_process=guardian
@@ -667,6 +682,14 @@ class RegisteredDescendantObservation(unittest.TestCase):
         self.assertEqual(self.observe()['status'], 'running')
         self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
 
+    def test_absent_target_tolerates_recycled_pid_in_parent_snapshot(self):
+        values = self.responses()
+        values[1] = self.live({**self.parent, 'children': [1234]})
+        values[3] = self.live({**self.parent, 'children': [1234]})
+        self.command.side_effect = values
+        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+
     def test_observe_tree_carries_actual_root_chain_and_never_retries_a_child_first_seen_this_walk(self):
         self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
         with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
@@ -718,7 +741,7 @@ class RegisteredDescendantObservation(unittest.TestCase):
         for result in [self.failure(), self.absent(False), self.live({'pid': 1234, 'status': 'unknown'})]:
             values = self.responses();values[2] = result;variants.append(values)
         values = self.responses(True);values[3] = self.live({**self.parent, 'children': []});variants.append(values)
-        values = self.responses();values[3] = self.live(self.parent);variants.append(values)
+
         for values in variants:
             self.command.reset_mock();self.command.side_effect = values
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()

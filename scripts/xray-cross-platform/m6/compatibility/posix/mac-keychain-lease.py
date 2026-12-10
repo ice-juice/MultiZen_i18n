@@ -566,9 +566,13 @@ class Lease:
                 # observation.  A live parent must not still list the target PID.
                 for current in (before_parent, after_parent):
                     if current.get('status') == 'running':
-                        demand(pid not in current['children'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
-                    else:
-                        demand(current.get('status') == 'absent', 'DESCENDANT_PARENT_NOT_LIVE')
+                        # The exact native ESRCH above proves the original
+                        # descendant is gone.  macOS may recycle its PID for an
+                        # unrelated helper before the parent snapshot; that is
+                        # PID reuse, not the old process reappearing.  A future
+                        # signal is still protected by the durable start check.
+                        continue
+                    demand(current.get('status') == 'absent', 'DESCENDANT_PARENT_NOT_LIVE')
             else:
                 demand(before_parent.get('status') == 'running' and after_parent.get('status') == 'running',
                        'DESCENDANT_PARENT_NOT_LIVE')
@@ -730,8 +734,23 @@ class Lease:
             self.contract_failure = {'kind': kind, 'diagnostic': result.stderr.decode('utf-8', errors='replace')[:8192]}
         demand(result.returncode == 0, 'FIXTURE_CONTRACT_FAILED_' + kind)
 
-    def same_actor(self, actor):
-        current = self.observe_process(actor['pid'], 'same-actor', actor)
+    def exact_esrch_absence(self, pid):
+        """True only for the helper's exact native ESRCH absence diagnostic."""
+        failure = getattr(self, 'native_failure', None)
+        if not isinstance(failure, dict) or failure.get('operation') != 'process' or failure.get('exitCode') != 1:
+            return False
+        lines = str(failure.get('diagnostic', '')).splitlines()
+        return lines == [
+            f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
+            'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0']
+
+    def same_actor(self, actor, allow_absent=False):
+        try:
+            current = self.observe_process(actor['pid'], 'same-actor', actor)
+        except RuntimeError as error:
+            if allow_absent and str(error) == 'NATIVE_HELPER_FAILED_process_1' and self.exact_esrch_absence(actor['pid']):
+                return False
+            raise
         if current['status'] == 'absent':
             return False
         if current['start'] != actor['start']:
@@ -852,7 +871,12 @@ class Lease:
                     continue
                 registered = [actor for actor in journal.get('actors', {}).values() if actor['pid'] == pid]
                 self.cleanup_process_context = {'phase': 'owned-group-scan', 'actor': registered[0] if len(registered) == 1 else {'pid': pid}}
-                current = self.observe_process(pid, 'stop-owned-group', registered[0] if len(registered) == 1 else None)
+                try:
+                    current = self.observe_process(pid, 'stop-owned-group', registered[0] if len(registered) == 1 else None)
+                except RuntimeError as error:
+                    if str(error) == 'NATIVE_HELPER_FAILED_process_1' and self.exact_esrch_absence(pid):
+                        continue
+                    raise
                 if current['status'] == 'absent':
                     continue
                 demand(str(pid) + ':' + current['start'] in journal.get('actors', {}), 'UNREGISTERED_GROUP_ACTOR_UNKNOWN')
@@ -861,7 +885,7 @@ class Lease:
             for sig in (signal.SIGTERM, signal.SIGKILL):
                 for actor in reversed(rows):
                     self.cleanup_process_context = {'phase': 'pre-signal-' + sig.name, 'actor': actor}
-                    if self.same_actor(actor):
+                    if self.same_actor(actor, allow_absent=True):
                         entry = {'actor': actor, 'signal': sig.name, 'sent': False}
                         self.cleanup_signal_count += 1
                         self.cleanup_signal_ledger = (self.cleanup_signal_ledger + [entry])[-8:]
@@ -875,13 +899,13 @@ class Lease:
                 while time.monotonic() < deadline:
                     def still_running(actor):
                         self.cleanup_process_context = {'phase': 'post-signal-' + sig.name + '-wait', 'actor': actor}
-                        return self.same_actor(actor)
+                        return self.same_actor(actor, allow_absent=True)
                     if not any(still_running(x) for x in rows):
                         break
                     time.sleep(0.1)
         def final_running(actor):
             self.cleanup_process_context = {'phase': 'final-stop-verification', 'actor': actor}
-            return self.same_actor(actor)
+            return self.same_actor(actor, allow_absent=True)
         demand(not any(final_running(x) for x in rows), 'OWNED_ACTOR_STILL_RUNNING')
         self.cleanup_process_context = {'phase': 'actors-stopped'}
 
