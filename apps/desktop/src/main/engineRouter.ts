@@ -18,6 +18,8 @@ import { kernelError } from "./kernel/KernelPackage";
 import type { FirefoxBrowserDriver } from "./FirefoxBrowserDriver.ts";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { AutomationExecutionError, type AutomationContextBinding } from "@multizen/browser-automation/execution";
+import type { ExtensionRuntime } from "./extensions/ExtensionRuntime";
+import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 
 interface EngineRouterEvents {
   "running-changed": (change: RunningStateChange) => void;
@@ -25,6 +27,7 @@ interface EngineRouterEvents {
 }
 
 export interface EngineRouterOptions {
+  extensionRuntime?: ExtensionRuntime;
   networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   engineRegistry: EngineRegistry;
@@ -44,6 +47,8 @@ export interface EngineRouterOptions {
  * camoufox-js + playwright-core stay out of the Chromium-only startup path.
  */
 export class EngineRouter extends EventEmitter implements BrowserDriver {
+  private readonly extensionRuntime?: ExtensionRuntime;
+  private readonly offlineReservations = new Set<ProfileId>();
   private readonly profileManager: ProfileManager;
   private readonly engineRegistry: EngineRegistry;
   private readonly getDefaultEngine: () => BrowserEngine;
@@ -52,7 +57,6 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
   private firefoxDriver: FirefoxBrowserDriver | null = null;
   private firefoxCreation: Promise<FirefoxBrowserDriver> | null = null;
   private shuttingDown = false;
-  private readonly offlineReservations = new Set<ProfileId>();
   private readonly launches = new Map<ProfileId, Promise<LaunchedProfile>>();
   private readonly closes = new Map<ProfileId, Promise<void>>();
   private closing: Promise<void> | null = null;
@@ -63,6 +67,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
 
   constructor(opts: EngineRouterOptions) {
     super();
+    this.extensionRuntime = opts.extensionRuntime;
     this.profileManager = opts.profileManager;
     this.engineRegistry = opts.engineRegistry;
     this.getDefaultEngine = opts.getDefaultEngine;
@@ -105,6 +110,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     if (!this.firefoxCreation) {
       this.firefoxCreation = import("./FirefoxBrowserDriver.ts").then(({ FirefoxBrowserDriver }) => {
         const driver = new FirefoxBrowserDriver({
+          extensionRuntime: this.extensionRuntime,
           profileManager: this.profileManager,
           networkService: this.networkService,
           browserDataDir: (profile) => browserDataDirForEngine(profile.dataDir, "camoufox"),
@@ -143,7 +149,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
 
   /** Keep offline identity/archive operations from racing a GUI or MCP launch. */
   reserveStoppedProfile(profileId: ProfileId): () => void {
-    if (this.bindings.has(profileId) || this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId)) {
+    if (this.bindings.has(profileId) || this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId) || this.extensionRuntime?.activeEngine(profileId)) {
       throw Object.assign(new Error("FINGERPRINT_PROFILE_BUSY"), { code: "FINGERPRINT_PROFILE_BUSY", errorCode: "FINGERPRINT_PROFILE_BUSY" });
     }
     this.offlineReservations.add(profileId);
@@ -158,6 +164,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     const existing = this.launches.get(profileId);
     if (existing) return existing;
     const boundDriver = this.bindings.get(profileId);
+    if (!boundDriver && this.extensionRuntime?.activeEngine(profileId)) return Promise.reject(Object.assign(new Error("EXT_SOURCE_BUSY"), { errorCode: "EXT_SOURCE_BUSY" }));
     const engine = boundDriver ? (boundDriver === this.chromiumDriver ? "cloakbrowser" : "camoufox") : this.engineFor(profileId);
     if (this.engineRegistry.get(engine).isOfflineBusy?.()) return Promise.reject(kernelError("KERNEL_BUSY"));
     this.ownedEngines.set(profileId, engine);
@@ -206,7 +213,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
         this.searchLaunchFailures.set(profileId, { engine, result });
         this.emit("search-changed", { profileId, result });
       }
-      await this.networkService?.release(profileId);
+      if (!this.extensionRuntime?.activeEngine(profileId)) await this.networkService?.release(profileId);
       throw error;
     }
   }
@@ -218,7 +225,18 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     const pending = Promise.resolve().then(async () => {
       await this.launches.get(profileId)?.catch(() => {});
       const driver = this.bindings.get(profileId);
-      if (!driver) return;
+      if (!driver) {
+        const retainedEngine = this.extensionRuntime?.activeEngine(profileId);
+        if (retainedEngine) {
+          const profile = this.profileManager.get(profileId);
+          if (!profile) throw Object.assign(new Error("PROFILE_NOT_FOUND"), { errorCode: "PROFILE_NOT_FOUND" });
+          await assertExtensionProfileStopped(browserDataDirForEngine(profile.dataDir, retainedEngine));
+          await this.extensionRuntime?.closeProfile(profileId);
+          await this.networkService?.release(profileId);
+          this.emit("running-changed", { kind: "closed", profileId, reason: "user-close" });
+        }
+        return;
+      }
       await driver.close(profileId);
       await this.networkService?.release(profileId);
       this.bindings.delete(profileId);
@@ -230,7 +248,7 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
 
   isRunning(profileId: ProfileId): boolean {
     const driver = this.bindings.get(profileId);
-    return driver ? driver.isRunning(profileId) : false;
+    return driver ? driver.isRunning(profileId) : !!this.extensionRuntime?.activeEngine(profileId);
   }
 
   /** Launch initialization owns its engine even before the browser is exposed as running. */
@@ -238,8 +256,12 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
     return this.launches.has(profileId);
   }
 
+  isExtensionBusy(profileId: ProfileId): boolean {
+    return this.launches.has(profileId) || this.closes.has(profileId) || this.offlineReservations.has(profileId) || (!this.bindings.has(profileId) && !!this.extensionRuntime?.activeEngine(profileId));
+  }
+
   /** Includes launch initialization and close cleanup, not only visible windows. */
-  isEngineInUse(engine: BrowserEngine): boolean { return [...this.ownedEngines.values()].includes(engine); }
+  isEngineInUse(engine: BrowserEngine): boolean { return [...this.ownedEngines.values()].includes(engine) || this.extensionRuntime?.isEngineInUse(engine) === true; }
 
   getSearchState(profileId: ProfileId): SearchApplicationResult | undefined {
     const bound = this.bindings.get(profileId);
@@ -323,6 +345,8 @@ export class EngineRouter extends EventEmitter implements BrowserDriver {
       for (const [id, bound] of this.bindings) if (bound === driver) this.bindings.delete(id);
     }));
     const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+    const retained = await Promise.allSettled((this.extensionRuntime?.activeProfileIds() ?? []).filter(id => !this.bindings.has(id)).map(id => this.close(id)));
+    failures.push(...retained.flatMap(result => result.status === "rejected" ? [result.reason] : []));
     if (failures.length) throw new AggregateError(failures, "Browser shutdown failed");
   }
 }

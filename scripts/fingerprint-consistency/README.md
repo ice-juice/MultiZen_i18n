@@ -48,9 +48,11 @@ change. Legacy Camoufox identities without a saved snapshot require a first
 stabilization, which is shown in the editor rather than described as a lossless
 recovery of the previous random session.
 
-Archive v5 carries identity metadata and snapshots. Previous archive formats
-are accepted through their explicit migration paths; unsupported or conflicting
-identity information is rejected before browser files are extracted.
+Archive v6 preserves complete identity metadata, saved engine snapshots and
+immutable extension dependencies. This delivery accepts v1–v4 through their
+explicit migration paths and v6 directly; transitional v5 is explicitly excluded.
+Unsupported or conflicting identity information is rejected before browser
+files are extracted.
 
 The identity history action restores configuration only, not cookies or a
 browser binary. It requires a stopped environment and an expected revision. A

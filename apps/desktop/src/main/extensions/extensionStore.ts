@@ -89,6 +89,10 @@ export function resolveLoadDir(
   profileDataDir: string,
   storeRoot: string,
 ): string {
+  if (ext.schemaVersion === 2 && ext.artifactId) {
+    if (!/^[a-f0-9]{64}$/.test(ext.artifactId)) throw new Error("EXT_ARTIFACT_INVALID");
+    return join(storeRoot, "v2", ext.artifactId, ext.family === "firefox" ? "package.xpi" : "payload");
+  }
   if (ext.scope === "shared") return storeEntryDir(storeRoot, ext.id, ext.version);
   return join(profileDataDir, ext.dir);
 }
@@ -141,6 +145,8 @@ export async function sweepOrphans(
     return { removed };
   }
   for (const idDir of idDirs) {
+    // V2 owns its own references/leases and runtime resources. The legacy collector must never traverse these namespaces.
+    if (idDir === "v2" || idDir === ".runtime" || idDir.startsWith(".v2-staging-")) continue;
     if (idDir.startsWith(".staging-")) {
       // Only reclaim genuinely stale staging dirs — a recent one may belong to
       // an install racing this sweep.

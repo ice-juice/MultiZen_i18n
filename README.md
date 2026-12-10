@@ -121,10 +121,19 @@ Each profile is a real Chromium window with persistent state on disk. The MCP se
 | **Per-profile engine** | Choose each profile's browser: **CloakBrowser** (Chromium) or **Camoufox** (Firefox-based, for a genuinely non-Chrome TLS/JS fingerprint). |
 | **Anti-detect Chromium** | Source-patched browser engine (CloakBrowser). Canvas, WebGL, audio, fonts, WebRTC IP all spoofed at C++ level instead of JS injection. |
 | **Persistent state** | Cookies, login, IndexedDB, localStorage stay per-profile across launches and across AI sessions. |
+| **Extension library** | Extract installed extensions, reuse pinned Chromium and Firefox versions across profiles, and export ZIP, original XPI or mixed `.mzext` bundles. Profile settings and logins stay isolated. |
 | **Cross-platform persona** | Run a Windows persona on a Mac host (or vice versa). C++ patches keep the fingerprint coherent across V8, Blink, and CSS feature signatures. |
 | **Proxy + persona alignment** | Per-profile HTTP or SOCKS5 proxy with a local SOCKS5 bridge so DNS resolution stays remote. Auto-aligns timezone, locale, and `navigator.geolocation` to the proxy egress IP. |
 | **Self-hosted** | Profiles live on your disk in plain SQLite plus Chromium user-data-dir format. No account, no license server, no telemetry. |
 | **Open source** | MIT for the entire app, MCP server, and CDP driver. Patched Chromium engine is also open source. |
+
+## Reuse browser extensions
+
+Open a profile's **Extensions** section and choose **Extract installed extensions** to save selected programs to the independent library or export them to a file. New and existing profiles can select library versions. Batch application previews family/version conflicts and skips conflicts by default; changes to running profiles wait for the next user-initiated restart.
+
+Chromium programs need their public key to preserve their original browser ID. Explicitly importing a keyless program with a new identity can affect ID-dependent login or licensing. Firefox uses original signed XPI files and verifies the native installation. Files in the library are separate from each profile's extension settings and login state.
+
+Complete-profile archives now write v6 and read v1–v4/v6. The separate unreleased fingerprint-identity v5 format is explicitly rejected. See the [extension acceptance runners](scripts/extension-library/README.md) for repeatable validation and scope.
 
 ## Onboarding
 

@@ -30,6 +30,9 @@
     "build:linux:publish": "node ../../scripts/app-release/direct-publish-disabled.mjs",
     "build:linux:arm64:publish": "node ../../scripts/app-release/direct-publish-disabled.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:extensions:ui": "vitest run --config vitest.extensions-ui.config.ts --maxWorkers=1",
+    "test:extensions:recovery": "vitest run --config vitest.extension-runtime-recovery.config.ts --maxWorkers=1",
+    "test:extensions:electron": "node scripts/test-extensions-electron.mjs",
     "preview": "node scripts/xray/entry.mjs preview --target native",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:i18n": "vitest run --config vitest.config.ts",
@@ -81,7 +84,8 @@
     "tar": "7.5.24",
     "tar-stream": "2.2.0",
     "uuid": "^11.0.5",
-    "yauzl": "3.4.0"
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
@@ -92,6 +96,7 @@
     "@types/chrome-remote-interface": "^0.31.14",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/yazl": "^3",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "33.4.11",
     "electron-builder": "25.1.8",

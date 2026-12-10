@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { createCipheriv, createDecipheriv, scryptSync } from "node:crypto";
+import { createCipheriv, createDecipheriv, generateKeyPairSync, scryptSync } from "node:crypto";
 import Database from "better-sqlite3";
 import { ProfileManager } from "../src/ProfileManager.js";
 import { generateFingerprint, reconcileFingerprint, migrateLegacyArchiveFingerprint } from "../src/fingerprint.js";
@@ -132,14 +132,14 @@ async function main(): Promise<void> {
     const archive = join(root, "identity.mzar"), passphrase = "isolated-identity-test";
     writeFileSync(join(profile.dataDir, "synthetic-state.txt"), "session marker");
     await exportProfile(profile, passphrase, archive);
-    assert.equal(readFileSync(archive).readUInt16BE(4), 5);
+    assert.equal(readFileSync(archive).readUInt16BE(4), 6);
     const imported = await importProfile(archive, passphrase, join(root, "imported"), { idTaken: () => true });
     assert.notEqual(imported.id, profile.id);
     assert.deepEqual(imported.fingerprint, profile.fingerprint);
     assert.equal(readFileSync(join(imported.dataDir, "synthetic-state.txt"), "utf8"), "session marker");
     const inserted = pm.insertImported(imported);
     assert.equal(inserted.fingerprint.identity?.cloakbrowserSeed, native);
-    pass("v5 archives preserve fingerprint plus browser state despite a local record id collision");
+    pass("v6 archives preserve fingerprint plus browser state despite a local record id collision");
 
     const copied = pm.createIdentityCopy(profile.id, "new identity copy");
     assert.notEqual(copied.id, profile.id);
@@ -198,13 +198,13 @@ async function main(): Promise<void> {
     }
     reject(() => migrateLegacyArchiveFingerprint({ locale: "en-US", timezone: "America/New_York", screen: { width: 1920, height: 1080 } }, "unknown-os", 1), "FINGERPRINT_LEGACY_INCOMPLETE");
     reject(() => migrateLegacyArchiveFingerprint({ ...sparseWindows, platform: "MacIntel" }, "conflicting-os", 1), "FINGERPRINT_LEGACY_INCOMPLETE");
-    reject(() => migrateLegacyArchiveFingerprint(sparseWindows, "damaged-v5", 5), "FINGERPRINT_IDENTITY_INVALID");
+    reject(() => migrateLegacyArchiveFingerprint(sparseWindows, "damaged-v6", 6), "FINGERPRINT_IDENTITY_INVALID");
     const sparseFirefox = { ...sparseWindows, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0" };
     reject(() => migrateLegacyArchiveFingerprint(sparseFirefox, "unknown-browser", 1), "FINGERPRINT_LEGACY_INCOMPLETE");
     const firefox = migrateLegacyArchiveFingerprint(sparseFirefox, "explicit-firefox", 1, "camoufox");
     assert.equal(firefox.userAgent, sparseFirefox.userAgent);
     assert.equal(firefox.clientHints.secChUa, "");
-    pass("original sparse v1 Windows and Mac personas retain observations, record inferred fields and rollback; unsupported ambiguity and damaged v5 fail closed");
+    pass("original sparse v1 Windows and Mac personas retain observations, record inferred fields and rollback; unsupported ambiguity and damaged v6 fail closed");
 
     const oldForm = profile.fingerprint;
     profile = pm.update(profile.id, { fingerprint: generateFingerprint("remote-new-seed") }, { expectedFingerprintRevision: 4 });
@@ -261,24 +261,30 @@ async function main(): Promise<void> {
     mkdirSync(extensionDirectory, { recursive: true });
     writeFileSync(join(extensionDirectory, "fixture.txt"), "synthetic extension bytes");
     const extensions = new ExtensionsService({ profileManager: pm, extensionStoreRoot: join(root, "extension-store"), engineVersion: () => "146.0.0.0" });
-    const instrumented = extensions as unknown as { reclaim: (...args: unknown[]) => Promise<void> };
-    const originalReclaim = instrumented.reclaim.bind(extensions);
-    let continueReclaim!: () => void;
-    const delayed = new Promise<void>(resolve => { continueReclaim = resolve; });
-    instrumented.reclaim = async (...args: unknown[]) => { await delayed; await originalReclaim(...args); };
-    const removing = extensions.remove(extensionProfile.id, "legacy-fixture");
-    assert.equal(pm.get(extensionProfile.id)?.extensions?.length, 0);
-    assert(existsSync(extensionDirectory));
+    const installDirectory = join(root, "new-extension");
+    mkdirSync(installDirectory, { recursive: true });
+    const publicKey = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "der" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } }).publicKey.toString("base64");
+    writeFileSync(join(installDirectory, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "Identity mutation fixture", version: "1.0", key: publicKey }));
+    const store = (extensions as unknown as { store: { prepare: (...args: unknown[]) => Promise<unknown> } }).store;
+    const originalPrepare = store.prepare.bind(store);
+    let continuePrepare!: () => void, reachedPrepare!: () => void;
+    const delayed = new Promise<void>(resolve => { continuePrepare = resolve; });
+    const reached = new Promise<void>(resolve => { reachedPrepare = resolve; });
+    store.prepare = async (...args: unknown[]) => { const result = await originalPrepare(...args); reachedPrepare(); await delayed; return result; };
+    const installing = extensions.installFromFile(extensionProfile.id, installDirectory);
+    await reached;
+    assert.equal(pm.get(extensionProfile.id)?.extensions?.length, 1);
     reject(() => pm.reserveProfileData(extensionProfile.id), "FINGERPRINT_PROFILE_BUSY");
-    continueReclaim(); await removing;
-    assert.equal(existsSync(extensionDirectory), false);
+    continuePrepare(); await installing; store.prepare = originalPrepare;
+    assert.equal(pm.get(extensionProfile.id)?.extensions?.length, 2);
+    assert(existsSync(extensionDirectory));
     pm.reserveProfileData(extensionProfile.id)();
     await assert.rejects(extensions.installFromFile(extensionProfile.id, join(root, "missing-extension.zip")));
     pm.reserveProfileData(extensionProfile.id)();
     extensions.prepareFromWebStore = async () => { throw new Error("isolated download failure"); };
     await assert.rejects(extensions.installFromWebStore(extensionProfile.id, "synthetic-id"), /isolated download failure/);
     pm.reserveProfileData(extensionProfile.id)();
-    pass("actual extension service holds its mutation lease through delayed file cleanup and releases failed installs without network access");
+    pass("actual extension service holds its mutation lease through delayed program preparation and releases failed installs without network access");
     console.log(JSON.stringify({ result: "PASS", checks }, null, 2));
   } finally { raw.close(); pm.close(); }
 }

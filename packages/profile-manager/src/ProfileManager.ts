@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { v4 as uuidv4 } from "uuid";
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createHash } from "node:crypto";
 import type {
   Profile,
   ProfileId,
@@ -13,6 +14,8 @@ import type {
   ExtensionConfig,
   BrowserEngine,
   SearchProviderId,
+  ExtensionArtifactV2,
+  ExtensionJob,
   EngineFingerprintSnapshot,
 } from "@multizen/types";
 import { defaultFingerprint, generateFingerprint, reconcileFingerprint, localeCatalog, assertFingerprintCoherence } from "./fingerprint.js";
@@ -25,6 +28,8 @@ import { defaultAutomationConfig, parseAutomationConfig } from "@multizen/types"
 import type { ProfileAutomationConfig, ProfileAutomationState } from "@multizen/types";
 import { DEFAULT_SEARCH_PROVIDER, assertSearchProviderId, isSearchProviderId, normalizeImportedSearchConfig, searchConfigError } from "@multizen/types";
 import { parseBrowserPrivacyPolicy, mergeBrowserPrivacyPolicy, privacyDiagnostic, privacyError, defaultBrowserPrivacyPolicy } from "@multizen/types";
+import { extensionError, EXTENSION_ARTIFACT_ID, extensionFamilyForEngine } from "@multizen/types";
+import { ExtensionLibraryRepository } from "./ExtensionLibraryRepository.js";
 import { fingerprintIdentityError, parseFingerprintIdentity, parseEngineFingerprintSnapshot } from "@multizen/types";
 import { ensureFingerprintIdentity as materializeFingerprintIdentity, createFingerprintIdentity, reviseFingerprint, fingerprintSemanticKey, fingerprintSnapshotKey } from "./identity.js";
 
@@ -45,6 +50,7 @@ interface ProfileRow {
   last_opened_at: string | null;
   proxy_country: string | null;
   extensions: string | null;
+  extensions_revision: number;
   icon: string | null;
   start_url: string | null;
   search_provider: string | null;
@@ -53,6 +59,7 @@ interface ProfileRow {
 }
 
 export interface ProfileManagerOptions {
+  getDefaultEngine?: () => BrowserEngine;
   /** Snapshot the current setting at create time; never apply it to old/imported rows. */
   getDefaultSearchProvider?: () => SearchProviderId;
   migrationSettingsPath?: string;
@@ -64,6 +71,7 @@ export interface ProfileManagerOptions {
 export class ProfileManager {
   private readonly dataReservations = new Set<ProfileId>();
   private readonly dataMutations = new Map<ProfileId, number>();
+  readonly extensionLibrary: ExtensionLibraryRepository;
   private readonly automationListeners = new Set<(profileId: ProfileId, state: ProfileAutomationState) => void>();
   readonly xrayInstances: XrayInstanceStore;
   validateInstanceReady?: (id:string)=>void;
@@ -71,11 +79,13 @@ export class ProfileManager {
   private readonly db: Database.Database;
   private readonly profilesRoot: string;
   private readonly getDefaultSearchProvider: () => SearchProviderId;
+  private readonly getDefaultEngine: () => BrowserEngine;
 
   constructor(opts: ProfileManagerOptions) {
     mkdirSync(opts.profilesRoot, { recursive: true });
     this.profilesRoot = opts.profilesRoot;
     this.getDefaultSearchProvider = opts.getDefaultSearchProvider ?? (() => DEFAULT_SEARCH_PROVIDER);
+    this.getDefaultEngine = opts.getDefaultEngine ?? (() => "cloakbrowser");
     this.db = new Database(opts.dbPath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
@@ -84,6 +94,17 @@ export class ProfileManager {
       const columns = this.db.prepare("PRAGMA table_info(profiles)").all() as { name: string }[];
       const proxyColumns=this.db.prepare("PRAGMA table_info(proxy_catalog)").all() as {name:string}[];
       const needsNetwork=!columns.some(column=>column.name==="network_config");
+      // Back up only the database being migrated, including committed WAL data.
+      // A fresh database needs no backup. This marker is the new revision column.
+      if (columns.length && !columns.some(column => column.name === "extensions_revision")) {
+        const backup = join(dirname(opts.dbPath), "backups", `before-extensions-v2-${uuidv4()}`);
+        mkdirSync(backup, { recursive: true });
+        const snapshot = join(backup, "profiles.db");
+        this.db.prepare("VACUUM INTO ?").run(snapshot);
+        const verified = new Database(snapshot, { readonly: true });
+        try { if (verified.pragma("quick_check", { simple: true }) !== "ok") throw extensionError("EXT_MIGRATION_BACKUP_INVALID"); }
+        finally { verified.close(); }
+      }
       if (columns.length && (needsNetwork||!proxyColumns.some(column=>column.name==="config"))) {
         const backup = join(dirname(opts.dbPath), "backups", `before-${needsNetwork?"network":"xray"}-${uuidv4()}`);
         mkdirSync(backup, { recursive: true });
@@ -95,6 +116,7 @@ export class ProfileManager {
         if (opts.migrationSettingsPath && existsSync(opts.migrationSettingsPath)) copyFileSync(opts.migrationSettingsPath, join(backup, "settings.json"));
       }
       this.migrate();
+      this.extensionLibrary = new ExtensionLibraryRepository(this.db);
     } catch (error) { this.db.close(); throw error; }
     this.proxies = new ProxyCatalogStore(this.db, opts.proxySecrets);
     this.xrayInstances=new XrayInstanceStore(this.db,this.proxies.vless);
@@ -133,6 +155,7 @@ export class ProfileManager {
     if (!cols.some((c) => c.name === "extensions")) {
       this.db.exec(`ALTER TABLE profiles ADD COLUMN extensions TEXT`);
     }
+    if (!cols.some(c => c.name === "extensions_revision")) this.db.exec("ALTER TABLE profiles ADD COLUMN extensions_revision INTEGER NOT NULL DEFAULT 0");
     if (!cols.some((c) => c.name === "icon")) {
       this.db.exec(`ALTER TABLE profiles ADD COLUMN icon TEXT`);
     }
@@ -250,6 +273,48 @@ export class ProfileManager {
     return this.rowToProfile(row);
   }
 
+  getExtensionRevision(id: ProfileId): number {
+    const row = this.db.prepare("SELECT extensions_revision FROM profiles WHERE id=?").get(id) as { extensions_revision: number } | undefined;
+    if (!row) throw extensionError("PROFILE_NOT_FOUND");
+    if (!Number.isSafeInteger(row.extensions_revision) || row.extensions_revision < 0) throw extensionError("EXT_CONFIG_INVALID");
+    return row.extensions_revision;
+  }
+
+  /** A short synchronous CAS is the single binding-commit boundary. */
+  replaceExtensions(id: ProfileId, expectedRevision: number, bindings: ExtensionConfig[]): Profile {
+    this.assertProfileWritable(id);
+    return this.db.transaction(() => {
+      const current = this.get(id);
+      if (!current) throw extensionError("PROFILE_NOT_FOUND");
+      const revision = this.getExtensionRevision(id);
+      if (!Number.isSafeInteger(expectedRevision) || revision !== expectedRevision) throw extensionError("EXT_CONFIG_CONFLICT");
+      const clean = this.validateExtensions(bindings);
+      this.assertExtensionFamily(clean, current.engine, current.extensions ?? []);
+      if (JSON.stringify(clean) === JSON.stringify(current.extensions ?? [])) return current;
+      if (revision >= Number.MAX_SAFE_INTEGER) throw extensionError("EXT_REVISION_EXHAUSTED");
+      this.db.prepare("UPDATE profiles SET extensions=?,extensions_revision=?,updated_at=? WHERE id=? AND extensions_revision=?")
+        .run(JSON.stringify(clean), revision + 1, new Date().toISOString(), id, revision);
+      return this.get(id)!;
+    }).immediate();
+  }
+
+  /** The durable receipt and binding change share the exact SQLite commit. */
+  replaceExtensionsWithJob(id: ProfileId, expectedRevision: number, bindings: ExtensionConfig[], job: ExtensionJob): Profile {
+    this.assertProfileWritable(id);
+    return this.db.transaction(() => {
+      const profile = this.replaceExtensions(id, expectedRevision, bindings);
+      const cleanJob = structuredClone(job);
+      const previousCommits = cleanJob.checkpoint?.commits;
+      const commits = previousCommits && typeof previousCommits === "object" && !Array.isArray(previousCommits) ? { ...previousCommits } : {};
+      Object.assign(commits, { [id]: { revision: profile.extensionsRevision!, bindingsHash: createHash("sha256").update(JSON.stringify(profile.extensions ?? [])).digest("hex") } });
+      cleanJob.checkpoint = { ...cleanJob.checkpoint, commits };
+      this.extensionLibrary.putJob(cleanJob);
+      // Keep the service's in-memory event/next commit aligned with the receipt.
+      job.checkpoint = cleanJob.checkpoint;
+      return profile;
+    }).immediate();
+  }
+
   /** Reserve a stopped profile while its configuration and data are exported. */
   reserveProfileData(id: ProfileId): () => void {
     this.assertProfileWritable(id);
@@ -258,6 +323,30 @@ export class ProfileManager {
     this.dataReservations.add(id);
     let released = false;
     return () => { if (!released) { released = true; this.dataReservations.delete(id); } };
+  }
+
+  private validateExtensions(value: unknown): ExtensionConfig[] {
+    const clean = normalizeExtensions(value);
+    for (const binding of clean) {
+      if (binding.schemaVersion !== 2) continue;
+      const artifact = this.extensionLibrary.get(binding.artifactId!);
+      if (!artifact) throw extensionError("EXT_ARTIFACT_NOT_FOUND");
+      if (binding.family !== artifact.family || binding.version !== artifact.version || binding.name !== artifact.name || binding.browserExtensionId !== artifact.browserExtensionId
+        || binding.id !== (artifact.browserExtensionId ?? artifact.artifactId)) throw extensionError("EXT_BINDING_INVALID");
+      if (artifact.signature === "invalid") throw extensionError("EXT_SIGNATURE_INVALID");
+    }
+    return clean;
+  }
+
+  /** New cross-family bindings are rejected, even disabled. An existing disabled
+   * binding may remain while a profile changes engines; it cannot be reenabled. */
+  private assertExtensionFamily(bindings: ExtensionConfig[], engine: BrowserEngine | undefined, previous: ExtensionConfig[] = []): void {
+    const family = extensionFamilyForEngine(engine ?? this.getDefaultEngine());
+    for (const binding of bindings) {
+      if ((binding.family ?? "chromium") === family) continue;
+      const prior = previous.find(old => binding.bindingId ? old.bindingId === binding.bindingId && old.artifactId === binding.artifactId : old.id === binding.id && old.dir === binding.dir);
+      if (binding.enabled || !prior) throw extensionError("EXT_FAMILY_MISMATCH");
+    }
   }
 
   /** Extension/file owners call this BEFORE touching a profile directory. */
@@ -383,12 +472,13 @@ export class ProfileManager {
       proxy: source.network ? undefined : source.proxy, network: source.network, engine: source.engine, fingerprint,
       extensions: source.extensions?.filter(extension => extension.scope === "shared").map(extension => ({ ...extension })),
       searchProvider: isSearchProviderId(source.searchProvider) ? source.searchProvider : undefined,
-    });
+    }, { inheritedExtensions: source.extensions });
     return source.searchProviderManaged === true && isSearchProviderId(source.searchProvider)
       ? created : this.update(created.id, { searchProvider: null });
   }
 
-  create(input: CreateProfileInput, trusted?: { automation?: ProfileAutomationConfig }): Profile {
+  create(input: CreateProfileInput, trusted?: { automation?: ProfileAutomationConfig; inheritedExtensions?: ExtensionConfig[] }): Profile {
+    rejectExtensionMetadata(input);
     rejectPrivacyMetadata(input);
     rejectProfileNumber(input);
     rejectAutomationMetadata(input);
@@ -401,6 +491,10 @@ export class ProfileManager {
     const network = input.network === undefined ? undefined : this.validNetwork(input.network);
     if (network && input.proxy) throw networkError("NETWORK_LEGACY_CONFLICT");
     const privacy = parseBrowserPrivacyPolicy(input.fingerprint?.privacy);
+    const requestedExtensions = this.validateExtensions(input.extensions ?? []);
+    // Only the internal identity-copy flow can inherit an already disabled
+    // binding from a previously used engine. Ordinary new bindings stay strict.
+    this.assertExtensionFamily(requestedExtensions, input.engine, trusted?.inheritedExtensions);
     const id = uuidv4();
     const now = new Date().toISOString();
     const dataDir = join(this.profilesRoot, id);
@@ -430,7 +524,8 @@ export class ProfileManager {
       proxy: input.proxy,
       network,
       fingerprint,
-      extensions: input.extensions ?? [],
+      extensions: requestedExtensions,
+      extensionsRevision: 0,
       icon: input.icon,
       startUrl: input.startUrl,
       searchProvider,
@@ -442,6 +537,8 @@ export class ProfileManager {
     };
 
     this.db.transaction(() => {
+      profile.extensions = this.validateExtensions(profile.extensions ?? []);
+      this.assertExtensionFamily(profile.extensions, profile.engine, trusted?.inheritedExtensions);
       profile.profileNumber = this.allocateProfileNumber(profile.id);
       this.db
       .prepare(
@@ -484,7 +581,7 @@ export class ProfileManager {
    * restored user-data-dir). Throws on id collision — the caller resolves that
    * before extracting files.
    */
-  insertImported(profile: Profile): Profile {
+  insertImported(profile: Profile, trusted?: { extensionArtifacts?: ExtensionArtifactV2[] }): Profile {
     this.assertProfileWritable(profile.id);
     const privacy = parseBrowserPrivacyPolicy(profile.fingerprint.privacy);
     profile = { ...profile, fingerprint: materializeFingerprintIdentity({ ...profile.fingerprint, ...(privacy !== undefined ? { privacy } : {}) }, profile.id), privacyDiagnostic: undefined, privacyState: undefined, ...normalizeImportedSearchConfig(profile), profileNumber: undefined, automation: defaultAutomationConfig(), automationRevision: 0, automationDiagnostic: undefined };
@@ -494,6 +591,11 @@ export class ProfileManager {
     }
     mkdirSync(profile.dataDir, { recursive: true });
     this.db.transaction(() => {
+      for (const artifact of trusted?.extensionArtifacts ?? []) this.extensionLibrary.upsert(artifact);
+      profile.extensions = this.validateExtensions(profile.extensions ?? []);
+      // Imported disabled references can describe a previously used engine.
+      this.assertExtensionFamily(profile.extensions, profile.engine, profile.extensions);
+      profile.extensionsRevision = 0;
       profile.profileNumber = this.allocateProfileNumber(profile.id);
       this.db
       .prepare(
@@ -544,6 +646,7 @@ export class ProfileManager {
   }
 
   private updateWithinTransaction(id: ProfileId, patch: UpdateProfileInput): Profile {
+    rejectExtensionMetadata(patch);
     rejectPrivacyMetadata(patch);
     rejectProfileNumber(patch);
     rejectAutomationMetadata(patch);
@@ -551,6 +654,16 @@ export class ProfileManager {
     if (patch.searchProvider !== undefined && patch.searchProvider !== null) assertSearchProviderId(patch.searchProvider);
     const existing = patch.fingerprint === undefined ? this.get(id) : this.ensureFingerprintIdentity(id);
     if (!existing) throw new Error(`Profile ${id} not found`);
+    const revision = this.getExtensionRevision(id);
+    const extensions = patch.extensions === undefined ? (existing.extensions ?? []) : this.validateExtensions(patch.extensions);
+    const targetEngine = patch.engine === null ? undefined : patch.engine ?? existing.engine;
+    if (patch.extensions !== undefined || patch.engine !== undefined) this.assertExtensionFamily(extensions, targetEngine, existing.extensions ?? []);
+    if (patch.extensions !== undefined && ((existing.extensions ?? []).some(e => e.schemaVersion === 2) || extensions.some(e => e.schemaVersion === 2))) {
+      if (patch.expectedExtensionsRevision !== revision) throw extensionError("EXT_CONFIG_CONFLICT");
+    }
+    if (patch.expectedExtensionsRevision !== undefined && patch.expectedExtensionsRevision !== revision) throw extensionError("EXT_CONFIG_CONFLICT");
+    const extensionChanged = JSON.stringify(extensions) !== JSON.stringify(existing.extensions ?? []);
+    if (extensionChanged && revision >= Number.MAX_SAFE_INTEGER) throw extensionError("EXT_REVISION_EXHAUSTED");
 
     const network = patch.network === undefined ? existing.network : this.validNetwork(patch.network,JSON.stringify(patch.network)!==JSON.stringify(existing.network));
     if (network && patch.proxy && JSON.stringify(patch.proxy) !== JSON.stringify(existing.proxy)) throw networkError("NETWORK_LEGACY_CONFLICT");
@@ -583,7 +696,8 @@ export class ProfileManager {
       proxy: patch.proxy === null ? undefined : (patch.proxy ?? existing.proxy),
       network,
       fingerprint,
-      extensions: patch.extensions ?? existing.extensions,
+      extensions,
+      extensionsRevision: revision + (extensionChanged ? 1 : 0),
       // null clears a custom icon (revert to the derived default); undefined keeps it.
       icon: patch.icon === null ? undefined : (patch.icon ?? existing.icon),
       // null clears → app default start page; undefined keeps existing.
@@ -603,12 +717,12 @@ export class ProfileManager {
       proxyCountry: proxyChanged ? undefined : existing.proxyCountry,
     };
 
-    this.db
+    const written = this.db
       .prepare(
         `UPDATE profiles SET
            name = ?, notes = ?, tags = ?, proxy = ?, fingerprint = ?, extensions = ?,
-           icon = ?, start_url = ?, search_provider = ?, engine = ?, updated_at = ?, proxy_country = ?, network_config = ?, search_provider_managed = ?
-         WHERE id = ?`,
+           icon = ?, start_url = ?, search_provider = ?, engine = ?, updated_at = ?, proxy_country = ?, network_config = ?, search_provider_managed = ?, extensions_revision = ?
+         WHERE id = ? AND extensions_revision = ?`,
       )
       .run(
         merged.name,
@@ -625,8 +739,11 @@ export class ProfileManager {
         merged.proxyCountry ?? null,
         network ? JSON.stringify(network) : null,
         merged.searchProviderManaged === true ? 1 : 0,
+        merged.extensionsRevision,
         id,
+        revision,
       );
+    if (written.changes !== 1) throw extensionError("EXT_CONFIG_CONFLICT");
 
     return merged;
   }
@@ -689,7 +806,7 @@ export class ProfileManager {
   }
 
   /** Archive records are already authenticated by archive GCM before reaching here. */
-  insertImportedNetwork(profile: Profile, proxies: ArchivedProxy[],xray?:ArchivedXray): Profile {
+  insertImportedNetwork(profile: Profile, proxies: ArchivedProxy[],xray?:ArchivedXray, trusted?: { extensionArtifacts?: ExtensionArtifactV2[] }): Profile {
     this.assertProfileWritable(profile.id);
     return this.db.transaction(() => {
       const network = profile.network ? normalizeProfileNetwork(profile.network) : undefined;
@@ -711,7 +828,7 @@ export class ProfileManager {
       const clean = { ...profile, network, proxy: network ? undefined : profile.proxy };
       delete (clean as Profile & { proxyArchive?: unknown }).proxyArchive;
       delete (clean as Profile & { xrayArchive?: unknown }).xrayArchive;
-      return this.insertImported(clean);
+      return this.insertImported(clean, trusted);
     })();
   }
 
@@ -724,6 +841,7 @@ export class ProfileManager {
 
   delete(id: ProfileId): void {
     this.assertProfileWritable(id);
+    if ((this.dataMutations.get(id) ?? 0) > 0) throw fingerprintIdentityError("FINGERPRINT_PROFILE_BUSY");
     // Remove the on-disk profile directory (cookies, Chromium state, and any
     // installed extensions under dataDir/extensions/) so deleting a profile
     // doesn't orphan its data. Best-effort — a locked dir shouldn't block the
@@ -788,6 +906,7 @@ export class ProfileManager {
       network: row.network_config ? normalizeProfileNetwork(JSON.parse(row.network_config)) : undefined,
       fingerprint,
       extensions: normalizeExtensions(row.extensions),
+      extensionsRevision: this.getExtensionRevision(row.id),
       icon: row.icon ?? undefined,
       startUrl: row.start_url ?? undefined,
       searchProvider: row.search_provider ?? undefined,
@@ -835,28 +954,50 @@ function rejectPrivacyMetadata(value: object): void {
   if (["privacyState", "privacyDiagnostic"].some(key => Object.hasOwn(value, key))) throw privacyError("PRIVACY_METADATA_READ_ONLY");
 }
 
+function rejectExtensionMetadata(value: object): void {
+  if (["extensionsRevision", "extensions_revision", "extensionArtifacts", "extensionRuntime"].some(key => Object.hasOwn(value, key))) {
+    throw extensionError("EXT_METADATA_READ_ONLY");
+  }
+}
+
 /**
  * Parse + normalize the JSON `extensions` column. Back-compat: rows written
  * before the dedup feature lack `scope`/`version`, so default them (legacy
  * per-profile copies → scope "profile", unknown version → ""). This is why the
  * new fields need no SQL migration — the column is additive JSON.
  */
-function normalizeExtensions(raw: string | null): ExtensionConfig[] {
-  if (!raw) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return [];
+export function normalizeProfileExtensions(raw: unknown): ExtensionConfig[] {
+  if (raw === null || raw === undefined || raw === "") return [];
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    try { parsed = JSON.parse(raw); } catch { throw extensionError("EXT_CONFIG_INVALID"); }
   }
-  if (!Array.isArray(parsed)) return [];
-  return (parsed as Array<Partial<ExtensionConfig>>).map((e) => ({
-    id: e.id ?? "",
-    name: e.name ?? "Extension",
-    version: e.version ?? "",
-    scope: e.scope ?? "profile",
-    enabled: e.enabled ?? true,
-    dir: e.dir ?? "",
-    source: e.source ?? "file",
-  }));
+  if (!Array.isArray(parsed) || parsed.length > 1000) throw extensionError("EXT_CONFIG_INVALID");
+  const identities = new Set<string>(), bindingIds = new Set<string>();
+  return parsed.map(rawEntry => {
+    if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) throw extensionError("EXT_CONFIG_INVALID");
+    const e = rawEntry as Partial<ExtensionConfig>;
+    const clean: ExtensionConfig = { id: e.id ?? "", name: e.name ?? "Extension", version: e.version ?? "", scope: e.scope ?? "profile", enabled: e.enabled ?? true, dir: e.dir ?? "", source: e.source ?? "file" };
+    if (typeof clean.id !== "string" || !/^[A-Za-z0-9@{}][A-Za-z0-9@._{}+!-]{0,254}$/.test(clean.id)
+      || typeof clean.name !== "string" || !clean.name.length || clean.name.length > 512 || /[\x00-\x1f]/.test(clean.name)
+      || typeof clean.version !== "string" || clean.version.length > 128 || /[\\/\x00-\x1f]/.test(clean.version)
+      || !["profile", "shared"].includes(clean.scope) || typeof clean.enabled !== "boolean" || !["web-store", "file", "folder"].includes(clean.source)) throw extensionError("EXT_CONFIG_INVALID");
+    if (typeof clean.dir !== "string" || clean.dir.length > 4096 || /[\x00-\x1f:]/.test(clean.dir) || /^[\\/]/.test(clean.dir)
+      || clean.dir.replace(/\\/g, "/").split("/").some(segment => segment === "." || segment === "..")) throw extensionError("EXT_CONFIG_INVALID");
+    if (e.schemaVersion !== undefined && e.schemaVersion !== 2) throw extensionError("EXT_CONFIG_INVALID");
+    if (e.schemaVersion === 2) {
+      if (!e.artifactId || !EXTENSION_ARTIFACT_ID.test(e.artifactId) || !e.bindingId || !/^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/.test(e.bindingId)
+        || !["chromium", "firefox"].includes(e.family ?? "") || clean.scope !== "shared" || clean.dir !== "") throw extensionError("EXT_BINDING_INVALID");
+      if (e.browserExtensionId !== undefined && (typeof e.browserExtensionId !== "string" || !/^[A-Za-z0-9@{}][A-Za-z0-9@._{}+!-]{0,254}$/.test(e.browserExtensionId))) throw extensionError("EXT_BINDING_INVALID");
+      if (e.family === "chromium" && e.browserExtensionId !== undefined && !/^[a-p]{32}$/.test(e.browserExtensionId)) throw extensionError("EXT_BINDING_INVALID");
+      Object.assign(clean, { schemaVersion: 2, artifactId: e.artifactId, bindingId: e.bindingId, family: e.family, ...(e.browserExtensionId ? { browserExtensionId: e.browserExtensionId } : {}) });
+      if (bindingIds.has(e.bindingId)) throw extensionError("EXT_BINDING_DUPLICATE");
+      bindingIds.add(e.bindingId);
+    } else if (["artifactId", "bindingId", "family", "browserExtensionId"].some(key => Object.hasOwn(e, key))) throw extensionError("EXT_BINDING_INVALID");
+    const identity = `${clean.family ?? "chromium"}\0${clean.browserExtensionId ?? clean.id}`;
+    if (identities.has(identity)) throw extensionError("EXT_BINDING_DUPLICATE");
+    identities.add(identity);
+    return clean;
+  });
 }
+const normalizeExtensions = normalizeProfileExtensions;

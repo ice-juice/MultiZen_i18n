@@ -24,6 +24,8 @@ import type {
   DeviceFamily,
   EngineUpdateStatus,
   ExtensionConfig,
+  ExtensionManagementApi,
+  ExtensionJob,
   ProxyConfig,
   SandboxStatus,
   UpdateStatus,
@@ -264,6 +266,33 @@ const api = {
     },
   },
   extensions: {
+    libraryList: (...args: Parameters<ExtensionManagementApi["libraryList"]>): ReturnType<ExtensionManagementApi["libraryList"]> => invokeUi("extensions:libraryList", ...args),
+    scanInstalled: (...args: Parameters<ExtensionManagementApi["scanInstalled"]>): ReturnType<ExtensionManagementApi["scanInstalled"]> => invokeUi("extensions:scanInstalled", ...args),
+    extract: (...args: Parameters<ExtensionManagementApi["extract"]>): ReturnType<ExtensionManagementApi["extract"]> => invokeUi("extensions:extract", ...args),
+    importFile: (...args: Parameters<ExtensionManagementApi["importFile"]>): ReturnType<ExtensionManagementApi["importFile"]> => invokeUi("extensions:importFile", ...args),
+    importFolder: (...args: Parameters<ExtensionManagementApi["importFolder"]>): ReturnType<ExtensionManagementApi["importFolder"]> => invokeUi("extensions:importFolder", ...args),
+    exportItems: (...args: Parameters<ExtensionManagementApi["exportItems"]>): ReturnType<ExtensionManagementApi["exportItems"]> => invokeUi("extensions:exportItems", ...args),
+    previewApply: (...args: Parameters<ExtensionManagementApi["previewApply"]>): ReturnType<ExtensionManagementApi["previewApply"]> => invokeUi("extensions:previewApply", ...args),
+    apply: (...args: Parameters<ExtensionManagementApi["apply"]>): ReturnType<ExtensionManagementApi["apply"]> => invokeUi("extensions:apply", ...args),
+    jobStatus: (...args: Parameters<ExtensionManagementApi["jobStatus"]>): ReturnType<ExtensionManagementApi["jobStatus"]> => invokeUi("extensions:jobStatus", ...args),
+    listJobs: (...args: Parameters<ExtensionManagementApi["listJobs"]>): ReturnType<ExtensionManagementApi["listJobs"]> => invokeUi("extensions:listJobs", ...args),
+    cancelJob: (...args: Parameters<ExtensionManagementApi["cancelJob"]>): ReturnType<ExtensionManagementApi["cancelJob"]> => invokeUi("extensions:cancelJob", ...args),
+    revealOutput: (...args: Parameters<ExtensionManagementApi["revealOutput"]>): ReturnType<ExtensionManagementApi["revealOutput"]> => invokeUi("extensions:revealOutput", ...args),
+    runtimeStatus: (...args: Parameters<ExtensionManagementApi["runtimeStatus"]>): ReturnType<ExtensionManagementApi["runtimeStatus"]> => invokeUi("extensions:runtimeStatus", ...args),
+    unpinLibraryEntry: (...args: Parameters<ExtensionManagementApi["unpinLibraryEntry"]>): ReturnType<ExtensionManagementApi["unpinLibraryEntry"]> => invokeUi("extensions:unpinLibraryEntry", ...args),
+    prepareBindings: (...args: Parameters<ExtensionManagementApi["prepareBindings"]>): ReturnType<ExtensionManagementApi["prepareBindings"]> => invokeUi("extensions:prepareBindings", ...args),
+    releaseDraft: (...args: Parameters<ExtensionManagementApi["releaseDraft"]>): ReturnType<ExtensionManagementApi["releaseDraft"]> => invokeUi("extensions:releaseDraft", ...args),
+    renewDraft: (...args: Parameters<ExtensionManagementApi["renewDraft"]>): ReturnType<ExtensionManagementApi["renewDraft"]> => invokeUi("extensions:renewDraft", ...args),
+    onJobChanged: (callback: (job: ExtensionJob) => void): (() => void) => {
+      const listener = (_: unknown, job: ExtensionJob): void => callback(job);
+      ipcRenderer.on("extensions:jobChanged", listener);
+      return () => ipcRenderer.off("extensions:jobChanged", listener);
+    },
+    onRuntimeChanged: (...args: Parameters<ExtensionManagementApi["onRuntimeChanged"]>): ReturnType<ExtensionManagementApi["onRuntimeChanged"]> => {
+      const listener = (_: unknown, report: Parameters<typeof args[0]>[0]): void => args[0](report);
+      ipcRenderer.on("extensions:runtimeChanged", listener);
+      return () => ipcRenderer.off("extensions:runtimeChanged", listener);
+    },
     list: (profileId: string): Promise<ExtensionConfig[]> =>
       ipcRenderer.invoke("extensions:list", profileId),
     addFromFile: (profileId: string): Promise<ExtensionConfig[]> =>

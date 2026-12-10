@@ -14,8 +14,10 @@ import type { ProfileManager } from "@multizen/profile-manager";
 import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import { sanitizeStartUrl } from "./startPage";
+import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 import type { RunningStateChange } from "./ChromiumBrowserDriver.ts";
 import { prepareCamoufoxSearch, resolveAdoptedCamoufoxSearchCandidate, assertCamoufoxSearchLaunchPath, type PreparedCamoufoxSearch } from "./search/camoufoxSearch";
+import { withFirefoxObserverEnvironment, type ExtensionRuntime, type PreparedExtensionLaunch } from "./extensions/ExtensionRuntime";
 
 /**
  * BrowserDriver for the Firefox-family engine (Camoufox). Drives the browser
@@ -39,6 +41,9 @@ import { prepareCamoufoxSearch, resolveAdoptedCamoufoxSearchCandidate, assertCam
  */
 
 interface RunningFirefox {
+  extensionLaunch?: PreparedExtensionLaunch;
+  browserDataDir: string;
+  finalizing?: Promise<void>;
   launchGeneration: string;
   automationAbort: AbortController;
   context: BrowserContext;
@@ -60,6 +65,7 @@ interface FirefoxDriverEvents {
 }
 
 export interface FirefoxBrowserDriverOptions {
+  extensionRuntime?: ExtensionRuntime;
   networkService?: ProfileNetworkService;
   profileManager: ProfileManager;
   /** The persistent user-data-dir for a profile on this engine
@@ -121,6 +127,8 @@ function minimalChildEnv(): Record<string, string> {
 }
 
 export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver {
+  private readonly extensionRuntime?: ExtensionRuntime;
+  private readonly extensionLaunches = new Map<ProfileId, Promise<LaunchedProfile>>();
   private readonly networkService?: ProfileNetworkService;
   private readonly running = new Map<ProfileId, RunningFirefox>();
   private readonly profileManager: ProfileManager;
@@ -132,6 +140,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
 
   constructor(opts: FirefoxBrowserDriverOptions) {
     super();
+    this.extensionRuntime = opts.extensionRuntime;
     this.profileManager = opts.profileManager;
     this.networkService = opts.networkService;
     this.browserDataDir = opts.browserDataDir;
@@ -162,7 +171,21 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     return super.emit(event, ...args);
   }
 
-  async launch(profileId: ProfileId): Promise<LaunchedProfile> {
+  launch(profileId: ProfileId): Promise<LaunchedProfile> {
+    const prior = this.extensionLaunches.get(profileId); if (prior) return prior;
+    let extensionLaunch: PreparedExtensionLaunch | undefined;
+    const pending = this.launchWithExtensions(profileId, prepared => { extensionLaunch = prepared; }).catch(async error => {
+      const profile = this.profileManager.get(profileId);
+      if (profile) await assertExtensionProfileStopped(this.browserDataDir(profile));
+      await extensionLaunch?.close();
+      throw error;
+    });
+    this.extensionLaunches.set(profileId, pending);
+    void pending.finally(() => this.extensionLaunches.delete(profileId)).catch(() => {});
+    return pending;
+  }
+
+  private async launchWithExtensions(profileId: ProfileId, onPrepared: (prepared: PreparedExtensionLaunch) => void): Promise<LaunchedProfile> {
     const existing = this.running.get(profileId);
     if (existing) {
       return { id: profileId, cdpEndpoint: "", pid: existing.pid, startedAt: existing.startedAt, privacyState: getPrivacyApplication(profileId, true) };
@@ -181,6 +204,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     this.profileManager.markOpened(profileId);
 
     const userDataDir = this.browserDataDir(profile);
+    let extensionLaunch: PreparedExtensionLaunch | undefined;
 
     // Route a configured proxy through the local SOCKS5 bridge (handles upstream
     // auth + keeps DNS remote), exactly like the Chromium engine. The browser
@@ -303,6 +327,18 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
       }
       await prepareManagedPrivacyPreferences(userDataDir, managedPrivacyPrefs);
       assertCamoufoxSearchLaunchPath(opts.executablePath!);
+      extensionLaunch = await this.extensionRuntime?.prepare(profile, "camoufox", userDataDir);
+      if (extensionLaunch) {
+        onPrepared(extensionLaunch);
+        opts.env = withFirefoxObserverEnvironment(opts.env ?? {}, extensionLaunch.observerDirectory);
+        opts.firefoxUserPrefs = { ...opts.firefoxUserPrefs, ...extensionLaunch.firefoxPreferences };
+        if (opts.proxy && extensionLaunch.observerAddress) {
+          // Preserve all ordinary proxy routing; the only exception is this launch's read-only observer port.
+          const bypass = [opts.proxy.bypass, extensionLaunch.observerAddress].filter(Boolean).join(",");
+          opts.proxy = { ...opts.proxy, bypass };
+          opts.firefoxUserPrefs["network.proxy.no_proxies_on"] = bypass;
+        }
+      }
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
       failPrivacyApplication(profileId, e);
@@ -329,6 +365,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     if (initial.length === 0) initial.push(await context.newPage());
     await verifyCamoufoxIdentity(initial[0]!, { ...preparedIdentity!.snapshot, config: { ...preparedIdentity!.snapshot.config, timezone: runtimeTimezone } }, { checkWindowGeometry: !preparedIdentity!.options.headless });
     await verifyAppliedPrivacy(initial[0]!, privacyPlan!);
+    await extensionLaunch?.finish(context.browser()?.version());
     for (const p of initial) pageIds.set(p, String(nextPageId++));
 
     // Open the profile's start page on EVERY launch. Unlike Chromium (which
@@ -356,6 +393,8 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     }
 
     const record: RunningFirefox = {
+      extensionLaunch,
+      browserDataDir: userDataDir,
       launchGeneration: randomUUID(),
       automationAbort: new AbortController(),
       context,
@@ -373,18 +412,15 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     // Track tabs opened later so list/activate/close_tab can address them.
     context.on("page", (p: Page) => {
       const r = this.running.get(profileId);
-      if (r && !r.pageIds.has(p)) r.pageIds.set(p, String(r.nextPageId++));
+      if (r === record && !r.pageIds.has(p)) r.pageIds.set(p, String(r.nextPageId++));
     });
     context.on("close", () => {
       record.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
       if (record.windowWatcher) clearInterval(record.windowWatcher);
-      if (hasProxyBridge) stopBridgeForProfile(profileId);
-      const wasByRequest = record.closingByRequest;
-      this.running.delete(profileId);
-      this.emit("running-changed", {
-        kind: "closed",
-        profileId,
-        reason: wasByRequest ? "user-close" : "external-exit",
+      if (this.running.get(profileId) !== record) return;
+      this.emit("running-changed", { kind: "closing", profileId });
+      void this.finalizeClosedProfile(profileId, record).catch(() => {
+        console.warn("[extensions] retaining runtime artifacts until Firefox ownership can be confirmed", profileId);
       });
     });
 
@@ -398,7 +434,7 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     let zeroSinceMs: number | null = null;
     record.windowWatcher = setInterval(() => {
       const r = this.running.get(profileId);
-      if (!r || r.closingByRequest) return;
+      if (r !== record || r.closingByRequest) return;
       if (Date.now() - new Date(r.startedAt).getTime() < 2000) return;
       if (r.context.pages().length === 0) {
         if (zeroSinceMs === null) zeroSinceMs = Date.now();
@@ -424,9 +460,26 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     if (!r) return;
     r.automationAbort.abort(new AutomationExecutionError("ENVIRONMENT_CHANGED"));
     r.closingByRequest = true;
-    // The "close" handler clears the map entry, stops the bridge, and emits the
-    // running-changed "closed" event.
-    await r.context.close().catch(() => {});
+    // Join the close event's finalizer, which verifies native process exit before
+    // releasing this run's artifacts or announcing that the profile is stopped.
+    await r.context.close();
+    await this.finalizeClosedProfile(profileId, r);
+  }
+
+  private finalizeClosedProfile(profileId: ProfileId, record: RunningFirefox): Promise<void> {
+    if (record.finalizing) return record.finalizing;
+    const pending = (async () => {
+      await assertExtensionProfileStopped(record.browserDataDir);
+      await record.extensionLaunch?.close();
+      if (this.running.get(profileId) !== record) return;
+      if (record.hasProxyBridge) await stopBridgeForProfile(profileId);
+      if (this.running.get(profileId) !== record) return;
+      this.running.delete(profileId);
+      this.emit("running-changed", { kind: "closed", profileId, reason: record.closingByRequest ? "user-close" : "external-exit" });
+    })();
+    record.finalizing = pending;
+    void pending.catch(() => { if (record.finalizing === pending) record.finalizing = undefined; });
+    return pending;
   }
 
   isRunning(profileId: ProfileId): boolean {

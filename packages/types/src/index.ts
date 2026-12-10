@@ -4,6 +4,8 @@ export * from "./automation.js";
 export * from "./search.js";
 export * from "./searchStatus.js";
 export * from "./privacy.js";
+export * from "./extensions.js";
+import type { ExtensionFamily } from "./extensions.js";
 export * from "./fingerprintIdentity.js";
 import type { FingerprintIdentityV1 } from "./fingerprintIdentity.js";
 import type { BrowserPrivacyPolicyV1, BrowserPrivacyApplication } from "./privacy.js";
@@ -172,6 +174,12 @@ export interface FingerprintConfig {
  * invisible to the user.
  */
 export interface ExtensionConfig {
+  /** V2 fields are additive; old path-dependent entries retain their old directory. */
+  schemaVersion?: 2;
+  artifactId?: string;
+  bindingId?: string;
+  family?: ExtensionFamily;
+  browserExtensionId?: string;
   /** Chromium extension ID (32 a–p chars). For store/CRX installs with a
    *  recovered developer key this is the genuine Chrome Web Store ID; for
    *  keyless folder/zip installs it's a stable content-hash-derived ID. */
@@ -215,6 +223,7 @@ export interface Profile {
   fingerprint: FingerprintConfig;
   /** Extensions installed into this profile (see {@link ExtensionConfig}). */
   extensions?: ExtensionConfig[];
+  extensionsRevision?: number;
   /** Optional emoji the user picked as this profile's avatar. When unset the
    *  GUI derives a default emoji from the name/tags/id (see profileEmoji). */
   icon?: string;
@@ -290,6 +299,8 @@ export interface CreateProfileInput {
 }
 
 export interface UpdateProfileInput {
+  /** Required when changing V2 bindings through the general profile update API. */
+  expectedExtensionsRevision?: number;
   network?: ProfileNetwork;
   name?: string;
   notes?: string;
