@@ -59,7 +59,8 @@ export function resolvePrivacyLaunch(
   const requested = parseBrowserPrivacyPolicy(profile.fingerprint?.privacy);
   const host = { platform: facts.platform ?? process.platform, arch: facts.arch ?? process.arch };
   const plan: PrivacyLaunchPlan = { requested, requiresKernelVerification: false,
-    normalizeDefaultFonts: engine === "camoufox" && host.platform === "win32" && host.arch === "x64" };
+    normalizeDefaultFonts: engine === "camoufox" && ((host.platform === "win32" && host.arch === "x64")
+      || (host.platform === "darwin" && host.arch === "arm64")) };
   if (!requested) return plan;
   if (requested.webrtc === "masked") throw privacyError("PRIVACY_WEBRTC_MASK_UNVERIFIED");
   const controlledFonts = requested.fonts?.mode === "region-preset";
@@ -103,7 +104,7 @@ function nativeFontConfig(env: Record<string, string | undefined> | undefined): 
 }
 
 /** Keep the generated default system-font list while separating it from the
- * kernel's FontFace gate. This compatibility fix is validated on Windows x64. */
+ * kernel's FontFace gate on the supported Windows x64 and macOS arm64 hosts. */
 export function camoufoxDefaultFontPrefs(env: Record<string, string | undefined> | undefined, plan: PrivacyLaunchPlan): Record<string, string> {
   if (plan.fonts || !plan.normalizeDefaultFonts) return {};
   if (!Object.keys(env ?? {}).some(key => /^CAMOU_CONFIG_\d+$/.test(key))) return {};

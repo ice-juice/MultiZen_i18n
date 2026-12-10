@@ -14,6 +14,7 @@ import { fontProbe, rtcProbe, dataChannelProbe } from "./probes.mjs";
 import type { Profile } from "@multizen/types";
 
 const out = process.env.MAC03_OUT!;
+const localOnly = process.env.MAC03_LOCAL_ONLY === "1";
 const install = process.env.CAMOUFOX_INSTALL_DIR!;
 const resourceRoot = join(install, "Camoufox.app/Contents/Resources");
 const fontsRoot = join(resourceRoot, "fonts");
@@ -26,6 +27,7 @@ const policy = (webrtc?: "disabled" | "real", fonts = true, legacy = false) => l
 const report: Record<string, any> = {
   schemaVersion: 1,
   task: "MAC-03 native macOS font preset and isolation",
+  localOnly,
   at: new Date().toISOString(),
   scope: "macOS arm64 native host, actual Camoufox 152.0.4-beta.30, macOS font preset camoufox-mac-v1, macOS and Windows personas; no host-font install/remove or installer acceptance",
   candidate: { commit: git("rev-parse", "HEAD"), branch: git("branch", "--show-current"), worktreeStatus: git("status", "--porcelain") },
@@ -228,7 +230,7 @@ app.whenReady().then(async () => {
       return (await driver!.evaluateJs(id, `(${fn.toString()})()`) as { result: { value: unknown } }).result.value;
     };
     const rtc = async (id: string) => ({
-      result: await mainProbe(id, rtcProbe, { iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }], timeout: 5000 }),
+      result: await mainProbe(id, rtcProbe, { iceServers: localOnly ? [] : [{ urls: "stun:stun.cloudflare.com:3478" }], timeout: localOnly ? 1000 : 5000 }),
       dataChannel: await mainProbe(id, dataChannelProbe),
     });
 
@@ -239,6 +241,7 @@ app.whenReady().then(async () => {
     await mkdir(profile.dataDir, { recursive: true });
     const runMode = async (name: string, requested: any, screenshot?: string) => {
       setPolicy(profile.id, requested);
+      const beforeRequests = { ...counters };
       const launch = await driver!.launch(profile.id);
       const fonts = await mainProbe(profile.id, fontProbe);
       const frames = await iframeProbe(profile.id);
@@ -247,21 +250,33 @@ app.whenReady().then(async () => {
       const timezone = (await driver!.evaluateJs(profile.id, "Intl.DateTimeFormat().resolvedOptions().timeZone") as { result: { value: string } }).result.value;
       const rtcResult = await rtc(profile.id);
       const activePlan = resolvePrivacyLaunch(pm.get(profile.id)!, "camoufox");
-      const mode = { name, requested, state: launch.privacyState?.state, engineIdentity: launch.privacyState?.engineIdentity, fontPreset: launch.privacyState?.fontPreset, fontRevision: activePlan.fontRevision, fontSeed: activePlan.fontSeed, timezone, fonts, iframeFonts: frames, cssLocal, webfonts, rtc: rtcResult.result, dataChannel: rtcResult.dataChannel, requests: { ...counters } };
+      const mode = { name, requested, state: launch.privacyState?.state, engineIdentity: launch.privacyState?.engineIdentity, fontPreset: launch.privacyState?.fontPreset, fontRevision: activePlan.fontRevision, fontSeed: activePlan.fontSeed, timezone, fonts, iframeFonts: frames, cssLocal, webfonts, rtc: rtcResult.result, dataChannel: rtcResult.dataChannel, requests: { ...counters }, requestDelta: Object.fromEntries(Object.entries(counters).map(([key, value]) => [key, value - (beforeRequests[key] ?? 0)])) };
       report.modes.push(mode);
       if (screenshot) await driver!.screenshot(profile.id).then(value => writeFile(join(out, screenshot), Buffer.from(value.pngBase64, "base64")));
       await driver!.close(profile.id);
       return mode;
     };
 
-    await check("baseline keeps native config.fonts: macOS host sentinels visible and FontFace API blocked", async () => {
+    const assertWebfonts = (mode: any): void => {
+      assert.ok(!mode.webfonts.error, mode.webfonts.error);
+      assert.equal(mode.webfonts.attempts.length, 4);
+      for (const attempt of mode.webfonts.attempts) {
+        assert.equal(attempt.status, "loaded", attempt.error);
+        assert.equal(attempt.check, true);
+        assert.ok((mode.requestDelta[attempt.url] ?? 0) > 0, `missing request ${attempt.url}`);
+        for (const metric of ["dom", "canvas"]) assert.ok(Math.abs(attempt.measured.last[metric] - mode.webfonts.fallback[metric]) > 0.1, `FontFace ${metric} did not render`);
+      }
+      for (const kind of ["initial", "dynamic", "api"]) {
+        assert.ok(mode.webfonts[kind], `missing ${kind} measurement`);
+        for (const metric of ["dom", "canvas"]) assert.ok(Math.abs(mode.webfonts[kind].last[metric] - mode.webfonts.fallback[metric]) > 0.1, `${kind} ${metric} did not render`);
+      }
+      for (const path of ["/fonts/cousine.ttf?initial", "/fonts/cousine.ttf?dynamic"]) assert.ok((mode.requestDelta[path] ?? 0) > 0, `missing request ${path}`);
+    };
+    await check("default font visibility preserves host sentinels and all three webfont paths work", async () => {
       const baseline = await runMode("baseline", policy(undefined, false, true), "mac03-baseline.png");
       assert.equal(baseline.fonts.worker ? workerEqual(baseline.fonts) : false, false);
       for (const name of ["PingFang SC", "Songti SC", "Heiti SC"]) assert.equal(present(baseline.fonts, name), true, `${name} should be a native control`);
-      // Baseline keeps Camoufox's native config.fonts. FontFace API was
-      // measured as unavailable there; URL-font acceptance is asserted on the
-      // measured font preset, where config.fonts is removed.
-      assert.equal(baseline.webfonts.api, null);
+      assertWebfonts(baseline);
       assert.equal(baseline.rtc.available, true);
     });
 
@@ -269,6 +284,7 @@ app.whenReady().then(async () => {
       let captured: any;
       await check("macOS font preset hides host sentinels, keeps iframe/Worker consistent and loads URL fonts", async () => {
         captured = await runMode("fonts-disabled", policy("disabled"), "mac03-fonts.png");
+        assertWebfonts(captured);
         assert.equal(hidden(captured.fonts), true);
         assert.equal(hidden(captured.iframeFonts), true);
         assert.equal(workerEqual(captured.fonts), true);
@@ -292,10 +308,12 @@ app.whenReady().then(async () => {
 
     await check("font preset is independent of WebRTC real and stable across restart", async () => {
       const real = await runMode("fonts-real", policy("real"), "mac03-fonts-real.png");
+      assertWebfonts(real);
       assert.equal(hidden(real.fonts), true);
       assert.equal(real.rtc.available, true);
       assert.equal(real.dataChannel.received, "multizen-preflight");
       const restarted = await runMode("fonts-restarted", policy("real"));
+      assertWebfonts(restarted);
       assert.equal(hidden(restarted.fonts), true);
       assert.equal(measuresClose(restarted.fonts, disabled.fonts), true, "font measurements must stay stable across restart");
       assert.deepEqual(restarted.canvas ?? null, null);
@@ -304,13 +322,16 @@ app.whenReady().then(async () => {
       assert.equal(restarted.fontPreset, "camoufox-mac-v1:US");
     });
 
-    await check("restoring engine default removes the measured whitelist behavior", async () => {
+    await check("restoring engine default releases preset limits and keeps all webfont paths working", async () => {
       const restored = await runMode("restored", policy(undefined, false, true), "mac03-restored.png");
+      assertWebfonts(restored);
       for (const name of ["PingFang SC", "Songti SC", "Heiti SC"]) assert.equal(present(restored.fonts, name), true, `${name} should return after restore`);
       assert.equal(restored.rtc.available, true);
       const prefs = await readFile(join(profile.dataDir, "prefs.js"), "utf8");
       const marker = JSON.parse(await readFile(join(profile.dataDir, "multizen-privacy-preferences.json"), "utf8"));
-      assert.deepEqual(marker.originals, {});
+      // The default compatibility whitelist remains owned so it can be safely
+      // replaced on the next launch. RTC and preset fallback prefs are released.
+      assert.deepEqual(Object.keys(marker.originals), ["font.system.whitelist"]);
       assert.doesNotMatch(prefs, /font\.system\.whitelist", "Arimo,Cousine,Tinos,Noto Sans SC,Noto Sans TC,Noto Sans JP,Noto Sans KR,Noto Sans Symbols 2"/);
     });
 
@@ -323,7 +344,7 @@ app.whenReady().then(async () => {
       await driver!.close(win.id);
     });
 
-    if (process.env.MAC03_PROXY === "1") {
+    if (!localOnly && process.env.MAC03_PROXY === "1") {
       await check("proxy-region font resolution applies the macOS preset for a supported country", async () => {
         const proxyProfile = pm.create({ name: "MAC-03 proxy fonts", engine: "camoufox", startUrl: localUrl, proxy: { type: "socks5", host: "127.0.0.1", port: 10808 }, fingerprint: { privacy: { schemaVersion: 1, fonts: { mode: "region-preset", regionSource: "proxy", presetRevision: "camoufox-mac-v1" }, webrtc: "disabled" } } });
         const launch = await driver!.launch(proxyProfile.id);

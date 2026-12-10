@@ -51,7 +51,15 @@ try {
   const native = await application.evaluate(({ app }) => ({ packaged: app.isPackaged, electron: process.versions.electron,
     abi: process.versions.modules, node: process.versions.node, platformKey: process.platform + '-' + process.arch, userData: app.getPath('userData') }));
   assert.equal(native.packaged, true); assert.equal(native.electron, '33.4.11'); assert.equal(native.abi, '130'); assert.equal(native.platformKey, target); assert.equal(resolve(native.userData), resolve(userData));
-  const preflight = await page.evaluate(() => window.multizen.xray.preflight());
+  if (process.platform === 'darwin') {
+    report.storageLaunch = await application.evaluate(({ app }) => ({ mockKeychain: app.commandLine.hasSwitch('use-mock-keychain'),
+      passwordStorePresent: app.commandLine.hasSwitch('password-store') }));
+    assert.equal(report.storageLaunch.mockKeychain, false); assert.equal(report.storageLaunch.passwordStorePresent, false);
+  }
+  const preflightStarted = Date.now();
+  let preflight;
+  try { preflight = await page.evaluate(() => window.multizen.xray.preflight()); }
+  finally { report.preflightElapsedMs = Date.now() - preflightStarted; }
   assert.equal(preflight.platform, target); assert.equal(preflight.integrity, true); assert.equal(preflight.loopback, true); assert.equal(preflight.storage, true);
   report.checks.push({ name: 'actual application encrypted storage and local preflight pass', passed: true, preflight,
     runtime: { ...native, userData: '<isolated task userData>' } });

@@ -4,8 +4,10 @@ import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { access, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { assertMacosPreflight } from './macos-artifact-contract.mjs';
 const root = process.cwd();
-const artifactDir = resolve(process.env.MAC04_ARTIFACT_DIR ?? '');
+const artifactDir = process.env.MAC04_ARTIFACT_DIR ? resolve(process.env.MAC04_ARTIFACT_DIR) : undefined;
+const packageReceiptPath = process.env.MAC04_PACKAGE_RECEIPT ? resolve(process.env.MAC04_PACKAGE_RECEIPT) : undefined;
 const work = resolve(process.env.MULTIZEN_MAC04_ARTIFACT_OUT ?? `.xiaojiu/font-webrtc-macos/mac04-artifact-${Date.now()}`);
 const report = { schemaVersion: 1, task: 'MAC-04 macOS package/install acceptance', at: new Date().toISOString(), checks: [], findings: [] };
 const command = (file, args, opts = {}) => {
@@ -20,7 +22,11 @@ const check = async (name, fn) => {
   catch (error) { report.checks.push({ name, status: 'fail', error: String(error) }); throw error; }
 };
 try {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('Native macOS arm64 is required');
   if (!artifactDir) throw new Error('MAC04_ARTIFACT_DIR is required');
+  if (!packageReceiptPath) throw new Error('MAC04_PACKAGE_RECEIPT is required for the exact candidate');
+  const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  report.sourceCommit = sourceCommit;
   const dmg = join(artifactDir, 'MultiZen-mac-arm64.dmg');
   const zip = join(artifactDir, 'MultiZen-mac-arm64.zip');
   const ymlPath = join(artifactDir, 'latest-mac.yml');
@@ -103,8 +109,7 @@ try {
     report.zipExtracted = true;
   });
   await check('package receipt and Xray runtime manifest are present and coherent', async () => {
-    const receiptPath = resolve('apps/desktop/release/xray-staging/entry-e7dd659d-9af1-4636-be8d-3d8449eb6ddf/darwin-arm64/package-receipt.json');
-    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
+    const receipt = JSON.parse(await readFile(packageReceiptPath, 'utf8'));
     const xray = join(installed, 'Contents/Resources/xray');
     const manifest = JSON.parse(await readFile(join(xray, 'manifest.runtime.json'), 'utf8'));
     const files = await readdir(xray);
@@ -112,22 +117,19 @@ try {
     report.xray = { files, manifest, manifestSha256: await sha256(join(xray, 'manifest.runtime.json')), coreSha256: await sha256(join(xray, 'xray')), hostSha256: await sha256(join(xray, 'xray-host')) };
     assertValue(receipt.status === 'VERIFIED_PACKAGE_RESOURCES', 'package receipt not verified');
     assertValue(receipt.platformKey === 'darwin-arm64', 'package receipt platform mismatch');
+    assertValue(receipt.sourceCommit === sourceCommit && manifest.sourceCommit === sourceCommit, 'package does not match the checked-out source commit');
     assertValue(manifest.schemaVersion === 2 && manifest.platformKey === 'darwin-arm64', 'runtime manifest mismatch');
     assertValue(report.xray.coreSha256 === manifest.core.sha256 && report.xray.hostSha256 === manifest.host.sha256, 'Xray resource hashes mismatch');
-    assertValue(receipt.runtime.core.sha256 === manifest.core.sha256, 'receipt/core mismatch');
+    assertValue(receipt.runtime.core.sha256 === manifest.core.sha256 && receipt.runtime.host.sha256 === manifest.host.sha256, 'receipt/binary mismatch');
   });
-  await check('record packaged startup/Xray preflight status', async () => {
-    // The packaged startup smoke reached the UI but failed XRAY_PREFLIGHT_FAILED
-    // in this environment. It is a separate Xray runtime concern; keep the
-    // finding instead of re-running a hanging GUI process here.
-    try {
-      const prior = JSON.parse(await readFile(resolve('.xiaojiu/font-webrtc-macos/mac04-product-smoke.json'), 'utf8'));
-      report.productSmoke = { source: '.xiaojiu/font-webrtc-macos/mac04-product-smoke.json', status: prior.status, error: prior.error, checks: prior.checks };
-      report.findings.push({ id: 'xray-preflight', detail: 'Packaged startup smoke failed XRAY_PREFLIGHT_FAILED; Xray runtime is outside this font/WebRTC acceptance and remains unverified in this environment.' });
-    } catch {
-      report.productSmoke = { status: 'not-run' };
-      report.findings.push({ id: 'xray-preflight', detail: 'Packaged startup smoke was not run.' });
-    }
+  await check('fresh installed application passes real storage and loopback preflight', async () => {
+    const smokeOutput = join(work, 'product-smoke.json');
+    const result = command(process.execPath, [resolve('apps/desktop/scripts/xray/tests/product-package-smoke.mjs'),
+      '--target', 'darwin-arm64', '--executable', installedBinary, '--output', smokeOutput], { cwd: root, timeout: 180000 });
+    report.productSmokeCommand = { code: result.code, error: result.error };
+    try { report.productSmoke = JSON.parse(await readFile(smokeOutput, 'utf8')); }
+    catch { throw new Error('Fresh packaged preflight did not produce a report'); }
+    assertMacosPreflight(report.productSmoke, { exitCode: result.code, executableSha256: report.installedExecutableSha256, sourceCommit });
   });
   report.status = 'PASS';
 } catch (error) {

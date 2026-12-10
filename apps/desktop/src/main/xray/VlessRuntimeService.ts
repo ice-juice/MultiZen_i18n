@@ -18,6 +18,8 @@ interface Runtime {
   stopping: boolean;
   cleanupFailed: boolean;
 }
+const PREFLIGHT_RESOURCE_TIMEOUT_MS = 10000;
+const LOOPBACK_TIMEOUT_MS = 2000;
 export interface XrayLease {
   endpoint: ProxyEndpoint;
   generation: string;
@@ -60,10 +62,10 @@ async function bounded<T>(operation: () => Promise<T>, deadline: number, signal?
 async function loopbackAvailable(): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const server = createServer();
-    const timer = setTimeout(() => { server.close(); reject(networkError("XRAY_PREFLIGHT_FAILED")); }, 2000);
-    server.once("error", () => { clearTimeout(timer); reject(networkError("XRAY_PREFLIGHT_FAILED")); });
+    const timer = setTimeout(() => { server.close(); reject(networkError("XRAY_LOOPBACK_FAILED")); }, LOOPBACK_TIMEOUT_MS);
+    server.once("error", () => { clearTimeout(timer); reject(networkError("XRAY_LOOPBACK_FAILED")); });
     server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
-      server.close(error => { clearTimeout(timer); error ? reject(networkError("XRAY_PREFLIGHT_FAILED")) : resolve(); });
+      server.close(error => { clearTimeout(timer); error ? reject(networkError("XRAY_LOOPBACK_FAILED")) : resolve(); });
     });
   });
 }
@@ -145,20 +147,27 @@ export class VlessRuntimeService {
     return capability;
   }
 
-  private async verified(deadline: number, signal?: AbortSignal): Promise<VerifiedXrayAssets> {
+  private async verified(deadline: number, signal?: AbortSignal, interactivePreflight = false): Promise<VerifiedXrayAssets> {
     const capability = this.assertAvailable();
-    const directory = await bounded(() => typeof this.directory === "string" ? Promise.resolve(this.directory) : this.directory(), deadline, signal);
-    const assets = await bounded(() => this.deps.verify(directory), deadline, signal);
+    const resourceTimeout = interactivePreflight ? "XRAY_PREFLIGHT_TIMEOUT" : "XRAY_START_TIMEOUT";
+    const directory = await bounded(() => typeof this.directory === "string" ? Promise.resolve(this.directory) : this.directory(), deadline, signal, resourceTimeout);
+    const assets = await bounded(() => this.deps.verify(directory), deadline, signal, resourceTimeout);
     if (assets.platformKey !== capability.platformKey) throw networkError("XRAY_ARCH_MISMATCH");
     this.profiles.proxies.vless.checkEncryption();
-    await bounded(this.deps.loopback, deadline, signal, "XRAY_PREFLIGHT_FAILED");
+    // Electron safeStorage is synchronous and macOS may wait for the user's
+    // Keychain decision. A successful decision must not expire a loopback test
+    // that has not started. Only the explicit preflight gets a fresh local-I/O
+    // budget; enable/restore keep their existing absolute startup deadline.
+    const loopbackDeadline = interactivePreflight ? performance.now() + LOOPBACK_TIMEOUT_MS : deadline;
+    try { await bounded(this.deps.loopback, loopbackDeadline, signal, "XRAY_LOOPBACK_FAILED"); }
+    catch (error) { throw networkError(safeCode(error, "XRAY_LOOPBACK_FAILED")); }
     this.assertAvailable();
     return assets;
   }
 
   async preflight(): Promise<XrayPreflightResult> {
     try {
-      const assets = await this.verified(performance.now() + 10000);
+      const assets = await this.verified(performance.now() + PREFLIGHT_RESOURCE_TIMEOUT_MS, undefined, true);
       return { version: assets.version, platform: assets.platformKey, integrity: true, loopback: true, storage: true };
     } catch (error) { throw networkError(safeCode(error, "XRAY_PREFLIGHT_FAILED")); }
   }

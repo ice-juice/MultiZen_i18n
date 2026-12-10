@@ -136,8 +136,19 @@ describe("privacy capability boundaries", () => {
     expect(env.CAMOU_CONFIG_2).toContain('"fonts:spacing_seed":17');
     expect(plan.requested).toEqual(privacy);
   });
+  it.each([undefined, { schemaVersion: 1 }, { schemaVersion: 1, fonts: { mode: "engine-default" }, webrtc: "disabled" }])("normalizes macOS arm64 default fonts without changing the request or its identity %#", privacy => {
+    const plan = resolvePrivacyLaunch(profile(privacy), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });
+    const original = { fonts: ["PingFang SC", "Helvetica", "Menlo"], "fonts:spacing_seed": 37, timezone: "Asia/Tokyo", "navigator.platform": "MacIntel" };
+    const encoded = JSON.stringify(original);
+    const env = { CAMOU_CONFIG_2: encoded.slice(28), CAMOU_CONFIG_1: encoded.slice(0, 28), KEEP: "same" };
+    expect(camoufoxDefaultFontPrefs(env, plan)).toEqual({ "font.system.whitelist": "PingFang SC,Helvetica,Menlo" });
+    expect(JSON.parse(camoufoxPrivacyEnvironment(env, plan)!.CAMOU_CONFIG_1!)).toEqual({ ...original, fonts: undefined });
+    expect(env.CAMOU_CONFIG_1 + env.CAMOU_CONFIG_2).toBe(encoded);
+    expect(plan.requested).toEqual(privacy);
+    expect(plan.fonts).toBeUndefined();
+  });
   it("keeps default normalization scoped to the verified host and rejects malformed native lists", () => {
-    const mac = resolvePrivacyLaunch(profile(), "camoufox", { hasProxy: false, platform: "darwin", arch: "arm64" });
+    const mac = resolvePrivacyLaunch(profile(), "camoufox", { hasProxy: false, platform: "darwin", arch: "x64" });
     const env = { CAMOU_CONFIG_1: '{"fonts":["Arial"]}' };
     expect(camoufoxDefaultFontPrefs(env, mac)).toEqual({});
     expect(camoufoxPrivacyEnvironment(env, mac)).toBe(env);
