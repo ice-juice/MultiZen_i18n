@@ -31,6 +31,11 @@ on:
       - 'yarn.lock'
   workflow_dispatch:
     inputs:
+      target_scope:
+        description: Default native matrix or Windows x64 M6 only
+        type: choice
+        options: [default, windows-x64]
+        default: default
       mac_keychain_validation:
         description: Normal gate, one fixed fault, or business after same-source native prerequisites
         type: choice
@@ -52,6 +57,9 @@ on:
 
   workflow_call:
     inputs:
+      target_scope:
+        type: string
+        default: default
       require_release_receipt:
         type: boolean
         default: false
@@ -95,7 +103,7 @@ jobs:
       matrix:
         # Fault/business development uses two Macs. An explicit tagged release call also keeps Windows.
         # macOS 13 remains deferred for later real-machine validation.
-        include: ${{ fromJSON((inputs.mac_keychain_validation == 'fault' || (inputs.mac_keychain_validation == 'business' && !inputs.business_include_windows)) && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
+        include: ${{ fromJSON(inputs.target_scope == 'windows-x64' && '[{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]' || (inputs.mac_keychain_validation == 'fault' || (inputs.mac_keychain_validation == 'business' && !inputs.business_include_windows)) && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
     defaults:
       run:
         shell: bash
@@ -133,12 +141,21 @@ jobs:
           REQUESTED_KEYCHAIN_VALIDATION: ${{ inputs.mac_keychain_validation || 'gate' }}
           BUSINESS_INCLUDE_WINDOWS: ${{ inputs.business_include_windows && 'true' || 'false' }}
           REQUIRE_RELEASE_RECEIPT: ${{ inputs.require_release_receipt && 'true' || 'false' }}
+          TARGET_SCOPE: ${{ inputs.target_scope || 'default' }}
         run: |
           "$PRODUCT_PYTHON" - <<'PY'
           import os, re
           mode = os.environ['M6_KEYCHAIN_VALIDATION']
           include_windows = os.environ['BUSINESS_INCLUDE_WINDOWS']
           assert include_windows in ('true', 'false')
+          scope = os.environ['TARGET_SCOPE']
+          assert scope in ('default', 'windows-x64'), 'Unknown native target scope'
+          if scope == 'windows-x64':
+              assert os.environ['PRODUCT_PLATFORM'] == 'win32-x64', 'Windows-only target required'
+              assert mode == os.environ['REQUESTED_KEYCHAIN_VALIDATION'] == 'gate', 'Windows scope requires normal gate mode'
+              assert include_windows == 'false', 'Windows scope cannot be used for tagged Mac business validation'
+              assert os.environ['M6_KEYCHAIN_FAULT_CASE'] == 'KF01-owner-after-seal', 'Windows scope does not select a Mac fault'
+              assert not os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'] and not os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'], 'Windows scope accepts no Keychain prerequisites'
           if include_windows == 'true':
               assert os.environ['REQUESTED_KEYCHAIN_VALIDATION'] == 'business', 'Windows inclusion is business-only'
               assert os.environ['REQUIRE_RELEASE_RECEIPT'] == 'true', 'Complete release receipts required'
@@ -236,6 +253,11 @@ jobs:
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/target-routing-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/test_installation.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/installation-unit-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/windows/test_windows.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/nsis-unit-tests.log"
+      - name: Regress Windows-only selection and independent receipt review
+        if: ${{ inputs.target_scope == 'windows-x64' }}
+        run: |
+          node --test scripts/xray-cross-platform/m6/windows-workflow.test.mjs
+          "$PRODUCT_PYTHON" -B -m unittest discover -s scripts/xray-cross-platform/m6 -p test_review_windows.py
       - name: Regress read-only document identity without unblocking writes
         working-directory: apps/desktop
         run: >-
@@ -604,7 +626,17 @@ jobs:
         run: >-
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/retain-native-candidate.py
           --output scripts/xray-cross-platform/evidence/m6/release-ci/${{ matrix.platform }}
+      - name: Independently review the Windows-only retained bundle against committed sources
+        id: windows_m6_review
+        if: ${{ !cancelled() && inputs.target_scope == 'windows-x64' && steps.native_api.outcome == 'success' && steps.native_receipt.outcome == 'success' }}
+        timeout-minutes: 8
+        run: >-
+          "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m6/review-windows.py
+          --bundle scripts/xray-cross-platform/evidence/m6/release-ci/win32-x64
+          --source-repository .
+          --output scripts/xray-cross-platform/evidence/m6/release-ci/win32-x64/windows-review.json
       - name: Upload candidate bytes and raw evidence even when release gates are incomplete
+        id: native_upload
         if: ${{ !cancelled() && steps.native_receipt.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
@@ -615,7 +647,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Enforce the complete receipt when invoked for a release candidate
-        if: ${{ !cancelled() && inputs.require_release_receipt == true }}
+        if: ${{ !cancelled() && (inputs.require_release_receipt == true || inputs.target_scope == 'windows-x64') }}
         env:
+          API_OUTCOME: ${{ steps.native_api.outcome }}
           RECEIPT_OUTCOME: ${{ steps.native_receipt.outcome }}
-        run: test "$RECEIPT_OUTCOME" = success
+          UPLOAD_OUTCOME: ${{ steps.native_upload.outcome }}
+          WINDOWS_REVIEW_OUTCOME: ${{ steps.windows_m6_review.outcome }}
+          TARGET_SCOPE: ${{ inputs.target_scope || 'default' }}
+        run: |
+          test "$API_OUTCOME" = success
+          test "$RECEIPT_OUTCOME" = success
+          test "$UPLOAD_OUTCOME" = success
+          if [ "$TARGET_SCOPE" = windows-x64 ]; then test "$WINDOWS_REVIEW_OUTCOME" = success; fi

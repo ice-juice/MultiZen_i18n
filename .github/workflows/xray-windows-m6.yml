@@ -1,0 +1,40 @@
+name: Windows x64 M6 frozen candidate
+
+on:
+  push:
+    branches: ['ci/windows-m6/**']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  select:
+    if: ${{ github.event.created == true && github.event.deleted == false }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 2
+    steps:
+      - name: Require a new branch naming the exact immutable candidate
+        env:
+          CANDIDATE_REF: ${{ github.ref_name }}
+          CANDIDATE_SHA: ${{ github.sha }}
+          EVENT_SHA: ${{ github.event.after }}
+          CANDIDATE_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          assert os.environ['CANDIDATE_REPOSITORY'] == 'ice-juice/MultiZen_i18n'
+          sha = os.environ['CANDIDATE_SHA']
+          assert re.fullmatch('[0-9a-f]{64}', sha)
+          assert os.environ['EVENT_SHA'] == sha
+          assert os.environ['CANDIDATE_REF'] == 'ci/windows-m6/' + sha
+          PY
+  verify:
+    name: WINDOWS M6
+    needs: select
+    uses: ./.github/workflows/xray-product.yml
+    with:
+      target_scope: windows-x64
+      mac_keychain_validation: gate
+      require_release_receipt: true

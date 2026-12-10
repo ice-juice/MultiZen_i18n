@@ -1,6 +1,6 @@
 # M6 / T14 应用包升级、回退与平台关闭
 
-当前已完成真实 Windows A 源包的原生 CI 准备，同 job A/B/A 接入已实现，**尚未运行升级、回退或平台关闭测试**。机器可读设计见 `contract.json`，只读核验见 `source-audit.json`。
+2026-12-10 更新：Windows 历史候选 `3f4d71b` 的 run `47336918971` 已完成同 job A/B/A、B/D/B 和手动 NSIS A/B/A/B，并保留原包通过独立复核；最新候选仍须重新验收。入口与当前状态见 [Windows M6 验收](../windows-acceptance.md)。下文保留最初设计与阶段记录，不能把历史“尚未执行”描述当成最新状态；机器可读设计见 `contract.json`，只读核验见 `source-audit.json`。
 
 macOS 13 仍是保留目标，目前列为待验，后续使用真实机器补充验证。本计划不把首版最低 macOS 提高到 15，也不以较新系统的 CI 结果代替 macOS 13 证据。
 

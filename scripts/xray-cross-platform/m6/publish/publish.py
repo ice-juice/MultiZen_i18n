@@ -139,7 +139,7 @@ def verify(root, intake_root, repository, environment, plan=None, mode='plan', a
     identity = local_identity(repository, environment.get('GITHUB_REF_NAME'), environment.get('GITHUB_SHA'))
     hosted(environment, identity); common = manifest['candidate']
     need(common['sourceCommit'] == identity['sourceCommit'] and common['version'] == identity['version'], 'ACCEPTED_TAG_VERSION_SOURCE_MISMATCH')
-    source = A.referenced(root, manifest['sourceManifest'])
+    source = A.referenced(root, manifest['sourceManifest'], max_bytes=A.CANONICAL.MAX_MANIFEST_BYTES)
     need(all(source['files'].get(name) == value for name, value in identity['publisherSourceSha256'].items()), 'PUBLISHER_SOURCE_NOT_ACCEPTED_CANDIDATE')
     binding = intake_binding(root, manifest, intake_root, environment, client)
     header = {'schemaVersion': 1, 'kind': 'XRAY_ACCEPTED_PUBLICATION_PLAN', 'repository': REPOSITORY, **identity,

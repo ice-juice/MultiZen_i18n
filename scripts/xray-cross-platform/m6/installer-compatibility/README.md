@@ -1,5 +1,7 @@
 # Windows 原生 NSIS 版本往返
 
+2026-12-10 状态：本入口已接入真实 `xray-product.yml`，历史候选 `3f4d71b` 的 run `47336918971` 已通过四阶段原生安装及原包复核。旧的 proposed 片段仅为设计记录。最新候选需重新取得同提交证据；Windows 独立入口与复核命令见 [Windows M6 验收](../windows-acceptance.md)。
+
 本入口只验证 Windows x64、当前用户、手动 NSIS 覆盖安装。使用两个固定安装器，运行 A 0.4.6 → B 0.4.7 → 同一个 A → 同一个 B；每次都真实安装后从同一安装路径启动。没有自动更新、Mac/Linux 版本升级、最低系统、可信签名或发布资格的通过声明。
 
 本地验证只使用小文件、原打包器的元数据 afterPack 回调和模拟安装器，不在开发机安装产品。完整安装入口同时要求原生 Windows x64、GitHub hosted runner、当前 source/run/attempt、product job 与显式 hosted-install 参数；本地与 self-hosted 均拒绝。
@@ -33,7 +35,7 @@ Windows D 正常构建相同 x64 NSIS；Mac D 正常构建 DMG/ZIP。两者继�
 
 ## Root 接入点
 
-本目录的 `workflow-steps.proposed.yml` 是可审查片段，不是已生效 workflow。需要在 Windows source record 后记录本入口，依赖安装后运行小测试，现有 A/B/A 和 B/D/B gate 后运行 prepare/run/gate；receipt/retention 必须要求该 gate 成功。完整周期额外预算上限约 65 分钟；正常 NSIS/DMG/ZIP 的 D 内层构建上限从 15 调到 20 分钟，调用层 preparation 超时和 job 总预算应相应核对。
+本目录的 `workflow-steps.proposed.yml` 保留历史评审片段；真实工作流已在 Windows source record 后冻结本入口，现有 A/B/A 和 B/D/B gate 后运行 prepare/run/gate，receipt/retention 要求安装 gate 成功。Windows 总 job 预算为 195 分钟；安装执行步骤为 47 分钟，独立恢复核验为 6 分钟。Windows 单独模式还强制 API 取证、独立收据复核及 artifact 上传全部成功。
 
 Root 需在 producer/资格适配器中：
 

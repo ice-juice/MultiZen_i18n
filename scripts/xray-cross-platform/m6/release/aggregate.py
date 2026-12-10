@@ -65,14 +65,15 @@ def owned_file(root, name):
     return actual
 
 
-def referenced(root, reference, as_json=True):
+def referenced(root, reference, as_json=True, max_bytes=MAX_JSON):
     need(isinstance(reference, dict) and SHA256.fullmatch(reference.get('sha256', '')), 'EVIDENCE_SHA256_REQUIRED')
     path = owned_file(root, reference.get('path'))
     if not as_json:
         need(digest(path) == reference['sha256'], 'EVIDENCE_BYTES_CHANGED:' + reference['path'])
         return path
-    need(path.stat().st_size <= MAX_JSON, 'BOUNDED_JSON_REQUIRED')
-    data = path.read_bytes(); need(len(data) <= MAX_JSON, 'BOUNDED_JSON_REQUIRED')
+    need(path.stat().st_size <= max_bytes, 'BOUNDED_JSON_REQUIRED')
+    with path.open('rb') as stream: data = stream.read(max_bytes + 1)
+    need(len(data) <= max_bytes, 'BOUNDED_JSON_REQUIRED')
     need(hashlib.sha256(data).hexdigest() == reference['sha256'], 'EVIDENCE_BYTES_CHANGED:' + reference['path'])
     return json.loads(data.decode('utf-8'), object_pairs_hook=json_object)
 
@@ -429,7 +430,7 @@ def aggregate(root, manifest):
         common = manifest['candidate']
         need(common['gitObjectFormat'] in ('sha1', 'sha256') and re.fullmatch('[0-9a-f]{' + ('40' if common['gitObjectFormat'] == 'sha1' else '64') + '}', common['sourceCommit']), 'EXACT_GIT_OBJECT_REQUIRED')
         need(common['toolchain'] == CONTRACT['toolchain'] and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', common['version']), 'PINNED_RELEASE_TOOLCHAIN_REQUIRED')
-        source = referenced(root, manifest['sourceManifest'])
+        source = referenced(root, manifest['sourceManifest'], max_bytes=CANONICAL.MAX_MANIFEST_BYTES)
         need(source['sourceCommit'] == common['sourceCommit'] and source['files']
              and all(SHA256.fullmatch(value) for value in source['files'].values())
              and common['canonicalSourceManifestSha256'] == manifest['sourceManifest']['sha256'], 'CANONICAL_SOURCE_MANIFEST_REQUIRED')

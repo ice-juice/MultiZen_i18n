@@ -5,6 +5,13 @@ from pathlib import Path
 import re
 import subprocess
 
+# Main retains historical native evidence as committed blobs. Keep all of it in
+# the canonical tree; bounds remain explicit instead of silently omitting it.
+MAX_TREE_BYTES = 8 * 1024 * 1024
+MAX_SOURCE_FILES = 32768
+MAX_SOURCE_BYTES = 1024 * 1024 * 1024
+MAX_MANIFEST_BYTES = 32 * 1024 * 1024
+
 
 def need(value, code):
     if not value: raise ValueError(code)
@@ -23,7 +30,7 @@ def source_manifest(repository, commit):
     need(object_format in ('sha1', 'sha256') and len(commit) == (40 if object_format == 'sha1' else 64), 'SOURCE_OBJECT_FORMAT_MISMATCH')
     need(git(repository, 'rev-parse', commit + '^{commit}').decode().strip() == commit, 'EXACT_COMMIT_OBJECT_REQUIRED')
     listing = git(repository, 'ls-tree', '-rlz', commit)
-    need(len(listing) <= 4 * 1024 * 1024, 'GIT_TREE_LIMIT')
+    need(len(listing) <= MAX_TREE_BYTES, 'GIT_TREE_LIMIT')
     entries = []
     for row in listing.split(b'\0'):
         if not row: continue
@@ -32,7 +39,7 @@ def source_manifest(repository, commit):
         path = name.decode('utf-8'); need(not path.startswith('/') and '..' not in path.split('/'), 'GIT_SOURCE_PATH_INVALID')
         need(0 <= int(size) <= 32 * 1024 * 1024, 'GIT_BLOB_LIMIT')
         entries.append((path, mode.decode(), oid.decode(), int(size)))
-    need(entries and len(entries) <= 20000 and sum(row[3] for row in entries) <= 512 * 1024 * 1024, 'CANONICAL_SOURCE_SIZE_LIMIT')
+    need(entries and len(entries) <= MAX_SOURCE_FILES and sum(row[3] for row in entries) <= MAX_SOURCE_BYTES, 'CANONICAL_SOURCE_SIZE_LIMIT')
     files, objects, crlf, inputs = {}, {}, {}, {}
     # One local batch process; requests are sent one at a time to keep both
     # pipes bounded. Git object IDs, never shell interpolation, select blobs.
@@ -58,6 +65,8 @@ def source_manifest(repository, commit):
     manifest = {'schemaVersion': 1, 'kind': 'XRAY_CANONICAL_GIT_SOURCE', 'sourceCommit': commit, 'gitObjectFormat': object_format,
         'rootTree': git(repository, 'rev-parse', commit + '^{tree}').decode().strip(), 'files': files,
         'gitObjects': objects, 'windowsCrlfSha256': crlf, 'scope': 'Every blob in this exact Git tree; CRLF hashes describe representations, not another source revision'}
+    need(len((json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode('utf-8')) <= MAX_MANIFEST_BYTES,
+         'CANONICAL_MANIFEST_SIZE_LIMIT')
     return manifest, inputs
 
 
