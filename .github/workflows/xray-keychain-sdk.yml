@@ -2,12 +2,16 @@ name: Xray Mac Keychain SDK and memory-only contract
 
 on:
   push:
-    branches: [ci/xray-keychain-sdk]
+    branches: [ci/xray-keychain-sdk, 'ci/xray-keychain-sdk/**']
     paths:
       - '.github/workflows/xray-keychain-sdk.yml'
       - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-fixture.c'
       - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs'
       - 'scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-contract.mjs'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-lease.py'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-process-lifecycle-probe.py'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/mac-python-identity.py'
+      - 'scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-checkpoint.py'
 
 permissions:
   contents: read
