@@ -11,12 +11,16 @@ function detachedCleanup(){
       stdoutBytes:Buffer.byteLength(stdout),stderrBytes:Buffer.byteLength(stderr),stdoutSha256:sha256(stdout),stderrSha256:sha256(stderr)};},
     calls=[...initial,...initial,renderer,orphan].map(actor=>call(actor)),finalActors=initial.map(actor=>({pid:actor.pid,status:'absent'})),
     group={operation:'owned-groups',exitCode:0,stdoutBytes:12,stderrBytes:0,stdoutSha256:'a'.repeat(64),stderrSha256:sha256(''),completeListingParsed:true,matchingActors:[]};
+  const heldStderr='KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=700 bytes=0 errno=3 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0\n';
+  calls.push({operation:'process',pid:700,exitCode:1,stdout:'',stderr:heldStderr,stdoutBytes:0,stderrBytes:Buffer.byteLength(heldStderr),stdoutSha256:sha256(''),stderrSha256:sha256(heldStderr)},call(orphan),call(orphan));
   for(const actor of finalActors)calls.push(call(actor,`KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=${actor.pid} bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n`));calls.push(group);
   return {status:'PASS_NATIVE_OWNED_TREE_CLEANUP',keychainAccessed:false,productionCleanupSucceeded:true,stableWalkCount:2,initialJournalSha256:'a'.repeat(64),
     initialActors:initial,ownedGroups:[500,600],workerExit:{pid:500,returnCode:37,observation:{pid:500,status:'absent'},control:'held-Popen-EOF'},applicationAfterWorkerExit:orphan,
     signalLedger:[{actor:core(renderer),signal:'SIGTERM',planned:true,sent:true,parentAbsence:null,finalObservationIndex:6},
-      {actor:core(orphan),signal:'SIGTERM',planned:true,sent:true,parentAbsence:{pid:500,status:'absent'},finalObservationIndex:7}],
-    finalActors,finalGroups:group,nativeCalls:calls,cleanupProcessDiagnostics:{phase:'actors-stopped',signalAttemptCount:2},
+      {actor:core(orphan),signal:'SIGTERM',planned:true,sent:true,parentAbsence:{pid:500,status:'absent'},finalObservationIndex:7},
+      {actor:core(orphan),signal:'SIGKILL',planned:true,sent:true,parentAbsence:{pid:500,status:'absent'},finalObservationIndex:10}],
+    heldDescendantExit:{pid:700,noteExit:true,reapedBeforeObservation:false,observationIndex:8},applicationAfterTerm:{identity:orphan,observationIndex:9},
+    finalActors,finalGroups:group,nativeCalls:calls,cleanupProcessDiagnostics:{phase:'actors-stopped',signalAttemptCount:3},
     fallback:{method:'private-EOF-only',productionStatusUnchanged:true,status:'EOF_DELIVERED'}};
 }
 
@@ -84,7 +88,10 @@ test('detached cleanup receipt rejects unproven ownership, reparenting, signals,
   for(const change of [v=>v.productionCleanupSucceeded=false,v=>v.status='FAIL_NATIVE_OWNED_TREE_CLEANUP',v=>v.stableWalkCount=1,
     v=>v.initialActors[1].ppid=999,v=>v.ownedGroups=[500],v=>v.signalLedger[1].parentAbsence=null,v=>v.signalLedger[0].sent=false,
     v=>v.signalLedger[0].actor.start='reused',v=>v.signalLedger[1].finalObservationIndex=6,v=>v.finalActors[1].status='unknown',
-    v=>v.finalGroups.matchingActors=[{pid:600,pgid:600,uid:501}],v=>v.nativeCalls[0].stdout='{}',v=>v.fallback.status='UNKNOWN']){
+    v=>v.finalGroups.matchingActors=[{pid:600,pgid:600,uid:501}],v=>v.nativeCalls[0].stdout='{}',v=>v.fallback.status='UNKNOWN',
+    v=>v.heldDescendantExit.noteExit=false,v=>v.heldDescendantExit.reapedBeforeObservation=true,v=>v.heldDescendantExit.observationIndex=10,
+    v=>v.applicationAfterTerm.observationIndex=10,v=>v.applicationAfterTerm.identity.start='reused',
+    v=>v.signalLedger[2].signal='SIGTERM',v=>v.signalLedger[2].actor.pid=700,v=>v.nativeCalls[8].exitCode=0]){
     const value=detachedCleanup();change(value);assert.throws(()=>validateDetachedCleanupProbe(value,501));}
 });
 test('compile artifact retains structured failed probe and exact output bindings before rejecting it',()=>{

@@ -932,6 +932,47 @@ class CleanupProcessDiagnostics(unittest.TestCase):
         patcher = patch.object(lease.signal, 'SIGKILL', SimpleNamespace(name='SIGKILL'), create=True)
         patcher.start();self.addCleanup(patcher.stop)
 
+    def test_escalation_stops_verified_parent_before_rechecking_held_exited_child(self):
+        parent = {**self.actor, 'pid': 900, 'ppid': 42, 'start': '9000', 'children': [100]}
+        child = {**self.actor, 'pid': 100, 'ppid': 900, 'start': '1000', 'children': []}
+        journal = {'actors': {'100:1000': child, '900:9000': parent}, 'ownedGroups': []}
+        sent = []
+        def observe(actor):
+            phase = self.instance.cleanup_process_context['phase']
+            if actor is child and phase == 'pre-signal-SIGKILL':
+                self.assertIn((900, 'SIGKILL'), sent, 'live parent must not retain the exited child during escalation')
+            return (900, 'SIGKILL') not in sent
+        self.instance.same_actor = Mock(side_effect=observe)
+        self.instance.send_owned_signal = lambda pid, sig: sent.append((pid, sig.name))
+        with patch.object(lease.time, 'monotonic', side_effect=[0, 4, 5, 9]):
+            self.instance.stop_actors(journal, True)
+        self.assertEqual(sent, [(100, 'SIGTERM'), (900, 'SIGTERM'), (900, 'SIGKILL')])
+        self.assertEqual(self.instance.cleanup_process_context['phase'], 'actors-stopped')
+
+    def test_unknown_parent_blocks_escalation_without_signalling_unknown_descendants(self):
+        parent = {**self.actor, 'pid': 900, 'ppid': 42, 'start': '9000'}
+        child = {**self.actor, 'pid': 100, 'ppid': 900, 'start': '1000'}
+        journal = {'actors': {'100:1000': child, '900:9000': parent}, 'ownedGroups': []}
+        def observe(actor):
+            if self.instance.cleanup_process_context['phase'] == 'pre-signal-SIGKILL':
+                self.assertIs(actor, parent)
+                raise RuntimeError('NATIVE_HELPER_FAILED_process_1')
+            return True
+        self.instance.same_actor = Mock(side_effect=observe)
+        self.instance.send_owned_signal = Mock()
+        with patch.object(lease.time, 'monotonic', side_effect=[0, 4]):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.stop_actors(journal, True)
+        self.assertEqual([call.args[1].name for call in self.instance.send_owned_signal.call_args_list], ['SIGTERM', 'SIGTERM'])
+
+    def test_cyclic_registered_parent_graph_refuses_before_signals(self):
+        parent = {**self.actor, 'pid': 900, 'ppid': 100}
+        child = {**self.actor, 'pid': 100, 'ppid': 900}
+        with patch.object(lease.os, 'kill') as signal:
+            with self.assertRaisesRegex(RuntimeError, 'OWNED_ACTOR_PARENT_CYCLE'):
+                self.instance.stop_actors({'actors': {'900': parent, '100': child}}, True)
+        signal.assert_not_called()
+
     def test_each_stop_subphase_and_actual_signal_success_or_errno_are_distinct(self):
         failure = RuntimeError('NATIVE_HELPER_FAILED_process_1')
         for responses, phase, sent in [([failure], 'pre-signal-SIGTERM', 0),

@@ -36,9 +36,29 @@ test('both exact Python images must match fresh bytes before the caller can exec
   await assert.rejects(verifyPythonImages(config,{canonical:async()=>resolve('alias'),readImage:async()=>Buffer.from('')}),/ALIAS/);
 });
 test('absolute deadline aborts pending work and refuses all subsequent command starts',async()=>{
-  const budget=deadlineBudget(10);await assert.rejects(budget.run(()=>new Promise(()=>{})),/ABSOLUTE_DEADLINE/);assert.equal(budget.signal.aborted,true);
+  let clock=0,fire,cleared,started;const ready=new Promise(resolve=>{started=resolve;});
+  const budget=deadlineBudget(10,{now:()=>clock,schedule:(callback,delay)=>{assert.equal(delay,10);fire=callback;return 7;},clear:timer=>{cleared=timer;}});
+  const running=budget.run(()=>{started();return new Promise(()=>{});});await ready;
+  clock=10;fire();await assert.rejects(running,/ABSOLUTE_DEADLINE/);assert.equal(budget.signal.aborted,true);assert.equal(cleared,7);
   let called=false;await assert.rejects(budget.run(()=>{called=true;}),/ABSOLUTE_DEADLINE/);assert.equal(called,false);
   await assert.rejects(bounded('this-command-must-never-start',[],{signal:budget.signal}),/DEADLINE_ABORTED/);
+});
+test('expiry at every pre-work checkpoint aborts even before the timer callback can run',async()=>{
+  for(const expiredCall of [1,2,3]){
+    let reads=0,called=false;const timers=[];
+    const budget=deadlineBudget(10,{now:()=>reads++<expiredCall?0:10,schedule:callback=>{timers.push(callback);return 7;},clear:()=>{}});
+    await assert.rejects(budget.run(()=>{called=true;}),/ABSOLUTE_DEADLINE/);
+    assert.equal(called,false);assert.equal(budget.signal.aborted,true);
+    assert.equal(timers.length,expiredCall===3?1:0);
+    await assert.rejects(bounded('this-command-must-never-start',[],{signal:budget.signal}),/DEADLINE_ABORTED/);
+  }
+});
+test('a synchronous expired checkpoint aborts already running signal-aware work',async()=>{
+  let clock=0,started;const ready=new Promise(resolve=>{started=resolve;});
+  const budget=deadlineBudget(10,{now:()=>clock,schedule:()=>7,clear:()=>{}});
+  const running=budget.run(()=>new Promise((_,reject)=>{budget.signal.addEventListener('abort',()=>reject(Error('observed abort'))),started();}));
+  await ready;clock=10;assert.throws(()=>budget.remaining(),/ABSOLUTE_DEADLINE/);
+  assert.equal(budget.signal.aborted,true);await assert.rejects(running,/observed abort/);
 });
 test('directory readback rejects foreign ownership, symlinks and broadened permissions',()=>{
   const good={isDirectory:()=>true,isSymbolicLink:()=>false,uid:501,mode:0o40700};assertDirectory(good,501);

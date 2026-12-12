@@ -920,10 +920,22 @@ class Lease:
                 if current['status'] == 'absent':
                     continue
                 demand(str(pid) + ':' + current['start'] in journal.get('actors', {}), 'UNREGISTERED_GROUP_ACTOR_UNKNOWN')
-        rows = list(journal.get('actors', {}).values())
+        # Persisted JSON sorts actor keys; that is not parent/child order.
+        # Order only the already registered actors, without adding signal
+        # authority. Every actual signal still needs a fresh exact identity.
+        pending, rows = list(journal.get('actors', {}).values()), []
+        while pending:
+            pids = {actor['pid'] for actor in pending}
+            ready = [actor for actor in pending if actor['ppid'] not in pids]
+            demand(ready, 'OWNED_ACTOR_PARENT_CYCLE')
+            rows.extend(ready)
+            pending = [actor for actor in pending if actor['ppid'] in pids]
         if force:
             for sig in (signal.SIGTERM, signal.SIGKILL):
-                for actor in reversed(rows):
+                # Give descendants a graceful stop first. Escalation must stop
+                # the proved parent first: a live parent can retain an exited
+                # child, whose native identity stays unknown until reaped.
+                for actor in (reversed(rows) if sig == signal.SIGTERM else rows):
                     self.cleanup_process_context = {'phase': 'pre-signal-' + sig.name, 'actor': actor}
                     if self.same_actor(actor):
                         entry = {'actor': actor, 'signal': sig.name, 'sent': False}

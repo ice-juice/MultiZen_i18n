@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -33,13 +34,17 @@ def read_message(stream, deadline):
     raise RuntimeError('DESCENDANT_PIPE_LIMIT')
 
 
-def descendant_parent():
+def descendant_parent(hold_exited=False):
     """Fixed parent owns/reaps exactly its Popen child and remains alive on EOF pipe."""
     deadline = time.monotonic() + 12
     child = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'child'],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         demand(select.select([child.stdout], [], [], 3)[0] and os.read(child.stdout.fileno(), 1) == b'1', 'DESCENDANT_CHILD_NOT_READY')
+        if hold_exited:
+            # Install after spawning: the child retains default SIGTERM, while
+            # this exact parent keeps its Popen unreaped until KILL or pipe EOF.
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
         os.write(1, (json.dumps({'pid': child.pid}) + '\n').encode())
         while time.monotonic() < deadline:
             if not select.select([sys.stdin], [], [], max(0, deadline - time.monotonic()))[0]:
@@ -192,7 +197,7 @@ def descendant_probe(helper, module, deadline, cleanup=False):
 
 def cleanup_worker(control_fd):
     """Leave a fixed detached child under the probe's separate EOF control pipe."""
-    app = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'descendant-parent'],
+    app = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'cleanup-held-parent'],
                            stdin=control_fd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
     os.close(control_fd)
     ready = read_message(app.stdout, time.monotonic() + 4)
@@ -205,7 +210,7 @@ def cleanup_probe(helper, module, deadline):
     native_run, native_kill = subprocess.run, os.kill
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     control_read, control_write = None, None
-    worker = None
+    worker, queue = None, None
     report = {'status': 'FAIL_NATIVE_OWNED_TREE_CLEANUP', 'keychainAccessed': False,
               'productionCleanupSucceeded': False, 'nativeCalls': [], 'signalLedger': []}
     instance, actors, groups = None, {}, set()
@@ -229,7 +234,7 @@ def cleanup_probe(helper, module, deadline):
             remaining()
             process_call = len(args) == 3 and args[:2] == [str(helper), 'process'] and int(args[2]) in pids
             demand(process_call or args == ['/bin/ps', '-axo', 'pid=,pgid=,uid='], 'CLEANUP_PROBE_FIXED_READ')
-            demand(len(report['nativeCalls']) < 64, 'CLEANUP_PROBE_OBSERVATION_LIMIT')
+            demand(len(report['nativeCalls']) < 128, 'CLEANUP_PROBE_OBSERVATION_LIMIT')
             options['timeout'] = min(options['timeout'], remaining())
             result = native_run(args, **options)
             row = {'operation': 'process' if process_call else 'owned-groups', 'exitCode': result.returncode,
@@ -280,7 +285,8 @@ def cleanup_probe(helper, module, deadline):
             demand(groups == {worker.pid, ready['appPid']}, 'CLEANUP_PROBE_DETACHED_GROUPS_REQUIRED')
             for group in groups:
                 demand(actors[group]['pgid'] == group, 'CLEANUP_PROBE_GROUP_LEADER_UNKNOWN')
-            journal = {'actors': {str(pid) + ':' + actor['start']: actor for pid, actor in actors.items()}, 'ownedGroups': sorted(groups), 'intent': None}
+            journal = {'actors': {str(pid) + ':' + actor['start']: actor for pid, actor in reversed(list(actors.items()))},
+                       'ownedGroups': sorted(groups), 'intent': None}
             instance.tracking = journal;module.durable(instance.journal_path, journal)
             report.update(initialActors=list(actors.values()), ownedGroups=sorted(groups), stableWalkCount=2,
                           initialJournalSha256=hashlib.sha256(instance.journal_path.read_bytes()).hexdigest())
@@ -292,6 +298,9 @@ def cleanup_probe(helper, module, deadline):
             demand(app['status'] == 'running' and app['ppid'] == 1 and all(app[key] == actors[app['pid']][key]
                    for key in ('pid', 'start', 'uid', 'pgid', 'executable')), 'CLEANUP_PROBE_ORPHAN_IDENTITY_CHANGED')
             report['applicationAfterWorkerExit'] = app
+            queue = select.kqueue()
+            queue.control([select.kevent(ready['rendererPid'], filter=select.KQ_FILTER_PROC,
+                flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT, fflags=select.KQ_NOTE_EXIT)], 0, 0)
 
             def signal_exact(pid, sig):
                 remaining();demand(pid in actors and sig in (module.signal.SIGTERM, module.signal.SIGKILL), 'CLEANUP_PROBE_FIXED_SIGNAL')
@@ -315,6 +324,21 @@ def cleanup_probe(helper, module, deadline):
                     native_kill(pid, sig);entry['sent'] = True
                 except OSError as error:
                     entry['errorErrno'] = error.errno;raise
+                if pid == ready['appPid'] and sig == module.signal.SIGTERM:
+                    events = queue.control(None, 1, min(2, remaining()))
+                    demand(len(events) == 1 and events[0].ident == ready['rendererPid'] and
+                           events[0].fflags & select.KQ_NOTE_EXIT, 'CLEANUP_PROBE_HELD_EXIT_UNKNOWN')
+                    child_pid = ready['rendererPid']
+                    held = execute([str(helper), 'process', str(child_pid)], stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, timeout=remaining())
+                    demand(held.returncode == 1 and not held.stdout and held.stderr.decode('ascii') ==
+                        f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={child_pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0\n'
+                        'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0\n', 'CLEANUP_PROBE_HELD_EXIT_NOT_EXERCISED')
+                    report['heldDescendantExit'] = {'pid': child_pid, 'noteExit': True,
+                        'reapedBeforeObservation': False, 'observationIndex': len(report['nativeCalls']) - 1}
+                    live_parent = observe(pid, 'cleanup-probe-parent-after-term')
+                    demand(live_parent['status'] == 'running' and core(live_parent) == core(final), 'CLEANUP_PROBE_PARENT_DID_NOT_SURVIVE_TERM')
+                    report['applicationAfterTerm'] = {'identity': live_parent, 'observationIndex': len(report['nativeCalls']) - 1}
 
             instance.send_owned_signal = signal_exact
             try:
@@ -335,6 +359,8 @@ def cleanup_probe(helper, module, deadline):
             report['cleanupProcessDiagnostics'] = instance.cleanup_process_diagnostics()
     finally:
         module.subprocess.run = native_run
+        if queue is not None:
+            queue.close()
         if control_read is not None:
             os.close(control_read)
         if control_write is not None:
@@ -477,6 +503,9 @@ if __name__ == '__main__':
             os._exit(37)
         if sys.argv[1:] == ['descendant-parent']:
             descendant_parent()
+            sys.exit(0)
+        if sys.argv[1:] == ['cleanup-held-parent']:
+            descendant_parent(hold_exited=True)
             sys.exit(0)
         if len(sys.argv) == 3 and sys.argv[1] == 'cleanup-worker' and sys.argv[2].isdigit():
             cleanup_worker(int(sys.argv[2]))

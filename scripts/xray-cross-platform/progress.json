@@ -1376,7 +1376,7 @@
         "pythonPassed": 123,
         "pythonSkipped": 1
       },
-      "status": "KF02_ARM_ORIGINAL_CLEANUP_UNKNOWN_BOUNDED_CLEANUP_RECHECK_REPAIRED_NEW_NATIVE_CANDIDATE_REQUIRED",
+      "status": "KF02_ARM_HELD_DESCENDANT_ESCALATION_AND_KF03_INTEL_DEADLINE_ABORT_REPAIRED_NEW_NATIVE_CANDIDATE_REQUIRED",
       "currentCandidateNativeAccepted": false,
       "review": "m6/recheck/README.md",
       "firstRepairCandidate": {
@@ -1449,11 +1449,51 @@
       },
       "cleanupRecheckRepair": {
         "ciRef": "ci/m6-recheck/cleanup-readback-20261213",
-        "status": "LOCAL_CHECKS_PASS_NATIVE_VALIDATION_REQUIRED",
+        "status": "NATIVE_PROBE_PASSED_ORIGINAL_KF02_RECHECK_EXERCISED_UNRESOLVED_PARENT_ESCALATION_REQUIRED",
         "pythonPassed": 127,
         "pythonSkipped": 1,
         "nodePassed": 115,
         "requiredNativeProbe": "registeredCleanupDescendant",
+        "historicalFailureAccepted": false
+      },
+      "fifthRepairCandidate": {
+        "sourceCommit": "a509b98126c5e1031a368a28241b8f14fd44c13b1ead864443196c2678b82542",
+        "productRunId": 49018326459,
+        "linuxRunId": 49018227595,
+        "sdk": "PASS_BOTH_INDEPENDENT_REVIEW_CLEANUP_RECHECK_EXERCISED",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23319,
+        "faultRuns": {
+          "KF01-owner-after-seal": 49022686931,
+          "KF02-worker-native-ready": 49022687333,
+          "KF03-guardian-before-worker": 49022687091,
+          "KF04-owner-and-guardian": 49022687341
+        },
+        "armOriginalPasses": [
+          "KF01",
+          "KF03",
+          "KF04"
+        ],
+        "kf02Arm": "FIVE_CLEANUP_RECHECKS_UNKNOWN_PARENT_LIVE_ESCALATION_NOT_REACHED",
+        "kf03Intel": "DEADLINE_SIGNAL_NOT_ABORTED_CONTRACT_TEST_FAILED_BEFORE_KEYCHAIN",
+        "runConclusions": {
+          "KF01": "cancelled",
+          "KF02": "cancelled",
+          "KF03": "failure",
+          "KF04": "cancelled"
+        },
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false
+      },
+      "escalationAndDeadlineRepair": {
+        "ciRef": "ci/m6-recheck/parent-escalation-20261213",
+        "status": "LOCAL_CHECKS_PASS_NATIVE_VALIDATION_REQUIRED",
+        "nodePassed": 117,
+        "pythonPassed": 130,
+        "pythonSkipped": 1,
+        "requiredNativeProbe": "detachedTreeCleanup heldDescendantExit and parent SIGKILL",
         "historicalFailureAccepted": false
       }
     }

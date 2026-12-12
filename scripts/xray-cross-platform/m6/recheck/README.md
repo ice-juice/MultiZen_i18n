@@ -75,3 +75,17 @@ SDK 增加独立 `registeredCleanupDescendant` 真实进程探针，使用单独
 KF04 run `49013956947` 的 ARM 在 M4 共享产品步骤发生独立的 `PRODUCT_DOM_READY_TIMEOUT`，未执行故障；强制回收后来确认完成，但最初 M4 失败不变，根因尚未确定。KF03 ARM 上传成功原件，但不能替代双架构整轮资格。四个旧候选 run `49013957390` / `49013956514` / `49013956780` / `49013956947` 已在核实活动 job 尚未进入 Keychain 阶段后请求取消，并已读回全部 `Cancelled`；已有 ARM 失败原件保持失败。
 
 上述修复改变候选，必须重新冻结源码并取得双 SDK、正常 K2a、Windows/Linux 收据、双 Mac 四故障原件，之后才可进入 K3。全部原始下载、独立复算和 CI 日志保留在 `.cache/m6-native-9a227a98/`。未启动 K3，未合并主分支、打标签或发布。
+
+## a509b981 原件复核、清理升级顺序与期限中止
+
+候选 `a509b98126c5e1031a368a28241b8f14fd44c13b1ead864443196c2678b82542` 的[正常产品 run 49018326459](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49018326459) 成功，用时 42 分 2 秒；[Linux run 49018227595](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49018227595) 成功，用时 13 分 27 秒。双 Mac SDK 的清理重查均真实触发并取得原生缺失证明；正常 K2a 各 19 份原件与 457 个源码绑定独立复核通过。Windows 与双 Linux 的完整原生收据独立复算通过，包括真实安装包、兼容性及 Windows NSIS 版本往返。完整 Git 清单保留 23,319 个文件，14,460,366 字节，SHA-256 `7a598cc7dbbd0d30e62cd0f10807465c6e2607a4749353592ec3c5f7409d3b33`。这些通过仅属于该候选。
+
+同源故障 run：KF01 `49022686931`、KF02 `49022687333`、KF03 `49022687091`、KF04 `49022687341`。KF01/KF03/KF04 的 ARM 首次故障原件均已独立解码，457 个源码绑定与原正常双 K2a ZIP 均一致，得到 `PASS_RECOVERY_VERIFIED`。这三个 ARM 结果不能代替双架构故障资格。
+
+KF02 ARM 再次在 `pre-signal-SIGKILL` 失败。这次清理重查已真实执行：父应用仍以原 start/uid/pgid/executable 存活，PPID 已变为 1；后代五次读回仍为 BSD ESRCH、`kill(0)=0`，没有原生缺失证明。清理拒绝通过，随后独立恢复保持 `FAIL_CLEANUP_UNKNOWN / RECOVERY_PREVIOUS_CLEANUP_FAILED`。90 份已有原件摘要与 457 个源码绑定均核对；[失败摘要](evidence/kf02-a509b981-escalation-failure.json) 保留观测、信号及缺失原件。原件证明旧算法在后代身份未知处中止，未向仍存活父应用升级 SIGKILL；它本身不证明该未知 PID 的全部内核状态。
+
+清理现根据已登记的 PPID 关系排序，不依赖 JSON 键序或 PID 数值。SIGTERM 仍先处理后代，SIGKILL 升级先处理父进程；每次发送信号前仍重新核对身份，不向身份未知的进程发送信号。登记图有环则在信号前失败。最终仍逐个要求原生缺失证明，保留未知状态和原期限。SDK 的受控父进程在启动子进程后忽略 SIGTERM，持有已退出子进程不回收；真实 kqueue 与 helper 必须观察到退出事件和矛盾 ESRCH，随后独立证明父进程仍存活，再验证实际 SIGKILL、全部进程缺失和进程组为空。探针调用账本从 64 条调整为有界 128 条，以容纳完整 3 秒等待观测；总体期限未改变。独立 EOF 回收不能改写生产清理失败。
+
+KF03 Intel 在实际 Keychain/故障前的合同测试失败：[期限失败摘要](evidence/kf03-a509b981-deadline-failure.json)。测试断言超时后 `signal.aborted` 为 true，原实现若在定时器回调前由 `remaining()` 发现超时，仅抛错而未中止共享信号。本地用可控时钟稳定复现“调用前已超时”和“微任务执行前超时”。修复使每个过期检查同步中止信号；定时器、三个执行前检查点、已运行的 signal-aware 工作及后续命令拒绝均有确定性回归。
+
+KF03 整轮保留 `Failure`；其余三轮在 ARM 恢复/收集结束、原件保留且活动 Intel job 尚处于产品或 D 构建时取消，均已读回 `Cancelled`。未中断活动 Keychain 恢复。最终本地 Node Keychain 117 项通过；Python POSIX 131 项中 130 通过、1 跳过，日志保留在 `.cache/m6-escalation-node-full.log` 与 `.cache/m6-escalation-python-full.log`。新原生探针及变更后的完整候选仍需重新验收；K3 未执行。所有本轮 ZIP、原件、失败日志和独立复核均位于 `.cache/m6-native-a509b981/`。
