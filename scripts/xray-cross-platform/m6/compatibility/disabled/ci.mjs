@@ -12,6 +12,7 @@ import {requireRunIdentity} from '../roundtrip-contract.mjs';
 import {verificationSources} from '../baseline-ci.mjs';
 import {hashFile,projectRoot,waitProductCoresStopped} from '../../../m4/product/support.mjs';
 import {cleanEnvironment,assertPrimaryUnchanged,assertDerivedSource,digest} from './source-variant.mjs';
+import {readSourceEvidence,sourceEvidenceLimit} from './source-evidence.mjs';
 import {validatePreparation} from './contract.mjs';
 import {validateRuntimeReport,CIPHERTEXT_HELPER_SHA256} from './runtime-contract.mjs';
 import {portable} from './windows-processes.mjs';
@@ -44,11 +45,11 @@ export async function gate(ctx) {
   let prepared,run,b,d;const inspection=join(compatibilityRoot,'.runtime/disabled-gate');await mkdir(inspection,{recursive:true});
   await check('same frozen Windows product source and CI identity',async()=>Object.assign(report,await frozen(ctx)));
   await check('declared one-policy D and unchanged original B source',async()=>{
-    prepared=await json(preparation);requireRunIdentity(prepared,ctx,'D preparation');assert.equal(prepared.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION');
+    prepared=await readSourceEvidence(preparation);requireRunIdentity(prepared,ctx,'D preparation');assert.equal(prepared.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION');
     report.preparation=validatePreparation({source:prepared.source,basePackage:prepared.baseBinding.package,disabledPackage:prepared.package,...prepared.validation});
     report.disabledCommit=prepared.disabledCommit;assert.equal(prepared.disabledCommit,prepared.source.disabledCommit);
     const source=join(evidenceRoot,'original-b.json');assert.equal(await hashFile(source),prepared.originalBeforeSha256);
-    await assertPrimaryUnchanged(projectRoot,await json(source));await assertDerivedSource(prepared.source.staging.checkout,prepared.source);
+    await assertPrimaryUnchanged(projectRoot,await readSourceEvidence(source));await assertDerivedSource(prepared.source.staging.checkout,prepared.source);
     assert.equal(await hashFile(await noLinks(prepared.source.staging.marker)),prepared.source.staging.markerSha256);
     report.preparationSha256=await hashFile(preparation);
   });
@@ -117,7 +118,7 @@ export async function collect(ctx) {
   const files=[environment];let bytes=environment.bytes;
   for(const name of (await readdir(evidenceRoot)).sort()) {
     assert.ok(allowed.has(name),'Unexpected disabled evidence file');const path=await noLinks(join(evidenceRoot,name)),stat=await lstat(path);
-    assert.ok(stat.isFile()&&stat.nlink===1&&stat.size<=(extname(name)==='.json'?MAX_JSON_BYTES:extname(name)==='.patch'?16384:MAX_LOG_BYTES));
+    assert.ok(stat.isFile()&&stat.nlink===1&&stat.size<=(extname(name)==='.json'?sourceEvidenceLimit(name):extname(name)==='.patch'?16384:MAX_LOG_BYTES),`Bounded disabled evidence required: ${name} bytes=${stat.size}`);
     if(extname(name)==='.json')JSON.parse(await readFile(path,'utf8'));bytes+=stat.size;assert.ok(bytes<=16*1024*1024);
     const sha256=await hashFile(path);await copyFile(path,join(uploadRoot,name));assert.equal(await hashFile(join(uploadRoot,name)),sha256);files.push({file:name,bytes:stat.size,sha256});
   }
@@ -127,7 +128,7 @@ export async function collect(ctx) {
 export async function main(mode) {
   const ctx=await context();await mkdir(evidenceRoot,{recursive:true});await noLinks(evidenceRoot);
   if(mode==='gate')return gate(ctx);if(mode==='collect')return collect(ctx);await frozen(ctx);
-  if(mode==='test')return command('pure-tests','--test',[join(base,'source-variant.test.mjs'),join(base,'runtime-contract.test.mjs'),join(base,'ciphertext-source.test.mjs'),join(base,'ci.test.mjs')],180000);
+  if(mode==='test')return command('pure-tests','--test',[join(base,'source-variant.test.mjs'),join(base,'source-evidence.test.mjs'),join(base,'runtime-contract.test.mjs'),join(base,'ciphertext-source.test.mjs'),join(base,'ci.test.mjs')],180000);
   if(mode==='prepare')return command('prepare-disabled',join(base,'prepare-windows.mjs'),['--output',preparation],35*60*1000);
   if(mode==='run')return command('run-disabled-roundtrip',join(base,'run-windows.mjs'),['--preparation',preparation,'--candidate',candidate,'--output',runtime],15*60*1000);
   throw new Error('Expected test, prepare, run, gate or collect');

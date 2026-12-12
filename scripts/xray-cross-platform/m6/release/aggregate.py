@@ -15,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 CONTRACT = json.loads((HERE / 'contract.json').read_text(encoding='utf-8'))
 SHA256 = re.compile('[0-9a-f]{64}')
 MAX_JSON = 2 * 1024 * 1024
+MAX_SOURCE_REPORT = 8 * 1024 * 1024
+MAX_SOURCE_MANIFEST = 32 * 1024 * 1024
 _spec = importlib.util.spec_from_file_location('release_canonical_sources', HERE / 'canonical.py')
 CANONICAL = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(CANONICAL)
 _spec = importlib.util.spec_from_file_location('release_updater_evidence', HERE / 'updater.py')
@@ -65,14 +67,14 @@ def owned_file(root, name):
     return actual
 
 
-def referenced(root, reference, as_json=True):
+def referenced(root, reference, as_json=True, maximum=MAX_JSON):
     need(isinstance(reference, dict) and SHA256.fullmatch(reference.get('sha256', '')), 'EVIDENCE_SHA256_REQUIRED')
     path = owned_file(root, reference.get('path'))
     if not as_json:
         need(digest(path) == reference['sha256'], 'EVIDENCE_BYTES_CHANGED:' + reference['path'])
         return path
-    need(path.stat().st_size <= MAX_JSON, 'BOUNDED_JSON_REQUIRED')
-    data = path.read_bytes(); need(len(data) <= MAX_JSON, 'BOUNDED_JSON_REQUIRED')
+    need(path.stat().st_size <= maximum, 'BOUNDED_JSON_REQUIRED')
+    data = path.read_bytes(); need(len(data) <= maximum, 'BOUNDED_JSON_REQUIRED')
     need(hashlib.sha256(data).hexdigest() == reference['sha256'], 'EVIDENCE_BYTES_CHANGED:' + reference['path'])
     return json.loads(data.decode('utf-8'), object_pairs_hook=json_object)
 
@@ -199,7 +201,7 @@ def validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source):
 def validate_linux_disabled_closure(root, proof, receipt, raw, gate, source):
     controller, _, context, product = validate_linux_session_closure(root, proof, receipt, raw, gate, source,
         'M6_SAME_SESSION_LINUX_DISABLED_POLICY_ROUNDTRIP_GATE')
-    preparation = referenced(root, proof['preparationReport'])
+    preparation = referenced(root, proof['preparationReport'], maximum=MAX_SOURCE_REPORT)
     need(product.get('sessionId') == gate['sessionId'] and product.get('m6DisabledRequested') is True
          and product.get('m6DisabledPolicyRoundtripAcceptance') is True
          and product.get('m6DisabledRuntimeSha256') == proof['rawReport']['sha256']
@@ -305,7 +307,7 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
         for key, value in receipt['subject'].items():
             need(b['package'].get('manifestSha256' if key == 'runtimeManifestSha256' and receipt['platformKey'] == 'win32-x64' else key) == value, 'COMPATIBILITY_CANDIDATE_DIFFERS')
     if name == 'platform-disabled':
-        preparation = referenced(root, proof['preparationReport']); disabled_source = preparation['source']
+        preparation = referenced(root, proof['preparationReport'], maximum=MAX_SOURCE_REPORT); disabled_source = preparation['source']
         need(proof['scenario'] == 'B-D-B' and raw.get('databaseEditedByHarness') is False and raw.get('secretEditingCalled') is False
              and raw.get('environmentOverrideUsed', False) is False
              and raw.get('dataReusedWithoutReset') is True and raw.get('sourceGuardsVerified') is True
@@ -429,7 +431,7 @@ def aggregate(root, manifest):
         common = manifest['candidate']
         need(common['gitObjectFormat'] in ('sha1', 'sha256') and re.fullmatch('[0-9a-f]{' + ('40' if common['gitObjectFormat'] == 'sha1' else '64') + '}', common['sourceCommit']), 'EXACT_GIT_OBJECT_REQUIRED')
         need(common['toolchain'] == CONTRACT['toolchain'] and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', common['version']), 'PINNED_RELEASE_TOOLCHAIN_REQUIRED')
-        source = referenced(root, manifest['sourceManifest'])
+        source = referenced(root, manifest['sourceManifest'], maximum=MAX_SOURCE_MANIFEST)
         need(source['sourceCommit'] == common['sourceCommit'] and source['files']
              and all(SHA256.fullmatch(value) for value in source['files'].values())
              and common['canonicalSourceManifestSha256'] == manifest['sourceManifest']['sha256'], 'CANONICAL_SOURCE_MANIFEST_REQUIRED')

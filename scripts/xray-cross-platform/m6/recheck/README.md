@@ -35,3 +35,15 @@
 修复统一为紧凑 JSON 写入并在实际序列化后检查字节数，保留全部原始字段和 8 MiB 上限；其他 receipt 调用默认格式不变。新增 23,000 条完整清单端到端测试：缩进格式超过上限、紧凑格式通过，超限重写保留旧原件，collector 逐字节保留清单，短报告重写正确截断。collector 新错误包含具体文件名、字节数和链接数，避免再次丢失定位信息。
 
 追加本地回归：Linux D 17 项、原生模块隔离 5 项、打包契约 11 项、Windows 归档 18 项通过。隔离测试首次因新工作区缺少输出父目录失败，创建其规定的 `apps/desktop/release/` 后 5 项重跑通过；原失败日志保留。上述修复改变候选，最终资格必须重新取得同源原生收据。
+
+## 70ebd732 原件复核与完整清单边界
+
+[Linux run 49003369370](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49003369370) 两架构 D 准备与收集均通过；整轮仍失败。x64 的完整原件显示 B→D→B 在 `B-create` 断言 `1 !== 2`：当前公开 `create(name,nodeId)` 会复用同一节点已有实例，而该场景需要分别保存开启、关闭意图。共用测试入口改用公开 `createConfigured(input,true)`，断言两实例不同且仍引用原节点，只开启第一个。旧 A 的兼容入口保持原合同。
+
+x64 D 准备 ZIP `16629462200` 的 SHA-256 为 `8e678fa13e7a7b62ccd8e64309b2ae2f772f13f92d76c34bfe768e1a1f9ca6fe`；19 个原文件摘要全部匹配。`preparation.json` 为 7,298,048 字节，`original-b-source.json` 为 7,210,982 字节，两者均保留 23,316 个源文件。产品 ZIP `16629178432` 的 SHA-256 为 `1d856e2b53a3e54b282b45ceda3f7917de57cbac72f2e1b3f072ba2fc999430d`；首次失败和回收结果分别保留在 `.cache/m6-native-70ebd732/`，回收完成不能改写失败结果。
+
+[产品 run 49003525430](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49003525430) 两个 SDK 原生探针已独立核验，7 个来源路径分别绑定该提交。Windows 的 M4、A→B→A 通过后，D 准备在写完整源码清单时报告 `JSON evidence exceeds its limit`，B→D→B 尚未执行。Windows 的 `preparation.json`、`original-b.json` 现使用具名 8 MiB 紧凑 JSON 合同；其他 JSON 仍为 2 MiB，总收集仍为 16 MiB，来源、摘要和无链接检查继续执行。
+
+完整 Git 树实测为 23,316 个文件、648,707,878 字节，树列表 4,716,908 字节。canonical 原实现的 20,000 文件、512 MiB 总量、4 MiB 树列表无法容纳当前真实仓库；现分别设置 32,768 文件、1 GiB、8 MiB 有界上限，单 blob 仍为 32 MiB，未排除任何源路径。生成的原候选 canonical JSON 为 14,458,782 字节，SHA-256 `ec71dc805982c02234c5bdb6d0c431c6edcf6723b0bc9059c7fc0c0f7d900beb`。仅此 manifest 的读写上限为 32 MiB，仅 D 准备原件为 8 MiB，普通发行报告保持 2 MiB，保留原字节与摘要。
+
+本地新增复核：共享实例/Keychain 129 项、Windows D 26 项通过；发行 Python 套件 121 项中 120 通过、1 项需外部原件的检查跳过。完整 Git manifest 生成成功，全部 23,316 路径保留。日志位于 `.cache/m6-independent-fixture-local.log`、`.cache/m6-windows-disabled-local.log`、`.cache/m6-release-local.log`。这些修改须使用新冻结提交重新运行原生验证。

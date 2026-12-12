@@ -8,6 +8,7 @@ import {readFile,mkdir,readdir,lstat,writeFile} from 'node:fs/promises';
 import {join,resolve,dirname,relative,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hostedContext,noLinks,writeJson,writeLog,MAX_JSON_BYTES} from '../baseline-support.mjs';
+import {writeSourceEvidence} from './source-evidence.mjs';
 import {compatibilityRoot,readBoundInput,inspectWindowsPackage} from '../inputs.mjs';
 import {validateM4Admission,verifyM4AdmissionFiles,requireRunIdentity} from '../roundtrip-contract.mjs';
 import {projectRoot,hashFile,inside} from '../../../m4/product/support.mjs';
@@ -51,7 +52,7 @@ export async function prepareWindowsDisabled({output=defaultOutput,'yarn-cli':ya
   const report={schemaVersion:1,kind:'M6_DECLARED_DISABLED_PACKAGE_PREPARATION',status:'RUNNING',platformKey:TARGET,
     sourceCommit:context.sourceCommit,runId:context.runId,runAttempt:context.runAttempt,job:'product',steps:[],
     compatibilityResult:'NOT_EXECUTED',runtimeResult:'NOT_EXECUTED',startedAt:new Date().toISOString()};
-  const save=()=>writeJson(output,report);await save();let derived;
+  const save=()=>writeSourceEvidence(output,report);await save();let derived;
   async function command(name,script,args,cwd,timeout,executable=process.execPath) {
     const step={name,status:'RUNNING',startedAt:new Date().toISOString(),childCredentialEnvironmentAbsent:true};report.steps.push(step);await save();
     console.log('DISABLED '+name);
@@ -74,7 +75,7 @@ export async function prepareWindowsDisabled({output=defaultOutput,'yarn-cli':ya
     report.baseBefore=await inventory('before');assert.equal(report.baseBefore.inventorySha256,base.inventorySha256);
     derived=await deriveDisabledSource({sourceRoot:projectRoot,baseCommit:context.sourceCommit,tempRoot:context.temp,runId:context.runId,runAttempt:context.runAttempt});
     report.source=derived.provenance;
-    await writeJson(join(dirname(output),'original-b.json'),derived.original);
+    await writeSourceEvidence(join(dirname(output),'original-b.json'),derived.original);
     report.originalBeforeSha256=await hashFile(join(dirname(output),'original-b.json'));await save();
     const privateRoot=derived.checkout,desktop=join(privateRoot,'apps/desktop'),require=createRequire(join(desktop,'package.json'));
     const privateDependency=async name=>{const path=await noLinks(require.resolve(name));assert.ok(inside(privateRoot,path),'Dependency escaped private D: '+name);return path;};

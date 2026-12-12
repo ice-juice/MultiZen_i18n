@@ -15,6 +15,7 @@ import {captureApplicationProcesses,captureProductCores,inspectProcess,waitAppli
   waitProductCoresStopped,hashFile,projectRoot,desktopRoot,inside} from '../../../m4/product/support.mjs';
 import {ownedServer,xrayAppPeer,within} from '../../../../../apps/desktop/scripts/fixtures/xray-app-peers.mjs';
 import {cleanEnvironment,assertDerivedSource,assertPrimaryUnchanged} from './source-variant.mjs';
+import {readSourceEvidence} from './source-evidence.mjs';
 import {validatePreparation} from './contract.mjs';
 import {invokePublic,successful,explicitlyDisabled,preservedState,assertPreservedFixture,assertInstanceState,assertRefusedEnableState,assertProbe,observeRefusalQueue,validateRuntimeReport,CIPHERTEXT_HELPER_SHA256} from './runtime-contract.mjs';
 import {portable,rememberRole,recoverLaunchActors,ownedRuntimeChildren,processQuery} from './windows-processes.mjs';
@@ -185,11 +186,11 @@ export async function runDisabledRoundTrip({preparation,candidate=join(compatibi
     assert.equal(record.result,'PASS_DISABLED_POLICY_STAGE',name+' failed; no reset or replay');
   }
   try {
-    await checkpoint();prepared=await json(preparation);requireRunIdentity(prepared,ctx,'D preparation');
+    await checkpoint();prepared=await readSourceEvidence(preparation);requireRunIdentity(prepared,ctx,'D preparation');
     assert.equal(prepared.kind,'M6_DECLARED_DISABLED_PACKAGE_PREPARATION');assert.equal(prepared.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION');
     validatePreparation({source:prepared.source,basePackage:prepared.baseBinding.package,disabledPackage:prepared.package,...prepared.validation});
     report.preparationSha256=await hashFile(preparation);report.disabledCommit=prepared.disabledCommit;
-    const originalPath=join(dirname(preparation),'original-b.json');assert.equal(await hashFile(originalPath),prepared.originalBeforeSha256);original=await json(originalPath);
+    const originalPath=join(dirname(preparation),'original-b.json');assert.equal(await hashFile(originalPath),prepared.originalBeforeSha256);original=await readSourceEvidence(originalPath);
     b=await readBoundInput(candidate,run);assert.equal(b.inputSha256,prepared.baseBinding.inputSha256);assert.deepEqual(b.input.package,prepared.baseBinding.package);
     const observed=await inspectWindowsPackage(prepared.executable,run);assert.deepEqual(observed.evidence,prepared.package);
     d={input:{role:'disabled',package:prepared.package,executable:prepared.executable},product:observed};observer=b.product.assets;

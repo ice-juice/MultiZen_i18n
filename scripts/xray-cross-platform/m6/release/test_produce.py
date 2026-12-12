@@ -17,6 +17,28 @@ REAL_REPOSITORY = REAL_EVIDENCE = None
 
 
 class ProducerBoundaries(unittest.TestCase):
+    def test_large_source_receipts_keep_exact_bytes_without_expanding_ordinary_report_limit(self):
+        with tempfile.TemporaryDirectory(prefix='release-large-source-') as temporary:
+            root = Path(temporary).resolve(); source = root / 'preparation.json'
+            raw = json.dumps({'kind': 'M6_DECLARED_DISABLED_PACKAGE_PREPARATION', 'inventory': 'x' * (P.A.MAX_JSON + 1)}).encode()
+            source.write_bytes(raw)
+            producer = P.Producer.__new__(P.Producer); producer.output = root / 'bundle'; producer.output.mkdir(); producer.refs = {}
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                producer.keep(source, 'ordinary.json')
+            ref = producer.keep(source, 'raw/platform-disabled/preparation.json', maximum=P.A.MAX_SOURCE_REPORT)
+            self.assertEqual((producer.output / ref['path']).read_bytes(), raw)
+            self.assertEqual(P.A.referenced(producer.output, ref, maximum=P.A.MAX_SOURCE_REPORT), json.loads(raw))
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                P.A.referenced(producer.output, ref)
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                producer.keep(source, ref['path'])
+            changed = dict(ref, sha256='0' * 64)
+            with self.assertRaisesRegex(ValueError, 'EVIDENCE_BYTES_CHANGED'):
+                P.A.referenced(producer.output, changed, maximum=P.A.MAX_SOURCE_REPORT)
+            source.write_bytes(b' ' * (P.A.MAX_SOURCE_REPORT + 1))
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                producer.keep(source, 'oversized.json', maximum=P.A.MAX_SOURCE_REPORT)
+
     def test_git_objects_are_canonical_across_checkout_endings_and_never_follow_head(self):
         for object_format in ('sha1', 'sha256'):
             with self.subTest(object_format=object_format), tempfile.TemporaryDirectory(prefix='release-source-contract-') as temporary:

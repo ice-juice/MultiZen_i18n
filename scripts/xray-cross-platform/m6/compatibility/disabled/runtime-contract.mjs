@@ -15,8 +15,12 @@ export async function invokePublic({method,args=[]}) {
       state:async()=>({nodes:await api.xray.nodes(),instances:await api.xray.list(),proxies:await api.network.list(),profiles:await api.profiles.list(),settings:await api.settings.get()}),
       capabilities:()=>api.xray.capabilities(),preflight:()=>api.xray.preflight(),enable:id=>api.xray.action(id,'enable'),request:id=>api.network.testSaved(id),
       create:async input=>{
-        const node=await api.xray.saveNode({...await api.xray.parse(input.uri),name:'M6 D preserved encrypted node'});
-        const enabled=await api.xray.create('M6 D enabled intent',node.id),disabled=await api.xray.create('M6 D disabled intent',node.id);
+        const parsed=await api.xray.parse(input.uri),node=await api.xray.saveNode({...parsed,name:'M6 D preserved encrypted node'});
+        // Current B reuses instances for the same node unless independence is
+        // explicitly requested. This fixture needs two separate saved intents.
+        const enabled=(await api.xray.createConfigured({...parsed,name:'M6 D enabled intent'},true)).instance,
+          disabled=(await api.xray.createConfigured({...parsed,name:'M6 D disabled intent'},true)).instance;
+        if(enabled.id===disabled.id||enabled.proxyId!==node.id||disabled.proxyId!==node.id)throw new Error('M6_DISTINCT_SAME_NODE_INSTANCES_REQUIRED');
         await api.xray.action(enabled.id,'enable');
         const proxy=await api.network.create({name:'M6 D authenticated exit',type:'socks5',host:'127.0.0.1',port:input.exitPort,username:input.username,password:input.password});
         const routes=[['xray',{version:1,mode:'xray',instanceId:enabled.id}],['chain',{version:1,mode:'chain',upstream:{source:'xray',instanceId:enabled.id},exitProxyId:proxy.id}],
