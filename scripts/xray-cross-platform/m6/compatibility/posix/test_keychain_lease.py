@@ -617,7 +617,8 @@ class RegisteredDescendantObservation(unittest.TestCase):
                        'executable': '/owned/application', 'children': [1234]}
         self.actor = {**self.parent, 'pid': 1234, 'ppid': 200, 'start': '5678', 'executable': '/owned/renderer', 'children': []}
         self.chain = [self.root, self.parent]
-        self.journal = {'actors': {str(x['pid']) + ':' + x['start']: copy.deepcopy(x) for x in [*self.chain, self.actor]}, 'intent': None}
+        self.journal = {'actors': {str(x['pid']) + ':' + x['start']: copy.deepcopy(x) for x in [*self.chain, self.actor]},
+                        'ownedGroups': [100, 200], 'intent': None}
         self.instance.journal_path = self.run / 'journal.json'
         self.instance.tracking = self.journal
         self.save()
@@ -641,6 +642,63 @@ class RegisteredDescendantObservation(unittest.TestCase):
     def responses(self, running=False):
         parent = self.parent if running else {**self.parent, 'children': []}
         return [self.failure(), self.live(parent), self.live(self.actor) if running else self.absent(), self.live(parent)]
+
+    def cleanup_observe(self, phase='pre-signal-SIGKILL'):
+        self.instance.cleanup_process_context = {'phase': phase, 'actor': copy.deepcopy(self.actor)}
+        return self.instance.same_actor(self.actor)
+
+    def test_cleanup_rechecks_archived_contradictory_esrch_without_signalling_or_assuming_absence(self):
+        parent = {**self.parent, 'ppid': 1, 'children': []}
+        self.command.side_effect = [self.failure(), self.live(parent), self.absent(), self.live(parent)]
+        with patch.object(lease.os, 'kill', side_effect=AssertionError('no signal before fresh identity')):
+            self.assertFalse(self.cleanup_observe())
+        row = self.instance.process_rechecks[-1]
+        self.assertEqual(row['kind'], 'registered-cleanup-descendant');self.assertTrue(row['resolved'])
+        self.assertEqual(row['first']['phase'], 'same-actor');self.assertEqual(row['first']['native']['killResult'], 0)
+        self.assertEqual(row['second']['native']['killResult'], -1)
+        self.assertEqual([int(call.args[0][-1]) for call in self.command.call_args_list], [1234, 200, 1234, 200])
+        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], 1)
+
+    def test_cleanup_live_adopted_actor_requires_original_parent_native_absence_on_both_sides(self):
+        parent_absent = SimpleNamespace(returncode=0, stdout=b'{"status":"absent","pid":200}',
+            stderr=b'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=200 bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n')
+        self.command.side_effect = [self.failure(), parent_absent, self.live({**self.actor, 'ppid': 1}), parent_absent]
+        self.assertTrue(self.cleanup_observe())
+        for before, after in [(self.live(self.parent), parent_absent), (parent_absent, self.live(self.parent))]:
+            self.command.side_effect = [self.failure(), before, self.live({**self.actor, 'ppid': 1}), after]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe()
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'DESCENDANT_REPARENTING_UNPROVEN')
+
+    def test_cleanup_unknown_reuse_parent_contradiction_and_unproven_absence_stay_failed(self):
+        values = [self.responses(), self.responses(), self.responses(True), self.responses(True)]
+        values[0][2] = self.absent(False)
+        values[1][3] = self.live(self.parent)
+        values[2][2] = self.live({**self.actor, 'start': '9999'})
+        values[3][1] = self.live({**self.parent, 'executable': '/foreign'})
+        values.append([self.failure(), self.live(self.parent), *[self.failure()] * 5])
+        for responses in values:
+            self.command.reset_mock();self.command.side_effect = responses
+            with patch.object(lease.os, 'kill', side_effect=AssertionError('unknown must not signal')):
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe()
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+            self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
+            self.assertLessEqual(self.command.call_count, 7)
+
+    def test_cleanup_retry_requires_exact_durable_parent_edge_owned_group_and_active_cleanup_phase(self):
+        original = copy.deepcopy(self.journal)
+        changes = [lambda j:j['actors']['200:2000'].update(children=[]), lambda j:j['actors'].pop('1234:5678'),
+                   lambda j:j.update(ownedGroups=[]), lambda j:j.update(workerLaunchPending={'pid': 99}),
+                   lambda j:j.update(intent='create')]
+        for change in changes:
+            self.journal = copy.deepcopy(original);change(self.journal);self.instance.tracking = self.journal;self.save()
+            self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe()
+            self.assertEqual(self.command.call_count, 1)
+        self.journal = original;self.instance.tracking = original;self.save()
+        for phase in ('actors-stopped', 'owned-group-scan', 'setup'):
+            self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe(phase)
+            self.assertEqual(self.command.call_count, 1)
 
     def test_exact_registered_grandchild_can_reobserve_absent_or_same_live_identity_without_reaping_or_signals(self):
         for running in (False, True):

@@ -42,11 +42,15 @@ function processLifecycle(rechecked=true) {
   const first={pid:200,attempt:1,expected,exitCode:rechecked?1:0,ownedPopenPolls:[{slot:'active_fault_child',pid:200,returnCode:null}],
     ...(rechecked?{errorLabel:'PROCESS_IDENTITY_UNKNOWN',native:{...native,killResult:0,killErrno:0},
       recheckAuthorizedBy:{slot:'active_fault_child',pid:200,returnCode:37}}:{result:absent,native})};
+  const cleanupDescendant=JSON.parse(JSON.stringify(registeredDescendant()),(_key,value)=>value===300||value===400?value+500:value);
+  cleanupDescendant.cleanupPhase='pre-signal-SIGKILL';cleanupDescendant.firstObservation.phase='same-actor';
+  cleanupDescendant.rechecks[0].first.phase='same-actor';cleanupDescendant.rechecks[0].kind='registered-cleanup-descendant';
   return {schemaVersion:1,kind:'M6_NATIVE_PROCESS_LIFECYCLE_PROBE',status:'PASS_NATIVE_PROCESS_LIFECYCLE',keychainAccessed:false,
     platform:'darwin',machine:'arm64',uid:501,helperSha256:'a'.repeat(64),liveIdentity:actor,
     exitEvent:{pid:200,noteExit:true,reapedBeforeFirstQuery:false},firstObservation:first,recheckExercised:rechecked,
     rechecks:rechecked?[{first:structuredClone(first),second:{attempt:2,exitCode:0,result:absent,native}}]:[],
-    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},registeredDescendant:registeredDescendant(),detachedTreeCleanup:detachedCleanup()};
+    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},
+    registeredDescendant:registeredDescendant(),registeredCleanupDescendant:cleanupDescendant,detachedTreeCleanup:detachedCleanup()};
 }
 const processProbeExpected={helperSha256:'a'.repeat(64),uid:501,arch:'arm64'};
 test('native process probe distinguishes observed recheck from a direct successful exit observation',()=>{
@@ -57,7 +61,10 @@ test('native process lifecycle receipt requires owned exit/reap, exact original 
     v=>v.exitEvent.reapedBeforeFirstQuery=true,v=>v.ownedPolls[0].pid=201,v=>v.ownedPolls[0].returnCode=null,
     v=>v.firstObservation.ownedPopenPolls[0].returnCode=37,v=>v.finalObservation.native.killErrno=1,
     v=>v.finalObservation.result.status='running',v=>v.rechecks[0].second.result={status:'running',...v.firstObservation.expected,start:'reused'},
-    v=>v.recheckExercised=false,v=>v.rechecks[0].second.exitCode=1]){
+    v=>v.recheckExercised=false,v=>v.rechecks[0].second.exitCode=1,
+    v=>delete v.registeredCleanupDescendant,v=>v.registeredCleanupDescendant=structuredClone(v.registeredDescendant),
+    v=>v.registeredCleanupDescendant.cleanupPhase='setup',v=>v.registeredCleanupDescendant.rechecks[0].resolved=false,
+    v=>v.registeredCleanupDescendant.rechecks[0].second.native.killResult=0]){
     const value=processLifecycle();change(value);assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
   }
 });

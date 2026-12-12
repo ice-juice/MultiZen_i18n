@@ -61,3 +61,17 @@ x64 D 准备 ZIP `16629462200` 的 SHA-256 为 `8e678fa13e7a7b62ccd8e64309b2ae2f
 [产品 run 49006706559](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49006706559) Windows M4 原安装器在约 2 秒后以 `3221225477 / 0xC0000005` 退出，非超时，受控进程回收确认。原安装器 SHA-256 `d4aebf5ce36388fe70c0071bf8f5dbcc84e3927a596adc42799d26bf27046f51`。只读 WER 查询超时，无故障模块证据；原因仍未知，不将源码清单修复描述为 NSIS 修复。该轮 Windows M6 依赖前置未执行。Mac 两架构 SDK 已独立核验，ARM64 正常 K2a 已导出，Intel 尚在完成 D 构建。本节新增修复仍需新候选原生验收。
 
 本轮完整原件、ZIP 下载清单与独立复算结果位于 `.cache/m6-native-c1f69fb3/`。上述运行未创建发行版、标签或合并主分支。
+
+## 9a227a98 原生结果与 KF02 清理观测修复
+
+候选 `9a227a98193702ac11be393e1897cce2de8a164fd5f1e751453d0cac2eb40b4a` 的[正常产品 run 49009064189](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49009064189) 与 [Linux run 49008988438](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49008988438) 均成功。双 Mac SDK 各 7 个源码绑定、正常 K2a 各 19 份原件与 457 个源码绑定均已独立复核。Linux x64/ARM64 与 Windows 的完整原生收据独立复算通过；Windows 包含 4 次真实 NSIS 安装器切换、16 次认证请求和原 B 恢复。完整 canonical 清单从 Git 独立重建并与原件匹配，保留 23,318 个文件。通过范围仅属于此候选，Mac K3 尚未执行。
+
+同源四故障轮绑定正常 run `49009064189`。KF02 run `49013956514` 的 ARM 首次运行真实终止 worker 后，在 `pre-signal-SIGKILL` 查询已登记 helper 时出现 BSD ESRCH 但 `kill(0)=0`，原生身份未知；清理正确拒绝通过，后续独立恢复也保持 `FAIL_CLEANUP_UNKNOWN / RECOVERY_PREVIOUS_CLEANUP_FAILED`。其原始 ZIP `16635060027` 的 SHA-256 为 `bb943cd276436bd596dcb3ec21e9b70fe6fe53e4a4d3997fa9ef3aebdf5275b3`；90 份已有原件摘要及 457 个源码绑定已核对，缺失原件仍列明。[失败复核摘要](evidence/kf02-9a227a98-cleanup-failure.json) 保留最初观测、信号和执行标识，未授予故障资格。
+
+定位到有限后代重查仅覆盖 `observe-tree`，没有覆盖清理中的 `same-actor`。修复将同一有界只读算法用于明确的清理阶段：要求完整登记子身份、唯一登记父身份、原父子边、已拥有的进程组、无未完成变更意图及未变更的配置/helper。三个阶段各最多 5 次读，共用原期限且额外不超过 1 秒；只有新的原生成功结果及 `kill(0)=-1/ESRCH` 可以证明缺失。清理期间允许父进程或目标保留其他全部身份字段而被 reparent 到 PID 1；活目标的这种变化另须原父进程前后两次原生缺失证明。身份复用、错误输出、未知状态、父快照矛盾或未证明 reparent 都返回最初失败，重查本身不发送信号。
+
+SDK 增加独立 `registeredCleanupDescendant` 真实进程探针，使用单独父子进程、真实 kqueue 退出和原生 helper 读回，验证 `same-actor` 清理重查确实发生，不接触 Keychain。新探针仍待双 Mac 原生运行。最终本地 Python POSIX 套件 128 项中 127 通过、1 跳过；Node Keychain 套件 115 项通过，`git diff --check` 通过。日志为 `.cache/m6-cleanup-recheck-python-full-recheck.log` 与 `.cache/m6-cleanup-recheck-node-full.log`；此前本地命令/环境失败日志均保留。
+
+KF04 run `49013956947` 的 ARM 在 M4 共享产品步骤发生独立的 `PRODUCT_DOM_READY_TIMEOUT`，未执行故障；强制回收后来确认完成，但最初 M4 失败不变，根因尚未确定。KF03 ARM 上传成功原件，但不能替代双架构整轮资格。四个旧候选 run `49013957390` / `49013956514` / `49013956780` / `49013956947` 已在核实活动 job 尚未进入 Keychain 阶段后请求取消，并已读回全部 `Cancelled`；已有 ARM 失败原件保持失败。
+
+上述修复改变候选，必须重新冻结源码并取得双 SDK、正常 K2a、Windows/Linux 收据、双 Mac 四故障原件，之后才可进入 K3。全部原始下载、独立复算和 CI 日志保留在 `.cache/m6-native-9a227a98/`。未启动 K3，未合并主分支、打标签或发布。

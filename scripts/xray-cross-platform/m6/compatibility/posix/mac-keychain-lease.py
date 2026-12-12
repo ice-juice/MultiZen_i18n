@@ -470,16 +470,34 @@ class Lease:
         """Bounded read-only rechecks of an existing descendant; never infer absence."""
         native, expected = observation.get('native', {}), observation.get('expected', {})
         chain = observation.get('parentChain')
-        if not (observation.get('phase') == 'observe-tree' and chain and first.returncode == 1 and not first.stdout and
+        cleanup_context = copy.deepcopy(getattr(self, 'cleanup_process_context', {}))
+        cleanup = (observation.get('phase') == 'same-actor' and cleanup_context.get('phase') in
+                   ('pre-signal-SIGTERM', 'post-signal-SIGTERM-wait', 'pre-signal-SIGKILL',
+                    'post-signal-SIGKILL-wait', 'final-stop-verification') and expected and
+                   all(cleanup_context.get('actor', {}).get(key) == expected.get(key) for key in PROCESS_IDENTITY_FIELDS))
+        if not ((observation.get('phase') == 'observe-tree' and chain or cleanup) and first.returncode == 1 and not first.stdout and
                 native == {'phase': 'bsd', 'pid': pid, 'bytes': 0, 'errno': errno.ESRCH, 'expected': 136,
                            'killResult': 0, 'killErrno': 0} and
                 first.stderr.decode('ascii', errors='replace').splitlines() == [
                     f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
                     'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0']):
             return first
+        if cleanup:
+            # Cleanup walks the already durable actors, after the original
+            # worker or application may have exited. Only a recorded parent
+            # edge can authorize these read-only retries; no new PID is adopted.
+            try:
+                parents = [value for value in read(self.journal_path)['actors'].values()
+                           if value.get('pid') == expected.get('ppid')]
+                if len(parents) != 1:
+                    return first
+                chain = [copy.deepcopy(parents[0])]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                return first
         started = time.monotonic()
         retry_deadline = min(deadline, started + 1.0)
-        record = {'kind': 'registered-descendant', 'first': observation, 'resolved': False,
+        record = {'kind': 'registered-cleanup-descendant' if cleanup else 'registered-descendant',
+                  'first': observation, 'resolved': False,
                   'startedMonotonic': started, 'originalDeadline': deadline, 'deadline': retry_deadline}
         self.process_rechecks = (getattr(self, 'process_rechecks', []) + [record])[-8:]
 
@@ -501,6 +519,9 @@ class Lease:
             demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
             demand(read(self.config_path) == self.config and plistlib.loads((self.run / 'config.plist').read_bytes()) == self.config, 'CONFIG_CHANGED')
             journal = read(self.journal_path)
+            if cleanup:
+                demand(getattr(self, 'cleanup_process_context', {}) == cleanup_context, 'DESCENDANT_CLEANUP_CONTEXT_CHANGED')
+                demand(expected.get('pgid') in journal.get('ownedGroups', []), 'DESCENDANT_CLEANUP_GROUP_NOT_REGISTERED')
             for state in (journal, self.tracking or {}):
                 demand(not any(state.get(key) for key in ('intent', 'workerLaunchPending', 'nativeHelperLaunchPending', 'partitionLaunchPending')),
                        'DESCENDANT_UNREGISTERED_INTENT')
@@ -547,8 +568,17 @@ class Lease:
                 demand(False, 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
             value = json.loads(result.stdout)
             if value.get('status') == 'running':
-                demand(core(value) == core(actor), 'DESCENDANT_RECHECK_IDENTITY_CHANGED')
-                demand(isinstance(value.get('children'), list), 'DESCENDANT_CHILDREN_UNKNOWN')
+                actual, original = core(value), core(actor)
+                # The original worker may already be gone during cleanup.
+                # Preserve every immutable field; only adoption by launchd is
+                # possible here. A live target with this change additionally
+                # requires exact native absence of its original parent below.
+                adopted = cleanup and actual['ppid'] == 1 and all(actual[key] == original[key]
+                    for key in PROCESS_IDENTITY_FIELDS if key != 'ppid')
+                demand(actual == original or adopted, 'DESCENDANT_RECHECK_IDENTITY_CHANGED')
+                demand(isinstance(value.get('children'), list) and len(value['children']) <= 128 and
+                       all(type(child) is int and child > 1 for child in value['children']) and
+                       len(value['children']) == len(set(value['children'])), 'DESCENDANT_CHILDREN_UNKNOWN')
                 row['children'] = value['children']
             elif value.get('status') == 'absent':
                 demand(value == {'status': 'absent', 'pid': actor['pid']} and row.get('native') == {
@@ -598,6 +628,9 @@ class Lease:
                             demand(pid not in current['children'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
                         continue
                     demand(current.get('status') == 'absent', 'DESCENDANT_PARENT_NOT_LIVE')
+            elif cleanup and actual.get('ppid') == 1 and expected['ppid'] != 1:
+                demand(before_parent.get('status') == 'absent' and after_parent.get('status') == 'absent',
+                       'DESCENDANT_REPARENTING_UNPROVEN')
             else:
                 demand(before_parent.get('status') == 'running' and after_parent.get('status') == 'running',
                        'DESCENDANT_PARENT_NOT_LIVE')

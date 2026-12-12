@@ -64,7 +64,7 @@ def descendant_parent():
         child.stdout.close()
 
 
-def descendant_probe(helper, module, deadline):
+def descendant_probe(helper, module, deadline, cleanup=False):
     """Real registered descendant failure/reobservation; no native result substitution."""
     native_run = subprocess.run
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
@@ -103,7 +103,8 @@ def descendant_probe(helper, module, deadline):
             initial = instance.observe_process(parent.pid, 'native-descendant-parent', process_timeout=remaining())
             demand(initial['status'] == 'running' and initial['pid'] == initial['pgid'] == parent.pid and
                    initial['ppid'] == os.getpid() and initial['uid'] == os.getuid(), 'DESCENDANT_PARENT_IDENTITY')
-            journal = {'actors': {str(parent.pid) + ':' + initial['start']: initial}, 'intent': None}
+            journal = {'actors': {str(parent.pid) + ':' + initial['start']: initial},
+                       'ownedGroups': [parent.pid], 'intent': None}
             instance.tracking = journal
             module.durable(instance.journal_path, journal)
             instance.observe_tree(initial, journal)
@@ -147,7 +148,12 @@ def descendant_probe(helper, module, deadline):
 
             module.subprocess.run = controlled_exit
             try:
-                instance.observe_tree(initial, journal)
+                if cleanup:
+                    report['cleanupPhase'] = 'pre-signal-SIGKILL'
+                    instance.cleanup_process_context = {'phase': report['cleanupPhase'], 'actor': actor}
+                    demand(instance.same_actor(actor) is False, 'CLEANUP_DESCENDANT_NOT_ABSENT')
+                else:
+                    instance.observe_tree(initial, journal)
             finally:
                 module.subprocess.run = bounded_native
             records = getattr(instance, 'process_rechecks', [])
@@ -156,7 +162,8 @@ def descendant_probe(helper, module, deadline):
                 row for row in reversed(instance.process_observations) if row['pid'] == child_pid and row['attempt'] == 1)
             report['recheckExercised'] = bool(records)
             if records:
-                demand(len(records) == 1 and records[0]['kind'] == 'registered-descendant' and records[0]['resolved'], 'DESCENDANT_RECHECK_NOT_RESOLVED')
+                kind = 'registered-cleanup-descendant' if cleanup else 'registered-descendant'
+                demand(len(records) == 1 and records[0]['kind'] == kind and records[0]['resolved'], 'DESCENDANT_RECHECK_NOT_RESOLVED')
             reap_by_parent()
             final = bounded_native([str(helper), 'process', str(child_pid)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=remaining())
             report['finalObservation'] = instance.record_process_observation(child_pid, final, 3)
@@ -435,15 +442,18 @@ def probe(helper):
         demand(last['native']['killResult'] == -1 and last['native']['killErrno'] == errno.ESRCH, 'PROCESS_ABSENCE_NOT_ESRCH')
         demand(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'PROCESS_HELPER_CHANGED')
         descendants = descendant_probe(helper, module, deadline)
+        cleanup_descendants = descendant_probe(helper, module, deadline, cleanup=True)
         cleanup = cleanup_probe(helper, module, deadline)
         status = ('PASS_NATIVE_PROCESS_LIFECYCLE' if descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
+                  cleanup_descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
                   cleanup['status'] == 'PASS_NATIVE_OWNED_TREE_CLEANUP' else 'FAIL_NATIVE_PROCESS_LIFECYCLE')
         return {'schemaVersion': 1, 'kind': 'M6_NATIVE_PROCESS_LIFECYCLE_PROBE', 'status': status,
                 'directChildStatus': 'PASS_NATIVE_DIRECT_CHILD_LIFECYCLE',
                 'platform': sys.platform, 'machine': platform.machine(), 'uid': os.getuid(), 'helperSha256': helper_hash,
                 'keychainAccessed': False, 'liveIdentity': actor, 'exitEvent': exit_event,
                 'firstObservation': first, 'recheckExercised': bool(rechecks), 'rechecks': rechecks,
-                'ownedPolls': polls, 'finalObservation': last, 'registeredDescendant': descendants, 'detachedTreeCleanup': cleanup,
+                'ownedPolls': polls, 'finalObservation': last, 'registeredDescendant': descendants,
+                'registeredCleanupDescendant': cleanup_descendants, 'detachedTreeCleanup': cleanup,
                 'scope': 'Controlled native process exit/reap only; does not diagnose the earlier Intel failure'}
     finally:
         module.subprocess.run = native_run
