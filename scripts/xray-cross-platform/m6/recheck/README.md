@@ -23,3 +23,15 @@
 ## 后续门禁
 
 冻结同一新提交，依次完成双架构 SDK/真实进程探针、正常 K2a 与独立恢复、KF01–KF04 首次故障运行及原件复核，最后进入 K3。正常产品路径可以并行验证 Windows/Linux，但旧提交的通过不能授予新提交资格。macOS 13、正式签名/公证和最终发行资格继续分别保留。
+
+## 7493b9a 原生复测与新增修复
+
+[产品 run 49001579759](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49001579759) 的两个 Mac SDK/真实进程探针原件均已下载、核对 Actions ZIP 摘要并独立复算，7 个源码路径均绑定 `7493b9a2753b1f009dc3372e55cee938973ad4aa224040140906f85be4943674`。此结果只授予该候选的探针范围；正常 K2a 尚未完成复核。
+
+该轮 Windows 完整 M4 与 A→B→A 已通过，但归档测试把 `windows-archive-node22.json` 和 `windows-system-tar.json` 写回已提交的历史证据目录，使 D 来源检查拒绝脏工作树。归档测试现将 CI 报告放入已由工作流收集的 `evidence/m4/product-ci/win32-x64/`，本地报告放入忽略的 `.runtime/`。18 项真实归档检查通过，历史报告摘要不变；不通过放宽源码干净检查解决。
+
+[Linux run 49001750970](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49001750970) 两架构均完成 D 准备，但 collector 拒绝 `Only bounded original evidence files`，后续桌面会话尚未执行。生产者按紧凑 JSON 预检 8 MiB，实际 receipt 写入缩进 JSON，存在确定的大小判定差异；历史错误未保留具体违规文件，不能将重现场景当作历史文件的实际测量。
+
+修复统一为紧凑 JSON 写入并在实际序列化后检查字节数，保留全部原始字段和 8 MiB 上限；其他 receipt 调用默认格式不变。新增 23,000 条完整清单端到端测试：缩进格式超过上限、紧凑格式通过，超限重写保留旧原件，collector 逐字节保留清单，短报告重写正确截断。collector 新错误包含具体文件名、字节数和链接数，避免再次丢失定位信息。
+
+追加本地回归：Linux D 17 项、原生模块隔离 5 项、打包契约 11 项、Windows 归档 18 项通过。隔离测试首次因新工作区缺少输出父目录失败，创建其规定的 `apps/desktop/release/` 后 5 项重跑通过；原失败日志保留。上述修复改变候选，最终资格必须重新取得同源原生收据。

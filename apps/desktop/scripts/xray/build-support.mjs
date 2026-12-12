@@ -18,9 +18,12 @@ export async function reserveReceipt(path) {
       catch { throw failure('XRAY_BUILD_RECEIPT_REPLACED'); }
       if (!current.isFile() || !sameFile(current, identity) || current.nlink !== 1n) throw failure('XRAY_BUILD_RECEIPT_REPLACED');
     },
-    async write(value) {
+    async write(value, { compact = false, maxBytes } = {}) {
       await this.assertOwned();
-      const bytes = Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
+      const bytes = Buffer.from(`${JSON.stringify(value, null, compact ? undefined : 2)}\n`);
+      if (maxBytes !== undefined && (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || bytes.length > maxBytes)) {
+        throw failure('XRAY_BUILD_RECEIPT_SIZE_LIMIT');
+      }
       let offset = 0;
       while (offset < bytes.length) {
         const { bytesWritten } = await handle.write(bytes, offset, bytes.length - offset, offset);

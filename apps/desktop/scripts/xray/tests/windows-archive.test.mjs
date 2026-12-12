@@ -104,9 +104,14 @@ after(async () => {
   report.helperSha256 = sha(await readFile(source));
   report.fixtureGeneratorSha256 = sha(await readFile(new URL('./tiny-archive-fixtures.mjs', import.meta.url)));
   report.testSha256 = sha(await readFile(fileURLToPath(import.meta.url)));
-  const base = fileURLToPath(new URL('../../../../../scripts/xray-cross-platform/m4/product/evidence/', import.meta.url));
+  // Historical checked-in reports must never become mutable test output: M6
+  // derives D only from a clean exact B tree. CI already collects product-ci.
+  const evidencePath = process.env.GITHUB_ACTIONS === 'true'
+    ? '../../../../../scripts/xray-cross-platform/evidence/m4/product-ci/win32-x64/'
+    : '../../../../../scripts/xray-cross-platform/m4/.runtime/windows-archive/';
+  const base = fileURLToPath(new URL(evidencePath, import.meta.url));
   await mkdir(base, { recursive: true });
-  const output = join(base, 'windows-system-tar.json'); // retained collector path; no system tar is used
+  const output = join(base, 'windows-system-tar.json'); // retained report name; no system tar is used
   await writeFile(output, JSON.stringify(report, null, 2) + '\n');
   await writeFile(join(base, `windows-archive-node${process.versions.node.split('.')[0]}.json`), JSON.stringify(report, null, 2) + '\n');
   log('suite', report.status, { cases: checks.length, ...report.runtime });
