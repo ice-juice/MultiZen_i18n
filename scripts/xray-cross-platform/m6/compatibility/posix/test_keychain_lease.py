@@ -499,6 +499,72 @@ class NativeProcessObservation(unittest.TestCase):
         self.assertEqual(rows['second']['native']['killErrno'], errno.ESRCH)
         self.assertLessEqual(self.command.call_args.kwargs['timeout'], 1)
 
+    def test_owned_exit_can_become_waitable_after_both_immediate_polls(self):
+        self.child.poll.side_effect = [None, None, None, 0]
+        self.command.side_effect = [self.failure(), self.result()]
+        with patch.object(lease.time, 'sleep'), patch.object(lease.os, 'kill') as signal, patch.object(lease.os, 'waitpid', create=True) as wait:
+            self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        signal.assert_not_called();wait.assert_not_called()
+        self.assertEqual(self.child.poll.call_count, 4);self.assertEqual(self.command.call_count, 2)
+        pair = self.instance.process_rechecks[-1];record = pair['first']['ownedExitWait']
+        self.assertEqual(pair['first']['ownedPopenPollsAfterFailure'][0]['returnCode'], None)
+        self.assertEqual([row['returnCode'] for row in record['attempts']], [None, 0])
+        self.assertTrue(record['exitObserved']);self.assertLessEqual(record['deadline'] - record['startedMonotonic'], 1)
+        self.assertEqual(pair['deadline'], record['deadline']);self.assertLess(pair['completedMonotonic'], record['deadline'])
+
+    def test_owned_exit_still_running_is_bounded_and_keeps_original_native_failure(self):
+        self.child.poll.side_effect = None;self.child.poll.return_value = None
+        self.command.side_effect = [self.failure()]
+        with patch.object(lease.time, 'sleep'), patch.object(lease.os, 'kill') as signal:
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+        signal.assert_not_called();self.assertEqual(self.command.call_count, 1);self.assertEqual(self.child.poll.call_count, 7)
+        record = self.instance.process_observations[0]['ownedExitWait']
+        self.assertFalse(record['exitObserved']);self.assertEqual(record['failure'], 'OWNED_EXIT_NOT_CONFIRMED')
+        self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
+
+    def test_owned_exit_wait_and_native_recheck_share_original_deadline(self):
+        clock = [10.0]
+        self.child.poll.side_effect = [None, None, None, 0]
+        self.command.side_effect = [self.failure(), self.result()]
+        with (patch.object(lease.time, 'monotonic', side_effect=lambda: clock[0]),
+              patch.object(lease.time, 'sleep', side_effect=lambda duration: clock.__setitem__(0, clock[0] + duration))):
+            self.assertEqual(self.observe(process_timeout=0.12)['status'], 'absent')
+        pair = self.instance.process_rechecks[-1];record = pair['first']['ownedExitWait']
+        self.assertAlmostEqual(record['deadline'], 10.12);self.assertAlmostEqual(pair['deadline'], 10.12)
+        self.assertAlmostEqual(self.command.call_args_list[1].kwargs['timeout'], 10.12 - clock[0])
+        self.assertLess(self.command.call_args_list[1].kwargs['timeout'], 0.05)
+
+    def test_owned_exit_poll_refuses_changed_binding_pending_launch_and_poll_errors(self):
+        original = copy.deepcopy(self.instance.config)
+        changes = [lambda: setattr(self.instance, 'active_fault_child', SimpleNamespace(pid=1234, poll=Mock(return_value=0))),
+                   lambda: setattr(self.child, 'pid', 5678), lambda: self.instance.helper.write_bytes(b'changed'),
+                   lambda: self.instance.config_path.write_text('{}'), lambda: self.instance.config.update(uid=502),
+                   lambda: setattr(self.instance, 'tracking', {'workerLaunchPending': {'pid': 99}})]
+        for change in [*changes, None]:
+            self.instance.active_fault_child = self.child;self.child.pid = 1234;self.instance.tracking = None
+            self.instance.config = copy.deepcopy(original);self.instance.helper.write_bytes(b'inert')
+            self.instance.config_path.write_text(json.dumps(original));self.instance.process_observations = []
+            polls = [0]
+            def poll():
+                polls[0] += 1
+                if polls[0] < 3:return None
+                if change is None:raise OSError(errno.EPERM, 'denied')
+                change();return 0
+            self.child.poll.side_effect = poll;self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with patch.object(lease.time, 'sleep'), patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            signal.assert_not_called();self.assertEqual(self.command.call_count, 1)
+            self.assertFalse(self.instance.process_observations[0]['ownedExitWait']['exitObserved'])
+
+    def test_owned_exit_wait_requires_exact_original_native_error_packet(self):
+        for failure in (self.failure('path'), self.failure(error=errno.EINTR),
+                        SimpleNamespace(returncode=1, stdout=b'{}', stderr=self.failure().stderr),
+                        SimpleNamespace(returncode=1, stdout=b'', stderr=b'extra\n' + self.failure().stderr)):
+            self.child.poll.reset_mock();self.child.poll.side_effect = None;self.child.poll.return_value = None
+            self.command.reset_mock();self.command.side_effect = [failure]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count, 1);self.assertEqual(self.child.poll.call_count, 2)
+
     def test_path_exit_failure_requires_original_executable_even_with_a_declared_transition(self):
         self.command.side_effect = [self.failure('path'), self.result(absent=False)]
         self.assertEqual(self.observe()['start'], self.actor['start'])

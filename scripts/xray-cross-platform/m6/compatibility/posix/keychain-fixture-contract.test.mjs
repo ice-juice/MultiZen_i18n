@@ -83,6 +83,23 @@ test('registered descendant SDK receipt requires an exercised retry, live exact 
     v=>v.firstObservation.ownedPopenPolls[0].pid=400]){
     const value=registeredDescendant();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501));}
 });
+
+test('late owned exit requires bounded polls of the same child and one deadline through native readback',()=>{
+  const fixture=()=>{const value=processLifecycle(),first=value.firstObservation;
+    first.ownedPopenPollsAfterFailure=structuredClone(first.ownedPopenPolls);
+    first.ownedExitWait={pid:200,slot:'active_fault_child',exitObserved:true,startedMonotonic:10,deadline:11,originalDeadline:30,completedMonotonic:10.1,
+      attempts:[{pid:200,slot:'active_fault_child',attempt:1,returnCode:null,observedMonotonic:10.05},
+        {pid:200,slot:'active_fault_child',attempt:2,returnCode:37,observedMonotonic:10.1}]};
+    Object.assign(value.rechecks[0],{first:structuredClone(first),startedMonotonic:10.1,deadline:11,completedMonotonic:10.2});return value;};
+  validateProcessLifecycleProbe(fixture(),processProbeExpected);
+  for(const change of [v=>v.firstObservation.ownedExitWait.pid=999,v=>v.firstObservation.ownedExitWait.exitObserved=false,
+    v=>v.firstObservation.ownedExitWait.attempts[1].returnCode=null,v=>v.firstObservation.ownedExitWait.deadline=12,
+    v=>v.firstObservation.ownedExitWait.attempts[1].observedMonotonic=11,v=>v.rechecks[0].deadline=12,
+    v=>v.firstObservation.ownedExitWait.attempts.push(...Array(4).fill({}))]){
+    const value=fixture();change(value);value.rechecks[0].first=structuredClone(value.firstObservation);
+    assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
+  }
+});
 test('detached cleanup receipt rejects unproven ownership, reparenting, signals, absence and fallback-only success',()=>{
   validateDetachedCleanupProbe(detachedCleanup(),501);
   for(const change of [v=>v.productionCleanupSucceeded=false,v=>v.status='FAIL_NATIVE_OWNED_TREE_CLEANUP',v=>v.stableWalkCount=1,

@@ -685,19 +685,70 @@ class Lease:
         reaped = [row for row in after if row['pid'] == pid and type(row.get('returnCode')) is int and
                   any(old['slot'] == row['slot'] and old['pid'] == pid and old.get('returnCode') is None for old in before) and
                   handles[row['slot']] is getattr(self, row['slot'], None)]
+        owned_wait_deadline = None
+        waiting = [row for row in before if row['pid'] == pid and row.get('returnCode') is None and
+                   handles[row['slot']] is getattr(self, row['slot'], None) and
+                   any(current == row for current in after)]
+        if (eligible and not reaped and len(waiting) == 1 and value.returncode == 1 and not value.stdout and
+                native == {'phase': 'bsd', 'pid': pid, 'bytes': 0, 'errno': errno.ESRCH, 'expected': 136,
+                           'killResult': 0, 'killErrno': 0} and text.splitlines() == [
+                    f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
+                    'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0']):
+            # The kernel observation can fail before a held Popen becomes
+            # waitable. Poll only our existing handles; exit still authorizes
+            # only one fresh native read, never an inferred absence.
+            started, slot = time.monotonic(), waiting[0]['slot']
+            owned_wait_deadline = min(deadline, started + 1.0)
+            wait_record = {'pid': pid, 'slot': slot, 'startedMonotonic': started,
+                'originalDeadline': deadline, 'deadline': owned_wait_deadline, 'attempts': [], 'exitObserved': False}
+            observation['ownedExitWait'] = wait_record
+            config = copy.deepcopy(self.config)
+
+            def wait_binding():
+                demand(handles[slot] is getattr(self, slot, None) and handles[slot].pid == pid, 'OWNED_EXIT_HANDLE_CHANGED')
+                demand(args == [str(self.helper), 'process', str(pid)] and self.config == config, 'OWNED_EXIT_CONFIG_CHANGED')
+                demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == config['helperSha256'], 'HELPER_CHANGED')
+                demand(read(self.config_path) == config and plistlib.loads((self.run / 'config.plist').read_bytes()) == config, 'CONFIG_CHANGED')
+                demand(not any((self.tracking or {}).get(key) for key in
+                    ('workerLaunchPending', 'nativeHelperLaunchPending', 'partitionLaunchPending')), 'OWNED_EXIT_LAUNCH_PENDING')
+
+            try:
+                for attempt in range(1, 6):
+                    wait_binding()
+                    left = owned_wait_deadline - time.monotonic()
+                    demand(left > 0, 'OWNED_EXIT_DEADLINE_UNKNOWN')
+                    time.sleep(min(0.05, left / 2))
+                    wait_binding()
+                    after = self.poll_owned_children()
+                    wait_binding()
+                    current = [row for row in after if row['slot'] == slot and row['pid'] == pid]
+                    demand(len(current) == 1 and 'returnCode' in current[0], 'OWNED_EXIT_POLL_UNKNOWN')
+                    observed = time.monotonic()
+                    wait_record['attempts'].append({**current[0], 'attempt': attempt, 'observedMonotonic': observed})
+                    demand(observed < owned_wait_deadline, 'OWNED_EXIT_DEADLINE_UNKNOWN')
+                    if type(current[0]['returnCode']) is int:
+                        reaped = current;wait_record['exitObserved'] = True;break
+                    demand(current[0]['returnCode'] is None, 'OWNED_EXIT_POLL_UNKNOWN')
+                demand(reaped, 'OWNED_EXIT_NOT_CONFIRMED')
+                wait_record['completedMonotonic'] = time.monotonic()
+                wait_binding()
+            except Exception as error:
+                wait_record.update(failure=str(error)[:160], completedMonotonic=time.monotonic())
+                return value
         if not eligible or not reaped:
             return self.recheck_registered_descendant(args, pid, deadline, value, observation)
         recheck_started = time.monotonic()
-        remaining = deadline - recheck_started
+        recheck_deadline = owned_wait_deadline if owned_wait_deadline is not None else min(deadline, recheck_started + 1.0)
+        remaining = recheck_deadline - recheck_started
         demand(remaining > 0, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
         observation['recheckAuthorizedBy'] = {'slot': reaped[0]['slot'], 'pid': pid, 'returnCode': reaped[0]['returnCode']}
-        recheck = {'first': observation}
+        recheck = {'first': observation, 'startedMonotonic': recheck_started, 'deadline': recheck_deadline}
         self.process_rechecks = (getattr(self, 'process_rechecks', []) + [recheck])[-8:]
-        recheck_deadline = min(deadline, recheck_started + 1.0)
         value = subprocess.run(args, **options, timeout=recheck_deadline - recheck_started)
         again = self.record_process_observation(pid, value, 2)
         recheck['second'] = again
-        demand(time.monotonic() < recheck_deadline, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
+        recheck['completedMonotonic'] = time.monotonic()
+        demand(recheck['completedMonotonic'] < recheck_deadline, 'PROCESS_OBSERVATION_DEADLINE_UNKNOWN')
         if value.returncode != 0:
             return value
         result = again['result']

@@ -76,6 +76,22 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
     assert.ok(['PROCESS_IDENTITY_UNKNOWN','PROCESS_PATH'].includes(first.errorLabel));assert.ok(['bsd','path'].includes(first.native.phase));
     assert.equal(first.native.pid,actor.pid);assert.ok(first.native.bytes<=0);assert.ok([0,3,4].includes(first.native.errno));
     assert.deepEqual(first.recheckAuthorizedBy,{slot:'active_fault_child',pid:actor.pid,returnCode:37});
+    if(first.ownedExitWait){
+      const wait=first.ownedExitWait;assert.equal(wait.pid,actor.pid);assert.equal(wait.slot,'active_fault_child');
+      assert.equal(wait.exitObserved,true);assert.equal(wait.failure,undefined);
+      assert.deepEqual(first.native,{phase:'bsd',pid:actor.pid,bytes:0,errno:3,expected:136,killResult:0,killErrno:0});
+      assert.deepEqual(first.ownedPopenPollsAfterFailure,[{slot:'active_fault_child',pid:actor.pid,returnCode:null}]);
+      assert.ok(wait.attempts.length>0&&wait.attempts.length<=5);
+      assert.ok(wait.deadline<=wait.originalDeadline&&wait.deadline>wait.startedMonotonic&&wait.deadline-wait.startedMonotonic<=1);
+      let previous=wait.startedMonotonic;
+      for(const [index,poll]of wait.attempts.entries()){
+        assert.equal(poll.attempt,index+1);assert.equal(poll.pid,actor.pid);assert.equal(poll.slot,'active_fault_child');
+        assert.equal(poll.returnCode,index===wait.attempts.length-1?37:null);
+        assert.ok(poll.observedMonotonic>=previous&&poll.observedMonotonic<wait.deadline);previous=poll.observedMonotonic;
+      }
+      assert.ok(wait.completedMonotonic>=previous&&wait.completedMonotonic<wait.deadline);
+      assert.equal(pair.deadline,wait.deadline);assert.ok(pair.startedMonotonic>=wait.completedMonotonic&&pair.completedMonotonic>=pair.startedMonotonic&&pair.completedMonotonic<pair.deadline);
+    }
     assert.equal(pair.second.exitCode,0);assert.equal(pair.second.attempt,2);
     if(pair.second.result.status==='absent'){
       assert.deepEqual(pair.second.result,{pid:actor.pid,status:'absent'});assert.equal(pair.second.native.pid,actor.pid);

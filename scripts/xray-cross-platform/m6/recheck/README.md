@@ -99,3 +99,13 @@ ARM 的 D 源码派生完成且原 B 保持不变，但写入完整 `original-b.
 Mac 原 B 清单现使用紧凑序列化，保留完整字段、全部路径、原 SHA 与 8 MiB 上限；其他 JSON 默认格式与上限不变。新回归覆盖 23,321 项清单的真实写入、读取和 collector 原字节复制，并拒绝超限重写和重复独占写入；拒绝后旧原件不变，普通 runtime JSON 仍按原上限读取。Mac D 专项 16 项通过，日志为 `.cache/m6-mac-source-compact-full.log`。
 
 [Linux run 49028568373](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49028568373) 两架构 CI 成功，尚未作为本候选完整收据独立归约。上述序列化修复再次改变候选，双正常 K2a、四故障、K3 与五目标收据仍须绑定新冻结提交。原始 SDK、失败 ZIP、完整日志和 Git 清单重建结果位于 `.cache/m6-native-10e554e2/`。
+
+## 944b357b 原生清单通过与受控子进程退出观察
+
+候选 `944b357b159e142ab055c5386aa236d4800df3e95cd6c8319dc75f713c4b116b` 的[产品 run 49031092039](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49031092039) 双 SDK 原件已独立复核通过，7 个源码绑定一致，父进程升级的受控原生场景仍通过。[Linux run 49031208573](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49031208573) 两架构的完整原生收据均独立通过，23,322 个源码文件完整匹配。ARM Mac 完成 D 包准备，确认完整清单的紧凑写入已通过真实流程。
+
+ARM 正常 Keychain 首次执行仍失败：[观察失败摘要](evidence/owned-exit-944b357b-observation-failure.json)。原 ZIP `16642135389` 的 SHA-256 为 `c432fd18cd118ced49f70dd24f17e816c605f7ecb75fd2876d85544174b015e1`，保留 environment/fixture/recovery 三份报告，457 个源码绑定核对一致。已持有的 worker `Popen` 在原生查询前后两次即时 poll 都返回 None；helper 对该 PID 返回 BSD ESRCH、`kill(0)=0`，原实现没有重查。最初原件没有证明查询时进程已退出。之后独立恢复报告通过，原 fixture 继续为 FAIL，未导出完整正常 K2a 原件图。
+
+对这个精确原生错误模式，新增同一持有句柄的有界退出轮询：最多五次，轮询与随后唯一一次原生重查共用原期限和额外不超过 1 秒的期限。每次校验句柄对象/PID、helper、配置与未完成启动标记；只有真实取得该句柄的退出码后才允许原生重查，最终缺失仍要求新的 `kill(0)=-1/ESRCH` 证明。一直未退出、权限或其他错误、额外输出、句柄替换、配置变更均保留最初失败，不发送信号或通过 PID 搜索回收。原即时退出路径和 PID 复用/身份变化拒绝保持原合同。
+
+首次观测保留各次 poll、退出观察与共享期限；SDK 校验器验证有界轮询元数据及后续原生结果。直接子进程探针增加独立的受保护配置，供实际进入该路径时校验；没有伪造原生结果来要求迟到 poll 分支必定发生。本地覆盖迟到退出、一直存活、共享期限、句柄/配置变化、启动未完成、轮询错误及非法原始错误包。Node Keychain 118 项通过；Python POSIX 136 项中 135 通过、1 跳过，日志为 `.cache/m6-owned-exit-node-full.log` 和 `.cache/m6-owned-exit-python-full.log`。首次本地探针模拟暴露 Windows 不支持 O_NOFOLLOW 的初始化顺序，配置创建移入受控子进程的 try/finally 后重跑通过，初始日志仍保留。新候选的完整原生门禁仍待重新取得；K3 未执行。

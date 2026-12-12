@@ -395,7 +395,8 @@ def probe(helper):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     lease = module.Lease.__new__(module.Lease)
-    lease.config = {'uid': os.getuid()}
+    lease.helper = helper
+    lease.config = {'uid': os.getuid(), 'helperSha256': helper_hash}
     lease.tracking = None
     lease.env = dict(os.environ)
     deadline = time.monotonic() + 12
@@ -410,9 +411,14 @@ def probe(helper):
                              stderr=subprocess.DEVNULL, start_new_session=True)
     lease.active_fault_child = child
     native_run = subprocess.run
-    queue = None
+    queue, direct_directory = None, None
     try:
         queue = select.kqueue()
+        direct_directory = tempfile.TemporaryDirectory(prefix='process-direct-', dir=helper.parent)
+        lease.run = Path(direct_directory.name).resolve();os.chmod(lease.run, 0o700)
+        lease.config_path = lease.run / 'config.json'
+        module.durable(lease.config_path, lease.config)
+        module.private_plist(lease.run / 'config.plist', lease.config)
         ready, _, _ = select.select([child.stdout], [], [], remaining(3))
         demand(ready and os.read(child.stdout.fileno(), 1) == b'1', 'PROCESS_CHILD_NOT_READY')
         args = [str(helper), 'process', str(child.pid)]
@@ -493,6 +499,8 @@ def probe(helper):
             child.kill()  # Only the still-held exact Popen child, never a process search.
             child.wait(timeout=3)
         child.stdout.close()
+        if direct_directory is not None:
+            direct_directory.cleanup()
 
 
 if __name__ == '__main__':
