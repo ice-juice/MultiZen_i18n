@@ -573,20 +573,19 @@ class NativeProcessObservation(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe({**self.actor,**change})
             self.assertEqual(self.command.call_count,1)
 
-    def test_cleanup_accepts_only_exact_native_esrch_absence_and_keeps_guardian_strict(self):
+    def test_cleanup_never_converts_identity_failure_with_successful_kill_zero_to_absence(self):
         exact = '\n'.join([
             'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=1234 bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
             'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0'])
         self.instance.native_failure = {'operation': 'process', 'exitCode': 1, 'diagnostic': exact}
         with patch.object(self.instance, 'observe_process', side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1')):
-            self.assertFalse(self.instance.same_actor(self.actor, allow_absent=True))
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
                 self.instance.same_actor(self.actor)
         self.instance.native_failure = {'operation': 'process', 'exitCode': 1,
             'diagnostic': 'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=1234 bytes=0 errno=1 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0'}
         with patch.object(self.instance, 'observe_process', side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1')):
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
-                self.instance.same_actor(self.actor, allow_absent=True)
+                self.instance.same_actor(self.actor)
 
     def test_stop_polls_only_held_handles_and_preserves_unregistered_intent(self):
         self.child.poll.side_effect=None;self.child.poll.return_value=0
@@ -669,7 +668,8 @@ class RegisteredDescendantObservation(unittest.TestCase):
         self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
         self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
 
-        parent_absent = SimpleNamespace(returncode=0, stdout=json.dumps({'status': 'absent', 'pid': 200}).encode(), stderr=b'')
+        parent_absent = SimpleNamespace(returncode=0, stdout=json.dumps({'status': 'absent', 'pid': 200}).encode(),
+            stderr=b'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=200 bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n')
         values = [self.failure(), parent_absent, self.absent(), parent_absent]
         self.command.reset_mock();self.command.side_effect = values
         self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
@@ -682,28 +682,63 @@ class RegisteredDescendantObservation(unittest.TestCase):
         self.assertEqual(self.observe()['status'], 'running')
         self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
 
-    def test_absent_target_tolerates_recycled_pid_in_parent_snapshot(self):
+    def test_final_parent_cannot_contradict_target_absence_or_infer_pid_reuse(self):
         values = self.responses()
         values[1] = self.live({**self.parent, 'children': [1234]})
         values[3] = self.live({**self.parent, 'children': [1234]})
         self.command.side_effect = values
-        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
-        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
-
-    def test_parent_after_exact_esrch_is_treated_as_absent_after_target_absence(self):
-        values = [self.failure(), self.live(self.parent), self.absent(), self.failure(pid=200)]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.observe()
+        self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+        self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
+        values[3] = self.live({**self.parent, 'children': [999]})
         self.command.side_effect = values
         self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+
+    def test_parent_identity_failure_is_not_absence_even_after_target_absence(self):
+        values = [self.failure(), self.live(self.parent), self.absent(), self.failure(pid=200)]
+        self.command.side_effect = values
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.observe()
         record = self.instance.process_rechecks[-1]
-        self.assertTrue(record['resolved'])
-        self.assertEqual(record['parentAfter']['result'], {'status': 'absent', 'pid': 200})
+        self.assertFalse(record['resolved'])
+        self.assertNotIn('result', record['parentAfter'])
+        self.assertEqual(record['parentAfter']['native']['killResult'], 0)
 
     def test_inconsistent_esrch_is_retried_within_the_original_deadline(self):
-        self.command.side_effect = [self.failure(), self.failure(pid=200), self.failure(), self.absent(), self.live(self.parent), self.live(self.parent)]
+        self.command.side_effect = [self.failure(), self.failure(pid=200), self.live(self.parent), self.failure(), self.absent(), self.live({**self.parent, 'children': []})]
         self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
         record = self.instance.process_rechecks[-1]
         self.assertTrue(record['resolved'])
         self.assertEqual(record['second']['attempt'], 3)
+        self.assertEqual([row['exitCode'] for row in record['observations']], [1, 0, 1, 0, 0])
+        self.assertNotIn('result', record['observations'][0])
+
+    def test_repeated_unknown_is_bounded_and_preserves_each_observation_and_first_failure(self):
+        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure()] * 5]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.observe()
+        record = self.instance.process_rechecks[-1]
+        self.assertFalse(record['resolved'])
+        self.assertEqual(record['failure'], 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
+        self.assertEqual(self.command.call_count, 7)
+        self.assertEqual([row['attempt'] for row in record['observations'][1:]], [2, 3, 4, 5, 6])
+        self.assertTrue(all('result' not in row for row in record['observations'][1:]))
+        self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
+
+    def test_parent_absence_without_native_proof_and_malformed_transients_are_rejected(self):
+        unknown = self.failure(pid=200)
+        bad = [SimpleNamespace(returncode=0, stdout=b'{"status":"absent","pid":200}', stderr=b''),
+               SimpleNamespace(returncode=1, stdout=b'unexpected', stderr=unknown.stderr),
+               SimpleNamespace(returncode=1, stdout=b'', stderr=b'extra\n' + unknown.stderr),
+               SimpleNamespace(returncode=2, stdout=b'', stderr=unknown.stderr)]
+        for value in bad:
+            with self.subTest(value=value):
+                self.command.reset_mock();self.command.side_effect = [self.failure(), value]
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.observe()
+                self.assertEqual(self.command.call_count, 2)
+                self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
 
     def test_observe_tree_carries_actual_root_chain_and_never_retries_a_child_first_seen_this_walk(self):
         self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
@@ -870,6 +905,28 @@ class CleanupProcessDiagnostics(unittest.TestCase):
         result = self.instance.cleanup_process_diagnostics()
         self.assertEqual(result['phase'], 'owned-group-scan');self.assertEqual(result['actor']['pid'], 1234)
         self.assertEqual(result['signals'], []);signal.assert_not_called()
+
+    def test_real_helper_identity_unknown_blocks_registered_and_unregistered_group_cleanup(self):
+        failure = NativeProcessObservation.failure(self)
+        for registered in (True, False):
+            self.command.side_effect = [SimpleNamespace(returncode=0, stdout=b'1234 1234 501\n', stderr=b''), failure]
+            journal = {**self.journal, 'ownedGroups': [1234]}
+            if not registered: journal['actors'] = {}
+            with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.instance.stop_actors(journal, True)
+            signal.assert_not_called()
+            self.assertEqual(self.instance.native_failure['diagnostic'], failure.stderr.decode())
+
+    def test_real_helper_unknown_blocks_pre_signal_and_final_stop_verification(self):
+        failure = NativeProcessObservation.failure(self)
+        for force, phase in ((True, 'pre-signal-SIGTERM'), (False, 'final-stop-verification')):
+            self.command.side_effect = [failure]
+            with patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.instance.stop_actors(self.journal, force)
+            signal.assert_not_called()
+            self.assertEqual(self.instance.cleanup_process_context['phase'], phase)
 
     def test_snapshot_is_bounded_process_only_and_does_not_invent_old_recheck_resolution(self):
         observation = {'pid': 1234, 'phase': 'same-actor', 'exitCode': 0, 'expected': self.actor,

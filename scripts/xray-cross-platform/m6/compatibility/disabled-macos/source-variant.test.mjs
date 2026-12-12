@@ -35,3 +35,17 @@ for(const [format,target]of [['sha1','darwin-x64'],['sha256','darwin-arm64']])te
   assert.equal((await readFile(join(f.source,POLICY_PATH),'utf8')).includes('Object.freeze([])'),true);await result.verify();
   await writeFile(join(result.checkout,'package.json'),'{"version":"999"}\n');await assert.rejects(()=>assertMacDerivedSource(result.checkout,result.source),/tracked source changed/);
 });
+
+test('failed private checkout preserves exit diagnostics and leaves B unchanged',async t=>{
+  const f=await fixture(t,'sha256');
+  await assert.rejects(git(f.source,['checkout','--detach','missing-m6-candidate'],{timeout:300000}),error=>{
+    const row=error.gitFailure;
+    assert.equal(row.operation,'checkout');assert.equal(row.timeoutMs,300000);
+    assert.notEqual(row.code,0);assert.equal(row.killed,false);assert.equal(row.signal,null);
+    assert.ok(row.stderrBytes>0);assert.match(row.stderrSha256,/^[a-f0-9]{64}$/);
+    assert.match(row.stderrTail,/missing-m6-candidate/);return true;
+  });
+  assert.equal((await git(f.source,['rev-parse','HEAD'])).trim(),f.commit);
+  assert.equal((await git(f.source,['status','--porcelain=v1','--untracked-files=no'])).trim(),'');
+  await assert.rejects(git(f.source,['status'],{timeout:300001}),/Bounded Git timeout/);
+});

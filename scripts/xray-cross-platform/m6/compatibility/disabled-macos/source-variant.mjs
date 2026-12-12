@@ -63,7 +63,9 @@ export async function deriveMacDisabledSource({sourceRoot,baseCommit,target,temp
       lineEndings[name]=(await git(sourceRoot,['config','--get',name])).trim();await git(checkout,['config','--local',name,lineEndings[name]]);
     }
     await git(checkout,['-c','protocol.file.allow=always','fetch','--no-tags','--no-write-fetch-head','--no-recurse-submodules','--no-auto-maintenance','--refmap=',sourceRoot,baseCommit]);
-    await git(checkout,['checkout','--detach',baseCommit]);assert.deepEqual(await sourceFiles(checkout,baseCommit),original.files,'Private B materialization differs');
+    // Materializing the complete retained source/evidence tree is heavier than
+    // metadata reads. Keep a separate bounded budget and preserve exact-tree QA.
+    await git(checkout,['checkout','--detach',baseCommit],{timeout:300000});assert.deepEqual(await sourceFiles(checkout,baseCommit),original.files,'Private B materialization differs');
     const before=await readFile(join(checkout,POLICY_PATH)),after=replaceMacPolicy(before,target);await writeFile(join(checkout,POLICY_PATH),after);
     await git(checkout,['add','--',POLICY_PATH]);const disabledTree=(await git(checkout,['write-tree'])).trim();
     const env={...cleanEnvironment(),GIT_AUTHOR_NAME:'M6 Mac disabled-policy fixture',GIT_AUTHOR_EMAIL:'m6-mac-disabled@example.invalid',

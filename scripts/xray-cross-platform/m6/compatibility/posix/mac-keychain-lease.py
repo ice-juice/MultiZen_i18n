@@ -467,7 +467,7 @@ class Lease:
         return observation
 
     def recheck_registered_descendant(self, args, pid, deadline, first, observation):
-        """One read-only retry of an existing descendant; never infer absence."""
+        """Bounded read-only rechecks of an existing descendant; never infer absence."""
         native, expected = observation.get('native', {}), observation.get('expected', {})
         chain = observation.get('parentChain')
         if not (observation.get('phase') == 'observe-tree' and chain and first.returncode == 1 and not first.stdout and
@@ -519,7 +519,7 @@ class Lease:
                        child['ppid'] == parent['pid'] and parent['children'].count(child['pid']) == 1, 'DESCENDANT_PARENT_EDGE_CHANGED')
             remaining()
 
-        def query(actor, label, attempt, allow_absent=False, allow_retry=False):
+        def query(actor, label, attempt):
             binding()
             before = time.monotonic()
             result = subprocess.run([str(self.helper), 'process', str(actor['pid'])], input=None,
@@ -532,19 +532,17 @@ class Lease:
             finally:
                 self.process_query = previous
             record[label] = row
+            record.setdefault('observations', []).append(row)
             row.update(startedMonotonic=before, completedMonotonic=time.monotonic())
             remaining()
             if result.returncode != 0:
-                absent = row.get('errorLabel') == 'PROCESS_IDENTITY_UNKNOWN' and row.get('native') == {
+                transient = result.returncode == 1 and not result.stdout and row.get('native') == {
                     'phase': 'bsd', 'pid': actor['pid'], 'bytes': 0, 'errno': errno.ESRCH,
-                    'expected': 136, 'killResult': 0, 'killErrno': 0}
-                if allow_absent and absent:
-                    value = {'status': 'absent', 'pid': actor['pid']}
-                    row['result'] = value
-                    return result, value, row
-                if allow_retry and absent:
+                    'expected': 136, 'killResult': 0, 'killErrno': 0} and result.stderr.decode('ascii', errors='replace').splitlines() == [
+                        f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={actor["pid"]} bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
+                        'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0']
+                if transient:
                     value = {'status': 'unknown', 'pid': actor['pid']}
-                    row['result'] = value
                     return result, value, row
                 demand(False, 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
             value = json.loads(result.stdout)
@@ -552,21 +550,31 @@ class Lease:
                 demand(core(value) == core(actor), 'DESCENDANT_RECHECK_IDENTITY_CHANGED')
                 demand(isinstance(value.get('children'), list), 'DESCENDANT_CHILDREN_UNKNOWN')
                 row['children'] = value['children']
+            elif value.get('status') == 'absent':
+                demand(value == {'status': 'absent', 'pid': actor['pid']} and row.get('native') == {
+                    'phase': 'bsd', 'pid': actor['pid'], 'bytes': 0, 'errno': errno.ESRCH, 'expected': 136,
+                    'killResult': -1, 'killErrno': errno.ESRCH} and result.stderr.decode('ascii').splitlines() == [
+                        f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={actor["pid"]} bytes=0 errno=3 expected=136 killResult=-1 killErrno=3'],
+                       'DESCENDANT_ABSENCE_UNPROVEN')
+            else:
+                demand(False, 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
             return result, value, row
+
+        def settled_query(actor, label, first_attempt):
+            for attempt in range(first_attempt, first_attempt + 5):
+                value, actual, row = query(actor, label, attempt)
+                if actual.get('status') in ('absent', 'running'):
+                    return value, actual, row
+                demand(attempt < first_attempt + 4 and remaining() > 0.01, 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
+                time.sleep(min(0.05, remaining() / 2))
 
         try:
             binding()
             demand(expected['pid'] == pid, 'DESCENDANT_PID_CHANGED')
             record['authorization'] = {'child': core(expected), 'parentChain': copy.deepcopy(chain)}
             parent = chain[-1]
-            _, before_parent, _ = query(parent, 'parentBefore', 1, allow_absent=True)
-            value, actual, row = None, {'status': 'unknown'}, None
-            for attempt in range(2, 7):
-                value, actual, row = query(expected, 'second', attempt, allow_retry=True)
-                if actual.get('status') in ('absent', 'running'):
-                    break
-                demand(remaining() > 0.01, 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
-                time.sleep(min(0.05, remaining() / 2))
+            _, before_parent, _ = settled_query(parent, 'parentBefore', 1)
+            value, actual, row = settled_query(expected, 'second', 2)
             if actual.get('status') == 'absent':
                 demand(actual == {'pid': pid, 'status': 'absent'} and row.get('native') == {
                     'phase': 'bsd', 'pid': pid, 'bytes': 0, 'errno': errno.ESRCH, 'expected': 136,
@@ -575,20 +583,19 @@ class Lease:
                        'DESCENDANT_ABSENCE_UNPROVEN')
             else:
                 demand(actual.get('status') == 'running', 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
-            _, after_parent, _ = query(parent, 'parentAfter', 1, allow_absent=True)
+            _, after_parent, _ = settled_query(parent, 'parentAfter', 1)
             if actual.get('status') == 'absent':
                 # Parent helpers and unrelated children may come and go during a
                 # real Electron launch/teardown.  The target's absence is already
                 # proved by the exact native ESRCH above; allow the parent to be
                 # running without that child, or to have exited after the first
-                # observation.  A live parent must not still list the target PID.
+                # observation. Parent snapshots never replace the target proof.
                 for current in (before_parent, after_parent):
                     if current.get('status') == 'running':
-                        # The exact native ESRCH above proves the original
-                        # descendant is gone.  macOS may recycle its PID for an
-                        # unrelated helper before the parent snapshot; that is
-                        # PID reuse, not the old process reappearing.  A future
-                        # signal is still protected by the durable start check.
+                        # An earlier parent snapshot can still contain the
+                        # exiting child; a later one cannot contradict absence.
+                        if current is after_parent:
+                            demand(pid not in current['children'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
                         continue
                     demand(current.get('status') == 'absent', 'DESCENDANT_PARENT_NOT_LIVE')
             else:
@@ -752,23 +759,8 @@ class Lease:
             self.contract_failure = {'kind': kind, 'diagnostic': result.stderr.decode('utf-8', errors='replace')[:8192]}
         demand(result.returncode == 0, 'FIXTURE_CONTRACT_FAILED_' + kind)
 
-    def exact_esrch_absence(self, pid):
-        """True only for the helper's exact native ESRCH absence diagnostic."""
-        failure = getattr(self, 'native_failure', None)
-        if not isinstance(failure, dict) or failure.get('operation') != 'process' or failure.get('exitCode') != 1:
-            return False
-        lines = str(failure.get('diagnostic', '')).splitlines()
-        return lines == [
-            f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
-            'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0']
-
-    def same_actor(self, actor, allow_absent=False):
-        try:
-            current = self.observe_process(actor['pid'], 'same-actor', actor)
-        except RuntimeError as error:
-            if allow_absent and str(error) == 'NATIVE_HELPER_FAILED_process_1' and self.exact_esrch_absence(actor['pid']):
-                return False
-            raise
+    def same_actor(self, actor):
+        current = self.observe_process(actor['pid'], 'same-actor', actor)
         if current['status'] == 'absent':
             return False
         if current['start'] != actor['start']:
@@ -858,6 +850,8 @@ class Lease:
         return {'schemaVersion': 1, 'phase': phase if phase in allowed else 'unknown', 'actor': identity(context.get('actor')),
                 'processObservations': [observation(value) for value in getattr(self, 'process_observations', [])[-8:]],
                 'processRechecks': [{'first': observation(value.get('first')), 'second': observation(value.get('second')),
+                                     **({'observations': [observation(row) for row in value['observations'][:15]]}
+                                        if isinstance(value.get('observations'), list) else {}),
                                      **({'resolved': value['resolved']} if type(value.get('resolved')) is bool else {})} for value in rechecks[-8:]],
                 'ownedPopenPolls': [{key: value[key] for key in ('slot', 'pid', 'returnCode', 'errorErrno')
                                     if key in value and (key == 'slot' and value[key] in ('guardian_process', 'active_fault_child', 'active_native_child') or
@@ -889,12 +883,7 @@ class Lease:
                     continue
                 registered = [actor for actor in journal.get('actors', {}).values() if actor['pid'] == pid]
                 self.cleanup_process_context = {'phase': 'owned-group-scan', 'actor': registered[0] if len(registered) == 1 else {'pid': pid}}
-                try:
-                    current = self.observe_process(pid, 'stop-owned-group', registered[0] if len(registered) == 1 else None)
-                except RuntimeError as error:
-                    if str(error) == 'NATIVE_HELPER_FAILED_process_1' and self.exact_esrch_absence(pid):
-                        continue
-                    raise
+                current = self.observe_process(pid, 'stop-owned-group', registered[0] if len(registered) == 1 else None)
                 if current['status'] == 'absent':
                     continue
                 demand(str(pid) + ':' + current['start'] in journal.get('actors', {}), 'UNREGISTERED_GROUP_ACTOR_UNKNOWN')
@@ -903,7 +892,7 @@ class Lease:
             for sig in (signal.SIGTERM, signal.SIGKILL):
                 for actor in reversed(rows):
                     self.cleanup_process_context = {'phase': 'pre-signal-' + sig.name, 'actor': actor}
-                    if self.same_actor(actor, allow_absent=True):
+                    if self.same_actor(actor):
                         entry = {'actor': actor, 'signal': sig.name, 'sent': False}
                         self.cleanup_signal_count += 1
                         self.cleanup_signal_ledger = (self.cleanup_signal_ledger + [entry])[-8:]
@@ -917,13 +906,13 @@ class Lease:
                 while time.monotonic() < deadline:
                     def still_running(actor):
                         self.cleanup_process_context = {'phase': 'post-signal-' + sig.name + '-wait', 'actor': actor}
-                        return self.same_actor(actor, allow_absent=True)
+                        return self.same_actor(actor)
                     if not any(still_running(x) for x in rows):
                         break
                     time.sleep(0.1)
         def final_running(actor):
             self.cleanup_process_context = {'phase': 'final-stop-verification', 'actor': actor}
-            return self.same_actor(actor, allow_absent=True)
+            return self.same_actor(actor)
         demand(not any(final_running(x) for x in rows), 'OWNED_ACTOR_STILL_RUNNING')
         self.cleanup_process_context = {'phase': 'actors-stopped'}
 

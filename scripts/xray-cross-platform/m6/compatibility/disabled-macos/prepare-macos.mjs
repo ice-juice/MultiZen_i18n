@@ -71,6 +71,7 @@ export async function prepareMacDisabled(values={}) {
       inventoryFileSha256:await hashFile(join(evidence,'disabled-package-inventory.json')),finishedAt:new Date().toISOString()});await save();return report;
   }catch(error) {
     report.status='FAIL';report.error=String(error.message).slice(0,3000);
+    if(error.gitFailure)report.gitFailure=error.gitFailure;
     if(derived)try{report.sourceGuardsOnFailure=await derived.verify();}catch(failure){report.sourceGuardError=String(failure.message).slice(0,2000);}
     report.finishedAt=new Date().toISOString();await save();throw error;
   }finally{await receipt.close();}
