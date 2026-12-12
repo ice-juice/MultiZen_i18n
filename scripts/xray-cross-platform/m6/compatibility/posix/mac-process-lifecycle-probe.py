@@ -69,8 +69,9 @@ def descendant_parent(hold_exited=False):
         child.stdout.close()
 
 
-def descendant_probe(helper, module, deadline, cleanup=False):
-    """Real registered descendant failure/reobservation; no native result substitution."""
+def descendant_probe(helper, module, deadline, cleanup=False, listed=False):
+    """Real descendant failure/reobservation; no native result substitution."""
+    demand(not (cleanup and listed), 'DESCENDANT_PROBE_MODE')
     native_run = subprocess.run
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     parent = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'descendant-parent'],
@@ -112,13 +113,21 @@ def descendant_probe(helper, module, deadline, cleanup=False):
                        'ownedGroups': [parent.pid], 'intent': None}
             instance.tracking = journal
             module.durable(instance.journal_path, journal)
-            instance.observe_tree(initial, journal)
-            matches = [actor for actor in journal['actors'].values() if actor['pid'] == child_pid]
-            demand(len(matches) == 1, 'DESCENDANT_NOT_REGISTERED')
-            actor = matches[0]
+            if listed:
+                # Independently record the probe child's identity, without
+                # registering it in the production lease under test.
+                actor = instance.observe_process(child_pid, 'native-listed-child-identity', process_timeout=remaining())
+            else:
+                instance.observe_tree(initial, journal)
+                matches = [actor for actor in journal['actors'].values() if actor['pid'] == child_pid]
+                demand(len(matches) == 1, 'DESCENDANT_NOT_REGISTERED')
+                actor = matches[0]
             demand(actor['status'] == 'running' and actor['ppid'] == parent.pid and actor['uid'] == os.getuid(), 'DESCENDANT_CHILD_IDENTITY')
-            report.update(parentIdentity=initial, childIdentity=actor, registeredBeforeExit=True,
+            report.update(parentIdentity=initial, childIdentity=actor, registeredBeforeExit=not listed,
                           journalSha256BeforeExit=hashlib.sha256(instance.journal_path.read_bytes()).hexdigest())
+            if listed:
+                demand(list(journal['actors']) == [str(parent.pid) + ':' + initial['start']], 'LISTED_CHILD_PRE_REGISTERED')
+                report['registeredActorPidsBefore'] = [value['pid'] for value in journal['actors'].values()]
             queue = select.kqueue()
             queue.control([select.kevent(child_pid, filter=select.KQ_FILTER_PROC, flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
                                          fflags=select.KQ_NOTE_EXIT)], 0, 0)
@@ -167,8 +176,11 @@ def descendant_probe(helper, module, deadline, cleanup=False):
                 row for row in reversed(instance.process_observations) if row['pid'] == child_pid and row['attempt'] == 1)
             report['recheckExercised'] = bool(records)
             if records:
-                kind = 'registered-cleanup-descendant' if cleanup else 'registered-descendant'
+                kind = 'listed-child-absence' if listed else 'registered-cleanup-descendant' if cleanup else 'registered-descendant'
                 demand(len(records) == 1 and records[0]['kind'] == kind and records[0]['resolved'], 'DESCENDANT_RECHECK_NOT_RESOLVED')
+            if listed:
+                report['registeredActorPidsAfter'] = [value['pid'] for value in module.read(instance.journal_path)['actors'].values()]
+                demand(report['registeredActorPidsAfter'] == [parent.pid], 'LISTED_CHILD_ADOPTED')
             reap_by_parent()
             final = bounded_native([str(helper), 'process', str(child_pid)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=remaining())
             report['finalObservation'] = instance.record_process_observation(child_pid, final, 3)
@@ -191,7 +203,7 @@ def descendant_probe(helper, module, deadline, cleanup=False):
         parent.stdin.close()  # EOF releases only this exact fixed parent/child pair.
         parent.wait(timeout=3)
         parent.stdout.close()
-    report['scope'] = 'Controlled exact registered descendant exit while its parent remains alive; no historical failure is repaired'
+    report['scope'] = 'Controlled listed child absence without registration' if listed else 'Controlled registered descendant exit while its parent remains alive'
     return report
 
 
@@ -475,9 +487,11 @@ def probe(helper):
         demand(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'PROCESS_HELPER_CHANGED')
         descendants = descendant_probe(helper, module, deadline)
         cleanup_descendants = descendant_probe(helper, module, deadline, cleanup=True)
+        listed_child = descendant_probe(helper, module, deadline, listed=True)
         cleanup = cleanup_probe(helper, module, deadline)
         status = ('PASS_NATIVE_PROCESS_LIFECYCLE' if descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
                   cleanup_descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
+                  listed_child['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
                   cleanup['status'] == 'PASS_NATIVE_OWNED_TREE_CLEANUP' else 'FAIL_NATIVE_PROCESS_LIFECYCLE')
         return {'schemaVersion': 1, 'kind': 'M6_NATIVE_PROCESS_LIFECYCLE_PROBE', 'status': status,
                 'directChildStatus': 'PASS_NATIVE_DIRECT_CHILD_LIFECYCLE',
@@ -485,7 +499,7 @@ def probe(helper):
                 'keychainAccessed': False, 'liveIdentity': actor, 'exitEvent': exit_event,
                 'firstObservation': first, 'recheckExercised': bool(rechecks), 'rechecks': rechecks,
                 'ownedPolls': polls, 'finalObservation': last, 'registeredDescendant': descendants,
-                'registeredCleanupDescendant': cleanup_descendants, 'detachedTreeCleanup': cleanup,
+                'registeredCleanupDescendant': cleanup_descendants, 'listedChildAbsence': listed_child, 'detachedTreeCleanup': cleanup,
                 'scope': 'Controlled native process exit/reap only; does not diagnose the earlier Intel failure'}
     finally:
         module.subprocess.run = native_run

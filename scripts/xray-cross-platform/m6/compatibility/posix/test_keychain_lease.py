@@ -864,18 +864,21 @@ class RegisteredDescendantObservation(unittest.TestCase):
                 self.assertEqual(self.command.call_count, 2)
                 self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
 
-    def test_observe_tree_carries_actual_root_chain_and_never_retries_a_child_first_seen_this_walk(self):
+    def test_observe_tree_carries_actual_root_chain_but_never_adopts_an_unknown_new_child(self):
         self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
         with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
             self.instance.observe_tree(self.root, self.journal)
         self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
         self.assertEqual([x['pid'] for x in self.instance.process_rechecks[-1]['authorization']['parentChain']], [100, 200])
         del self.journal['actors']['1234:5678'];self.save()
-        self.command.reset_mock();self.command.side_effect = [self.live(self.root), self.live(self.parent), self.failure()]
+        self.command.reset_mock();self.command.side_effect = [self.live(self.root), self.live(self.parent),
+            self.failure(), self.live(self.parent), self.live(self.actor)]
         with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
                 self.instance.observe_tree(self.root, self.journal)
-        self.assertEqual(self.command.call_count, 3)
+        self.assertEqual(self.command.call_count, 5)
+        self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'LISTED_CHILD_IDENTITY_NOT_REGISTERED')
+        self.assertNotIn('1234:5678', self.journal['actors'])
 
     def test_permission_partial_other_phase_or_malformed_native_failure_never_authorizes_retry(self):
         failures = [self.failure(error=errno.EPERM), self.failure(error=errno.EACCES), self.failure(size=8),
@@ -953,6 +956,119 @@ class RegisteredDescendantObservation(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()
             self.assertEqual(self.command.call_count, 1)
             self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+
+
+class ListedChildObservation(unittest.TestCase):
+    """A listed but unregistered PID can only resolve to proven native absence."""
+    save = RegisteredDescendantObservation.save
+    failure = RegisteredDescendantObservation.failure
+    live = RegisteredDescendantObservation.live
+    absent = RegisteredDescendantObservation.absent
+    responses = RegisteredDescendantObservation.responses
+
+    def setUp(self):
+        RegisteredDescendantObservation.setUp(self)
+        self.journal['actors'].pop('1234:5678');self.save()
+
+    def observe(self, **options):
+        return self.instance.observe_process(1234, 'observe-tree', parent_chain=self.chain, **options)
+
+    def test_real_tree_walk_keeps_disappearing_new_child_unregistered_and_preserves_initial_failure(self):
+        self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+              patch.object(lease.os, 'kill', side_effect=AssertionError('read-only discovery')),
+              patch.object(lease, 'durable', side_effect=lambda path, value: self.save())):
+            self.instance.observe_tree(self.root, self.journal)
+        self.assertEqual(set(self.journal['actors']), {'100:1000', '200:2000'})
+        row = self.instance.process_rechecks[-1]
+        self.assertEqual(row['kind'], 'listed-child-absence');self.assertTrue(row['resolved'])
+        self.assertNotIn('expected', row['first']);self.assertNotIn('child', row['authorization'])
+        self.assertEqual(row['authorization']['listedPid'], 1234)
+        self.assertEqual(row['first']['native']['killResult'], 0)
+        self.assertEqual(row['second']['native']['killResult'], -1)
+        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], 1)
+
+    def test_still_running_or_reused_target_is_not_adopted_even_if_parent_lists_it(self):
+        for change in ({}, {'start': '9999'}, {'ppid': 999}, {'executable': '/foreign'}):
+            self.command.side_effect = [self.failure(), self.live(self.parent), self.live({**self.actor, **change})]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'LISTED_CHILD_IDENTITY_NOT_REGISTERED')
+            self.assertNotIn('1234:5678', self.journal['actors'])
+
+    def test_parent_change_contradiction_and_unproven_absence_keep_the_first_failure(self):
+        variants = []
+        for index in (1, 3):
+            rows = self.responses();rows[index] = self.live({**self.parent, 'start': 'reused'});variants.append(rows)
+        rows = self.responses();rows[3] = self.live(self.parent);variants.append(rows)
+        rows = self.responses();rows[2] = self.absent(False);variants.append(rows)
+        for rows in variants:
+            self.command.side_effect = rows
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+            self.assertIn('killResult=0', self.instance.native_failure['diagnostic'])
+
+    def test_durable_parent_chain_unregistered_target_and_completed_intents_are_required(self):
+        original = copy.deepcopy(self.journal)
+        changes = [lambda j: j['actors'].pop('200:2000'),
+                   lambda j: j['actors']['200:2000'].update(start='9999'),
+                   lambda j: j['actors'].update({'1234:5678': self.actor}),
+                   lambda j: j.update(intent='create'), lambda j: j.update(workerLaunchPending={'pid': 99}),
+                   lambda j: j.update(nativeHelperLaunchPending={'pid': 99}), lambda j: j.update(partitionLaunchPending={'pid': 99})]
+        for change in changes:
+            self.journal = copy.deepcopy(original);self.instance.tracking = self.journal;change(self.journal);self.save()
+            self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count, 1)
+
+    def test_missing_listing_or_parent_chain_cannot_authorize_more_reads(self):
+        self.chain = [self.root, {**self.parent, 'children': []}]
+        self.command.side_effect = [self.failure()]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+        self.assertEqual(self.command.call_count, 1)
+        self.command.reset_mock();self.command.side_effect = [self.failure()]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.instance.observe_process(1234, 'observe-tree')
+        self.assertEqual(self.command.call_count, 1)
+
+    def test_unknown_reads_are_bounded_and_original_deadline_is_shared(self):
+        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure() for _ in range(5)]]
+        with patch.object(lease.time, 'sleep'):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+        self.assertEqual(self.command.call_count, 7)
+        self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+        now = [10.0]
+        def run(*args, **kwargs):
+            if self.command.call_count == 1:return self.failure()
+            now[0] = 10.31;return self.live(self.parent)
+        self.command.reset_mock();self.command.side_effect = run
+        with patch.object(lease.time, 'monotonic', side_effect=lambda: now[0]):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe(process_timeout=0.3)
+        self.assertEqual(self.command.call_count, 2)
+        self.assertEqual(self.instance.process_rechecks[-1]['deadline'], 10.3)
+
+    def test_changed_helper_or_config_during_recheck_cannot_resolve_absence(self):
+        files = [(self.instance.helper, 'HELPER_CHANGED'), (self.instance.config_path, 'CONFIG_CHANGED'),
+                 (self.run / 'config.plist', 'CONFIG_CHANGED')]
+        for path, error in files:
+            original = path.read_bytes()
+            def run(*args, **kwargs):
+                if self.command.call_count == 1:return self.failure()
+                path.write_bytes(b'{}' if path == self.instance.config_path else
+                    lease.plistlib.dumps({}) if path.suffix == '.plist' else b'changed')
+                return self.live(self.parent)
+            self.command.reset_mock();self.command.side_effect = run
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'], error)
+            self.assertEqual(self.command.call_count, 2)
+            path.write_bytes(original)
+
+    def test_permission_or_extra_output_does_not_enter_the_discovery_recheck(self):
+        for failure in (self.failure(error=errno.EPERM), self.failure(error=errno.EACCES),
+                        SimpleNamespace(returncode=1, stdout=b'{}', stderr=self.failure().stderr),
+                        SimpleNamespace(returncode=1, stdout=b'', stderr=b'extra\n' + self.failure().stderr)):
+            self.command.reset_mock();self.command.side_effect = [failure]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count, 1)
 
 
 class DescendantProbeProtocol(unittest.TestCase):

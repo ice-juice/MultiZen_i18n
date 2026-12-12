@@ -39,6 +39,14 @@ function registeredDescendant(){
       parentBefore:observedParent(10.01,10.1),second,parentAfter:observedParent(10.4,10.5),startedMonotonic:10,originalDeadline:20,deadline:11,completedMonotonic:10.6}]};
 }
 
+function listedChildAbsence(){
+  const value=JSON.parse(JSON.stringify(registeredDescendant()),(_key,item)=>item===300||item===400?item+1000:item),row=value.rechecks[0];
+  value.registeredBeforeExit=false;value.registeredActorPidsBefore=[value.parentIdentity.pid];value.registeredActorPidsAfter=[value.parentIdentity.pid];
+  for(const first of [value.firstObservation,row.first]){delete first.expected;first.parentChain=[structuredClone(value.parentIdentity)];}
+  row.kind='listed-child-absence';delete row.authorization.child;row.authorization.listedPid=value.childIdentity.pid;
+  return value;
+}
+
 function processLifecycle(rechecked=true) {
   const actor={status:'running',pid:200,ppid:100,uid:501,pgid:200,start:'123456',executable:'/fixed/python'},
     expected=Object.fromEntries(Object.entries(actor).filter(([key])=>key!=='status')),
@@ -54,7 +62,7 @@ function processLifecycle(rechecked=true) {
     exitEvent:{pid:200,noteExit:true,reapedBeforeFirstQuery:false},firstObservation:first,recheckExercised:rechecked,
     rechecks:rechecked?[{first:structuredClone(first),second:{attempt:2,exitCode:0,result:absent,native}}]:[],
     ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},
-    registeredDescendant:registeredDescendant(),registeredCleanupDescendant:cleanupDescendant,detachedTreeCleanup:detachedCleanup()};
+    registeredDescendant:registeredDescendant(),registeredCleanupDescendant:cleanupDescendant,listedChildAbsence:listedChildAbsence(),detachedTreeCleanup:detachedCleanup()};
 }
 const processProbeExpected={helperSha256:'a'.repeat(64),uid:501,arch:'arm64'};
 test('native process probe distinguishes observed recheck from a direct successful exit observation',()=>{
@@ -68,7 +76,8 @@ test('native process lifecycle receipt requires owned exit/reap, exact original 
     v=>v.recheckExercised=false,v=>v.rechecks[0].second.exitCode=1,
     v=>delete v.registeredCleanupDescendant,v=>v.registeredCleanupDescendant=structuredClone(v.registeredDescendant),
     v=>v.registeredCleanupDescendant.cleanupPhase='setup',v=>v.registeredCleanupDescendant.rechecks[0].resolved=false,
-    v=>v.registeredCleanupDescendant.rechecks[0].second.native.killResult=0]){
+    v=>v.registeredCleanupDescendant.rechecks[0].second.native.killResult=0,v=>delete v.listedChildAbsence,
+    v=>v.listedChildAbsence=structuredClone(v.registeredDescendant)]){
     const value=processLifecycle();change(value);assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
   }
 });
@@ -82,6 +91,17 @@ test('registered descendant SDK receipt requires an exercised retry, live exact 
     v=>v.rechecks[0].parentAfter.completedMonotonic=11.1,v=>v.rechecks[0].failure='UNKNOWN',
     v=>v.firstObservation.ownedPopenPolls[0].pid=400]){
     const value=registeredDescendant();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501));}
+});
+
+test('listed child SDK receipt proves fresh absence without adopting an unregistered identity',()=>{
+  validateRegisteredDescendantProbe(listedChildAbsence(),501,{listed:true});
+  for(const change of [v=>v.registeredBeforeExit=true,v=>v.registeredActorPidsBefore.push(v.childIdentity.pid),
+    v=>v.registeredActorPidsAfter.push(v.childIdentity.pid),v=>v.firstObservation.expected={pid:v.childIdentity.pid},
+    v=>v.rechecks[0].authorization.child=v.childIdentity,v=>v.rechecks[0].authorization.listedPid=999,
+    v=>v.rechecks[0].second.expected=v.childIdentity,v=>v.rechecks[0].second.result.status='running',
+    v=>v.rechecks[0].second.native.killResult=0,v=>v.rechecks[0].parentAfter.children=[v.childIdentity.pid],
+    v=>v.rechecks[0].parentBefore.result.start='reused',v=>v.rechecks[0].deadline=12]){
+    const value=listedChildAbsence();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501,{listed:true}));}
 });
 
 test('late owned exit requires bounded polls of the same child and one deadline through native readback',()=>{

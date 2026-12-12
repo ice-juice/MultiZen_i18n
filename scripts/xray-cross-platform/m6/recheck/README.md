@@ -109,3 +109,15 @@ ARM 正常 Keychain 首次执行仍失败：[观察失败摘要](evidence/owned-
 对这个精确原生错误模式，新增同一持有句柄的有界退出轮询：最多五次，轮询与随后唯一一次原生重查共用原期限和额外不超过 1 秒的期限。每次校验句柄对象/PID、helper、配置与未完成启动标记；只有真实取得该句柄的退出码后才允许原生重查，最终缺失仍要求新的 `kill(0)=-1/ESRCH` 证明。一直未退出、权限或其他错误、额外输出、句柄替换、配置变更均保留最初失败，不发送信号或通过 PID 搜索回收。原即时退出路径和 PID 复用/身份变化拒绝保持原合同。
 
 首次观测保留各次 poll、退出观察与共享期限；SDK 校验器验证有界轮询元数据及后续原生结果。直接子进程探针增加独立的受保护配置，供实际进入该路径时校验；没有伪造原生结果来要求迟到 poll 分支必定发生。本地覆盖迟到退出、一直存活、共享期限、句柄/配置变化、启动未完成、轮询错误及非法原始错误包。Node Keychain 118 项通过；Python POSIX 136 项中 135 通过、1 跳过，日志为 `.cache/m6-owned-exit-node-full.log` 和 `.cache/m6-owned-exit-python-full.log`。首次本地探针模拟暴露 Windows 不支持 O_NOFOLLOW 的初始化顺序，配置创建移入受控子进程的 try/finally 后重跑通过，初始日志仍保留。新候选的完整原生门禁仍待重新取得；K3 未执行。
+
+## c01214c6 原生结果与首次发现子进程的缺失复核
+
+候选 `c01214c6a22d3253eda6006df23585c6ce3b5fb5c29a9deade8d4e6593172bab` 的[正常产品 run 49035230613](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49035230613) 用时 40 分 5 秒，整轮失败。双 Mac SDK 原件均独立通过；ARM 正常 K2a 的 19 份原件与 457 个源码绑定独立通过。SDK 和 ARM 正常 K2a 没有记录 `ownedExitWait`，不能声称迟到退出分支已经在这些原件中触发。[Linux run 49035360830](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49035360830) 两架构完整原生收据均独立通过，23,323 个源码文件全部匹配；Windows CI 完成且无失败步骤，完整收据的独立复核另存本轮证据目录。
+
+Intel 在第四次 A 探针中观测父进程刚列出的 PID `87996` 时失败：[首次发现子进程失败摘要](evidence/listed-child-c01214c6-observation-failure.json)。前三次 A/B/D safeStorage 探针已成功，但完整正常门禁未通过。原 ZIP `16644471217` 的 SHA-256 为 `a68a100af50c93585832bf3e49ef73b8679676122a2f7868c39027f8bce3f11c`；environment/fixture/recovery 三份报告的 457 个源码绑定均核对一致。原 helper 返回精确 BSD ESRCH、`kill(0)=0`；目标尚无已登记身份，也不是持有的 Popen 子进程，原逻辑未执行重查。原件不证明该时刻目标已退出。之后独立恢复通过，原 fixture 保持 FAIL，未形成双正常 K2a 准入。
+
+首次发现子 PID 现携带实际父链进入只读复核。仅精确的矛盾 ESRCH 错误包可触发；父链的每个身份必须已持久登记、边必须匹配本次快照，目标 PID 在持久与当前跟踪记录中均不得已有身份。沿用三个阶段各最多五次读取、总额外不超过一秒且不超过原期限的合同。只接受新的原生 `kill(0)=-1/ESRCH` 缺失证明，并要求最终父快照不再列出该 PID；目标仍存活、父身份变化、父快照矛盾、配置/helper 变更或未完成启动标记均保留首次失败。不向未登记 PID 发信号，不登记重查读到的活身份。
+
+SDK 新增 `listedChildAbsence`：真实父进程持有子进程，生产登记簿仅含父身份；kqueue 确认子进程退出后由原 helper 首次读出矛盾 ESRCH，再由真实父进程回收。生产代码必须完成有界重查，取得原生缺失证明，父进程仍存活，前后登记簿均不得加入该子 PID。独立校验器强制核对此探针及原始首次失败、父身份、期限和原生缺失字段。探针不访问 Keychain，仍需双 Mac 原生执行。
+
+本地 Node Keychain 119 项通过，Python POSIX 144 项中 143 通过、1 跳过；新增绑定变更定向 8 项通过。日志为 `.cache/m6-listed-child-node-full.log`、`.cache/m6-listed-child-python-full.log` 与 `.cache/m6-listed-child-binding.log`。首次 Python 运行保留于 `.cache/m6-listed-child-python-initial.log`：旧测试断言首次发现子进程不得重查，现改为验证其不能被认领为活身份，首次失败仍保留。上一候选 `944b357b` 最终用时 53 分 52 秒并失败；其 Intel 正常 K2a 的 19 份原件及 457 个来源已独立通过，ARM 首次失败不变。新候选仍须完成同源正常门禁、KF01–KF04、K3 与五目标汇总。
