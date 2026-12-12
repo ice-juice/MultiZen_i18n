@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {machine} from 'node:os';
 import {readFile,writeFile,lstat,realpath,mkdir} from 'node:fs/promises';
-import {join,resolve,dirname,relative,sep} from 'node:path';
+import {join,resolve,dirname,relative,basename,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {executeBounded} from '../../../../../apps/desktop/scripts/xray/build-support.mjs';
 import {requireNativeContext} from '../posix/contract.mjs';
@@ -27,9 +27,10 @@ export async function ordinary(path) {
   path=resolve(path);const stat=await lstat(path);assert.ok(stat.isFile()&&!stat.isSymbolicLink()&&stat.nlink===1);assert.equal(await realpath(path),path);return stat;
 }
 export async function json(path) {assert.ok((await ordinary(path)).size<=MAX_JSON);return JSON.parse(await readFile(path,'utf8'));}
-export async function writeJson(path,value,{exclusive=false}={}) {
+export async function writeJson(path,value,{exclusive=false,compact=false}={}) {
   assert.ok(inside(here,path));await mkdir(dirname(path),{recursive:true});assert.equal(await realpath(dirname(path)),dirname(path));
-  const text=JSON.stringify(value,null,2)+'\n';assert.ok(Buffer.byteLength(text)<=MAX_JSON);await writeFile(path,text,exclusive?{flag:'wx'}:{});
+  const text=JSON.stringify(value,null,compact?undefined:2)+'\n',bytes=Buffer.byteLength(text);
+  assert.ok(bytes<=MAX_JSON,'EVIDENCE_JSON_TOO_LARGE:'+basename(path)+':'+bytes);await writeFile(path,text,exclusive?{flag:'wx'}:{});
 }
 export async function command(executable,args,{cwd=root,timeout=30000,env=childEnvironment(process.env),maxOutputBytes=MAX_LOG}={}) {
   const result=await executeBounded(executable,args,{cwd,env,timeout,closeGrace:5000,maxOutputBytes});

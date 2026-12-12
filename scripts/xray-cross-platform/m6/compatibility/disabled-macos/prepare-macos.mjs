@@ -35,7 +35,7 @@ export async function prepareMacDisabled(values={}) {
     // report stays below MAX_JSON without weakening either on-disk artifact.
     const {originalB: _originalB, sourceFiles: _sourceFiles, ...sourceForReport} = derived.source;
     report.source=sourceForReport;report.disabledCommit=derived.source.disabledCommit;
-    const originalPath=join(evidence,'original-b.json');await writeJson(originalPath,derived.original,{exclusive:true});report.originalBeforeSha256=await hashFile(originalPath);await save();
+    const originalPath=join(evidence,'original-b.json');await writeJson(originalPath,derived.original,{exclusive:true,compact:true});report.originalBeforeSha256=await hashFile(originalPath);await save();
     const checkout=derived.checkout,desktop=join(checkout,'apps/desktop'),require=createRequire(join(desktop,'package.json'));
     assert.equal(JSON.parse(await readFile(join(checkout,'package.json'),'utf8')).packageManager,'yarn@4.5.0');
     assert.equal((await step('yarn-version','corepack',['yarn','--version'],checkout,120000)).stdout.trim(),'4.5.0');

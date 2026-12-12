@@ -89,3 +89,13 @@ KF02 ARM 再次在 `pre-signal-SIGKILL` 失败。这次清理重查已真实执�
 KF03 Intel 在实际 Keychain/故障前的合同测试失败：[期限失败摘要](evidence/kf03-a509b981-deadline-failure.json)。测试断言超时后 `signal.aborted` 为 true，原实现若在定时器回调前由 `remaining()` 发现超时，仅抛错而未中止共享信号。本地用可控时钟稳定复现“调用前已超时”和“微任务执行前超时”。修复使每个过期检查同步中止信号；定时器、三个执行前检查点、已运行的 signal-aware 工作及后续命令拒绝均有确定性回归。
 
 KF03 整轮保留 `Failure`；其余三轮在 ARM 恢复/收集结束、原件保留且活动 Intel job 尚处于产品或 D 构建时取消，均已读回 `Cancelled`。未中断活动 Keychain 恢复。最终本地 Node Keychain 117 项通过；Python POSIX 131 项中 130 通过、1 跳过，日志保留在 `.cache/m6-escalation-node-full.log` 与 `.cache/m6-escalation-python-full.log`。新原生探针及变更后的完整候选仍需重新验收；K3 未执行。所有本轮 ZIP、原件、失败日志和独立复核均位于 `.cache/m6-native-a509b981/`。
+
+## 10e554e2 原生升级探针与 Mac 完整源码清单
+
+候选 `10e554e284e7859b67389c477c631f881ee0242839c2f8004b7be9c785fe7adc` 的[产品 run 49028260877](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49028260877) 已提供双 Mac SDK 原件，ZIP 摘要和 7 个源码绑定均已独立核对。两个架构均通过真实 kqueue 与 helper 观察到未回收子进程的矛盾 ESRCH，证明父进程在 SIGTERM 后仍存活，实际信号顺序均为子进程 SIGTERM、父进程 SIGTERM、父进程 SIGKILL。随后三个登记进程原生缺失、全部登记组为空。ARM/Intel 原生调用账本分别为 73/71 条，全部在 128 条上限内。此结果只授予受控进程探针范围。
+
+ARM 的 D 源码派生完成且原 B 保持不变，但写入完整 `original-b.json` 的缩进 JSON 超过 8 MiB，D 包构建与 Keychain 尚未执行。[失败摘要](evidence/mac-source-10e554e2-size-failure.json) 绑定原 ZIP `16640167637`、SHA-256 `c82852f39a52057d5f7884b887181902fc02dded81c83427d136a91b2b53ffb4`，已有索引文件摘要及源码绑定均核对。超限正文未落盘，不能声称测得原完整文件大小；从 Git 独立重建的 23,321 项文件部分为 8,377,284 字节（缩进）或 7,211,206 字节（紧凑），尚未包含 native 文件及 refs。这是复现场景，不替代丢失的原正文。
+
+Mac 原 B 清单现使用紧凑序列化，保留完整字段、全部路径、原 SHA 与 8 MiB 上限；其他 JSON 默认格式与上限不变。新回归覆盖 23,321 项清单的真实写入、读取和 collector 原字节复制，并拒绝超限重写和重复独占写入；拒绝后旧原件不变，普通 runtime JSON 仍按原上限读取。Mac D 专项 16 项通过，日志为 `.cache/m6-mac-source-compact-full.log`。
+
+[Linux run 49028568373](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49028568373) 两架构 CI 成功，尚未作为本候选完整收据独立归约。上述序列化修复再次改变候选，双正常 K2a、四故障、K3 与五目标收据仍须绑定新冻结提交。原始 SDK、失败 ZIP、完整日志和 Git 清单重建结果位于 `.cache/m6-native-10e554e2/`。
