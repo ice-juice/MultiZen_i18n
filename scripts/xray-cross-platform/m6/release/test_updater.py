@@ -66,6 +66,27 @@ class Fixture:
 
 
 class UpdaterTests(unittest.TestCase):
+    def test_complete_source_manifest_passes_the_real_binding_without_widening_runtime_reports(self):
+        with tempfile.TemporaryDirectory() as root:
+            f = Fixture(root)
+            f.source['files'].update({f'retained/evidence/{i}/' + 'x' * 80 + '.json': sha(str(i)) for i in range(23318)})
+            reference = f.put('source.json', f.source)
+            f.receipt['sourceManifest'] = reference
+            f.receipt['candidate']['canonicalSourceManifestSha256'] = reference['sha256']
+            self.assertGreater((Path(root) / 'source.json').stat().st_size, U.MAX_JSON)
+            with self.assertRaisesRegex(ValueError, 'RAW_REFERENCE_SIZE_LIMIT:source.json'):
+                U.referenced(root, reference)
+            self.assertEqual(f.validate()['status'], 'PASS_PACKAGED_UPDATER_CONFIGURATION')
+            f.receipt['environmentEvidence'] = reference
+            with self.assertRaisesRegex(ValueError, 'RAW_REFERENCE_SIZE_LIMIT:source.json'):
+                f.validate()
+            with (Path(root) / 'source.json').open('ab') as stream: stream.write(b' ')
+            with self.assertRaisesRegex(ValueError, 'RAW_REFERENCE_BYTES_CHANGED'):
+                U.referenced(root, reference, limit=U.MAX_SOURCE_MANIFEST)
+            (Path(root) / 'source.json').write_bytes(b' ' * (U.MAX_SOURCE_MANIFEST + 1))
+            with self.assertRaisesRegex(ValueError, 'RAW_REFERENCE_SIZE_LIMIT:source.json'):
+                U.referenced(root, reference, limit=U.MAX_SOURCE_MANIFEST)
+
     def test_all_targets_only_qualify_packaged_configuration(self):
         for target in U.PRODUCT_STATUS:
             with self.subTest(target=target), tempfile.TemporaryDirectory() as root:

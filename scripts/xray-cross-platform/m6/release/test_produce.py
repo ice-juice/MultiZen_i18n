@@ -211,7 +211,7 @@ class CollectionBoundaries(unittest.TestCase):
             self.assertTrue(all(row['reason'] == "'sourceManifest'" for row in result['collectionFailures']))
             self.assertTrue((self.fixture.root / ('missing-source-' + str(count)) / 'aggregate.json').is_file())
 
-    def producer_fixture(self):
+    def producer_fixture(self, large_manifest=False):
         """Real local Git source objects and the complete reusable native graph."""
         repository = self.fixture.root / 'producer-repository'; repository.mkdir()
         def git(*arguments): return P.C.git(repository, *arguments)
@@ -224,7 +224,16 @@ class CollectionBoundaries(unittest.TestCase):
             shutil.copyfile(BASE.parents[3] / name, destination)
         (repository / 'package.json').write_bytes(b'{"packageManager":"yarn@4.5.0"}\n')
         (repository / 'apps/desktop/package.json').write_bytes(b'{"name":"@multizen/desktop","version":"0.4.7"}\n')
-        git('add', '.'); git('commit', '-m', 'Independent synthetic release source')
+        git('add', '.')
+        if large_manifest:
+            # Real Git blobs/tree entries exercise the full producer graph without
+            # creating thousands of unrelated worktree files for the fixture.
+            blob = subprocess.check_output(['git', '-C', str(repository), 'hash-object', '-w', '--stdin'],
+                input=b'Synthetic retained source\n', timeout=60).decode().strip()
+            rows = ''.join(f'100644 {blob}\tretained/evidence/{index}/' + 'x' * 80 + '.json\0' for index in range(23318))
+            subprocess.run(['git', '-C', str(repository), 'update-index', '-z', '--index-info'],
+                input=rows.encode(), check=True, timeout=60, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        git('commit', '-m', 'Independent synthetic release source')
         commit = git('rev-parse', 'HEAD').decode().strip()
         manifest, inputs = P.C.source_manifest(repository, commit)
         fixture = type(self.fixture)(); fixture.source_override = manifest; fixture.lock_override = inputs['yarn.lock']
@@ -264,12 +273,13 @@ class CollectionBoundaries(unittest.TestCase):
         return fixture, repository, reports, roundtrip, disabled, installer, receipt
 
     def test_producer_revalidates_full_manual_cycle_before_retaining_exact_normal_nsis(self):
-        fixture, repository, reports, roundtrip, disabled, installer, receipt = self.producer_fixture()
+        fixture, repository, reports, roundtrip, disabled, installer, receipt = self.producer_fixture(large_manifest=True)
         output = fixture.root / 'produced-complete'
         result = P.Producer(repository, reports, output, 'win32-x64',
             {'nsis': fixture.root / receipt['artifacts'][0]['path']}, fixture.root / receipt['runEvidence']['path'],
             fixture.root / receipt['jobEvidence']['path'], roundtrip, disabled, installer_roundtrip=installer).execute()
         self.assertEqual(result['status'], 'PASS_NATIVE_RELEASE_RECEIPT', result['blockers'])
+        self.assertGreater((output / result['sourceManifest']['path']).stat().st_size, P.A.MAX_JSON)
         self.assertEqual(len(result['artifacts']), 1)
         self.assertEqual((output / result['artifacts'][0]['path']).read_bytes(), (fixture.root / receipt['artifacts'][0]['path']).read_bytes())
         self.assertTrue(all(result['requirements'][name]['status'] == 'PASS' for name in P.A.requirement_names('win32-x64')))

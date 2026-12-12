@@ -47,3 +47,17 @@ x64 D 准备 ZIP `16629462200` 的 SHA-256 为 `8e678fa13e7a7b62ccd8e64309b2ae2f
 完整 Git 树实测为 23,316 个文件、648,707,878 字节，树列表 4,716,908 字节。canonical 原实现的 20,000 文件、512 MiB 总量、4 MiB 树列表无法容纳当前真实仓库；现分别设置 32,768 文件、1 GiB、8 MiB 有界上限，单 blob 仍为 32 MiB，未排除任何源路径。生成的原候选 canonical JSON 为 14,458,782 字节，SHA-256 `ec71dc805982c02234c5bdb6d0c431c6edcf6723b0bc9059c7fc0c0f7d900beb`。仅此 manifest 的读写上限为 32 MiB，仅 D 准备原件为 8 MiB，普通发行报告保持 2 MiB，保留原字节与摘要。
 
 本地新增复核：共享实例/Keychain 129 项、Windows D 26 项通过；发行 Python 套件 121 项中 120 通过、1 项需外部原件的检查跳过。完整 Git manifest 生成成功，全部 23,316 路径保留。日志位于 `.cache/m6-independent-fixture-local.log`、`.cache/m6-windows-disabled-local.log`、`.cache/m6-release-local.log`。这些修改须使用新冻结提交重新运行原生验证。
+
+## c1f69fb3 兼容性原件与收据消费端
+
+前两候选 `7493b9a2` / `70ebd732` 的两个 Mac 正常 K2a ZIP 均已独立解码、验证创建链和恢复原件，各自 457 个来源摘要绑定各自 Git 提交。前两整轮失败记录不变，不将其正常 K2a 用作更新候选的准入。
+
+[Linux run 49006617485](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49006617485) 的 x64/ARM64 产品、AppImage 双浏览器、A→B→A→B、B→D→B 均完成。下载产品 ZIP 后独立重算两套运行合同：每架构 B→D→B 为 3 阶段、9 次真实认证成功、3 次明确策略拒绝；A→B→A→B 为 4 阶段、10 次认证请求和 3 次旧平台拒绝。原 runtime/controller/admission 摘要、来源和同一私有会话清理均匹配。每架构核对 1,146 条场景来源绑定。
+
+从 `c1f69fb32d3d4364ec918466ba2360fe1d40efbc7f44105f41edd306e9d767c6` 全部 Git 对象独立生成的 canonical manifest 与 Linux x64/ARM64、Mac ARM64 三份原件逐字节一致：23,318 路径、14,459,823 字节，SHA-256 `6b1dcf51c46cce0c2d70cf33320afdd38a35b6487d115b76d6d465cdae9bd64c`。这三份收据仍为 `INCOMPLETE_NATIVE_RELEASE_RECEIPT`，阻断是更新器来源绑定仍用默认 2 MiB 读取该 manifest。补齐 `updater.bind_source` 与发布预检的具名清单上限；普通 runtime JSON 仍限制为 2 MiB，摘要、原始来源和发布授权检查均保留。
+
+新增完整收据回归以真实 Git blob/tree 构造额外 23,318 路径，经过 canonical 生成、更新器校验、Windows 手动安装器原件校验和收据保留全链路，实际 manifest 超过 2 MiB，仍要求真实合同全部通过。边界测试同时拒绝普通报告超限、清单改字节及超过 32 MiB。发行套件 122 项中 121 通过、1 跳过；发布预检套件 33 项中 31 通过、2 跳过；大型清单完整 producer 定向测试通过。首次定向命令使用了不存在的测试类名而未执行，修正为 `CollectionBoundaries` 后运行通过，两次日志分别保留。
+
+[产品 run 49006706559](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49006706559) Windows M4 原安装器在约 2 秒后以 `3221225477 / 0xC0000005` 退出，非超时，受控进程回收确认。原安装器 SHA-256 `d4aebf5ce36388fe70c0071bf8f5dbcc84e3927a596adc42799d26bf27046f51`。只读 WER 查询超时，无故障模块证据；原因仍未知，不将源码清单修复描述为 NSIS 修复。该轮 Windows M6 依赖前置未执行。Mac 两架构 SDK 已独立核验，ARM64 正常 K2a 已导出，Intel 尚在完成 D 构建。本节新增修复仍需新候选原生验收。
+
+本轮完整原件、ZIP 下载清单与独立复算结果位于 `.cache/m6-native-c1f69fb3/`。上述运行未创建发行版、标签或合并主分支。

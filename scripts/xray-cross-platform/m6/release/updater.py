@@ -19,6 +19,7 @@ C = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(C)
 SHA = re.compile(r'[a-f0-9]{64}')
 MAX_JSON = 2 * 1024 * 1024
+MAX_SOURCE_MANIFEST = 32 * 1024 * 1024
 FINGERPRINT_FIELDS = frozenset(('executableSha256', 'appAsarSha256', 'runtimeManifestSha256',
                               'coreSha256', 'hostSha256', 'packagedSqliteSha256'))
 PRODUCT_STATUS = {'win32-x64': 'PASS_PRODUCT_AND_NSIS_INSTALLATION',
@@ -67,7 +68,7 @@ def referenced(root, reference, as_json=True, limit=None):
     before = path.stat()
     need(path.is_file() and before.st_nlink == 1 and path.resolve() == path, 'RAW_REFERENCE_REGULAR_FILE_REQUIRED')
     maximum = MAX_JSON if as_json and limit is None else limit
-    need(before.st_size > 0 and (maximum is None or before.st_size <= maximum), 'RAW_REFERENCE_SIZE_LIMIT')
+    need(before.st_size > 0 and (maximum is None or before.st_size <= maximum), 'RAW_REFERENCE_SIZE_LIMIT:' + name)
     need(digest(path) == reference['sha256'], 'RAW_REFERENCE_BYTES_CHANGED:' + name)
     after = path.stat()
     need(tuple(getattr(before, x) for x in ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns')) ==
@@ -112,7 +113,8 @@ def source_map(mapping, expected, source, required=()):
 
 def bind_source(root, receipt, source, modules=('updater.py',)):
     expected = context(receipt)
-    need(referenced(root, receipt['sourceManifest']) == source and source['sourceCommit'] == expected['sourceCommit'], 'EXACT_CANONICAL_SOURCE_REQUIRED')
+    need(referenced(root, receipt['sourceManifest'], limit=MAX_SOURCE_MANIFEST) == source
+         and source['sourceCommit'] == expected['sourceCommit'], 'EXACT_CANONICAL_SOURCE_REQUIRED')
     need(receipt['candidate']['canonicalSourceManifestSha256'] == receipt['sourceManifest']['sha256'], 'CANONICAL_SOURCE_REFERENCE_CHANGED')
     own = {'scripts/xray-cross-platform/m6/release/' + name: digest(HERE / name) for name in (*modules, 'canonical.py')}
     source_map(own, expected, source)
