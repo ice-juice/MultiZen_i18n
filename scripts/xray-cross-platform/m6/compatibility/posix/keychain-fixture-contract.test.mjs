@@ -75,6 +75,16 @@ function exitingOwnedParent(){
   row.parentAfter=final;row.observations=[row.parentBefore,row.second,first,final];value.parentFinalObservation=structuredClone(final);return value;
 }
 const processProbeExpected={helperSha256:'a'.repeat(64),uid:501,arch:'arm64'};
+function shiftProbeClock(value,start){
+  const shifted=JSON.parse(JSON.stringify(value),(key,item)=>typeof item==='number'&&
+    (key.endsWith('Monotonic')||key==='deadline'||key==='originalDeadline')?start+(item-10):item);
+  if(shifted.timing)shifted.timing.deadline=shifted.timing.startedMonotonic+30;
+  return shifted;
+}
+function nextFloat(value,direction=1n){
+  const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,value);
+  view.setBigUint64(0,view.getBigUint64(0)+direction);return view.getFloat64(0);
+}
 test('native process probe distinguishes observed recheck from a direct successful exit observation',()=>{
   for(const rechecked of [true,false])validateProcessLifecycleProbe(processLifecycle(rechecked),processProbeExpected);
 });
@@ -116,6 +126,22 @@ test('listed child SDK receipt proves fresh absence without adopting an unregist
     const value=listedChildAbsence();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501,{listed:true}));}
 });
 
+test('one-second native deadlines survive floating point cancellation without accepting the next representable extension',()=>{
+  // Captured native values cross the binary exponent boundary at 256 seconds.
+  assert.equal(255.0442315+1,256.0442315);assert.ok(256.0442315-255.0442315>1);
+  for(const start of [255.0442315,511.012345,1023.9]){
+    const value=shiftProbeClock(listedChildAbsence(),start),row=value.rechecks[0];
+    assert.equal(row.deadline,start+1);validateRegisteredDescendantProbe(value,501,{listed:true});
+    for(const change of [r=>r.deadline=nextFloat(start+1),r=>r.originalDeadline=nextFloat(start+1,-1n),
+      r=>r.deadline=start,r=>r.completedMonotonic=r.deadline]){
+      const changed=structuredClone(value);change(changed.rechecks[0]);
+      assert.throws(()=>validateRegisteredDescendantProbe(changed,501,{listed:true}));
+    }
+    row.originalDeadline=start+0.75;row.deadline=row.originalDeadline;
+    validateRegisteredDescendantProbe(value,501,{listed:true});
+  }
+});
+
 test('exiting owned parent probe requires preserved unknown, exact held poll and fresh native absence',()=>{
   validateRegisteredDescendantProbe(exitingOwnedParent(),501,{parentExit:true});
   for(const change of [v=>v.parentExitEvent.reapedBeforeFirstQuery=true,v=>v.parentReturnCode=null,
@@ -140,6 +166,18 @@ test('late owned exit requires bounded polls of the same child and one deadline 
     v=>v.firstObservation.ownedExitWait.attempts.push(...Array(4).fill({}))]){
     const value=fixture();change(value);value.rechecks[0].first=structuredClone(value.firstObservation);
     assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
+  }
+  for(const start of [255.0442315,511.012345,1023.9]){
+    const value=shiftProbeClock(fixture(),start);validateProcessLifecycleProbe(value,processProbeExpected);
+    for(const change of [w=>w.deadline=nextFloat(start+1),w=>w.originalDeadline=nextFloat(start+1,-1n)]){
+      const changed=structuredClone(value);change(changed.firstObservation.ownedExitWait);
+      changed.rechecks[0].first=structuredClone(changed.firstObservation);
+      changed.rechecks[0].deadline=changed.firstObservation.ownedExitWait.deadline;
+      assert.throws(()=>validateProcessLifecycleProbe(changed,processProbeExpected));
+    }
+    const wait=value.firstObservation.ownedExitWait;wait.originalDeadline=start+0.75;wait.deadline=wait.originalDeadline;
+    value.rechecks[0].first=structuredClone(value.firstObservation);value.rechecks[0].deadline=wait.deadline;
+    validateProcessLifecycleProbe(value,processProbeExpected);
   }
 });
 test('detached cleanup receipt rejects unproven ownership, reparenting, signals, absence and fallback-only success',()=>{

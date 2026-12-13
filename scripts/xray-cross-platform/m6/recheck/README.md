@@ -215,3 +215,21 @@ KF01 `49078469520`、KF03 `49078469948`、KF04 `49078469667` 均整轮 Success�
 执行器现把同一个只读 Python helper 的原始快照直接写在 `roundtrip.json` 旁，四阶段使用独占文件名。收集器仍按固定阶段读取并复制原字节；不重新序列化原报告来补造文件，不更改数据库、解密、重置凭据或放宽缺件拒绝。新增回归实际建立 SQLite 数据库、执行生产快照入口和收集路径，验证运行目录与证据目录分离时四份原件仍可逐字节交接、数据库不变、重复写入与缺失原件拒绝。旧目录策略通过模块加载注入重现同类 ENOENT，生产文件不作回退修改。
 
 定向 16 项、完整 Keychain Node 123 项通过，日志为 `.cache/m6-ciphertext-retention-targeted.log` 和 `.cache/m6-ciphertext-retention-keychain-full.log`。旧路径复现保留于 `.cache/m6-ciphertext-old-location-reproduction.log`。源码变更后须重新冻结候选并取得同源正常门禁、四故障、K3 和五目标收据；当前候选原件保留于 `.cache/m6-native-01785c4f/`。macOS 13、正式签名公证、安装器版本比较、自动更新与公开发行资格保持独立待验。
+
+该旧 K3 整轮最终 Failure，用时 1 小时 15 分 7 秒。Intel 的 ABAB 四阶段、BDB 三阶段和独立恢复均经原件复核通过，163 个登记 actor 有原生缺失观察，D 原门禁也通过；随后在相同的密文原件路径失败。双架构均未获得完整 business proof 或 closure。Intel 后补原件与摘要已补入同一[失败审计](evidence/k3-01785c4f-ciphertext-retention-failure.json)，不会用嵌入报告的对象补造独立快照文件。
+
+## b83ca84f 原生前置与一秒期限的浮点比较修复
+
+候选 `b83ca84f69862b834433530461b0a801b455b87398978430d1666817987d0ed2` 的[原产品 run 49105070679](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49105070679) 保持 Failure，用时 34 分 42 秒。Windows NSIS 首次安装以 `0xC0000005` 退出，所有者 Job 已确认清理，WER 查询超时，具体崩溃原因未知；原包未改变，普通和共享产品矩阵通过。原 ZIP、诊断、11 个 Git 源码绑定及首次失败均保留。双 Mac SDK、正常 K2a 各 19 份原件与 457 个源码绑定独立配对通过。
+
+用同 SHA、新独立分支执行一次完整[产品复测 49106629110](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49106629110)，整轮 Success，用时 41 分 31 秒；首次安装器失败未复现。双 SDK、双正常 K2a 和 Windows 完整原生收据独立通过，未重跑或覆盖原 attempt。[Linux run 49105222858](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49105222858) 成功，用时 13 分 2 秒，两份完整收据独立通过，23,334 个 canonical 文件匹配。原件根目录为 `.cache/m6-native-b83ca84f/`。
+
+故障前置继续使用原已完成 run 的双 Mac K2a 原件。现有 `keychain-fault-intake.mjs` 合同核对确切已完成 run/attempt、完整源码、双架构原始证明与恢复，不要求无关 Windows job 成功；Windows 资格独立来自复测收据，没有更改准入合同或改写原产品 run 的 Failure。
+
+KF01 `49108613632`、KF02 `49108394883`、KF03 `49108613559` 的 ARM 首次故障原件均独立通过，各 457 个源码绑定一致；它们的双 SDK 也独立通过。KF04 `49108613585` 的 Intel SDK 通过，ARM SDK 原件却为 FAIL。[SDK 浮点失败审计](evidence/sdk-b83ca84f-deadline-rounding-failure.json) 绑定 ZIP `16674479286`、SHA-256 `9b559d99f15ff2bc028a5f82d6336f66f21bd32e73a49656ec91d59400280a1e`，7 个源码摘要核对一致。
+
+原生进程探针以 0 退出，报告为 `PASS_NATIVE_PROCESS_LIFECYCLE`，但 SDK 校验器把期限相减再与 1 比较。实际首次发现子进程重查记录为 `start=255.0442315`、`deadline=256.0442315`，确为生产公式 `start+1`；跨过二进制指数边界后，相减得到 `1.0000000000000284`，触发误拒绝。原 SDK 仍保持 FAIL，后续内存 ACL 模板、元数据检查、正常 Keychain 与故障准入未获通过，不能只凭探针成功授予完整 SDK 资格。
+
+两个校验分支现在直接比较 `deadline <= min(originalDeadline, startedMonotonic + 1)`，对应生产 Python 已有的期限构造；仍要求结束严格早于期限。生产等待、五次读取上限、原期限和新原生缺失证明均不变，没有增加 epsilon 或放宽为可超过一秒。回归使用该原始浮点数，覆盖后代重查和持有子进程的迟到退出路径，并验证比上限大一个可表示浮点值、超过较短原期限、零窗口及到期完成均拒绝。旧实现两项回归失败，新实现定向 18 项、完整 Keychain 124 项通过；未改写原件的完整进程探针也通过修正后的本地校验，这只是诊断，不改变原 SDK 结果。
+
+源码再次变化后，KF01–KF03 在 ARM 原件已保留、Intel 尚未进入 Keychain 时请求取消，最终均为 Cancelled；取消前阶段记录保存在 `precancel-kf01-kf02-kf03.json`。KF04 继续保留首次 SDK 失败与最终收集结果，修复冻结时该轮仍在运行。新候选须重新完成同源原生前置、K3 和五目标收据。复现与回归日志为 `.cache/m6-probe-deadline-rounding-before.log`、`.cache/m6-probe-deadline-rounding-targeted.log` 和 `.cache/m6-probe-deadline-rounding-keychain-full.log`。

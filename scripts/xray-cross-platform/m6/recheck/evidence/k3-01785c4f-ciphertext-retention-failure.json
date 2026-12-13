@@ -116,7 +116,57 @@
       "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
     }
   },
-  "businessIntel": "IN_PROGRESS_D_BUILD_AT_REPAIR_FREEZE",
+  "businessIntel": "SAME_ORIGINAL_CIPHERTEXT_COLLECTION_ENOENT_AFTER_ABAB_BDB_AND_RECOVERY_PASS",
   "minimumOsValidationComplete": false,
-  "publicationAuthorized": false
+  "publicationAuthorized": false,
+  "runConclusion": "failure",
+  "runDuration": "1h 15m 7s",
+  "intelReview": {
+    "status": "FAIL_BUSINESS_ORIGINAL_COLLECTION_PRESERVED",
+    "sourceCommit": "01785c4ffe591b8e72774eee1a2de7a265bf402293fe39c9745fdb5c34bfdef4",
+    "runId": "49101872141",
+    "platformKey": "darwin-x64",
+    "fixtureStatus": "PASS_PREPROVISIONED_NATIVE_KEYCHAIN_BUSINESS",
+    "recoveryStatus": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+    "actorsIndependentlyAbsent": 163,
+    "fixtureSourcePaths": 457,
+    "roundtripSourcePaths": 443,
+    "disabledSourcePaths": 457,
+    "roundtripResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP",
+    "roundtripStages": 4,
+    "disabledResult": "PASS_MAC_DECLARED_DISABLED_POLICY_ROUNDTRIP",
+    "disabledStages": 3,
+    "originalFailure": "ENOENT_A_CREATE_UNSUPPORTED_CIPHERTEXT_IN_REPORT_DIRECTORY",
+    "businessGateAccepted": false,
+    "closureAccepted": false,
+    "diagnosis": "roundtrip helper writes original snapshots in private runtime directory while business collector reads beside roundtrip.json",
+    "missingOriginalReconstructed": false,
+    "historicalFailureAccepted": false
+  },
+  "intelArtifacts": [
+    {
+      "name": "xray-m6-keychain-business-admission-darwin-x64-1",
+      "id": "16673738858",
+      "sha256": "0f64657ef8ba7cbd9a5fde113a649ae821955a0cce9b725538ead474df18e0d0"
+    },
+    {
+      "name": "xray-m6-keychain-business-darwin-x64-1",
+      "id": "16673853276",
+      "sha256": "2d988e35994147dcaa9c03397a52ff16f743a9ed1e87208f1d3cdd355b7f8f77"
+    },
+    {
+      "name": "xray-m6-keychain-fixture-darwin-x64-1",
+      "id": "16673557501",
+      "sha256": "97a1ae53f5cd1db15aa89a84f2cde653e47fa769b1d2b91ae0be335f894c978e"
+    },
+    {
+      "name": "xray-m6-mac-disabled-darwin-x64-1",
+      "id": "16674042145",
+      "sha256": "57da5489f9ed0546587b5cf495f5c2a9713eaa5697255c2ea9120b29ca00c85f"
+    }
+  ],
+  "intelLogs": {
+    "path": ".cache/m6-native-01785c4f/business-intel-failure-logs.json",
+    "sha256": "f8eae35bbd627281190a1eee6450de4525a294e51e18d3328f8a3133a9ebbe8d"
+  }
 }

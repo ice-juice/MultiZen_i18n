@@ -86,7 +86,9 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
       assert.deepEqual(first.native,{phase:'bsd',pid:actor.pid,bytes:0,errno:3,expected:136,killResult:0,killErrno:0});
       assert.deepEqual(first.ownedPopenPollsAfterFailure,[{slot:'active_fault_child',pid:actor.pid,returnCode:null}]);
       assert.ok(wait.attempts.length>0&&wait.attempts.length<=5);
-      assert.ok(wait.deadline<=wait.originalDeadline&&wait.deadline>wait.startedMonotonic&&wait.deadline-wait.startedMonotonic<=1);
+      // Match Python's min(originalDeadline, start + 1.0). Subtraction across
+      // a binary exponent boundary can round a valid one-second span above 1.
+      assert.ok(wait.deadline<=Math.min(wait.originalDeadline,wait.startedMonotonic+1)&&wait.deadline>wait.startedMonotonic);
       let previous=wait.startedMonotonic;
       for(const [index,poll]of wait.attempts.entries()){
         assert.equal(poll.attempt,index+1);assert.equal(poll.pid,actor.pid);assert.equal(poll.slot,'active_fault_child');
@@ -167,7 +169,7 @@ export function validateRegisteredDescendantProbe(value,uid,{cleanup=false,liste
     assert.deepEqual(observation.native,{...native,killResult:-1,killErrno:3});}
   assert.equal(row.second.attempt,2);assert.equal(value.finalObservation.attempt,3);
   for(const name of ['startedMonotonic','originalDeadline','deadline','completedMonotonic'])assert.ok(Number.isFinite(row[name]));
-  assert.ok(row.deadline<=row.originalDeadline&&row.deadline-row.startedMonotonic<=1&&row.deadline>row.startedMonotonic);
+  assert.ok(row.deadline<=Math.min(row.originalDeadline,row.startedMonotonic+1)&&row.deadline>row.startedMonotonic);
   let previous=row.startedMonotonic;for(const observation of parentExit?row.observations:[row.parentBefore,row.second,row.parentAfter]){
     assert.ok(Number.isFinite(observation.startedMonotonic)&&observation.startedMonotonic>=previous);
     assert.ok(Number.isFinite(observation.completedMonotonic)&&observation.completedMonotonic>=observation.startedMonotonic);
