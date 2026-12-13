@@ -1072,6 +1072,20 @@ class ListedChildObservation(unittest.TestCase):
 
 
 class DescendantProbeProtocol(unittest.TestCase):
+    def test_suite_budget_keeps_one_deadline_for_all_scenarios_and_final_group_observation(self):
+        spec = importlib.util.spec_from_file_location('process_probe_budget', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
+        probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
+        with patch.object(probe.time, 'monotonic', return_value=10):budget = probe.process_probe_budget()
+        self.assertEqual(budget, {'maximumSeconds': 30, 'startedMonotonic': 10, 'deadline': 40})
+        for now, cap, expected in [(10, 3, 3), (21.974, 10, 10), (39.974, 3, .026)]:
+            with patch.object(probe.time, 'monotonic', return_value=now):
+                self.assertAlmostEqual(probe.process_probe_remaining(budget, cap), expected)
+            self.assertEqual(budget['deadline'], 40)
+        for now in (40, 41):
+            with patch.object(probe.time, 'monotonic', return_value=now):
+                with self.assertRaisesRegex(RuntimeError, 'PROCESS_LIFECYCLE_DEADLINE'):
+                    probe.process_probe_remaining(budget, 3)
+
     def test_fixed_parent_releases_and_reaps_only_its_held_child_then_exits_on_eof(self):
         spec = importlib.util.spec_from_file_location('descendant_probe_protocol', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
         probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)

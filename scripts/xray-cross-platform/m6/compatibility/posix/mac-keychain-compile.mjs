@@ -59,6 +59,10 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
   assert.equal(value.schemaVersion,1);assert.equal(value.kind,'M6_NATIVE_PROCESS_LIFECYCLE_PROBE');assert.equal(value.status,'PASS_NATIVE_PROCESS_LIFECYCLE');
   assert.equal(value.keychainAccessed,false);assert.equal(value.platform,'darwin');assert.equal(value.machine,arch==='arm64'?'arm64':'x86_64');
   assert.equal(value.uid,uid);assert.equal(value.helperSha256,helperSha256);assert.match(helperSha256,/^[a-f0-9]{64}$/);
+  const timing=value.timing;assert.equal(timing?.maximumSeconds,30);
+  for(const key of ['startedMonotonic','deadline','completedMonotonic'])assert.ok(Number.isFinite(timing[key]));
+  assert.ok(timing.startedMonotonic>=0&&timing.deadline===timing.startedMonotonic+30);
+  assert.ok(timing.completedMonotonic>=timing.startedMonotonic&&timing.completedMonotonic<timing.deadline);
   const actor=value.liveIdentity;assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
   for(const key of ['pid','ppid','pgid'])assert.ok(Number.isSafeInteger(actor[key])&&actor[key]>1);
   assert.equal(actor.pgid,actor.pid);assert.match(actor.start,/^[1-9][0-9]*$/);assert.ok(actor.executable.startsWith('/'));
@@ -222,7 +226,7 @@ export async function compileOnly() {
     const helper=await compileHelper(run);report.helper=helper;
     // The bounded native-call ledger must survive a failing probe, not be cut
     // off by the former single-child receipt size limit.
-    const lifecycle=await bounded(process.env.PRODUCT_PYTHON??'python3',[join(here,'mac-process-lifecycle-probe.py'),helper.binary],{cwd:run,timeout:20000,max:512*1024});
+    const lifecycle=await bounded(process.env.PRODUCT_PYTHON??'python3',[join(here,'mac-process-lifecycle-probe.py'),helper.binary],{cwd:run,timeout:40000,max:512*1024});
     retainProcessLifecycleExecution(report,lifecycle,{helperSha256:helper.binarySha256,uid:process.getuid(),arch:process.arch});
     const config=join(run,'config.plist'),entries={runDirectory:run,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID()};
     const xml='<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+Object.entries(entries).map(([k,v])=>'<key>'+k+'</key><string>'+escapeXml(v)+'</string>').join('')+'<key>uid</key><integer>'+process.getuid()+'</integer></dict></plist>';

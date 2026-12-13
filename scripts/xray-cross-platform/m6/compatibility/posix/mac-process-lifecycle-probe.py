@@ -14,11 +14,24 @@ import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
+PROCESS_PROBE_SECONDS = 30
 
 
 def demand(value, code):
     if not value:
         raise RuntimeError(code)
+
+
+def process_probe_budget():
+    started = time.monotonic()
+    return {'maximumSeconds': PROCESS_PROBE_SECONDS, 'startedMonotonic': started,
+            'deadline': started + PROCESS_PROBE_SECONDS}
+
+
+def process_probe_remaining(budget, cap):
+    left = budget['deadline'] - time.monotonic()
+    demand(left > 0, 'PROCESS_LIFECYCLE_DEADLINE')
+    return min(cap, left)
 
 
 def read_message(stream, deadline):
@@ -411,12 +424,14 @@ def probe(helper):
     lease.config = {'uid': os.getuid(), 'helperSha256': helper_hash}
     lease.tracking = None
     lease.env = dict(os.environ)
-    deadline = time.monotonic() + 12
+    # Five sequential real-process scenarios include fixed TERM grace and
+    # final native group checks. Keep one bounded suite deadline; production
+    # recheck limits and each child's EOF lifetime are independent and unchanged.
+    timing = process_probe_budget()
+    deadline = timing['deadline']
 
     def remaining(cap):
-        left = deadline - time.monotonic()
-        demand(left > 0, 'PROCESS_LIFECYCLE_DEADLINE')
-        return min(cap, left)
+        return process_probe_remaining(timing, cap)
 
     command = [sys.executable, '-B', str(Path(__file__).resolve()), 'child']
     child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -489,12 +504,15 @@ def probe(helper):
         cleanup_descendants = descendant_probe(helper, module, deadline, cleanup=True)
         listed_child = descendant_probe(helper, module, deadline, listed=True)
         cleanup = cleanup_probe(helper, module, deadline)
+        timing['completedMonotonic'] = time.monotonic()
         status = ('PASS_NATIVE_PROCESS_LIFECYCLE' if descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
                   cleanup_descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
                   listed_child['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
-                  cleanup['status'] == 'PASS_NATIVE_OWNED_TREE_CLEANUP' else 'FAIL_NATIVE_PROCESS_LIFECYCLE')
+                  cleanup['status'] == 'PASS_NATIVE_OWNED_TREE_CLEANUP' and timing['completedMonotonic'] < deadline
+                  else 'FAIL_NATIVE_PROCESS_LIFECYCLE')
         return {'schemaVersion': 1, 'kind': 'M6_NATIVE_PROCESS_LIFECYCLE_PROBE', 'status': status,
                 'directChildStatus': 'PASS_NATIVE_DIRECT_CHILD_LIFECYCLE',
+                'timing': timing,
                 'platform': sys.platform, 'machine': platform.machine(), 'uid': os.getuid(), 'helperSha256': helper_hash,
                 'keychainAccessed': False, 'liveIdentity': actor, 'exitEvent': exit_event,
                 'firstObservation': first, 'recheckExercised': bool(rechecks), 'rechecks': rechecks,

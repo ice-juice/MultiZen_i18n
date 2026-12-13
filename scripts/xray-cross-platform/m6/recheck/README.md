@@ -121,3 +121,15 @@ Intel 在第四次 A 探针中观测父进程刚列出的 PID `87996` 时失败�
 SDK 新增 `listedChildAbsence`：真实父进程持有子进程，生产登记簿仅含父身份；kqueue 确认子进程退出后由原 helper 首次读出矛盾 ESRCH，再由真实父进程回收。生产代码必须完成有界重查，取得原生缺失证明，父进程仍存活，前后登记簿均不得加入该子 PID。独立校验器强制核对此探针及原始首次失败、父身份、期限和原生缺失字段。探针不访问 Keychain，仍需双 Mac 原生执行。
 
 本地 Node Keychain 119 项通过，Python POSIX 144 项中 143 通过、1 跳过；新增绑定变更定向 8 项通过。日志为 `.cache/m6-listed-child-node-full.log`、`.cache/m6-listed-child-python-full.log` 与 `.cache/m6-listed-child-binding.log`。首次 Python 运行保留于 `.cache/m6-listed-child-python-initial.log`：旧测试断言首次发现子进程不得重查，现改为验证其不能被认领为活身份，首次失败仍保留。上一候选 `944b357b` 最终用时 53 分 52 秒并失败；其 Intel 正常 K2a 的 19 份原件及 457 个来源已独立通过，ARM 首次失败不变。新候选仍须完成同源正常门禁、KF01–KF04、K3 与五目标汇总。
+
+## 313410f8 双正常门禁、ARM 四故障与 SDK 总期限
+
+候选 `313410f8ad3cf0e7b392042fb02eaf12f8b73fa558cecedf3762379efd28b194` 的[正常 run 49039773671](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49039773671) 成功，用时 40 分 53 秒；[Linux run 49039848124](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49039848124) 成功，用时 13 分 57 秒。两个 Mac SDK 的 `listedChildAbsence` 真实触发并经独立核验：首次为矛盾 ESRCH，之后新原生缺失证明成立，前后生产登记簿均只有父身份。双正常 K2a 各 19 份原件与 457 个源码绑定独立通过；Windows 和双 Linux 完整原生收据独立通过，canonical 清单保留 23,324 文件。上一候选 c01214c6 的 Windows 收据也完成独立 PASS，首次下载超时后重新下载原 ZIP，未重跑产品或改写原件。
+
+同源故障轮为 KF01 `49043840677`、KF02 `49043667664`、KF03 `49043840744`、KF04 `49043840855`，均绑定正常 run `49039773671`。四个 ARM 首次故障原件均已独立得到 `PASS_RECOVERY_VERIFIED`，每份 457 个来源绑定与双正常原 ZIP 均匹配。原件及独立审查保留于 `.cache/m6-native-313410f8/fault-originals/`；这些单架构结果不能替代双架构准入。
+
+KF02 Intel 的[早期 SDK 失败摘要](evidence/sdk-313410f8-suite-deadline-failure.json) 绑定 ZIP `16646297477`、SHA-256 `ea9836eb7459eba093eafbd612df31f388e6a7a8daf3a5c0b4679e9f82554f0a`，7 个源码摘要匹配。三个后代重查探针均通过；树清理实际按子 TERM、父 TERM、父 KILL 执行，生产清理返回成功，三个最终 actor 均有原生缺失证明。然而 SDK 最后的独立进程组查询仅剩 `0.026028208000070663` 秒，`ps` 超时，没有完整最终组快照，SDK 仍正确为 FAIL。60 条已返回原生调用保留；EOF 后备清理不改写原失败。工作流 SDK 设置 `continue-on-error`，步骤 conclusion 显示 success，但真实 outcome 仍为 failure，因此该 job 的正常 Keychain、恢复与故障注入均跳过，最终门禁拒绝；不能把表面绿色步骤当 SDK 通过。
+
+增加探针后仍共用原 12 秒总期限，导致最后检查预算不足。五个顺序真实进程场景现共用固定 30 秒总期限，编译入口的外层进程限时为 40 秒，留出有界 EOF 清理和 JSON 输出时间。报告保留 `timing` 的开始、固定期限和完成时间，独立校验器拒绝缺失、延期、倒序或超过期限。生产重查额外最多一秒、每阶段最多五读、实际 TERM 等待、身份校验和最终组为空要求均不变；没有延长或重置生产观测期限。可控时钟测试覆盖前序消耗、最后 26 毫秒、恰好过期和逾期拒绝。
+
+本地 Node Keychain 119 项通过，Python POSIX 145 项中 144 通过、1 跳过，日志为 `.cache/m6-probe-budget-node-full.log` 与 `.cache/m6-probe-budget-python-full.log`。KF02 整轮保持 failure；另三轮在 ARM 恢复收集结束、原件独立保留且活动 Intel 仍未进入 Keychain 时请求取消。新候选须重新完成同源门禁；K3、macOS 13、正式签名公证与公开发行资格仍未取得。

@@ -58,6 +58,7 @@ function processLifecycle(rechecked=true) {
   cleanupDescendant.cleanupPhase='pre-signal-SIGKILL';cleanupDescendant.firstObservation.phase='same-actor';
   cleanupDescendant.rechecks[0].first.phase='same-actor';cleanupDescendant.rechecks[0].kind='registered-cleanup-descendant';
   return {schemaVersion:1,kind:'M6_NATIVE_PROCESS_LIFECYCLE_PROBE',status:'PASS_NATIVE_PROCESS_LIFECYCLE',keychainAccessed:false,
+    timing:{maximumSeconds:30,startedMonotonic:1,deadline:31,completedMonotonic:15},
     platform:'darwin',machine:'arm64',uid:501,helperSha256:'a'.repeat(64),liveIdentity:actor,
     exitEvent:{pid:200,noteExit:true,reapedBeforeFirstQuery:false},firstObservation:first,recheckExercised:rechecked,
     rechecks:rechecked?[{first:structuredClone(first),second:{attempt:2,exitCode:0,result:absent,native}}]:[],
@@ -77,7 +78,9 @@ test('native process lifecycle receipt requires owned exit/reap, exact original 
     v=>delete v.registeredCleanupDescendant,v=>v.registeredCleanupDescendant=structuredClone(v.registeredDescendant),
     v=>v.registeredCleanupDescendant.cleanupPhase='setup',v=>v.registeredCleanupDescendant.rechecks[0].resolved=false,
     v=>v.registeredCleanupDescendant.rechecks[0].second.native.killResult=0,v=>delete v.listedChildAbsence,
-    v=>v.listedChildAbsence=structuredClone(v.registeredDescendant)]){
+    v=>v.listedChildAbsence=structuredClone(v.registeredDescendant),v=>delete v.timing,
+    v=>v.timing.maximumSeconds=60,v=>v.timing.deadline=32,v=>v.timing.completedMonotonic=31,
+    v=>v.timing.completedMonotonic=0,v=>v.timing.startedMonotonic=NaN]){
     const value=processLifecycle();change(value);assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
   }
 });
