@@ -1,0 +1,115 @@
+{
+  "sourceCommit": "679354a097162f4cb24e508f1682ad59ae2363fa462c5eab9494bfdf97eee982",
+  "runId": "49086114837",
+  "platformKey": "darwin-x64",
+  "status": "FAIL_K3_AND_RECOVERY_PRESERVED",
+  "fixtureError": "NATIVE_HELPER_FAILED_process_1",
+  "cleanupErrors": [
+    "NATIVE_HELPER_FAILED_process_1",
+    "GUARDIAN_RESTORE_NOT_CONFIRMED"
+  ],
+  "recoveryStatus": "FAIL_CLEANUP_UNKNOWN",
+  "recoveryError": "RECOVERY_PREVIOUS_CLEANUP_FAILED",
+  "business": [
+    {
+      "exitCode": 0,
+      "fixtureHooksVerified": true,
+      "name": "roundtrip",
+      "reportSha256": "b31822d3d5b516440d445abd5cbe9aa0e3d9f4a8f7a2c3932f015b2ba19727b9"
+    }
+  ],
+  "roundtripReportedResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP",
+  "roundtripSourcePaths": 443,
+  "fixtureSourcePaths": 457,
+  "disabledOriginalResult": "RUNNING",
+  "disabledStages": 0,
+  "command": {
+    "name": "run-mac-disabled",
+    "status": "FAIL",
+    "credentialEnvironmentAbsent": true,
+    "startedAt": "2026-12-13T09:12:11.489Z",
+    "code": "ERR_ASSERTION",
+    "log": {
+      "file": "run-mac-disabled.log",
+      "bytes": 32,
+      "sha256": "650024e2b2fbfac2b980b89edd49b3e25c46df6e96d4fab9eb8c84b736742f01"
+    },
+    "finishedAt": "2026-12-13T09:27:16.911Z"
+  },
+  "nativeFailure": {
+    "diagnostic": "KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=18715 bytes=0 errno=3 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0\n",
+    "exitCode": 1,
+    "operation": "process"
+  },
+  "businessAccepted": false,
+  "recoveryAccepted": false,
+  "underlyingTerminationCause": "UNKNOWN_NO_FINAL_NATIVE_ABSENCE_PROOF",
+  "runConclusion": "failure",
+  "runDuration": "1h 13m 8s",
+  "firstObservationPreserved": true,
+  "processRecheckSummary": [
+    {
+      "kind": "registered-descendant",
+      "failure": "DESCENDANT_RECHECK_NATIVE_UNKNOWN",
+      "resolved": false,
+      "pid": 18715,
+      "readsAfterFirst": 6,
+      "firstNative": {
+        "bytes": 0,
+        "errno": 3,
+        "expected": 136,
+        "killErrno": 0,
+        "killResult": 0,
+        "phase": "bsd",
+        "pid": 18715
+      },
+      "finalNative": {
+        "bytes": 0,
+        "errno": 3,
+        "expected": 136,
+        "killErrno": 0,
+        "killResult": 0,
+        "phase": "bsd",
+        "pid": 18715
+      },
+      "parentPid": 18678,
+      "parentChildren": [
+        18715
+      ]
+    }
+  ],
+  "originalArtifacts": [
+    {
+      "name": "xray-m6-keychain-business-admission-darwin-x64-1",
+      "id": "16667700198",
+      "sha256": "d7ac74c334027f6a6af2d7eff76d7764f522ae4db14effe8c2500aca2f5e30de"
+    },
+    {
+      "name": "xray-m6-keychain-business-darwin-x64-1",
+      "id": "16667610812",
+      "sha256": "ab81940c1cd4d958f4d0ac0dbbd669592dc6cab090f1018e0c2e2466dbc4aa5a"
+    },
+    {
+      "name": "xray-m6-keychain-fixture-darwin-x64-1",
+      "id": "16666579824",
+      "sha256": "565e2c77204961879cde1556375af5b7b7f10ee44656177580b34de87667333d"
+    },
+    {
+      "name": "xray-m6-mac-disabled-darwin-x64-1",
+      "id": "16667242902",
+      "sha256": "6f782a475b2c703125bd17527b0ed173a49f2c96660ec5a801f6cf4df3def39c"
+    }
+  ],
+  "evidence": {
+    "k3-intel-failure/independent-failure-review.json": {
+      "path": ".cache/m6-native-679354a0/k3-intel-failure/independent-failure-review.json",
+      "sha256": "7810f6bb845b5eb27c4505210185cacdc5d70898c4978a08a45cfe0c28692f8b"
+    },
+    "k3-intel-failure-logs.json": {
+      "path": ".cache/m6-native-679354a0/k3-intel-failure-logs.json",
+      "sha256": "1a1f892469bff4f2afe264fefc1000770e3bb05544bee8943865c30abe98c9ee"
+    }
+  },
+  "laterManifestRepairProvesThisRecoveryFailureFixed": false,
+  "historicalFailureAccepted": false
+}

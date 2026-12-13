@@ -25,6 +25,15 @@ import { createStorageDiagnostics, assertRealStorageLaunch } from './mac-storage
 
 const here = dirname(fileURLToPath(import.meta.url)), portable = value => relative(projectRoot, value).split(sep).join('/');
 const MAX_REPORT = 8 * 1024 * 1024;
+export async function captureRoundtripCiphertext({output,stage,database,ids,command,python=process.env.PRODUCT_PYTHON??'python3'}) {
+  assert.ok(ROUNDTRIP.some(plan=>plan.name===stage),'EXACT_ROUNDTRIP_STAGE_REQUIRED');
+  assert.equal(resolve(output),output);
+  // The post-recovery business collector consumes originals beside roundtrip.json.
+  // Write the helper's original bytes there, never reconstruct them from the report.
+  const destination=join(dirname(output),stage+'-ciphertext.json');
+  await command(python,['-B',join(here,'ciphertext-snapshot.py'),'--database',database,'--ids',...ids,'--output',destination],15000);
+  return JSON.parse(await readFile(destination,'utf8'));
+}
 export async function runMacRoundtrip(output) {
   const platformKey = process.platform + '-' + process.arch;
   requireNativeContext({ target: platformKey, platform: process.platform, arch: process.arch, machine: machine(), node: process.versions.node, environment: process.env });
@@ -276,10 +285,8 @@ export async function runMacRoundtrip(output) {
       if (fixture.ids && record.applicationCleanup?.confirmed === true && record.allApplicationActorsStopped?.confirmed === true && record.runtimeCleanup?.confirmed === true) {
         try {
           await ownedData();
-          const cipherOutput = join(run, plan.name + '-ciphertext.json');
-          await command(process.env.PRODUCT_PYTHON ?? 'python3', ['-B', join(here, 'ciphertext-snapshot.py'), '--database', join(data, 'data/profiles.db'),
-            '--ids', fixture.ids.nodeId, fixture.ids.proxyId, '--output', cipherOutput], 15000);
-          record.ciphertext = JSON.parse(await readFile(cipherOutput, 'utf8'));
+          record.ciphertext = await captureRoundtripCiphertext({output,stage:plan.name,database:join(data,'data/profiles.db'),
+            ids:[fixture.ids.nodeId,fixture.ids.proxyId],command});
         } catch (error) { record.cleanupErrors.push(redact(error.message)); }
       }
       if (record.cleanupErrors.length || record.pageErrors.length || record.applicationCleanup?.confirmed !== true || record.applicationCleanup?.forced === true || record.runtimeCleanup?.confirmed !== true) record.result = 'FAIL';

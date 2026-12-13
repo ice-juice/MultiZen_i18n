@@ -192,3 +192,26 @@ KF01 `49078469520`、KF03 `49078469948`、KF04 `49078469667` 均整轮 Success�
 源码检查发现两个确定缺陷：prepare 为控制报告大小省略完整 D `sourceFiles`，运行阶段却把未恢复的 source 直接传给完整清单校验；后续 gate 则把完整 B 清单当作 D 清单，策略文件的 object/bytes/sha256 必然不同。现在从已摘要绑定且确认未变的完整 B 清单、原 B 策略字节和单一声明策略变更，在内存重建 D 表；计算准确 Git blob ID、字节数和 SHA-256，仅替换该策略项。运行前后和最终 gate 均使用重建表，保留所有文件、模式、父提交、树、单文件 diff、工作区干净和独立对象库要求，不复制第二份大清单或修改原件。
 
 清单校验先拒绝缺失表，再逐行比较，避免断言渲染整棵树；这不能证明旧 worker 是因诊断大小终止。真实 SHA-1/x64 与 SHA-256/ARM 派生测试重现旧缺表和错误 B 表拒绝，验证序列化后恢复的 D 表与真实 Git 派生表完全一致，并拒绝改策略、改非策略源、错提交/树/模式/摘要和重复路径。23,330 项差异测试要求失败诊断小于 4 KiB。Mac D 全套 19 项、Keychain Node 全套 121 项通过，日志为 `.cache/m6-k3-d-manifest-mac-full.log` 和 `.cache/m6-k3-d-manifest-keychain-full.log`。新源码仍须重新冻结并完成同源原生门禁；K3 和五目标资格仍未取得。
+
+该旧 K3 整轮最终用时 1 小时 13 分 8 秒并 Failure。Intel 的 ABAB 原报告也为 PASS，但 D 仍为 RUNNING、零阶段；15 分钟后命令报告 `Mac D command close unconfirmed`。已登记 Node 子进程的 BSD ESRCH 与 `kill(0)=0` 在完整有界重查后仍矛盾，不能证明其缺失。fixture 保留 `NATIVE_HELPER_FAILED_process_1` 和 `GUARDIAN_RESTORE_NOT_CONFIRMED`，独立恢复为 `FAIL_CLEANUP_UNKNOWN / RECOVERY_PREVIOUS_CLEANUP_FAILED`。[Intel 后补失败审计](evidence/k3-679354a0-intel-recovery-failure.json) 保留原 ZIP 和日志摘要；不能用 ARM 恢复通过或后续 D 清单修复改写此结果。
+
+## 01785c4f 四故障通过与业务密文原件留存修复
+
+候选 `01785c4ffe591b8e72774eee1a2de7a265bf402293fe39c9745fdb5c34bfdef4` 的[正常产品 run 49089530568](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49089530568) 成功，用时 51 分 32 秒；[Linux run 49089662271](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49089662271) 成功，用时 10 分 20 秒。双 SDK、双正常 K2a 各 19 份原件与 457 个源码绑定独立通过，Windows 与双 Linux 完整收据独立通过，canonical 全部 23,331 文件匹配。
+
+四组均保留首次 attempt、整轮成功，八份 SDK 和八份故障原始 ZIP 全部独立通过；每架构 457 个源码摘要及正常双 K2a ZIP 绑定一致：
+
+| 场景 | run | 用时 |
+| --- | --- | --- |
+| KF01 | [49094788804](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49094788804) | 41 分 57 秒 |
+| KF02 | [49094447041](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49094447041) | 28 分 43 秒 |
+| KF03 | [49094788681](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49094788681) | 47 分 30 秒 |
+| KF04 | [49094788955](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49094788955) | 1 小时 15 分 37 秒 |
+
+[K3 run 49101872141](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49101872141) 双 SDK 独立通过、双架构认证准入通过。ARM 的 ABAB 四阶段和 BDB 三阶段原报告均独立重验通过，源码绑定分别为 443/457 项；fixture 为 `PASS_PREPROVISIONED_NATIVE_KEYCHAIN_BUSINESS`，独立恢复通过，137 个登记 actor 均有原生缺失观察。原 D 运行门禁通过，证实本轮 ARM 已实际执行修复后的 D 清单恢复路径。
+
+随后 business-gate 读取 `keychain-roundtrip/darwin-arm64/A-create-unsupported-ciphertext.json` 时失败，closure 未执行。[原件失败审计](evidence/k3-01785c4f-ciphertext-retention-failure.json) 保留确切原 ZIP、原报告和源码绑定。往返执行器把 Python 密文快照写在私有运行目录，收集器却固定从报告目录读取。嵌入报告的快照对象不替代缺失的独立原件；业务 proof、完整 Mac 收据及五目标资格仍未取得。修复冻结时 Intel 仍在 D 构建，继续运行以保留其独立结果。
+
+执行器现把同一个只读 Python helper 的原始快照直接写在 `roundtrip.json` 旁，四阶段使用独占文件名。收集器仍按固定阶段读取并复制原字节；不重新序列化原报告来补造文件，不更改数据库、解密、重置凭据或放宽缺件拒绝。新增回归实际建立 SQLite 数据库、执行生产快照入口和收集路径，验证运行目录与证据目录分离时四份原件仍可逐字节交接、数据库不变、重复写入与缺失原件拒绝。旧目录策略通过模块加载注入重现同类 ENOENT，生产文件不作回退修改。
+
+定向 16 项、完整 Keychain Node 123 项通过，日志为 `.cache/m6-ciphertext-retention-targeted.log` 和 `.cache/m6-ciphertext-retention-keychain-full.log`。旧路径复现保留于 `.cache/m6-ciphertext-old-location-reproduction.log`。源码变更后须重新冻结候选并取得同源正常门禁、四故障、K3 和五目标收据；当前候选原件保留于 `.cache/m6-native-01785c4f/`。macOS 13、正式签名公证、安装器版本比较、自动更新与公开发行资格保持独立待验。
