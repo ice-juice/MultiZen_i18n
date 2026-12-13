@@ -1,6 +1,6 @@
 /** Mac policy adapter over frozen platform-neutral Git/primary-workspace guards. */
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {readFile,writeFile,lstat,mkdir,mkdtemp,realpath} from 'node:fs/promises';
 import {join,resolve,relative,isAbsolute,sep} from 'node:path';
 import {POLICY_PATH,POLICY_EMPTY,digest,git,cleanEnvironment,snapshotPrimary,assertPrimaryUnchanged,assertIndependentObjects} from '../disabled/source-variant.mjs';
@@ -34,14 +34,39 @@ export async function sourceFiles(root,commit) {
   }
   return rows;
 }
+export function restoreMacSourceManifest(source,original,policyBytes) {
+  assert.equal(source.kind,'M6_DECLARED_MAC_DISABLED_SOURCE');assert.ok(MAC_TARGETS.includes(source.target));
+  assert.ok(['sha1','sha256'].includes(source.objectFormat));
+  assert.equal(original.head,source.baseCommit);assert.equal(original.tree,source.baseTree);
+  assert.ok(Array.isArray(original.files)&&original.files.length>0&&original.files.length<=32768,'MAC_B_SOURCE_MANIFEST_REQUIRED');
+  assert.equal(new Set(original.files.map(row=>row.path)).size,original.files.length,'MAC_B_SOURCE_DUPLICATE_PATH');
+  assert.equal(source.policy.path,POLICY_PATH);assert.deepEqual(source.policy.disabledPlatforms,[source.target]);
+  const before=Buffer.from(policyBytes),after=replaceMacPolicy(before,source.target);
+  const blob=bytes=>createHash(source.objectFormat).update('blob '+bytes.length+'\0').update(bytes).digest('hex');
+  const row=original.files.find(item=>item.path===POLICY_PATH);assert.ok(row,'MAC_B_POLICY_MISSING');
+  assert.equal(row.mode,source.policy.mode);assert.equal(row.bytes,before.length);
+  assert.equal(row.sha256,source.policy.beforeSha256);assert.equal(digest(before),row.sha256);assert.equal(blob(before),row.object);
+  assert.equal(digest(after),source.policy.afterSha256,'MAC_D_POLICY_RECIPE_CHANGED');
+  const files=original.files.map(item=>item.path===POLICY_PATH?{...item,object:blob(after),bytes:after.length,sha256:digest(after)}:{...item});
+  if(source.sourceFiles!==undefined)validateMacSourceManifest(source.sourceFiles,files);
+  return {...source,sourceFiles:files};
+}
+export function validateMacSourceManifest(current,expected) {
+  assert.ok(Array.isArray(current)&&Array.isArray(expected),'MAC_D_SOURCE_MANIFEST_REQUIRED');
+  assert.equal(current.length,expected.length,'MAC_D_SOURCE_FILE_COUNT_CHANGED');
+  // Compare one bounded row at a time. A missing or changed full tree must not
+  // render tens of thousands of entries into an AssertionError diagnostic.
+  for(let index=0;index<current.length;index++)assert.deepEqual(current[index],expected[index],'MAC_D_SOURCE_FILE_CHANGED:'+index);
+}
 export async function assertMacDerivedSource(checkout,source) {
   assert.ok(MAC_TARGETS.includes(source.target));assert.equal(source.kind,'M6_DECLARED_MAC_DISABLED_SOURCE');
+  assert.ok(Array.isArray(source.sourceFiles),'MAC_D_SOURCE_MANIFEST_REQUIRED');
   assert.equal((await git(checkout,['rev-parse','HEAD'])).trim(),source.disabledCommit);
   assert.equal((await git(checkout,['status','--porcelain=v1','--untracked-files=no'])).trim(),'','Private D tracked source changed');
   assert.equal((await git(checkout,['rev-list','--parents','-n','1','HEAD'])).trim(),source.disabledCommit+' '+source.baseCommit);
   assert.equal((await git(checkout,['diff-tree','--no-commit-id','--name-status','-r',source.baseCommit,'HEAD'])).trim(),'M\t'+POLICY_PATH);
   assert.equal((await git(checkout,['rev-parse','HEAD^{tree}'])).trim(),source.disabledTree);
-  const current=await sourceFiles(checkout,'HEAD');assert.deepEqual(current,source.sourceFiles);
+  const current=await sourceFiles(checkout,'HEAD');validateMacSourceManifest(current,source.sourceFiles);
   const policy=current.find(row=>row.path===POLICY_PATH);assert.equal(policy.mode,source.policy.mode);assert.equal(policy.sha256,source.policy.afterSha256);
   assert.deepEqual(source.policy.disabledPlatforms,[source.target]);
   assert.equal(digest(await git(checkout,['diff','--no-ext-diff','--no-textconv','--binary',source.baseCommit,'HEAD','--',POLICY_PATH])),source.diffSha256);

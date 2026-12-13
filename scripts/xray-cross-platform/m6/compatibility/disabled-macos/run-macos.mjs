@@ -13,7 +13,7 @@ import {inspectProcess,captureApplicationProcesses,captureProductCores,waitAppli
 import {invokePublic,successful,explicitlyDisabled,preservedState,assertPreservedFixture,assertInstanceState,assertRefusedEnableState,assertProbe,observeRefusalQueue,CIPHERTEXT_HELPER_SHA256} from '../disabled/runtime-contract.mjs';
 import {sameIdentity} from '../posix/mac-baseline-ci.mjs';
 import {attachKeychainFixture} from '../posix/keychain-fixture-hooks.mjs';
-import {assertMacDerivedSource,assertPrimaryUnchanged} from './source-variant.mjs';
+import {assertMacDerivedSource,assertPrimaryUnchanged,restoreMacSourceManifest,POLICY_PATH} from './source-variant.mjs';
 import {inspectAdmittedB,frozenEnvironment} from './admission.mjs';
 import {inspectCurrentMac,validateMacPreparation} from './package-contract.mjs';
 import {createProcessObserver,uniqueRoles} from './process-observation.mjs';
@@ -44,12 +44,13 @@ export async function runMacDisabled(values={}) {
   async function guards() {
     await frozenEnvironment(ctx);assert.equal(await hashFile(preparationPath),report.preparationSha256);
     const original=join(evidence,'original-b.json');assert.equal(await hashFile(original),prepared.originalBeforeSha256);
-    await assertPrimaryUnchanged(root,await json(original));
+    const originalManifest=await json(original);await assertPrimaryUnchanged(root,originalManifest);
     const staging=prepared.source.staging;assert.equal(dirname(staging.directory),ctx.temp);assert.equal(dirname(staging.checkout),staging.directory);
     assert.equal(await realpath(staging.checkout),staging.checkout);assert.equal(await hashFile(staging.marker),staging.markerSha256);
     const value=await json(staging.marker);assert.equal(value.kind,'M6_MAC_DECLARED_DISABLED_PRIVATE_SOURCE');assert.equal(value.target,ctx.platformKey);
     assert.equal(value.baseCommit,ctx.sourceCommit);assert.equal(value.runId,ctx.runId);assert.equal(value.runAttempt,ctx.runAttempt);
-    await assertMacDerivedSource(staging.checkout,prepared.source);
+    const source=restoreMacSourceManifest(prepared.source,originalManifest,await readFile(join(root,POLICY_PATH)));
+    await assertMacDerivedSource(staging.checkout,source);
   }
   async function witness() {
     const roles=await Promise.all(fixtureRoles.map(async role=>({...role,observation:await inspectProcess(observer,role.pid,role.start)})));

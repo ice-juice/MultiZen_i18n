@@ -176,3 +176,19 @@ macOS Chromium 冷启动现采用与 Windows 相同的 60 秒窗口；Linux 仍�
 直接 CLI 在模块顶层 await `main()`，business 又动态加载 admission；admission 的恢复依赖静态导入同一个尚未结束求值的 fixture 模块，形成等待循环。回归在固定 Node 22.23.5 的新子进程执行真实 CLI 和完整导入图，只替换测试的宿主 context，使用非法前置选择保证进入原生工作前拒绝。旧实现稳定重现退出码 13；修复让 CLI 模块先完成求值，并在原 `main()` Promise 上保留失败处理和退出码 1，动态加载及前置校验保持不变。
 
 定向 31 项、全部 Keychain Node 121 项通过，日志为 `.cache/m6-k3-entry-targeted-recheck.log`、`.cache/m6-k3-entry-node-full.log`；首次复现和修复过程中的失败日志均保留。本地检查不证明原生业务闭环。入口源码变化后须重新冻结候选，取得同源正常门禁、四故障、K3 和五目标汇总；本候选已有通过不转移。全部原件保留于 `.cache/m6-native-966abae2/`，未合并主分支、打标签或发布。
+
+该旧 K3 整轮最终用时 31 分 51 秒并 Failure；Intel 同样在入口退出 13，恢复原件同为 `NOT_REQUIRED` 且未进入 lease 准备。双架构留存前置各自的十份 ZIP 均离线重算通过，但没有业务资格。Intel 后补原件、日志及复核保存在 `.cache/m6-native-966abae2/business-intel-failure/`。
+
+## 679354a0 同源故障通过与 Mac D 清单恢复
+
+候选 `679354a097162f4cb24e508f1682ad59ae2363fa462c5eab9494bfdf97eee982` 的[正常 run 49074663601](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49074663601) 成功，用时 42 分 2 秒；[Linux run 49074789088](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49074789088) 成功，用时 12 分 46 秒。双 SDK、双正常 K2a、Windows 与双 Linux 完整收据独立通过，完整 Git 清单保留 23,330 文件。
+
+KF01 `49078469520`、KF03 `49078469948`、KF04 `49078469667` 均整轮 Success，双架构首次故障原件独立通过，用时分别为 1 小时 7 分 57 秒、50 分 2 秒、51 分 10 秒。原 KF02 `49078367720` 保持 Failure：Intel 在认证 K2a 准入失败，只保留通用错误，具体原因未知；随后 Actions artifact 服务五次请求超时，产品与 Keychain/故障均未执行。ARM 首次故障原件独立通过，不能改变整轮失败。
+
+用新独立分支对同一 SHA、同一正常 run 发起一次完整 KF02 dispatch `49079335050`，原轮与其 ARM 恢复不受中断。新轮两架构准入均通过，原准入失败未复现，整轮 Success，用时 1 小时 16 分 42 秒；双 SDK 和双架构首次故障 ZIP 独立配对通过。新原件单独保存于 `kf02-followup-originals/`，不与原 KF02 拼接。四项最终前置依序使用 `49078469520 / 49079335050 / 49078469948 / 49078469667`。
+
+[K3 run 49086114837](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49086114837) 的双 SDK 与认证准入通过，ARM 已实际越过旧 CLI 退出点。原 A→B→A→B 报告为 `PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP`，四阶段、443 个源码绑定核对一致；随后 fixture 在 disabled worker 失败，原状态保留 `FAIL / WORKER_FAILED_disabled_1`。B→D→B 原报告仅为 `RUNNING`，没有任何 stage，命令账本 code 为 null、输出为空；原件未保留其确切终止原因。独立恢复通过，98 个登记 actor 原生缺失，但恢复不改写首次业务失败。[失败复核](evidence/k3-679354a0-d-manifest-failure.json) 保留这些边界、原 ZIP 摘要与完整前置结果。
+
+源码检查发现两个确定缺陷：prepare 为控制报告大小省略完整 D `sourceFiles`，运行阶段却把未恢复的 source 直接传给完整清单校验；后续 gate 则把完整 B 清单当作 D 清单，策略文件的 object/bytes/sha256 必然不同。现在从已摘要绑定且确认未变的完整 B 清单、原 B 策略字节和单一声明策略变更，在内存重建 D 表；计算准确 Git blob ID、字节数和 SHA-256，仅替换该策略项。运行前后和最终 gate 均使用重建表，保留所有文件、模式、父提交、树、单文件 diff、工作区干净和独立对象库要求，不复制第二份大清单或修改原件。
+
+清单校验先拒绝缺失表，再逐行比较，避免断言渲染整棵树；这不能证明旧 worker 是因诊断大小终止。真实 SHA-1/x64 与 SHA-256/ARM 派生测试重现旧缺表和错误 B 表拒绝，验证序列化后恢复的 D 表与真实 Git 派生表完全一致，并拒绝改策略、改非策略源、错提交/树/模式/摘要和重复路径。23,330 项差异测试要求失败诊断小于 4 KiB。Mac D 全套 19 项、Keychain Node 全套 121 项通过，日志为 `.cache/m6-k3-d-manifest-mac-full.log` 和 `.cache/m6-k3-d-manifest-keychain-full.log`。新源码仍须重新冻结并完成同源原生门禁；K3 和五目标资格仍未取得。

@@ -1376,7 +1376,7 @@
         "pythonPassed": 123,
         "pythonSkipped": 1
       },
-      "status": "NORMAL_AND_FOUR_FAULT_PAIRS_PASS_K3_ENTRY_CYCLE_REPAIRED_NEW_NATIVE_REQUIRED",
+      "status": "FOUR_FAULT_PAIRS_PASS_K3_D_SOURCE_MANIFEST_REPAIRED_NEW_NATIVE_REQUIRED",
       "currentCandidateNativeAccepted": false,
       "review": "m6/recheck/README.md",
       "firstRepairCandidate": {
@@ -1724,17 +1724,61 @@
           "KF04-owner-and-guardian"
         ],
         "businessRunId": 49072394716,
-        "business": "ARM_EXIT_13_DYNAMIC_IMPORT_CYCLE_BEFORE_LEASE_PREPARATION",
-        "currentCandidateNativeAccepted": false
+        "business": "BOTH_EXIT_13_DYNAMIC_IMPORT_CYCLE_BEFORE_LEASE_PREPARATION",
+        "currentCandidateNativeAccepted": false,
+        "businessConclusion": "failure"
       },
       "businessCliEntryRepair": {
         "ciRef": "ci/m6-recheck/business-entry-20261213",
-        "status": "LOCAL_DIRECT_CLI_REGRESSION_AND_121_NODE_TESTS_PASS_NATIVE_REQUIRED",
+        "status": "NATIVE_BUSINESS_ENTRY_ADVANCED_PAST_PREVIOUS_EXIT_13",
         "fixtureTopLevelAwaitRemoved": true,
         "dynamicAdmissionAndErrorHandlerPreserved": true,
         "directSubprocessRegression": "OLD_EXIT_13_REPRODUCED_NEW_PRECONDITION_REJECTION_EXIT_1",
         "targetedPassed": 31,
         "nodePassed": 121,
+        "historicalFailureAccepted": false
+      },
+      "thirteenthRepairCandidate": {
+        "sourceCommit": "679354a097162f4cb24e508f1682ad59ae2363fa462c5eab9494bfdf97eee982",
+        "productRunId": 49074663601,
+        "productConclusion": "success",
+        "linuxRunId": 49074789088,
+        "linuxConclusion": "success",
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "macNormalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23330,
+        "acceptedFaultRuns": {
+          "KF01": 49078469520,
+          "KF02": 49079335050,
+          "KF03": 49078469948,
+          "KF04": 49078469667
+        },
+        "independentFaultPairsPassed": [
+          "KF01",
+          "KF02",
+          "KF03",
+          "KF04"
+        ],
+        "originalKf02RunId": 49078367720,
+        "originalKf02Failure": "INTEL_INTAKE_UNKNOWN_LATER_UPLOAD_TIMEOUTS_ARM_ORIGINAL_PASS",
+        "businessRunId": 49086114837,
+        "business": "ARM_ABAB_REPORTED_PASS_DISABLED_NO_STAGES_WORKER_FAILED_RECOVERY_PASS",
+        "currentCandidateNativeAccepted": false
+      },
+      "macDerivedManifestRepair": {
+        "ciRef": "ci/m6-recheck/mac-d-manifest-20261213",
+        "status": "LOCAL_19_MAC_AND_121_KEYCHAIN_PASS_NATIVE_REQUIRED",
+        "restoredFrom": "UNCHANGED_FULL_B_MANIFEST_AND_SINGLE_DECLARED_POLICY_RECIPE",
+        "exactDPolicyFields": [
+          "object",
+          "bytes",
+          "sha256"
+        ],
+        "fullSourceComparisonPreserved": true,
+        "boundedPerFileMismatch": true,
+        "historicalWorkerTerminationCause": "UNKNOWN_CODE_NULL_EMPTY_OUTPUT",
         "historicalFailureAccepted": false
       }
     }
