@@ -341,4 +341,9 @@ export async function main(mode) {
   }catch(error){const report=await json(output);report.status='FAIL';report.entryError=String(error.message).slice(0,2000);if(error.admissionStage)report.admissionFailureStage=error.admissionStage;
     await writeFile(output,JSON.stringify(report,null,2)+'\n');throw error;}
 }
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))try{await main(process.argv[2]);}catch(error){console.error(JSON.stringify({status:'FAIL',error:String(error.message).slice(0,1000)}));process.exitCode=1;}
+// Admission imports the recovery exports from this module. Complete module
+// evaluation before awaiting its dynamic import; top-level await deadlocks the
+// direct business entry. The rejection handler still preserves a failing exit.
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))main(process.argv[2]).catch(error=>{
+  console.error(JSON.stringify({status:'FAIL',error:String(error.message).slice(0,1000)}));process.exitCode=1;
+});

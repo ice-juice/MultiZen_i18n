@@ -1376,7 +1376,7 @@
         "pythonPassed": 123,
         "pythonSkipped": 1
       },
-      "status": "NESTED_PARENT_NATIVE_PASS_MAC_CDP_COLD_START_ALLOWANCE_PENDING_NATIVE_VALIDATION",
+      "status": "NORMAL_AND_FOUR_FAULT_PAIRS_PASS_K3_ENTRY_CYCLE_REPAIRED_NEW_NATIVE_REQUIRED",
       "currentCandidateNativeAccepted": false,
       "review": "m6/recheck/README.md",
       "firstRepairCandidate": {
@@ -1675,15 +1675,16 @@
         "macArmK2a": "PASS_19_ORIGINALS_457_SOURCES_INDEPENDENT_REVIEW",
         "macIntel": "M4_ORDINARY_CHROMIUM_PAGE_TARGET_TIMEOUT_SHARED_PASS_KEYCHAIN_NOT_EXECUTED",
         "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
-        "windows": "INSTALLER_CYCLE_PASSED_RECEIPT_IN_PROGRESS",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
         "canonicalSourceFiles": 23327,
         "faults": "NOT_EXECUTED",
         "business": "NOT_EXECUTED",
-        "currentCandidateNativeAccepted": false
+        "currentCandidateNativeAccepted": false,
+        "productConclusion": "failure"
       },
       "macChromiumStartupAllowance": {
         "ciRef": "ci/m6-recheck/mac-cdp-startup-20261213",
-        "status": "LOCAL_CHECKS_PASS_NATIVE_VALIDATION_REQUIRED",
+        "status": "NORMAL_AND_FOUR_FAULT_RUNS_NATIVE_PASS_K3_PRODUCT_STAGE_PASS",
         "macBudgetMs": 60000,
         "windowsBudgetMs": 60000,
         "linuxBudgetMs": 15000,
@@ -1692,6 +1693,49 @@
         "desktopTypecheck": "PASS",
         "historicalFailureAccepted": false,
         "underlyingNativeDelayCause": "UNKNOWN"
+      },
+      "twelfthRepairCandidate": {
+        "sourceCommit": "966abae2ba8f553ac9ec2d7c132ec6ebfbccf7a0166d9ca5fe36e74dd7625e39",
+        "productRunId": 49063016352,
+        "productConclusion": "success",
+        "linuxRunId": 49063092561,
+        "linuxConclusion": "success",
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "macNormalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23329,
+        "faultRuns": {
+          "KF01-owner-after-seal": 49066718872,
+          "KF02-worker-native-ready": 49066612241,
+          "KF03-guardian-before-worker": 49066718837,
+          "KF04-owner-and-guardian": 49066718971
+        },
+        "faultConclusions": {
+          "KF01-owner-after-seal": "success",
+          "KF02-worker-native-ready": "success",
+          "KF03-guardian-before-worker": "success",
+          "KF04-owner-and-guardian": "success"
+        },
+        "independentFaultPairsPassed": [
+          "KF01-owner-after-seal",
+          "KF02-worker-native-ready",
+          "KF03-guardian-before-worker",
+          "KF04-owner-and-guardian"
+        ],
+        "businessRunId": 49072394716,
+        "business": "ARM_EXIT_13_DYNAMIC_IMPORT_CYCLE_BEFORE_LEASE_PREPARATION",
+        "currentCandidateNativeAccepted": false
+      },
+      "businessCliEntryRepair": {
+        "ciRef": "ci/m6-recheck/business-entry-20261213",
+        "status": "LOCAL_DIRECT_CLI_REGRESSION_AND_121_NODE_TESTS_PASS_NATIVE_REQUIRED",
+        "fixtureTopLevelAwaitRemoved": true,
+        "dynamicAdmissionAndErrorHandlerPreserved": true,
+        "directSubprocessRegression": "OLD_EXIT_13_REPRODUCED_NEW_PRECONDITION_REJECTION_EXIT_1",
+        "targetedPassed": 31,
+        "nodePassed": 121,
+        "historicalFailureAccepted": false
       }
     }
   },

@@ -157,3 +157,22 @@ Intel M4 普通产品矩阵在首个 Chromium 启动时失败：[Mac CDP 失败�
 macOS Chromium 冷启动现采用与 Windows 相同的 60 秒窗口；Linux 仍为 15 秒。端点、页面和连接继续共用一个绝对期限，未增加启动重试；sandbox 崩溃快速中止、失败浏览器回收、代理测试预算及产品矩阵验收要求保持原合同。该调整允许正常但较慢的 Mac 启动，不能把旧失败改为通过，也不能宣称已证明 60 秒足以覆盖原场景。
 
 本地可控时钟测试 5 项通过，覆盖端点 18 秒、页面 42 秒的冷启动、Linux 原预算、阶段切换不延长期限和连接失败期限。真实 Chromium 驱动生命周期模拟 4 项通过，桌面 TypeScript 检查通过，日志为 `.cache/m6-mac-cdp-readiness-recheck.log`、`.cache/m6-mac-cdp-lifecycle.log` 与 `.cache/m6-mac-cdp-typecheck.log`。首次命令误用根 node_modules 的 Vitest 路径，未运行测试；按仓库工作区依赖路径修正后通过，初始日志 `.cache/m6-mac-cdp-readiness.log` 保留。新候选需要完整原生复测。
+
+## 966abae2 四故障通过与 K3 CLI 模块加载修复
+
+候选 `966abae2ba8f553ac9ec2d7c132ec6ebfbccf7a0166d9ca5fe36e74dd7625e39` 的[正常产品 run 49063016352](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49063016352) 成功，用时 41 分 38 秒；[Linux run 49063092561](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49063092561) 成功，用时 12 分 26 秒。双 SDK、正常 K2a 各 19 份原件与 457 个源码绑定均独立通过；Windows 与双 Linux 完整原生收据独立复算通过，canonical 全部 23,329 个文件匹配。Mac 本轮产品矩阵通过不改写历史 CDP 失败，也不证明所有冷启动都在 60 秒内。上一候选 `97812adf` 的 Windows 完整收据已补充独立通过，整轮 Intel 失败不变。
+
+同源四故障均保留第一次 attempt，全部双 SDK 与双架构首次故障原件独立通过，恢复状态为 `PASS_RECOVERY_VERIFIED`。每架构 457 个来源摘要与该提交、原正常双 K2a ZIP 一致：
+
+| 场景 | run | 整轮结果 | 用时 |
+| --- | --- | --- | --- |
+| KF01 | [49066718872](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49066718872) | Success | 55 分 45 秒 |
+| KF02 | [49066612241](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49066612241) | Success | 1 小时 7 分 49 秒 |
+| KF03 | [49066718837](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49066718837) | Success | 42 分 51 秒 |
+| KF04 | [49066718971](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49066718971) | Success | 29 分 19 秒 |
+
+[K3 run 49072394716](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49072394716) 的双 SDK 与认证前置准入通过。ARM 在直接执行 `keychain-fixture-ci.mjs business` 时立即以 13 退出，原日志为 `Detected unsettled top-level await`，尚未创建 fixture/environment。独立恢复原件为 `NOT_REQUIRED / ENVIRONMENT_NOT_FOUND_BEFORE_LEASE_PREPARATION`，`leasePreparationEntered=false`。业务 proof 和 closure 没有形成，不能授予业务或五目标资格。[首次失败复核](evidence/k3-966abae2-entry-failure.json) 保留 ZIP 摘要、正常/四故障配对结果、完整收据绑定与原日志摘要。ARM 留存 admission 的十份原始 ZIP 另经离线重新验证，54 个准入源码摘要匹配受测提交；只证明前置，不证明业务执行。
+
+直接 CLI 在模块顶层 await `main()`，business 又动态加载 admission；admission 的恢复依赖静态导入同一个尚未结束求值的 fixture 模块，形成等待循环。回归在固定 Node 22.23.5 的新子进程执行真实 CLI 和完整导入图，只替换测试的宿主 context，使用非法前置选择保证进入原生工作前拒绝。旧实现稳定重现退出码 13；修复让 CLI 模块先完成求值，并在原 `main()` Promise 上保留失败处理和退出码 1，动态加载及前置校验保持不变。
+
+定向 31 项、全部 Keychain Node 121 项通过，日志为 `.cache/m6-k3-entry-targeted-recheck.log`、`.cache/m6-k3-entry-node-full.log`；首次复现和修复过程中的失败日志均保留。本地检查不证明原生业务闭环。入口源码变化后须重新冻结候选，取得同源正常门禁、四故障、K3 和五目标汇总；本候选已有通过不转移。全部原件保留于 `.cache/m6-native-966abae2/`，未合并主分支、打标签或发布。
