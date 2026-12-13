@@ -258,3 +258,26 @@ ARM 的原正常访问门禁通过，业务 A 阶段完成，B 阶段应用退�
 lease 109 项通过；Python POSIX 151 项中 150 通过、1 条件跳过；Keychain Node 124 项通过。旧实现三项回归失败记录在 `.cache/m6-parent-durable-before.log`。最初定向命令误用了不存在的测试类名，之后完整 lease 范围通过；首次完整 Python 调用被本机 Node shim 阻断两项，固定 Node 22 后通过。日志分别为 `.cache/m6-parent-durable-targeted.log`、`.cache/m6-parent-durable-lease-full.log`、`.cache/m6-parent-durable-python-full.log`、`.cache/m6-parent-durable-python-recheck.log` 与 `.cache/m6-parent-durable-keychain-full.log`。
 
 同源码独立 K3 复测 `49127455965` 在上述新修复确认后、双 runner 均仍处产品步骤时取消，最终 Cancelled（7 分 59 秒）；取消前状态保存在 `business-followup-precancel.json`，双 SDK 原件独立通过，没有进入 Keychain。全部本轮原件保存在 `.cache/m6-native-dfa92bf3/`。新源码须重新冻结并取得完整同源原生前置、K3 与五目标收据；macOS 13、正式签名公证、安装器版本比较、自动更新和公开发行资格继续独立待验。
+
+## 4541ac7a 原生前置通过与业务 B 包 SQLite 摘要修复
+
+候选 `4541ac7ad42ccd616e016e21195c97f9de2ef26966ab004a7e2bdee61ecab404` 的[正常产品 run 49128983894](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49128983894) 整轮 Success（43 分 6 秒）；[Linux run 49129115074](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49129115074) 整轮 Success（14 分 14 秒）。双 SDK、双正常 K2a 各 19 份原件与 457 个源码绑定独立通过，Windows 与两种 Linux 的完整原生收据独立通过，23,340 文件 canonical 清单完全一致。本候选 Windows 首次产品和 NSIS 安装均成功；此前候选的首次安装失败不被改写。
+
+四组故障全部保留首次 attempt，八份 SDK 与八份故障 ZIP 独立通过，统一绑定正常 run `49128983894`。[完整前置审计](evidence/4541ac7a-native-prerequisites.json) 保存源码、run 和原始 ZIP 关系：
+
+| 场景 | run | 结果与用时 |
+| --- | --- | --- |
+| KF01 | [49133703191](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49133703191) | Success，52 分 42 秒 |
+| KF02 | [49133697212](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49133697212) | Success，51 分 10 秒 |
+| KF03 | [49133703214](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49133703214) | Success，1 小时 1 分 20 秒 |
+| KF04 | [49133703563](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49133703563) | Success，1 小时 12 分 9 秒 |
+
+[K3 run 49141554182](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49141554182) 双 SDK 独立通过，双架构认证准入步骤通过；ARM 的留存准入又以原始 10 份 ZIP 独立重验通过。ARM 实际完成 ABAB 四阶段、BDB 三阶段和独立恢复；原报告均独立复核，146 个登记 actor 原生缺失，D 原运行门禁通过。fixture 中三个 registered-descendant 重查均 resolved；不能据此声称本轮必然触发了新父链持久化后的 listed-child 分支。
+
+ARM business-gate 随后在原 `roundtrip.inputs.candidate.package.packagedSqliteSha256` 处失败：实际为 undefined，预期为原 B 收据的 `f426735b7b1c83f0143fd110f4d18e8fd02d48c5c4ad1b187c13e60f8db6bc31`。53 份已收集原文件与官方 ZIP 字节逐项核对，七份独立密文快照均齐全，已排除上一轮的密文路径遗漏。[SQLite 摘要失败审计](evidence/k3-4541ac7a-sqlite-evidence-failure.json) 保留完整原件绑定与首次失败，原 business proof、closure 和完整 Mac 收据均未生成。
+
+`bInputs` 已实际读取并核对 B 的六份文件摘要，但往返报告仅从通用 `inspectProduct` 证据复制了五项，漏掉 SQLite 原生模块。现由生产 `captureRoundtripCandidatePackage` 再次读取六份文件，核对已准入 B 绑定，并交叉检查通用产品检查的已有摘要，再完整写入同一个 B 包对象；两个 B 阶段与报告输入复用该对象。缺少准入摘要、改动 SQLite 文件、仅重标当前收据或两种检查结果不一致都拒绝；business-gate 的六字段要求保持不变。
+
+新增回归在工作区专属临时目录创建六份真实字节文件，调用生产哈希入口和报告构造，再交给完整 business-gate 合同。它不运行原生 Mac 应用或 Keychain。旧投影的两项回归失败，修复后定向 17 项、完整 Keychain 127 项通过；最终补充临时目录归属断言后，该三项回归再次通过。日志为 `.cache/m6-candidate-sqlite-before.log`、`.cache/m6-candidate-sqlite-targeted.log`、`.cache/m6-candidate-sqlite-keychain-full.log` 和 `.cache/m6-candidate-sqlite-final-targeted.log`。
+
+使用原文件建立仅存在于内存的派生读取索引，已重现原 business-gate 同一行的缺字段错误。仅用于诊断的内存字段补齐及派生哈希更新使其余断言通过；没有保存替代 proof、改写原件或授予旧轮业务资格。修复确认后，ARM 已结束且原件保留，Intel 在 A 包准备阶段、尚未进入 Keychain 时取消，整轮最终 Cancelled（36 分 38 秒），ARM 首次失败仍保留。全部原件与诊断位于 `.cache/m6-native-4541ac7a/`。新源码仍须重新冻结并完成同源正常门禁、四故障、K3 与五目标收据；macOS 13、正式签名公证、安装器版本比较、自动更新和公开发行资格继续独立待验。

@@ -1376,7 +1376,7 @@
         "pythonPassed": 123,
         "pythonSkipped": 1
       },
-      "status": "K3_ARM_PARENT_DURABILITY_FAILURE_REPAIR_NEW_NATIVE_REQUIRED",
+      "status": "K3_ARM_CANDIDATE_SQLITE_DIGEST_OMITTED_PRODUCER_REPAIR_NATIVE_REQUIRED",
       "currentCandidateNativeAccepted": false,
       "review": "m6/recheck/README.md",
       "firstRepairCandidate": {
@@ -2119,6 +2119,123 @@
         "rootParentIdentityRetained": true,
         "unknownChildAdopted": false,
         "productionRecheckDeadlineChanged": false,
+        "historicalFailureAccepted": false
+      },
+      "seventeenthRepairCandidate": {
+        "sourceCommit": "4541ac7ad42ccd616e016e21195c97f9de2ef26966ab004a7e2bdee61ecab404",
+        "branch": "ci/m6-recheck/parent-chain-durable-20261213",
+        "productRunId": "49128983894",
+        "linuxRunId": "49129115074",
+        "dispatch": {
+          "product": "gate",
+          "linux": "dual-browser"
+        },
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "faults": {
+          "KF02-worker-native-ready": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF02-worker-native-ready",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133697212",
+            "duration": "51m 10s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF02-worker-native-ready-independent-review.json"
+          },
+          "KF01-owner-after-seal": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF01-owner-after-seal",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133703191",
+            "duration": "52m 42s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF01-owner-after-seal-independent-review.json"
+          },
+          "KF03-guardian-before-worker": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF03-guardian-before-worker",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133703214",
+            "duration": "1h 1m 20s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-x64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF03-guardian-before-worker-independent-review.json"
+          },
+          "KF04-owner-and-guardian": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF04-owner-and-guardian",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133703563",
+            "duration": "1h 12m 9s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
+          }
+        },
+        "business": "FAIL_ARM_BUSINESS_GATE_MISSING_SQLITE_DIGEST",
+        "canonicalSourceFiles": 23340,
+        "canonicalSourceManifestSha256": "fa93433c7ab33b6b0e9eb30b65c8ba03c2fb6a09286dea3d30fc41e4b145c034",
+        "normalTargets": {
+          "darwin-arm64": "PASS_INDEPENDENT_SINGLE_TARGET_K2A_REVIEW"
+        },
+        "linuxTargets": {
+          "linux-arm64": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+          "linux-x64": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW"
+        },
+        "linuxConclusion": "success",
+        "linuxDuration": "14m 14s",
+        "windowsReceiptRunId": "49128983894",
+        "normalReview": "original-k2a/k2a-independent-review.json",
+        "productConclusion": "success",
+        "productDuration": "43m 6s",
+        "businessBranch": "ci/xray-keychain-business/49128983894/49133703191/49133697212/49133703214/49133703563",
+        "businessRunId": "49141554182",
+        "businessStatus": "Cancelled",
+        "businessSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "businessDuration": "36m 38s",
+        "businessArmExecution": "PASS_ABAB_BDB_AND_INDEPENDENT_RECOVERY_ORIGINAL_GATE_FAILED",
+        "businessArmActorsAbsent": 146,
+        "businessArmAdmission": "PASS_INDEPENDENT_RETAINED_PREREQUISITES_ONLY",
+        "businessFailureReview": "m6/recheck/evidence/k3-4541ac7a-sqlite-evidence-failure.json",
+        "businessCancellationScope": "ARM_FAILED_AND_ORIGINALS_RETAINED_INTEL_A_PREPARATION_BEFORE_KEYCHAIN",
+        "currentCandidateNativeAccepted": false
+      },
+      "roundtripSqliteEvidenceRepair": {
+        "ciRef": "ci/m6-recheck/roundtrip-sqlite-evidence-20261214",
+        "status": "LOCAL_17_TARGETED_127_KEYCHAIN_PASS_NATIVE_REQUIRED",
+        "sixActualCandidateFilesMeasured": true,
+        "admittedBindingRechecked": true,
+        "genericInspectionCrossChecked": true,
+        "consumerRequirementsRelaxed": false,
+        "originalEvidenceModified": false,
         "historicalFailureAccepted": false
       }
     }

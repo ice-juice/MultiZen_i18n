@@ -25,6 +25,17 @@ import { createStorageDiagnostics, assertRealStorageLaunch } from './mac-storage
 
 const here = dirname(fileURLToPath(import.meta.url)), portable = value => relative(projectRoot, value).split(sep).join('/');
 const MAX_REPORT = 8 * 1024 * 1024;
+export async function captureRoundtripCandidatePackage({candidate,expectedInputs,productEvidence,metadata,bundleInventorySha256}) {
+  const measured=await bInputs(candidate);
+  assert.deepEqual(measured,expectedInputs,'ROUNDTRIP_ADMITTED_B_FILES_CHANGED');
+  for(const [field,value] of Object.entries(measured)) {
+    // The generic product inspector omits SQLite. Preserve its independently
+    // measured bytes as well as the five hashes reported by both inspectors.
+    if(field!=='packagedSqliteSha256'||Object.hasOwn(productEvidence,field))
+      assert.equal(productEvidence[field],value,'ROUNDTRIP_B_INSPECTION_CHANGED:'+field);
+  }
+  return {...productEvidence,...measured,version:metadata.metadata.version,mainSha256:metadata.mainSha256,bundleInventorySha256};
+}
 export async function captureRoundtripCiphertext({output,stage,database,ids,command,python=process.env.PRODUCT_PYTHON??'python3'}) {
   assert.ok(ROUNDTRIP.some(plan=>plan.name===stage),'EXACT_ROUNDTRIP_STAGE_REQUIRED');
   assert.equal(resolve(output),output);
@@ -332,8 +343,8 @@ export async function runMacRoundtrip(output) {
     const actualA = await inspectMacPackage(build.app, aDesktop, process.arch); assert.deepEqual(actualA.evidence, build.package);
     a = { role: 'baseline', package: actualA.evidence, bundle: build.app, desktop: aDesktop, executable: actualA.executable, resources: actualA.resources };
     const actualB = await inspectProduct(resolve(projectRoot, candidate.executable), run), metadata = packagedMetadata(join(actualB.resources, 'app.asar'));
-    b = { role: 'candidate', package: { ...actualB.evidence, version: metadata.metadata.version, mainSha256: metadata.mainSha256,
-      bundleInventorySha256: inventoryHash(await inventory(actualB.bundle, process.arch)) }, bundle: actualB.bundle, executable: actualB.executable,
+    b = { role: 'candidate', package: await captureRoundtripCandidatePackage({candidate,expectedInputs:build.candidateB.files,
+      productEvidence:actualB.evidence,metadata,bundleInventorySha256:inventoryHash(await inventory(actualB.bundle, process.arch))}), bundle: actualB.bundle, executable: actualB.executable,
       resources: actualB.resources, candidate, hashes: build.candidateB.files };
     observer = actualB.runtime.assets; report.inputs = { baseline: { sourceCommit: BASELINE, package: a.package }, candidate: { sourceCommit: ctx.sourceCommit, package: b.package } };
     assert.notEqual(a.package.appAsarSha256, b.package.appAsarSha256); assert.notEqual(a.package.mainSha256, b.package.mainSha256);
