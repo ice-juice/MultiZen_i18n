@@ -1,5 +1,7 @@
 # KF02 继续验证
 
+当前受测候选 `d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a` 已完成同源双 Mac 正常 K2a、KF01–KF04、K3 及五平台完整收据独立汇总，`fiveTargetCandidateReady=true`。本页末尾记录本轮结果；[最终审计](evidence/d2c74905-five-target-acceptance.json)与[独立五平台报告](evidence/d2c74905-five-target-independent-review.json)是当前范围依据。以下历史失败均保留原结论。文档收口提交不替代受测候选，未合 main、打 tag 或发布。
+
 本次基线为 `fix/m6-kf02-recheck` 的 `995f7153f19834f12bc9baa06a8beed4d2da50aa00aef73681aab8e7db08dc9e`。本地工作区独立于仍有未提交修改的开发目录。
 
 ## 原件复核
@@ -281,3 +283,28 @@ ARM business-gate 随后在原 `roundtrip.inputs.candidate.package.packagedSqlit
 新增回归在工作区专属临时目录创建六份真实字节文件，调用生产哈希入口和报告构造，再交给完整 business-gate 合同。它不运行原生 Mac 应用或 Keychain。旧投影的两项回归失败，修复后定向 17 项、完整 Keychain 127 项通过；最终补充临时目录归属断言后，该三项回归再次通过。日志为 `.cache/m6-candidate-sqlite-before.log`、`.cache/m6-candidate-sqlite-targeted.log`、`.cache/m6-candidate-sqlite-keychain-full.log` 和 `.cache/m6-candidate-sqlite-final-targeted.log`。
 
 使用原文件建立仅存在于内存的派生读取索引，已重现原 business-gate 同一行的缺字段错误。仅用于诊断的内存字段补齐及派生哈希更新使其余断言通过；没有保存替代 proof、改写原件或授予旧轮业务资格。修复确认后，ARM 已结束且原件保留，Intel 在 A 包准备阶段、尚未进入 Keychain 时取消，整轮最终 Cancelled（36 分 38 秒），ARM 首次失败仍保留。全部原件与诊断位于 `.cache/m6-native-4541ac7a/`。新源码仍须重新冻结并完成同源正常门禁、四故障、K3 与五目标收据；macOS 13、正式签名公证、安装器版本比较、自动更新和公开发行资格继续独立待验。
+
+## d2c74905 双 Mac K3 与五平台当前范围验收完成
+
+候选 `d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a` 包含 B 包六份实际文件摘要修复。完整 canonical Git 清单为 23,343 文件，SHA-256 为 `5bddf956ee9ce6b947e795510ecc127d230c804ebd4f12aed2bfc1643c342e43`，五份收据逐字节匹配同一清单和锁文件。
+
+首次正常 [49146804918](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49146804918) 最终 Failure（47 分 11 秒）。ARM job 在 15 分 1 秒后因 hosted runner 容量被取消，执行步骤数为零；官方 annotation 为 `The job was not acquired by Runner of type hosted even after multiple attempts`，另有 macOS arm64 容量 notice。Intel K2a 和 Windows 完整收据分别独立通过，不组成双 Mac 前置，也不改变整轮失败。[容量失败审计](evidence/d2c74905-runner-capacity-failure.json)保存确切 run/job 与原文。
+
+使用同 SHA 的独立分支 `ci/m6-recheck/roundtrip-sqlite-evidence-20261214` 启动新正常 [49149800026](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49149800026)，整轮 Success（42 分 57 秒），未重跑或取消首次 attempt。双 SDK、双 K2a 各 19 份原件及每架构 457 个源码绑定独立通过。四故障统一使用这一新正常 run，原件与首次运行分目录保存。
+
+| 场景 | run | 整轮结果与用时 | 独立结果 |
+| --- | --- | --- | --- |
+| KF01 | [49154528430](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49154528430) | Success，1 小时 2 分 4 秒 | 双 SDK、双首次故障原件 PASS |
+| KF02 | [49154528270](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49154528270) | Success，54 分 42 秒 | 双 SDK、双首次故障原件 PASS |
+| KF03 | [49154528210](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49154528210) | Success，45 分 27 秒 | 双 SDK、双首次故障原件 PASS |
+| KF04 | [49154528653](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49154528653) | Success，54 分钟 | 双 SDK、双首次故障原件 PASS |
+
+[前置审计](evidence/d2c74905-native-prerequisites.json)记录四组八份故障原件与正常前置的绑定。随后 [K3 49161218515](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49161218515) 整轮 Success（48 分 42 秒），两个 Mac 均完成真实 ABAB 四阶段、BDB 三阶段、独立恢复、原 business-gate 和 closure。原门禁没有放宽，双架构均越过上一候选缺 SQLite 摘要的失败点；旧轮失败不被追补。
+
+每个 Mac 的完整原生收据均独立复算通过：ABAB 有 13 次公开路由探测、10 次真实认证成功和 3 次 unsupported 拒绝；BDB 有 12 次探测、9 次真实认证成功和 3 次策略拒绝。每架构 18 份业务审计、7 份密文、10 份前置 ZIP、18 份身份链原件与独立恢复齐全。单独下载的 55 份业务文件以及全部 closure 输入，与完整 bundle 内对应文件逐字节一致。
+
+五目标集合使用 K3 的两份 Mac bundle、首次正常 run 的 Windows 完整 bundle 和 [Linux 49146900825](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49146900825)（Success，10 分 14 秒）的双 Linux bundle。五份原生收据分别通过后，`assemble.py` 组装、`aggregate.py` 独立复算均 exit 0；结果为 `PASS_CURRENT_SCOPE_EVIDENCE`、`fiveTargetCandidateReady=true`，五目标均 PASS，`collectionFailures=[]`、`fatalError=null`，保留 7 个实际受测发行文件。37 份官方 ZIP 摘要已复核；未以正常 gate 模式 Mac 收据代替 K3。
+
+所有原 ZIP、完整 bundle、canonical 清单、五目标集合、逐平台及最终独立报告位于 `.cache/m6-native-d2c74905/`。提交的[最终审计](evidence/d2c74905-five-target-acceptance.json)保留官方 artifact ID/摘要、收据摘要、文件对照结果和发行文件清单；[独立聚合报告](evidence/d2c74905-five-target-independent-review.json)保留各目标的实际门禁结果。复算使用受测提交中未修改的验证器；Windows 工作树仅临时还原其 Git LF 字节并在结束后恢复，未改原始证据。
+
+本次完成的是同源码开发候选的当前原生运行与证据范围，各平台保留自己的真实 run/job。尚未执行单次正式 release workflow；不代表公开发行资格。`minimumOsValidationComplete`、`installerSemverValidationComplete`、`automaticUpdateValidationComplete`、`publicationAuthorized` 均保持 false。macOS 13 依用户安排延期；Developer ID/公证、原登录 Keychain 项迁移与首次系统项创建、全平台安装器版本行为/干净首次 A 安装、自动更新继续独立待验。Windows 手动 NSIS 四次版本往返已有本轮证明，不能外推到上述完整范围。

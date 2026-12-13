@@ -1,8 +1,8 @@
 # M6 发行收口：先验收候选，最后发布同一批字节
 
-本目录提供原生报告 adapter、只复制受测发行字节的 producer、五目标收集器和只读聚合器。现有原生工作流继续承担产品测试；本目录不构建、不运行产品、不安装、不联网，也不创建 Release/tag 或修改 Git。候选 `0bf5a47` 的 Windows 与两种 Linux 已保留受测原包及 authenticated run/job API，三份当前范围收据经独立复核通过；两种 Mac 的 K2/K3 仍未通过。证据见[原件审查](../review-47252182374.md)。工作流接线和独立 publisher 已实现，真实发布尚未执行。
+本目录提供原生报告 adapter、只复制受测发行字节的 producer、五目标收集器和只读聚合器。现有原生工作流继续承担产品测试；本目录不构建、不运行产品、不安装、不联网，也不创建 Release/tag 或修改 Git。候选 `d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a` 已取得五份完整原生收据（双 Mac 使用 K3 business），组装与独立聚合均为 `PASS_CURRENT_SCOPE_EVIDENCE`，`fiveTargetCandidateReady=true`。实际 7 个受测发行文件、authenticated run/job API、23,343 文件 canonical 清单与锁文件均已保留并独立核验，见[最终审计](../recheck/evidence/d2c74905-five-target-acceptance.json)和[五平台独立报告](../recheck/evidence/d2c74905-five-target-independent-review.json)。早期 `0bf5a47` 的[原件审查](../review-47252182374.md)保留历史边界。工作流接线和独立 publisher 已实现，真实发布尚未执行。
 
-当前完整发行仍被五目标同候选的发行字节/API 留存与 M6 兼容性等未完成项阻断。macOS 13 按用户 2026-12-03 的明确安排保留目标、延后真实机器验证；它不阻止其它开发和原生 CI，也不能被标记为已通过或自动改成 macOS 15。具体决策见 [开发方案](../../../../docs/xray-cross-platform-development-plan.md)。
+当前同源码开发候选的五目标运行与原包/API 留存已完成；各目标来自各自真实原生 run，尚未执行单次正式 release workflow，完整发行资格仍独立待验。macOS 13 按用户 2026-12-03 的明确安排保留目标、延后真实机器验证；它不阻止其它开发和原生 CI，也不能被标记为已通过或自动改成 macOS 15。具体决策见 [开发方案](../../../../docs/xray-cross-platform-development-plan.md)。正式签名公证、系统 Keychain 迁移、全平台安装器版本/自动更新与发布授权不由本次聚合授予。
 
 ## 原始 release.yml 的审查记录
 
@@ -119,13 +119,13 @@ python3 -B scripts/xray-cross-platform/m6/release/assemble.py \
   --output <新的五目标集合目录>
 ```
 
-收集器只按原 receipt 引用复制已校验文件，将 wrapper 的相对引用加上 `targets/<platform>/` 前缀；原 raw JSON、canonical lock 与七个发行文件均保留原字节，同时保留每份原 native receipt。集合根生成 `candidate.json` 和 `aggregate.json`。不同源码/版本/工具链、缺目标、改包、未完成 receipt 均失败；不把不同 run 的相似 payload 拼成同一候选。exit 0 仅代表当前范围的完整五目标证据，最低 macOS 13 验证和发布授权始终独立。
+收集器只按原 receipt 引用复制已校验文件，将 wrapper 的相对引用加上 `targets/<platform>/` 前缀；原 raw JSON、canonical lock 与七个发行文件均保留原字节，同时保留每份原 native receipt。集合根生成 `candidate.json` 和 `aggregate.json`。不同源码/版本/工具链、缺目标、改包、未完成 receipt 均失败；每份平台收据及其 payload 必须保持原 run/job 绑定。开发候选可收集同源码的独立原生 run，本轮 Windows 为 `49146804918`、双 Mac K3 为 `49161218515`、双 Linux 为 `49146900825`；正式 release 调度另要求同次调用与固定 reusable workflow，不能用开发集合替代该资格。exit 0 仅代表当前范围的完整五目标证据，最低 macOS 13 验证和发布授权始终独立。
 
 ## 当前阻断与验证边界
 
-- producer/收集器已实现；五目标同候选的 workflow 接入、authenticated API 原文与真实发行文件保留尚未形成完整证据。已有仅报告 artifacts 不能用于重建替代。
-- 原生 `47149816497` ARM attempt 1 与同提交 x64 attempt 2 的 mounted 双矩阵已实际通过，并用于 adapter 验证。首轮 x64 ordinary readiness 失败记录保留，具体原因未证明；重跑通过不改写首轮结果。
-- 原生 `47142913114` Windows A/B/A 已通过并被识别；POSIX A/B/A/B 和真实 D 往返仍按各自原始报告评估，未形成五目标通过集合。
+- `d2c74905` 五目标完整收据、实际发行文件与 authenticated API 已独立通过，Mac 双架构 K3 的 ABAB/BDB、恢复、业务 proof 与 closure 齐全；五平台聚合无 blocker。证据位于 `.cache/m6-native-d2c74905/`，提交审计见上文。
+- 原生 `47149816497` 和 `47142913114` 等历史记录继续保留。当前候选首次正常 run `49146804918` 因 ARM hosted runner 容量失败；其已通过 Windows 收据单独验收，后续正常双 K2a 使用独立成功 run `49149800026`，不拼接不同 run 的双 Mac 前置。
+- 本轮未合 main、创建 tag 或发布，未执行单次正式 release 调度。`publicationAuthorized` 与其它完整资格标记保持 false，文档收口提交不冒充已测候选。
 - A、B 若版本字符串相同，数据往返不证明安装器版本比较、升级/降级 UI 或自动更新；这些发行说明必须单列，不能借本汇总结果宣称已验。
 - macOS 13 是用户延期的独立待验项。当前系统上的五目标候选可继续推进，完整最低系统兼容性仍为 false。
 
