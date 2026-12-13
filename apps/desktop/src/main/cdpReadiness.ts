@@ -32,6 +32,12 @@ const defaultReadinessDeps: ReadinessDeps = {
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 };
 
+export function chromiumStartupBudgetMs(platform: string): number {
+  // Native Windows and macOS cold launches can reach DevTools before a page
+  // exists. All readiness stages share this allowance; it never retries spawn.
+  return platform === "win32" || platform === "darwin" ? 60000 : 15000;
+}
+
 export async function waitForCdpSessionReady(
   port: number,
   session: ReadinessSession,

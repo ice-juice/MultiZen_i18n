@@ -13,7 +13,7 @@ const execFileP = promisify(execFile);
 import type { BrowserDriver } from "@multizen/mcp-server";
 import type { ProfileManager } from "@multizen/profile-manager";
 import type { ClientHints, FingerprintConfig, LaunchedProfile, ProfileId, SearchApplicationResult } from "@multizen/types";
-import { waitForCdpSessionReady } from "./cdpReadiness";
+import { chromiumStartupBudgetMs, waitForCdpSessionReady } from "./cdpReadiness";
 import { isSearchProviderId, resolveEngine, type BrowserEngine } from "@multizen/types";
 import { CdpSession } from "@multizen/cdp-driver";
 import { EngineRegistry } from "./engineRegistry.ts";
@@ -618,9 +618,8 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
         crashReject = reject;
       });
       try {
-        // Windows may scan a newly installed engine before opening DevTools.
-        // Keep a bounded cold-start allowance; proxy probes retain their own budgets.
-        await Promise.race([waitForCdpSessionReady(port, session, process.platform === "win32" ? 60000 : 15000), crashSignal]);
+        // Keep one cold-start allowance through endpoint, page and attachment.
+        await Promise.race([waitForCdpSessionReady(port, session, chromiumStartupBudgetMs(process.platform)), crashSignal]);
       } catch (e) {
         const message=e instanceof Error?e.message:"";
         process.stderr.write(`[chromium] startup readiness failed (${message.startsWith("CDP /json/version")?"endpoint":message.startsWith("No CDP page")?"page":message.startsWith("CDP connect/attach")?"attach":"other"})\n`);

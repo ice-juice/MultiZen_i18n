@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("electron", () => ({ app: { getPath: () => "owned-test-data" } }));
 vi.mock("node:child_process", () => ({ spawn: mocks.spawn, execFile: mocks.execFile }));
-vi.mock("../src/main/cdpReadiness", () => ({ waitForCdpSessionReady: async () => {} }));
+vi.mock("../src/main/cdpReadiness", () => ({ chromiumStartupBudgetMs: () => 60000, waitForCdpSessionReady: async () => {} }));
 vi.mock("../src/main/engineRegistry.ts", () => ({ isChromiumEngine: (engine: string) => engine === "cloakbrowser" }));
 vi.mock("../src/main/proxyGeo", () => ({ probeProxyGeo: async () => ({}) }));
 vi.mock("../src/main/extensions/companion", () => ({ companionDir: () => undefined }));

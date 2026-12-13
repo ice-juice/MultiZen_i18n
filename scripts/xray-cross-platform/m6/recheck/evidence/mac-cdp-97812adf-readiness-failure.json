@@ -1,0 +1,186 @@
+{
+  "sourceCommit": "97812adf8ef4dd88a0a95486b2f41f72f4bc42d474265625bca0f2605de637f6",
+  "runId": "49060188697",
+  "jobId": "150909690532",
+  "platformKey": "darwin-x64",
+  "artifactId": "16653604160",
+  "artifactZipSha256": "b15d105cca71929cc1285caeb65170162c87e8ea9a5c6d8744589eb2fd1783db",
+  "retainedFiles": {
+    "product/product.json": {
+      "sha256": "4baabaf248c5be2ba1c80bc56dc5504090a7cb1b34f94258793229f9db992db4",
+      "bytes": 11141
+    },
+    "product.log": {
+      "sha256": "f25d083f59a1543cf934fd8b0ec40056517e2a1afbfe2d5b6c4925536e9475b8",
+      "bytes": 13437
+    },
+    "shared/shared.json": {
+      "sha256": "eb790b8590111257c710d01eb887ed210690ffaae54e8cb489b5ec6b279ac3dd",
+      "bytes": 25810
+    },
+    "shared.log": {
+      "sha256": "af1433ff7cd87b437bb7ed9e6aad5b700c9d99c36c56b329287f990a4aeb53e6",
+      "bytes": 26607
+    },
+    "gate.json": {
+      "sha256": "285b5ba45fd41f9f20128b784d76eea7cc47023132a1cec98f1d17ca83516c42",
+      "bytes": 2590
+    },
+    "environment.json": {
+      "sha256": "4eece79539eabdb820b145fd3162cbec31c4dd1dc1e439af66e7900f3c490dc9",
+      "bytes": 47339
+    }
+  },
+  "sourcePathsVerifiedPerMatrix": 14,
+  "product": {
+    "result": "FAIL",
+    "stage": "chromium",
+    "error": "page.evaluate: Error: MULTIZEN_UI_ERROR:{\"errorCode\":\"PROFILE_LAUNCH_FAILED\"}",
+    "checks": [
+      "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+      "real Chinese catalog UI creates a proxy; IPC stores authenticated exit without credential readback",
+      "real saved-route HTTPS geo test traverses A then authenticated B with remote hostname forwarding"
+    ],
+    "launchDiagnostic": "2026-12-13 03:32:07.034 MultiZen Helper[35206:93329] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n2026-12-13 03:32:07.040 MultiZen Helper[35206:93329] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n2026-12-13 03:32:07.044 MultiZen Helper[35206:93329] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n[35221:1213/033208.882634:ERROR:command_buffer_proxy_impl.cc(131)] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.\n[multizen] aligning fingerprint timezone America/Santiago → America/New_York (proxy geo)\n[chromium 35874] DevTools listening on ws://127.0.0.1:9222/devtools/browser/5b43e654-c406-4584-a971-d898abfaac98\n[chromium 35874] 2026-12-13 03:32:47.891 Chromium[35874:95107] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/kv/x00mssp103lc4kl5y1j8gn_h0000gn/T/org.chromium.Chromium.savedState\n[chromium 35874] 2026-12-13 03:32:49.655 Chromium Helper[36060:95750] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n[chromium 35874] 2026-12-13 03:32:49.675 Chromium Helper[36060:95747] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n[chromium 35874] 2026-12-13 03:32:49.697 Chromium Helper[36060:95747] XPC error for connection com.apple.backupd.sandbox.xpc: Connection invalid\n[chromium] startup readiness failed (page)\n",
+    "cleanupErrors": [],
+    "forcedApplicationCleanup": null,
+    "browserCleanup": null
+  },
+  "shared": {
+    "result": "PASS",
+    "checks": [
+      "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+      "instance 1: real Chromium uses its own exit ONE",
+      "instance 1: real Camoufox uses its own exit TWO",
+      "instance 2: real Chromium uses its own exit ONE",
+      "instance 2: real Camoufox uses its own exit TWO",
+      "instance 3: real Chromium uses its own exit ONE",
+      "instance 3: real Camoufox uses its own exit TWO",
+      "three owned Xray ports serve six simultaneous real browser environments; each shared instance reaches two distinct authenticated exits and blocks restart",
+      "closing one real environment preserves all five peers; closing all six leaves three enabled instances with zero consumers"
+    ],
+    "cleanupErrors": [],
+    "browserCleanup": {
+      "confirmed": true,
+      "elapsedMs": 23,
+      "roles": [
+        {
+          "kind": "browser-main",
+          "engine": "cloakbrowser",
+          "profileId": "6955e1b1-3ae0-495b-9c19-28ea156f14a5",
+          "pid": 38376,
+          "start": "1797132881073541",
+          "controlPort": 9222,
+          "port": 9222,
+          "observation": {
+            "pid": 38376,
+            "start": null,
+            "status": "missing"
+          },
+          "portBindable": true
+        },
+        {
+          "kind": "browser-main",
+          "engine": "camoufox",
+          "profileId": "91ecde9c-5299-4ea1-bcd1-661c1f4d90e8",
+          "pid": 38805,
+          "start": "1797132908720745",
+          "identitySource": "os-direct-child",
+          "ipcPid": 0,
+          "parentPid": 37760,
+          "parentStart": "1797132851973925",
+          "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+          "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+          "controlPort": null,
+          "port": null,
+          "observation": {
+            "pid": 38805,
+            "start": null,
+            "status": "missing"
+          },
+          "portBindable": null
+        },
+        {
+          "kind": "browser-main",
+          "engine": "cloakbrowser",
+          "profileId": "bcc3ec43-53f1-49cf-b082-3d9e07c653c6",
+          "pid": 39781,
+          "start": "1797132946719123",
+          "controlPort": 9223,
+          "port": 9223,
+          "observation": {
+            "pid": 39781,
+            "start": null,
+            "status": "missing"
+          },
+          "portBindable": true
+        },
+        {
+          "kind": "browser-main",
+          "engine": "camoufox",
+          "profileId": "fdda26f3-e599-42d8-8c81-1e7c1af03a45",
+          "pid": 40046,
+          "start": "1797132962242556",
+          "identitySource": "os-direct-child",
+          "ipcPid": 0,
+          "parentPid": 37760,
+          "parentStart": "1797132851973925",
+          "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+          "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+          "controlPort": null,
+          "port": null,
+          "observation": {
+            "pid": 40046,
+            "start": null,
+            "status": "missing"
+          },
+          "portBindable": null
+        },
+        {
+          "kind": "browser-main",
+          "engine": "cloakbrowser",
+          "profileId": "ae94df44-8f36-437a-a0d8-17e3bb568c21",
+          "pid": 40955,
+          "start": "1797132995311570",
+          "controlPort": 9224,
+          "port": 9224,
+          "observation": {
+            "pid": 40955,
+            "start": null,
+            "status": "missing"
+          },
+          "portBindable": true
+        },
+        {
+          "kind": "browser-main",
+          "engine": "camoufox",
+          "profileId": "9a2a6f10-260a-4592-9ca2-be6bec354ee3",
+          "pid": 41069,
+          "start": "1797133001048203",
+          "identitySource": "os-direct-child",
+          "ipcPid": 0,
+          "parentPid": 37760,
+          "parentStart": "1797132851973925",
+          "binarySha256": "77798436bda1f28cbb6181b9768dd4e1595f6a1d60b5cc65377aa2682239a62e",
+          "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+          "controlPort": null,
+          "port": null,
+          "observation": {
+            "pid": 41069,
+            "start": null,
+            "status": "missing"
+          },
+          "portBindable": null
+        }
+      ],
+      "scope": "Browser main identities and published control ports; descendants rely on production driver lifecycle",
+      "descendantsIndividuallyInspected": false
+    }
+  },
+  "failureStage": "CDP_PAGE_TARGET_READINESS",
+  "configuredStartupBudgetMs": 15000,
+  "underlyingStartupDelayCause": "UNKNOWN",
+  "keychainExecuted": false,
+  "historicalFailureAccepted": false,
+  "budgetChangeNativeValidation": "PENDING"
+}

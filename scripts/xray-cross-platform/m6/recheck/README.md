@@ -147,3 +147,13 @@ KF02 Intel 的[早期 SDK 失败摘要](evidence/sdk-313410f8-suite-deadline-fai
 每次嵌套原生读前现调用同一 `poll_owned_children()`，先后校验所有已有句柄对象及 PID 未变化，并重新验证配置/helper/登记父链和原期限。只轮询本 lease 原持有 Popen，不搜索 PID，不发信号；退出码仍不能替代原 helper 的新原生缺失证明。父子各阶段五读、额外最多一秒和原总期限保持不变。新增 `exitingOwnedParent` 原生探针通过真实管道与 kqueue 让父进程在子缺失之后、第一次 parentAfter 原生读之前退出；第一次父未知、下一次持有句柄 poll 取得退出码、后续父原生缺失以及最终缺失必须全部进入原件并由独立校验器验证。
 
 本地 Node Keychain 120 项通过；Python POSIX 148 项中 147 通过、1 跳过，日志为 `.cache/m6-nested-poll-node-full.log` 与 `.cache/m6-nested-poll-python-full.log`。初始 Python 测试追加位置错误导致旧断言落入新方法，修正后全量通过，原失败日志 `.cache/m6-nested-poll-python-initial.log` 保留。新探针仍需双 Mac 实测，变更后的源码须重新完成正常门禁、四故障和 K3；此前候选的通过不转移到新提交。
+
+## 97812adf 嵌套父退出探针与 Mac Chromium 冷启动
+
+候选 `97812adf8ef4dd88a0a95486b2f41f72f4bc42d474265625bca0f2605de637f6` 的[产品 run 49060188697](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49060188697) 双 SDK 原件独立通过，`exitingOwnedParent` 两架构均真实触发：第一次 parentAfter 原生未知，下一次原持有 Popen poll 返回 0，第二次 parentAfter 与最终父快照均取得新原生 `kill(0)=-1/ESRCH`。Intel/ARM 全套探针实际用时约 18.44/4.19 秒，仍在固定 30 秒总期限内。ARM 正常 K2a 的 19 份原件、457 个源码绑定独立通过。[Linux run 49060269714](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49060269714) 两套完整原生收据独立通过，23,327 个 canonical 文件完整匹配。
+
+Intel M4 普通产品矩阵在首个 Chromium 启动时失败：[Mac CDP 失败摘要](evidence/mac-cdp-97812adf-readiness-failure.json)，原 ZIP `16653604160`、SHA-256 `b15d105cca71929cc1285caeb65170162c87e8ea9a5c6d8744589eb2fd1783db`。日志已有 DevTools WebSocket 地址，失败分类为 page，即端点已就绪但页面目标未在现有 15 秒共同启动窗口内出现。普通矩阵保持 FAIL，同一 job 后续共享六浏览器矩阵全部 PASS，两份矩阵各 14 个验证器源码绑定核对一致。底层启动延迟原因未证明，不能据此声称是系统扫描、CPU 或 GPU 故障；正常 Keychain 尚未执行。
+
+macOS Chromium 冷启动现采用与 Windows 相同的 60 秒窗口；Linux 仍为 15 秒。端点、页面和连接继续共用一个绝对期限，未增加启动重试；sandbox 崩溃快速中止、失败浏览器回收、代理测试预算及产品矩阵验收要求保持原合同。该调整允许正常但较慢的 Mac 启动，不能把旧失败改为通过，也不能宣称已证明 60 秒足以覆盖原场景。
+
+本地可控时钟测试 5 项通过，覆盖端点 18 秒、页面 42 秒的冷启动、Linux 原预算、阶段切换不延长期限和连接失败期限。真实 Chromium 驱动生命周期模拟 4 项通过，桌面 TypeScript 检查通过，日志为 `.cache/m6-mac-cdp-readiness-recheck.log`、`.cache/m6-mac-cdp-lifecycle.log` 与 `.cache/m6-mac-cdp-typecheck.log`。首次命令误用根 node_modules 的 Vitest 路径，未运行测试；按仓库工作区依赖路径修正后通过，初始日志 `.cache/m6-mac-cdp-readiness.log` 保留。新候选需要完整原生复测。
