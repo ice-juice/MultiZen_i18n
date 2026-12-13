@@ -1376,7 +1376,7 @@
         "pythonPassed": 123,
         "pythonSkipped": 1
       },
-      "status": "KF04_ARM_SDK_FLOAT_SUBTRACTION_FAILED_ROUNDING_REPAIR_NEW_NATIVE_REQUIRED",
+      "status": "K3_ARM_PARENT_DURABILITY_FAILURE_REPAIR_NEW_NATIVE_REQUIRED",
       "currentCandidateNativeAccepted": false,
       "review": "m6/recheck/README.md",
       "firstRepairCandidate": {
@@ -1926,13 +1926,17 @@
           "KF04-owner-and-guardian": {
             "branch": "ci/xray-keychain-fault/49105070679/KF04-owner-and-guardian",
             "runId": "49108613585",
-            "status": "Queued",
+            "status": "Failure",
             "sdk": "FAIL_ARM_DEADLINE_FLOAT_SUBTRACTION",
             "independentReview": "ARM_NOT_EXECUTED_SDK_PRECONDITION_FAILED",
-            "duration": "–",
+            "duration": "1h 1m 14s",
             "sdkTargets": {
               "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW",
               "darwin-arm64": "FAIL_VALIDATOR_AFTER_NATIVE_PROCESS_PROBE"
+            },
+            "independentTargets": {
+              "darwin-x64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW",
+              "darwin-arm64": "NOT_EXECUTED_AFTER_ORIGINAL_SDK_FAILURE"
             }
           }
         },
@@ -1963,6 +1967,158 @@
         "productionDeadlineChanged": false,
         "toleranceAdded": false,
         "nextRepresentableExtensionRejected": true,
+        "historicalFailureAccepted": false
+      },
+      "sixteenthRepairCandidate": {
+        "sourceCommit": "dfa92bf3d25ef55784de55311d179efb0bc0d8ad340f3e2b2d8f09c68c4edc8c",
+        "branch": "ci/m6-recheck/probe-deadline-rounding-20261213",
+        "productRunId": "49112153919",
+        "linuxRunId": "49112308345",
+        "dispatch": {
+          "product": "gate",
+          "linux": "dual-browser"
+        },
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "faults": {
+          "KF02-worker-native-ready": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF02-worker-native-ready",
+            "status": "Success",
+            "runId": "49115383985",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "53m 25s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF02-worker-native-ready-independent-review.json"
+          },
+          "KF01-owner-after-seal": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF01-owner-after-seal",
+            "runId": "49115651638",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "1h 17m 32s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF01-owner-after-seal-independent-review.json"
+          },
+          "KF03-guardian-before-worker": {
+            "branch": "ci/m6-recheck/kf03-shared-followup-dfa-20261213",
+            "runId": "49119731815",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "originalsDirectory": ".cache/m6-native-dfa92bf3/kf03-followup-originals",
+            "originalRunId": "49115651754",
+            "duration": "52m 45s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "kf03-followup-originals/KF03-guardian-before-worker-independent-review.json"
+          },
+          "KF04-owner-and-guardian": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF04-owner-and-guardian",
+            "runId": "49115652003",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "49m 38s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
+          }
+        },
+        "business": "FAIL_ARM_PARENT_CHAIN_DURABILITY_AND_INTEL_COMPONENT",
+        "canonicalSourceFiles": 23335,
+        "sdkDownload": "OFFICIAL_LOGGED_IN_GITHUB_AFTER_NIGHTLY_LINK_HTTP_500",
+        "originalProductRunId": "49112153919",
+        "followupBranch": "ci/m6-recheck/nsis-followup-dfa-20261213",
+        "followupProductRunId": "49113780981",
+        "followupStatus": "Success",
+        "followupSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "originalArmK2a": "PASS_19_ORIGINALS_457_SOURCES_INDEPENDENT_REVIEW",
+        "linuxConclusion": "success",
+        "linuxDuration": "13m 14s",
+        "normalReview": "original-k2a/k2a-independent-review.json",
+        "productConclusion": "failure",
+        "productDuration": "30m 44s",
+        "normalPrerequisiteScope": "BOTH_MAC_ORIGINAL_K2A_PROOFS_ACCEPTED_PER_EXISTING_COMPLETED_RUN_CONTRACT_WINDOWS_FIRST_FAILURE_RETAINED",
+        "windowsReceiptRunId": "49113780981",
+        "originalWindowsFailure": "FIRST_NSIS_0XC0000005_WER_TIMEOUT_PRESERVED",
+        "followupDuration": "36m 33s",
+        "followupNormalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "originalKf03RunId": "49115651754",
+        "originalKf03Failure": "ARM_SHARED_CAMOUFOX_DOM_TIMEOUT_AFTER_FIRST_CHROMIUM_CLOSE_FORCED_PRODUCT_RECLAMATION",
+        "originalFaults": {
+          "KF03-guardian-before-worker": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF03-guardian-before-worker",
+            "runId": "49115651754",
+            "status": "Failure",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "INCOMPLETE_PAIR_ARM_PRODUCT_FAILED",
+            "duration": "1h 0m 19s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "arm": "SHARED_DOM_FAILURE_BEFORE_KEYCHAIN",
+            "independentTargets": {
+              "darwin-x64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "kf03-first-fault-originals/KF03-guardian-before-worker-darwin-x64-independent-review.json"
+          }
+        },
+        "kf03FollowupRunId": "49119731815",
+        "businessBranch": "ci/xray-keychain-business/49112153919/49115651638/49115383985/49119731815/49115652003",
+        "businessRunId": "49125291221",
+        "businessStatus": "Failure",
+        "businessSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "originalBusinessRunId": "49125291221",
+        "businessFirstIntel": "FAIL_PRIVATE_ELECTRON_COMPONENT_BEFORE_KEYCHAIN",
+        "businessFirstFailureReview": "business-first-intel-product-failure/independent-failure-review.json",
+        "businessFollowupRunId": "49127455965",
+        "businessFollowupBranch": "ci/m6-recheck/k3-electron-followup-dfa-20261213",
+        "businessFollowupStatus": "Cancelled",
+        "businessFollowupOriginalsDirectory": ".cache/m6-native-dfa92bf3/business-followup-originals",
+        "businessFollowupSdkDirectory": ".cache/m6-native-dfa92bf3/business-followup-sdk",
+        "businessFollowupNativeDirectory": ".cache/m6-native-dfa92bf3/business-followup-native-originals",
+        "businessDuration": "21m 29s",
+        "businessFollowupDuration": "7m 59s",
+        "businessFollowupCancellationScope": "BOTH_MAC_PRODUCT_STEP_BEFORE_KEYCHAIN",
+        "businessFollowupSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "businessArmFailureReview": "business-first-arm-failure/independent-failure-review.json",
+        "currentCandidateNativeAccepted": false
+      },
+      "parentChainDurabilityRepair": {
+        "ciRef": "ci/m6-recheck/parent-chain-durable-20261213",
+        "status": "LOCAL_109_LEASE_150_PYTHON_PLUS_1_SKIP_124_KEYCHAIN_PASS_NATIVE_REQUIRED",
+        "newIdentityPersistedBeforeChildRead": true,
+        "knownIdentityChangesRejected": true,
+        "rootParentIdentityRetained": true,
+        "unknownChildAdopted": false,
+        "productionRecheckDeadlineChanged": false,
         "historicalFailureAccepted": false
       }
     }

@@ -1,0 +1,230 @@
+{
+  "status": "FAIL_FIRST_K3_ARM_PARENT_CHAIN_DURABILITY_PRESERVED",
+  "sourceCommit": "dfa92bf3d25ef55784de55311d179efb0bc0d8ad340f3e2b2d8f09c68c4edc8c",
+  "runId": "49125291221",
+  "runAttempt": "1",
+  "platformKey": "darwin-arm64",
+  "runConclusion": "failure",
+  "duration": "21m 29s",
+  "sourcePathsVerified": {
+    "fixture": 457,
+    "recovery": 457,
+    "environment": 457,
+    "roundtrip": 443
+  },
+  "fixtureStatus": "FAIL",
+  "fixtureError": "NATIVE_HELPER_FAILED_process_1",
+  "normalGateStatus": "PASS_NATIVE_FIXTURE_GATE",
+  "processRechecks": [
+    {
+      "completedMonotonic": 1291.916978583,
+      "deadline": 1292.913697541,
+      "failure": "DESCENDANT_DURABLE_IDENTITY_CHANGED",
+      "first": {
+        "attempt": 1,
+        "errorLabel": "PROCESS_IDENTITY_UNKNOWN",
+        "exitCode": 1,
+        "native": {
+          "bytes": 0,
+          "errno": 3,
+          "expected": 136,
+          "killErrno": 0,
+          "killResult": 0,
+          "phase": "bsd",
+          "pid": 10266
+        },
+        "ownedPopenPolls": [
+          {
+            "pid": 2573,
+            "returnCode": null,
+            "slot": "guardian_process"
+          },
+          {
+            "pid": 3703,
+            "returnCode": null,
+            "slot": "active_fault_child"
+          },
+          {
+            "pid": 3697,
+            "returnCode": 0,
+            "slot": "active_native_child"
+          }
+        ],
+        "ownedPopenPollsAfterFailure": [
+          {
+            "pid": 2573,
+            "returnCode": null,
+            "slot": "guardian_process"
+          },
+          {
+            "pid": 3703,
+            "returnCode": null,
+            "slot": "active_fault_child"
+          },
+          {
+            "pid": 3697,
+            "returnCode": 0,
+            "slot": "active_native_child"
+          }
+        ],
+        "parentChain": [
+          {
+            "allowedExecutables": [
+              "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node"
+            ],
+            "children": [
+              10189,
+              9611,
+              9519
+            ],
+            "execTransitionComplete": true,
+            "executable": "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node",
+            "finalExecutable": "/Users/runner/hostedtoolcache/node/22.23.5/arm64/bin/node",
+            "pgid": 3703,
+            "pid": 3703,
+            "ppid": 2570,
+            "start": "1797175433840138",
+            "status": "running",
+            "uid": 501
+          },
+          {
+            "children": [
+              10264,
+              10209,
+              10198,
+              10196
+            ],
+            "executable": "/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-product-ci/product-ci-49125291221-1/darwin-arm64/mac-arm64/MultiZen.app/Contents/MacOS/MultiZen",
+            "pgid": 10189,
+            "pid": 10189,
+            "ppid": 3703,
+            "start": "1797175458569088",
+            "status": "running",
+            "uid": 501
+          },
+          {
+            "children": [
+              10266
+            ],
+            "executable": "/Users/runner/work/MultiZen_i18n/MultiZen_i18n/apps/desktop/release/xray-product-ci/product-ci-49125291221-1/darwin-arm64/mac-arm64/MultiZen.app/Contents/Resources/xray/xray-host",
+            "pgid": 10189,
+            "pid": 10264,
+            "ppid": 10189,
+            "start": "1797175460189976",
+            "status": "running",
+            "uid": 501
+          }
+        ],
+        "phase": "observe-tree",
+        "pid": 10266,
+        "stderrBytes": 147,
+        "stderrSha256": "f674ebc9476602b6dc888326ee73939eb3c47402fa2d265d97ab7bf2c7e96bfe",
+        "stdoutBytes": 0,
+        "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "kind": "listed-child-absence",
+      "originalDeadline": 1311.906980666,
+      "resolved": false,
+      "startedMonotonic": 1291.913697541
+    }
+  ],
+  "recoveryStatus": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+  "fixtureStatusModified": false,
+  "actorsIndependentlyAbsent": 76,
+  "ownedGroupObservation": {
+    "groups": [
+      2578,
+      2597,
+      2602,
+      2618,
+      2621,
+      2627,
+      2634,
+      2641,
+      2646,
+      2650,
+      2655,
+      2659,
+      2668,
+      2674,
+      2679,
+      2906,
+      2942,
+      3005,
+      3026,
+      3057,
+      3154,
+      3160,
+      3166,
+      3172,
+      3179,
+      3286,
+      3296,
+      3302,
+      3306,
+      3311,
+      3316,
+      3659,
+      3682,
+      3691,
+      3697,
+      3703,
+      10980,
+      10999,
+      11039,
+      11079,
+      11098,
+      11106,
+      11109,
+      11116
+    ],
+    "matchingActors": [],
+    "completeListingParsed": true,
+    "listingSha256": "6fcbd6a0cfc3a44020dded6387ca053b51a9c83ca2dfc44eb109009a6c85e7d4"
+  },
+  "restoredConfigurationMatchesOriginal": true,
+  "privateKeychainDeletionVerified": true,
+  "stages": [
+    {
+      "name": "A-create-unsupported",
+      "result": "PASS_POSIX_APPLICATION_STAGE"
+    },
+    {
+      "name": "B-enable-and-save",
+      "result": "FAIL",
+      "error": "page.evaluate: Application exited",
+      "errorCode": null
+    }
+  ],
+  "retainedCiphertextOriginals": {
+    "A-create-unsupported-ciphertext.json": "7e80480e15c1c7e515f73d4efd2dceec758b1fe83a0af06ef06c8b7d4b34fb8f",
+    "B-enable-and-save-ciphertext.json": "2eeeb0a156d229f8f8376f12d181f1d0159f608039e1fbd7302a985390c113f5"
+  },
+  "originalArtifacts": [
+    {
+      "name": "xray-m6-keychain-business-admission-darwin-arm64-1",
+      "id": "16681344540",
+      "sha256": "d1c0c53f9d018f734cd03f48a8374fae01093ed3d1f36b48d9f8bdf743273976"
+    },
+    {
+      "name": "xray-m6-keychain-business-darwin-arm64-1",
+      "id": "16681781817",
+      "sha256": "ded6cad40dac22a3052ef73cfc8e19071030c2994fcc4b4e9331b5c9f9da656a"
+    },
+    {
+      "name": "xray-m6-keychain-fixture-darwin-arm64-1",
+      "id": "16681354531",
+      "sha256": "ab6c4b00749fee6de10a1936c63ba789f3bb2a5a8b1669fc9669719a0b80a0a4"
+    },
+    {
+      "name": "xray-m6-mac-disabled-darwin-arm64-1",
+      "id": "16682205403",
+      "sha256": "7b9b455c5539c50dec83c2340fe6a81c67b73413a2232f11b75b7a627cf2bb6a"
+    }
+  ],
+  "admissionReviewSha256": "59710140f3500af0445f8e62408602cf3a2e486c8489f5b11cb46b32a042b7fc",
+  "logsSha256": "0a821f935bdfa146be134672fdcd8cdc077fcf1338de711b4df3c7a746f9aa8b",
+  "diagnosis": "Tree walk records newly proved ancestors in memory but persists only after traversal; exact durable parent-chain guard rejects a child recheck during that traversal. A nested application/host test reproduces this ordering defect. The pre-failure journal was not retained, so no particular historical parent is claimed to be missing.",
+  "historicalFailureAccepted": false,
+  "businessAccepted": false
+}

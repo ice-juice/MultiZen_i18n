@@ -1,0 +1,241 @@
+{
+  "status": "FAIL_KF03_ARM_SHARED_DOM_AFTER_FIRST_BROWSER_CLOSE_PRESERVED",
+  "sourceCommit": "dfa92bf3d25ef55784de55311d179efb0bc0d8ad340f3e2b2d8f09c68c4edc8c",
+  "runId": "49115651754",
+  "runAttempt": "1",
+  "platformKey": "darwin-arm64",
+  "ordinaryRuntimeId": "084e851b-4b34-4ecd-9ac0-311b9b2999e9",
+  "sharedRuntimeId": "214557d4-c655-4b47-b11f-6fdfdf1270d0",
+  "ordinaryResult": "PASS",
+  "ordinaryChecks": 22,
+  "sharedResult": "FAIL",
+  "sharedCompletedChecks": [
+    "real VLESS import UI, independent instance enable, dynamic port ownership self-check and credential-free readback",
+    "instance 1: real Chromium uses its own exit ONE",
+    "instance 1: real Camoufox uses its own exit TWO",
+    "instance 2: real Chromium uses its own exit ONE",
+    "instance 2: real Camoufox uses its own exit TWO",
+    "instance 3: real Chromium uses its own exit ONE",
+    "instance 3: real Camoufox uses its own exit TWO",
+    "three owned Xray ports serve six simultaneous real browser environments; each shared instance reaches two distinct authenticated exits and blocks restart"
+  ],
+  "error": "Actual browser body did not contain EXIT_TWO within 20 seconds: {\"url\":\"http://website.invalid/shared\",\"title\":\"Loading http://website.invalid/shared\",\"failedFrames\":1,\"extractError\":false,\"textLength\":0}",
+  "lastReadiness": {
+    "phase": "shared-http",
+    "profileId": "29afcd27-82bb-4ec6-8bf8-a4e60650df29",
+    "expected": "EXIT_TWO",
+    "attempts": 16,
+    "coverageFailures": 16,
+    "elapsedMs": 20061,
+    "ready": false,
+    "last": {
+      "url": "http://website.invalid/shared",
+      "title": "Loading http://website.invalid/shared",
+      "failedFrames": 1,
+      "extractError": false,
+      "textLength": 0
+    }
+  },
+  "cleanupErrors": [
+    {
+      "stage": "close-product",
+      "errorCode": "PRODUCT_APP_CLOSE_TIMEOUT"
+    }
+  ],
+  "forcedApplicationCleanup": {
+    "confirmed": true,
+    "elapsedMs": 103,
+    "roles": [
+      {
+        "kind": "product-main",
+        "pid": 17881,
+        "start": "1797170333476733",
+        "observation": {
+          "pid": 17881,
+          "start": null,
+          "status": "missing"
+        }
+      }
+    ]
+  },
+  "browserCleanup": {
+    "confirmed": true,
+    "elapsedMs": 3456,
+    "roles": [
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "73037709-42a9-4736-9f8c-3ecd32eaec91",
+        "pid": 18229,
+        "start": "1797170353191553",
+        "controlPort": 9222,
+        "port": 9222,
+        "observation": {
+          "pid": 18229,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "29afcd27-82bb-4ec6-8bf8-a4e60650df29",
+        "pid": 18583,
+        "start": "1797170365828155",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 17881,
+        "parentStart": "1797170333476733",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 18583,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "f7b87103-75d4-46bf-a80d-7a4fbd17c9f6",
+        "pid": 18913,
+        "start": "1797170387711741",
+        "controlPort": 9223,
+        "port": 9223,
+        "observation": {
+          "pid": 18913,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "bd6a988a-4589-4b37-8368-15b68b4cbd4f",
+        "pid": 19174,
+        "start": "1797170396900985",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 17881,
+        "parentStart": "1797170333476733",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 19174,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      },
+      {
+        "kind": "browser-main",
+        "engine": "cloakbrowser",
+        "profileId": "03e5e0a0-8c04-4038-998b-6f9b9fc76b5e",
+        "pid": 19524,
+        "start": "1797170416105148",
+        "controlPort": 9224,
+        "port": 9224,
+        "observation": {
+          "pid": 19524,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": true
+      },
+      {
+        "kind": "browser-main",
+        "engine": "camoufox",
+        "profileId": "518071cc-03d4-44e8-9809-c3f98e318fe5",
+        "pid": 19569,
+        "start": "1797170423416925",
+        "identitySource": "os-direct-child",
+        "ipcPid": 0,
+        "parentPid": 17881,
+        "parentStart": "1797170333476733",
+        "binarySha256": "e468f25acba5085624da4d1ac809fd5679fa281ed2b0265f82efe63904900b33",
+        "receiptPath": "camoufox/Camoufox.app/Contents/MacOS/camoufox",
+        "controlPort": null,
+        "port": null,
+        "observation": {
+          "pid": 19569,
+          "start": null,
+          "status": "missing"
+        },
+        "portBindable": null
+      }
+    ],
+    "scope": "Browser main identities and published control ports; descendants rely on production driver lifecycle",
+    "descendantsIndividuallyInspected": false
+  },
+  "sourcePathsVerifiedPerMatrix": 14,
+  "sixFieldPhaseBindingsVerified": true,
+  "originalArtifacts": [
+    {
+      "name": "xray-m4-product-darwin-arm64-1",
+      "id": "16677269525",
+      "sha256": "66fcdeda0802d7289689034eb4228f9746549a7a5bfbb9962507bd888afaf218"
+    }
+  ],
+  "underlyingCause": "UNKNOWN_PAGE_REMAINED_LOADING_AFTER_FIRST_CHROMIUM_CLOSE",
+  "keychainExecuted": false,
+  "faultExecuted": false,
+  "historicalFailureAccepted": false,
+  "originalRunConclusion": "failure",
+  "originalRunDuration": "1h 0m 19s",
+  "intelIndependentReview": {
+    "path": "kf03-first-fault-originals/KF03-guardian-before-worker-darwin-x64-independent-review.json",
+    "sha256": "ca44b78e5a2ae5fd64db9fc498ac0e947e6d11b6ec9648ec4acfdb94ff7acf19",
+    "result": {
+      "status": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW",
+      "sourceCommit": "dfa92bf3d25ef55784de55311d179efb0bc0d8ad340f3e2b2d8f09c68c4edc8c",
+      "runId": "49115651754",
+      "caseId": "KF03-guardian-before-worker",
+      "k2aRunId": "49112153919",
+      "platformKey": "darwin-x64",
+      "pairAccepted": false,
+      "review": {
+        "context": {
+          "sourceCommit": "dfa92bf3d25ef55784de55311d179efb0bc0d8ad340f3e2b2d8f09c68c4edc8c",
+          "runId": "49115651754",
+          "runAttempt": "1",
+          "platformKey": "darwin-x64",
+          "arch": "x64"
+        },
+        "caseId": "KF03-guardian-before-worker",
+        "executionId": "fe1c1c1d-58d5-4070-b927-e274eed83444",
+        "status": "PASS_RECOVERY_VERIFIED",
+        "originalReportSha256": "9a8c76f81adca9c7f7d7ebf07c57c145273ff05982042073fdcdcb4befb79186",
+        "collectionSha256": "9af7d43d0ff8304ff98b38930158292d39eebc20a822358ad9b54653e6c7aeaf",
+        "reductionSha256": "8d134170eae9ee0f9bbf1222c07a2081cbdca93100edd96845203c4fb2252247",
+        "k2aArtifacts": {
+          "darwin-x64": {
+            "id": 16676607260,
+            "name": "xray-m6-keychain-k2a-darwin-x64-1",
+            "sha256": "b8b6b6062299b07610487d6c765d43d8dd765a2cd9df588d58641c3e192bb33d",
+            "proofSha256": "2d77012fdaad516cac1d87a06e5e15d8b299e267819377d48f1110214922a287"
+          },
+          "darwin-arm64": {
+            "id": 16675579722,
+            "name": "xray-m6-keychain-k2a-darwin-arm64-1",
+            "sha256": "dbf3a6e220bfd36385d91153ce8781c5b7260fcb0cc6049309513fb21ac445ea",
+            "proofSha256": "92a3abedd9b0235ce748b019920404989a271e93bbb7d1a89fb08f3dbc95e002"
+          }
+        },
+        "k2aRunAttempt": "1",
+        "businessAcceptanceGranted": false,
+        "publicationAuthorized": false,
+        "zipSha256": "afb6ecac24e19dbf608a6879a536b63aab8b92882a2cac5e22f8661a0f9c5d3c",
+        "sourcePathsVerified": 457
+      }
+    }
+  },
+  "followupRunId": "49119731815",
+  "originalAttemptRerun": false
+}

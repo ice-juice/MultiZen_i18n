@@ -232,4 +232,29 @@ KF01 `49108613632`、KF02 `49108394883`、KF03 `49108613559` 的 ARM 首次故�
 
 两个校验分支现在直接比较 `deadline <= min(originalDeadline, startedMonotonic + 1)`，对应生产 Python 已有的期限构造；仍要求结束严格早于期限。生产等待、五次读取上限、原期限和新原生缺失证明均不变，没有增加 epsilon 或放宽为可超过一秒。回归使用该原始浮点数，覆盖后代重查和持有子进程的迟到退出路径，并验证比上限大一个可表示浮点值、超过较短原期限、零窗口及到期完成均拒绝。旧实现两项回归失败，新实现定向 18 项、完整 Keychain 124 项通过；未改写原件的完整进程探针也通过修正后的本地校验，这只是诊断，不改变原 SDK 结果。
 
-源码再次变化后，KF01–KF03 在 ARM 原件已保留、Intel 尚未进入 Keychain 时请求取消，最终均为 Cancelled；取消前阶段记录保存在 `precancel-kf01-kf02-kf03.json`。KF04 继续保留首次 SDK 失败与最终收集结果，修复冻结时该轮仍在运行。新候选须重新完成同源原生前置、K3 和五目标收据。复现与回归日志为 `.cache/m6-probe-deadline-rounding-before.log`、`.cache/m6-probe-deadline-rounding-targeted.log` 和 `.cache/m6-probe-deadline-rounding-keychain-full.log`。
+源码再次变化后，KF01–KF03 在 ARM 原件已保留、Intel 尚未进入 Keychain 时请求取消，最终均为 Cancelled；取消前阶段记录保存在 `precancel-kf01-kf02-kf03.json`。KF04 最终为 Failure，用时 1 小时 1 分 14 秒；Intel 首次故障原件独立通过，但 ARM 首次 SDK 失败不变，整轮没有双架构故障资格。Intel 原件与独立审查保留于该候选的 `fault-originals/` 和 `kf04-intel-original-review.log`。新候选须重新完成同源原生前置、K3 和五目标收据。复现与回归日志为 `.cache/m6-probe-deadline-rounding-before.log`、`.cache/m6-probe-deadline-rounding-targeted.log` 和 `.cache/m6-probe-deadline-rounding-keychain-full.log`。
+
+## dfa92bf3 四故障通过、K3 首次失败与父链持久化修复
+
+候选 `dfa92bf3d25ef55784de55311d179efb0bc0d8ad340f3e2b2d8f09c68c4edc8c` 的[原正常 run 49112153919](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49112153919) 双 SDK、双正常 K2a 各 19 份原件与 457 个源码绑定独立通过。整轮仍为 Failure（30 分 44 秒）：Windows NSIS 首次以 `0xC0000005` 退出，WER 查询超时，根因未知。[首次失败审计](evidence/windows-dfa92bf3-first-nsis-failure.json) 保留原件与已确认清理。同源码独立[产品复测 49113780981](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49113780981) Success（36 分 33 秒），双 SDK、双正常 K2a 和完整 Windows 收据独立通过；[Linux run 49112308345](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49112308345) Success（13 分 14 秒），两份完整收据独立通过。完整 canonical 清单保留 23,335 文件。
+
+四组故障的八份 SDK 与八份故障原始 ZIP 全部独立核对通过，每架构 457 个源码摘要与正常双 K2a ZIP 绑定一致。它们继续绑定原已完成正常 run `49112153919`，沿用既有正常准入合同；Windows 资格来自独立完整复测，不改写原正常 run 的失败。[前置审计](evidence/dfa92bf3-native-prerequisites.json) 保存确切选择及原件摘要。
+
+| 场景 | 选定 run | 结果与用时 |
+| --- | --- | --- |
+| KF01 | [49115651638](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49115651638) | Success，1 小时 17 分 32 秒 |
+| KF02 | [49115383985](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49115383985) | Success，53 分 25 秒 |
+| KF03 独立复测 | [49119731815](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49119731815) | Success，52 分 45 秒 |
+| KF04 | [49115652003](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49115652003) | Success，49 分 38 秒 |
+
+KF03 原 run `49115651754` 保持 Failure（1 小时 0 分 19 秒）。ARM 在关闭第一个 Chromium 后，同实例 Camoufox 未在 20 秒内显示 `EXIT_TWO`，16 次读取均为失败 frame、空正文；其余消费者数与实例端口仍符合要求。随后应用退出超时，强制应用主进程及浏览器主进程回收确认。Intel 首次故障原件独立通过，不能替代缺失的 ARM 故障资格。[原失败审计](evidence/kf03-dfa92bf3-first-product-failure.json) 保留原轮与独立复测区别，具体页面失败根因未证明。
+
+[K3 run 49125291221](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49125291221) 最终 Failure（21 分 29 秒）。双 SDK 与两套认证准入均经原件独立复核，每套重验 10 份前置 ZIP。Intel 在私有 Electron 组件检查失败，报告只保留 `runtime-and-network / Error` 与一个已完成检查，原 stderr 仅记字节数。普通、共享浏览器矩阵和 DMG/ZIP 安装通过，组件相关进程及后续矩阵进程回收确认；实际 Keychain 业务未执行。[Intel 组件失败审计](evidence/k3-dfa92bf3-intel-component-failure.json) 保留四个组件源码摘要、两套矩阵各 14 个来源及未变的包摘要，具体根因未知。
+
+ARM 的原正常访问门禁通过，业务 A 阶段完成，B 阶段应用退出。lease 对首次发现的子 PID `10266` 得到 BSD ESRCH、`kill(0)=0`，列出父链后重查以 `DESCENDANT_DURABLE_IDENTITY_CHANGED` 拒绝，原 fixture 保持 FAIL。随后独立恢复通过，76 个登记 actor 的原生缺失观察、空进程组、原配置恢复和私有钥匙串删除均核对。A、B 两份独立密文快照已原样留存在报告目录，说明此前路径修复已到达真实流程；本轮没有完整业务 proof 或 closure。[ARM 失败审计](evidence/k3-dfa92bf3-parent-durability-failure.json) 保留全部原件绑定。失败前登记簿未单独留存，因此不指认哪一个历史父进程具体缺项。
+
+代码在遍历结束后才持久化登记簿；同一次遍历中新发现的应用和 host 虽已通过原生身份、父子关系与 UID 检查，深层子进程的只读重查却可能先读取旧登记簿。新增嵌套应用/host 回归在旧实现重现这一顺序问题。现在对新核验身份及既有固定根 exec 过渡先持久化，再读取更深后代；已有身份只改变 children 快照时仍在整轮结束时落盘。已登记后代的 PID/start/UID/PPID/PGID/executable 变化和重复 PID 拒绝，根进程保留 PPID 约束与固定 Python→Node 过渡。未知子进程仍不登记、不发信号；一秒附加期限、五读上限、新原生缺失证明和最终父快照要求均不变。持久化失败必须在子进程读取前停止。
+
+lease 109 项通过；Python POSIX 151 项中 150 通过、1 条件跳过；Keychain Node 124 项通过。旧实现三项回归失败记录在 `.cache/m6-parent-durable-before.log`。最初定向命令误用了不存在的测试类名，之后完整 lease 范围通过；首次完整 Python 调用被本机 Node shim 阻断两项，固定 Node 22 后通过。日志分别为 `.cache/m6-parent-durable-targeted.log`、`.cache/m6-parent-durable-lease-full.log`、`.cache/m6-parent-durable-python-full.log`、`.cache/m6-parent-durable-python-recheck.log` 与 `.cache/m6-parent-durable-keychain-full.log`。
+
+同源码独立 K3 复测 `49127455965` 在上述新修复确认后、双 runner 均仍处产品步骤时取消，最终 Cancelled（7 分 59 秒）；取消前状态保存在 `business-followup-precancel.json`，双 SDK 原件独立通过，没有进入 Keychain。全部本轮原件保存在 `.cache/m6-native-dfa92bf3/`。新源码须重新冻结并取得完整同源原生前置、K3 与五目标收据；macOS 13、正式签名公证、安装器版本比较、自动更新和公开发行资格继续独立待验。

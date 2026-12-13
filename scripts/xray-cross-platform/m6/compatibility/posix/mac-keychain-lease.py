@@ -900,13 +900,14 @@ class Lease:
             seen.add(pid)
             demand(len(seen) <= 128, 'OWNED_PROCESS_TREE_LIMIT')
             registered = [value for value in prior.values() if value.get('pid') == pid]
+            demand(len(registered) <= 1, 'OWNED_PROCESS_IDENTITY_AMBIGUOUS')
             expected = initial if pid == initial['pid'] else registered[0] if len(registered) == 1 else None
             options = {'parent_chain': chains[pid]} if parent is not None else {}
             actor = self.observe_process(pid, 'observe-tree', expected, **options)
             if actor['status'] == 'absent':
                 continue
             if pid == initial['pid']:
-                demand(all(actor[k] == initial[k] for k in ('pid', 'start', 'uid', 'pgid')) and
+                demand(all(actor[k] == initial[k] for k in ('pid', 'start', 'uid', 'ppid', 'pgid')) and
                        actor['executable'] in initial.get('allowedExecutables', [initial['executable']]), 'OWNED_PROCESS_IDENTITY_CHANGED')
                 if initial.get('finalExecutable'):
                     # Once Node was observed, the launcher's Python identity is no longer allowed.
@@ -914,10 +915,19 @@ class Lease:
                         initial['allowedExecutables'] = [initial['finalExecutable']]
                         initial['execTransitionComplete'] = True
                     actor.update({key: initial[key] for key in ('allowedExecutables', 'finalExecutable', 'execTransitionComplete')})
+            elif registered:
+                demand(all(actor[key] == registered[0][key] for key in PROCESS_IDENTITY_FIELDS), 'OWNED_PROCESS_IDENTITY_CHANGED')
             if parent is not None:
                 demand(actor['ppid'] == parent, 'OBSERVED_CHILD_PARENT_CHANGED')
             demand(actor['uid'] == os.getuid(), 'OWNED_PROCESS_UID_CHANGED')
-            journal['actors'][str(pid) + ':' + actor['start']] = actor
+            key = str(pid) + ':' + actor['start']
+            journal['actors'][key] = actor
+            # A disappearing child can require the entire parent chain to be
+            # durably bound during this very traversal. Persist each newly
+            # proved identity (or the fixed root exec transition) before any
+            # deeper read; never resolve that guard using memory alone.
+            if key not in prior or any(actor[field] != prior[key][field] for field in PROCESS_IDENTITY_FIELDS):
+                durable(self.journal_path, journal)
             for child in actor['children']:
                 chains[child] = [*chains[pid], actor]
             pending.extend((child, pid) for child in actor['children'])

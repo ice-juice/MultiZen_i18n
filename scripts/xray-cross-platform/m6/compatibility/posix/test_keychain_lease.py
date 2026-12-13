@@ -1025,6 +1025,52 @@ class ListedChildObservation(unittest.TestCase):
         self.assertEqual(row['second']['native']['killResult'], -1)
         self.assertLessEqual(row['deadline'] - row['startedMonotonic'], 1)
 
+    def test_new_application_and_host_are_durable_before_disappearing_child_recheck(self):
+        application = {**self.parent, 'children': [300]}
+        self.parent = {**self.parent, 'pid': 300, 'ppid': 200, 'start': '3000', 'executable': '/owned/host'}
+        self.actor = {**self.actor, 'ppid': 300}
+        self.journal['actors'] = {'100:1000': copy.deepcopy(self.root)};self.save()
+        snapshots = []
+        def persist(_path, value):
+            snapshots.append(copy.deepcopy(value));self.save()
+        self.command.side_effect = [self.live(self.root), self.live(application), self.live(self.parent), *self.responses()]
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+              patch.object(lease.os, 'kill', side_effect=AssertionError('discovery must not signal')),
+              patch.object(lease, 'durable', side_effect=persist)):
+            self.instance.observe_tree(self.root, self.journal)
+        self.assertEqual(set(self.journal['actors']), {'100:1000', '200:2000', '300:3000'})
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+        self.assertEqual([row['pid'] for row in self.instance.process_rechecks[-1]['authorization']['parentChain']], [100, 200, 300])
+        self.assertIn({'100:1000', '200:2000'}, [set(row['actors']) for row in snapshots])
+        self.assertIn({'100:1000', '200:2000', '300:3000'}, [set(row['actors']) for row in snapshots])
+        self.assertTrue(all('1234:5678' not in row['actors'] for row in snapshots))
+
+    def test_new_parent_persistence_failure_stops_before_child_observation(self):
+        self.journal['actors'].pop('200:2000');self.save()
+        original = lease.read(self.instance.journal_path)
+        self.command.side_effect = [self.live(self.root), self.live(self.parent), self.live(self.actor)]
+        def persist(_path, value):
+            if '200:2000' in value['actors']:raise OSError('durable parent failed')
+            self.save()
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+              patch.object(lease, 'durable', side_effect=persist)):
+            with self.assertRaisesRegex(OSError, 'durable parent failed'):
+                self.instance.observe_tree(self.root, self.journal)
+        self.assertEqual(self.command.call_count, 2)
+        self.assertEqual(lease.read(self.instance.journal_path), original)
+
+    def test_registered_parent_identity_change_is_not_persisted_before_child_read(self):
+        original = lease.read(self.instance.journal_path)
+        for changed in ({'start': 'reused'}, {'pgid': 300}, {'executable': '/foreign'}):
+            self.command.reset_mock();self.command.side_effect = [self.live(self.root), self.live({**self.parent, **changed})]
+            self.journal = copy.deepcopy(original);self.instance.tracking = self.journal
+            with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+                  patch.object(lease, 'durable', side_effect=lambda _path, _value: self.save())):
+                with self.assertRaisesRegex(RuntimeError, 'OWNED_PROCESS_IDENTITY_CHANGED'):
+                    self.instance.observe_tree(self.root, self.journal)
+            self.assertEqual(self.command.call_count, 2)
+            self.assertEqual(lease.read(self.instance.journal_path), original)
+
     def test_still_running_or_reused_target_is_not_adopted_even_if_parent_lists_it(self):
         for change in ({}, {'start': '9999'}, {'ppid': 999}, {'executable': '/foreign'}):
             self.command.side_effect = [self.failure(), self.live(self.parent), self.live({**self.actor, **change})]
