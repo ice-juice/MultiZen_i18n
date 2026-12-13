@@ -829,6 +829,43 @@ class RegisteredDescendantObservation(unittest.TestCase):
         self.assertNotIn('result', record['parentAfter'])
         self.assertEqual(record['parentAfter']['native']['killResult'], 0)
 
+    def test_nested_parent_exit_is_polled_then_requires_fresh_native_absence(self):
+        parent_absent = SimpleNamespace(returncode=0, stdout=b'{"status":"absent","pid":100}',
+            stderr=b'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=100 bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n')
+        self.actor.update(ppid=100);self.root['children']=[1234];self.chain=[self.root]
+        self.journal['actors']={'100:1000':self.root,'1234:5678':self.actor};self.save()
+        child=self.instance.active_fault_child
+        child.poll.side_effect=[None,None,None,None,None,37]
+        self.command.side_effect=[self.failure(),self.live({**self.root,'children':[]}),self.absent(),self.failure(pid=100),parent_absent]
+        with patch.object(lease.os,'kill',side_effect=AssertionError('read only')):
+            self.assertEqual(self.observe(),{'status':'absent','pid':1234})
+        row=self.instance.process_rechecks[-1]
+        self.assertTrue(row['resolved']);self.assertEqual(row['parentAfter']['attempt'],2)
+        self.assertEqual(row['parentAfter']['ownedPopenPolls'],[{'slot':'active_fault_child','pid':100,'returnCode':37}])
+        self.assertEqual(row['parentAfter']['native']['killResult'],-1)
+        self.assertEqual([value['native']['killResult'] for value in row['observations'] if value['phase']=='parentAfter'],[0,-1])
+
+    def test_nested_poll_handle_replacement_or_pid_change_is_rejected_before_native_read(self):
+        original=self.instance.active_fault_child
+        for variant in ('replace','pid'):
+            self.instance.active_fault_child=original;original.pid=100;original.poll.side_effect=None;original.poll.return_value=None
+            def run(*_args,**_kwargs):
+                if self.command.call_count==1:return self.failure()
+                if variant=='replace':self.instance.active_fault_child=SimpleNamespace(pid=100,poll=Mock(return_value=37))
+                else:original.pid=101
+                return self.live({**self.parent,'children':[]})
+            self.command.reset_mock();self.command.side_effect=run
+            with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count,2)
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'],'DESCENDANT_OWNED_HANDLE_CHANGED')
+
+    def test_nested_poll_exit_does_not_replace_unknown_or_missing_native_proof(self):
+        child=self.instance.active_fault_child
+        for parent_result in (self.failure(pid=200),self.live({'pid':200,'status':'absent'})):
+            child.poll.side_effect=None;child.poll.return_value=37
+            self.command.side_effect=[self.failure(),self.live(self.parent),self.absent(),*[parent_result for _ in range(5)]]
+            with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
     def test_inconsistent_esrch_is_retried_within_the_original_deadline(self):
         self.command.side_effect = [self.failure(), self.failure(pid=200), self.live(self.parent), self.failure(), self.absent(), self.live({**self.parent, 'children': []})]
         self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})

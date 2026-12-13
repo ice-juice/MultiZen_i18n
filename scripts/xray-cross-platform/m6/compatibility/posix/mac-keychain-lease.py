@@ -497,6 +497,8 @@ class Lease:
                 return first
         started = time.monotonic()
         retry_deadline = min(deadline, started + 1.0)
+        held = {name: (getattr(self, name, None), getattr(getattr(self, name, None), 'pid', None))
+                for name in ('guardian_process', 'active_fault_child', 'active_native_child')}
         record = {'kind': 'listed-child-absence' if listed else 'registered-cleanup-descendant' if cleanup else 'registered-descendant',
                   'first': observation, 'resolved': False,
                   'startedMonotonic': started, 'originalDeadline': deadline, 'deadline': retry_deadline}
@@ -516,6 +518,9 @@ class Lease:
 
         def binding():
             remaining()
+            for name, (handle, held_pid) in held.items():
+                demand(getattr(self, name, None) is handle and (handle is None or handle.pid == held_pid),
+                       'DESCENDANT_OWNED_HANDLE_CHANGED')
             demand(args == [str(self.helper), 'process', str(pid)], 'DESCENDANT_FIXED_HELPER_REQUIRED')
             demand(hashlib.sha256(self.helper.read_bytes()).hexdigest() == self.config['helperSha256'], 'HELPER_CHANGED')
             demand(read(self.config_path) == self.config and plistlib.loads((self.run / 'config.plist').read_bytes()) == self.config, 'CONFIG_CHANGED')
@@ -554,6 +559,12 @@ class Lease:
             remaining()
 
         def query(actor, label, attempt):
+            binding()
+            # Nested parent/child reads must reap only our already held Popen
+            # handles too. Otherwise an exiting owned parent can stay waitable
+            # throughout every native retry. Poll never proves absence: the
+            # unchanged helper must still provide exact fresh ESRCH evidence.
+            self.poll_owned_children()
             binding()
             before = time.monotonic()
             result = subprocess.run([str(self.helper), 'process', str(actor['pid'])], input=None,

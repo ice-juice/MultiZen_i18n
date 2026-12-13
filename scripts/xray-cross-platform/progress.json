@@ -1376,7 +1376,7 @@
         "pythonPassed": 123,
         "pythonSkipped": 1
       },
-      "status": "NATIVE_NORMAL_AND_ARM_FAULTS_PASS_SDK_SUITE_BUDGET_CORRECTED_NEW_NATIVE_CANDIDATE_REQUIRED",
+      "status": "THREE_FAULT_PAIRS_PASS_NESTED_PARENT_HANDLE_POLL_REPAIRED_NEW_NATIVE_CANDIDATE_REQUIRED",
       "currentCandidateNativeAccepted": false,
       "review": "m6/recheck/README.md",
       "firstRepairCandidate": {
@@ -1612,13 +1612,59 @@
       },
       "processProbeBudgetRepair": {
         "ciRef": "ci/m6-recheck/probe-suite-budget-20261213",
-        "status": "LOCAL_CHECKS_PASS_NATIVE_VALIDATION_REQUIRED",
+        "status": "BOTH_NORMAL_AND_ALL_FAULT_SDK_ORIGINALS_INDEPENDENT_PASS",
         "suiteSeconds": 30,
         "outerProcessMilliseconds": 40000,
         "productionRecheckMaximumSeconds": 1,
         "nodePassed": 119,
         "pythonPassed": 144,
         "pythonSkipped": 1,
+        "historicalFailureAccepted": false
+      },
+      "tenthRepairCandidate": {
+        "sourceCommit": "a1e1516ffcd5fe324c8d4a9fb741627ebb3bcfd0d881d4cf592cc1c491a045d0",
+        "productRunId": 49047202252,
+        "linuxRunId": 49047266300,
+        "productConclusion": "success",
+        "productDuration": "45m 50s",
+        "sdk": "PASS_BOTH_INDEPENDENT_REVIEW",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23325,
+        "faultRuns": {
+          "KF01": 49051560143,
+          "KF02": 49051459715,
+          "KF03": 49051560262,
+          "KF04": 49051560688
+        },
+        "independentFaultPairsPassed": [
+          "KF01",
+          "KF02",
+          "KF04"
+        ],
+        "kf03Initial": "ARM_ORIGINAL_PASS_INTEL_M4_CDP_ENDPOINT_TIMEOUT_BEFORE_KEYCHAIN",
+        "kf03FollowupRunId": 49054820224,
+        "kf03Followup": "ARM_ORIGINAL_PASS_INTEL_NORMAL_K2A_PARENT_AFTER_UNKNOWN_NO_NESTED_HELD_POLL_RECOVERY_PASS",
+        "runConclusions": {
+          "KF01": "success",
+          "KF02": "success",
+          "KF03": "failure",
+          "KF04": "success",
+          "KF03Followup": "failure"
+        },
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false
+      },
+      "nestedParentPollRepair": {
+        "ciRef": "ci/m6-recheck/nested-parent-poll-20261213",
+        "status": "LOCAL_CHECKS_PASS_NATIVE_VALIDATION_REQUIRED",
+        "nodePassed": 120,
+        "pythonPassed": 147,
+        "pythonSkipped": 1,
+        "requiredNativeProbe": "exitingOwnedParent",
+        "maximumAdditionalSeconds": 1,
+        "maximumReadsPerPhase": 5,
         "historicalFailureAccepted": false
       }
     }

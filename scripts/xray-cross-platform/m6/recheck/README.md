@@ -133,3 +133,17 @@ KF02 Intel 的[早期 SDK 失败摘要](evidence/sdk-313410f8-suite-deadline-fai
 增加探针后仍共用原 12 秒总期限，导致最后检查预算不足。五个顺序真实进程场景现共用固定 30 秒总期限，编译入口的外层进程限时为 40 秒，留出有界 EOF 清理和 JSON 输出时间。报告保留 `timing` 的开始、固定期限和完成时间，独立校验器拒绝缺失、延期、倒序或超过期限。生产重查额外最多一秒、每阶段最多五读、实际 TERM 等待、身份校验和最终组为空要求均不变；没有延长或重置生产观测期限。可控时钟测试覆盖前序消耗、最后 26 毫秒、恰好过期和逾期拒绝。
 
 本地 Node Keychain 119 项通过，Python POSIX 145 项中 144 通过、1 跳过，日志为 `.cache/m6-probe-budget-node-full.log` 与 `.cache/m6-probe-budget-python-full.log`。KF02 整轮保持 failure；另三轮在 ARM 恢复收集结束、原件独立保留且活动 Intel 仍未进入 Keychain 时请求取消。新候选须重新完成同源门禁；K3、macOS 13、正式签名公证与公开发行资格仍未取得。
+
+## a1e1516f 三个双架构故障通过与嵌套父进程轮询
+
+候选 `a1e1516ffcd5fe324c8d4a9fb741627ebb3bcfd0d881d4cf592cc1c491a045d0` 的[正常产品 run 49047202252](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49047202252) 成功，用时 45 分 50 秒；[Linux run 49047266300](https://github.com/ice-juice/MultiZen_i18n/actions/runs/49047266300) 成功，用时 14 分 4 秒。双 SDK、双正常 K2a、Windows 与双 Linux 完整收据均独立通过，全部 23,325 个 canonical 源文件匹配。正常 SDK 探针 Intel/ARM 实际用时约 6.68/4.68 秒，包含完整最终进程组检查。
+
+同源故障 KF01 `49051560143`、KF02 `49051459715`、KF04 `49051560688` 均整轮 Success，其双架构首次故障原件均独立配对 PASS，每架构 457 个源码绑定。KF03 `49051560262` 的 ARM 原件通过，Intel 在共享六浏览器矩阵中第五个 Chromium CDP 端点就绪超时，Keychain/故障未执行；原记录保持 Failure。已登记四个浏览器和产品主进程后来回收完成，不能改写最初失败，底层启动超时原因未确认。[产品失败摘要](evidence/kf03-a1e1516f-product-readiness-failure.json) 保留原 ZIP 摘要、14 个验证器源码绑定、实际已完成条目和回收范围。
+
+为检查该前置产品失败是否复现，用同一 SHA、同一正常 run 创建独立完整 KF03 dispatch `49054820224`，未重跑或覆盖旧 run。该轮 Intel 产品阶段通过，原 CDP 失败未复现；ARM 新故障原件独立通过。Intel 随后的正常 Keychain 前置出现另一失败，整轮用时 55 分 51 秒并 Failure，实际 Intel KF03 仍未执行。[嵌套父观测失败摘要](evidence/parent-poll-a1e1516f-observation-failure.json) 绑定 ZIP `16652533537`、SHA-256 `c297462bab2df77734722811e491f12650f82dcb25e24592c0d1aedbd76356c2`，457 个源码绑定核对一致。
+
+原件显示已登记应用子进程 `24450` 的重查成功取得 `kill(0)=-1/ESRCH`。父 Node `24318` 的前快照为原身份存活，后快照连续五次返回矛盾 ESRCH、`kill(0)=0`；记录中的持有 Popen poll 一直停留在进入重查前的 None。嵌套 query 直接调用原 helper，没有重新轮询已经持有的句柄，因此父进程在此期间退出时不能被本进程回收。原件本身不证明五次读回时所有内核状态，首次 FAIL 与后续独立恢复 PASS 分别保留。
+
+每次嵌套原生读前现调用同一 `poll_owned_children()`，先后校验所有已有句柄对象及 PID 未变化，并重新验证配置/helper/登记父链和原期限。只轮询本 lease 原持有 Popen，不搜索 PID，不发信号；退出码仍不能替代原 helper 的新原生缺失证明。父子各阶段五读、额外最多一秒和原总期限保持不变。新增 `exitingOwnedParent` 原生探针通过真实管道与 kqueue 让父进程在子缺失之后、第一次 parentAfter 原生读之前退出；第一次父未知、下一次持有句柄 poll 取得退出码、后续父原生缺失以及最终缺失必须全部进入原件并由独立校验器验证。
+
+本地 Node Keychain 120 项通过；Python POSIX 148 项中 147 通过、1 跳过，日志为 `.cache/m6-nested-poll-node-full.log` 与 `.cache/m6-nested-poll-python-full.log`。初始 Python 测试追加位置错误导致旧断言落入新方法，修正后全量通过，原失败日志 `.cache/m6-nested-poll-python-initial.log` 保留。新探针仍需双 Mac 实测，变更后的源码须重新完成正常门禁、四故障和 K3；此前候选的通过不转移到新提交。

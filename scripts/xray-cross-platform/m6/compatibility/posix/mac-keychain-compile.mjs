@@ -111,24 +111,30 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
   assert.notEqual(value.registeredCleanupDescendant.childIdentity.pid,value.registeredDescendant.childIdentity.pid);
   assert.notEqual(value.registeredCleanupDescendant.parentIdentity.pid,value.registeredDescendant.parentIdentity.pid);
   validateRegisteredDescendantProbe(value.listedChildAbsence,uid,{listed:true});
+  validateRegisteredDescendantProbe(value.exitingOwnedParent,uid,{parentExit:true});
+  for(const other of [value.registeredDescendant,value.registeredCleanupDescendant,value.listedChildAbsence]){
+    assert.notEqual(value.exitingOwnedParent.childIdentity.pid,other.childIdentity.pid);
+    assert.notEqual(value.exitingOwnedParent.parentIdentity.pid,other.parentIdentity.pid);}
   for(const other of [value.registeredDescendant,value.registeredCleanupDescendant]){
     assert.notEqual(value.listedChildAbsence.childIdentity.pid,other.childIdentity.pid);
     assert.notEqual(value.listedChildAbsence.parentIdentity.pid,other.parentIdentity.pid);}
   validateDetachedCleanupProbe(value.detachedTreeCleanup,uid);
   return value;
 }
-export function validateRegisteredDescendantProbe(value,uid,{cleanup=false,listed=false}={}){
-  assert.equal(cleanup&&listed,false);
+export function validateRegisteredDescendantProbe(value,uid,{cleanup=false,listed=false,parentExit=false}={}){
+  assert.ok(Number(cleanup)+Number(listed)+Number(parentExit)<=1);
   assert.equal(value?.status,'PASS_NATIVE_DESCENDANT_RECHECK','REGISTERED_DESCENDANT_RECHECK_NOT_EXERCISED');
   assert.equal(value.keychainAccessed,false);assert.equal(value.recheckExercised,true);assert.equal(value.registeredBeforeExit,!listed);
   assert.match(value.journalSha256BeforeExit,/^[a-f0-9]{64}$/);assert.equal(value.error,undefined);
   const fields=['pid','start','uid','ppid','pgid','executable'],core=actor=>Object.fromEntries(fields.map(key=>[key,actor[key]]));
   const parent=value.parentIdentity,child=value.childIdentity;
-  for(const actor of [parent,child,value.finalParentIdentity]){assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
+  for(const actor of [parent,child,...(parentExit?[]:[value.finalParentIdentity])]){assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
     for(const name of ['pid','ppid','pgid'])assert.ok(Number.isSafeInteger(actor[name])&&actor[name]>1);
     assert.match(actor.start,/^[1-9][0-9]*$/);assert.ok(actor.executable.startsWith('/'));}
   assert.notEqual(parent.pid,child.pid);assert.equal(parent.pgid,parent.pid);assert.equal(child.ppid,parent.pid);
-  assert.deepEqual(parent.children,[child.pid]);assert.deepEqual(core(value.finalParentIdentity),core(parent));assert.deepEqual(value.finalParentIdentity.children,[]);
+  assert.deepEqual(parent.children,[child.pid]);
+  if(parentExit)assert.deepEqual(value.finalParentIdentity,{pid:parent.pid,status:'absent'});
+  else{assert.deepEqual(core(value.finalParentIdentity),core(parent));assert.deepEqual(value.finalParentIdentity.children,[]);}
   assert.deepEqual(value.exitEvent,{pid:child.pid,noteExit:true,reapedBeforeFirstQuery:false});
   assert.deepEqual(value.parentReapAck,{reapedPid:child.pid,returnCode:37});
   assert.equal(value.rechecks.length,1);const row=value.rechecks[0],first=value.firstObservation;
@@ -143,14 +149,26 @@ export function validateRegisteredDescendantProbe(value,uid,{cleanup=false,liste
   if(listed){assert.equal(row.authorization.listedPid,child.pid);assert.deepEqual(first.parentChain,[parent]);
     assert.deepEqual(value.registeredActorPidsBefore,[parent.pid]);assert.deepEqual(value.registeredActorPidsAfter,[parent.pid]);
     assert.equal(row.second.expected,undefined);}
-  for(const observation of [row.parentBefore,row.parentAfter]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{status:'running',...core(parent)});
+  for(const observation of [row.parentBefore,...(parentExit?[]:[row.parentAfter])]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{status:'running',...core(parent)});
     assert.deepEqual(observation.children,[]);assert.deepEqual(observation.expected,core(parent));}
+  if(parentExit){
+    assert.deepEqual(value.parentExitEvent,{pid:parent.pid,noteExit:true,reapedBeforeFirstQuery:false});assert.equal(value.parentReturnCode,0);
+    const after=row.observations.filter(observation=>observation.phase==='parentAfter');assert.equal(after.length,2);
+    assert.equal(after[0].exitCode,1);assert.equal(after[0].attempt,1);assert.deepEqual(after[0].expected,core(parent));
+    assert.deepEqual(after[0].native,{...native,pid:parent.pid});
+    assert.deepEqual(after[0].ownedPopenPolls,[{slot:'active_fault_child',pid:parent.pid,returnCode:null}]);
+    assert.deepEqual(after[1],row.parentAfter);assert.equal(row.parentAfter.attempt,2);
+    assert.deepEqual(row.parentAfter.ownedPopenPolls,[{slot:'active_fault_child',pid:parent.pid,returnCode:0}]);
+    for(const observation of [row.parentAfter,value.parentFinalObservation]){assert.equal(observation.exitCode,0);
+      assert.deepEqual(observation.expected,core(parent));assert.deepEqual(observation.result,{pid:parent.pid,status:'absent'});
+      assert.deepEqual(observation.native,{...native,pid:parent.pid,killResult:-1,killErrno:3});}
+  }
   for(const observation of [row.second,value.finalObservation]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{pid:child.pid,status:'absent'});
     assert.deepEqual(observation.native,{...native,killResult:-1,killErrno:3});}
   assert.equal(row.second.attempt,2);assert.equal(value.finalObservation.attempt,3);
   for(const name of ['startedMonotonic','originalDeadline','deadline','completedMonotonic'])assert.ok(Number.isFinite(row[name]));
   assert.ok(row.deadline<=row.originalDeadline&&row.deadline-row.startedMonotonic<=1&&row.deadline>row.startedMonotonic);
-  let previous=row.startedMonotonic;for(const observation of [row.parentBefore,row.second,row.parentAfter]){
+  let previous=row.startedMonotonic;for(const observation of parentExit?row.observations:[row.parentBefore,row.second,row.parentAfter]){
     assert.ok(Number.isFinite(observation.startedMonotonic)&&observation.startedMonotonic>=previous);
     assert.ok(Number.isFinite(observation.completedMonotonic)&&observation.completedMonotonic>=observation.startedMonotonic);
     previous=observation.completedMonotonic;}
