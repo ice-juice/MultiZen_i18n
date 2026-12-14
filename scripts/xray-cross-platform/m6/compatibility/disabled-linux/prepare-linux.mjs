@@ -26,8 +26,11 @@ export async function prepareLinuxDisabled(values={}) {
     guiApplicationLaunched:false,cryptoAvailabilityTested:false,sessionBound:false,sourceSha256:frozen,m5PreparedRuntimeSha256:preparedHash,
     startedAt:new Date().toISOString(),preparationBudgetSeconds:CONTRACT.budgets.preparationSeconds};
   let derived;
-  const save=async()=>{assert.ok(Buffer.byteLength(JSON.stringify(report))<=8*1024*1024);await receipt.write(report);};
-  const writeJson=async(path,value)=>writeFile(path,JSON.stringify(value,null,2)+'\n',{flag:'wx'});
+  const save=()=>receipt.write(report,{compact:true,maxBytes:8*1024*1024});
+  const writeJson=async(path,value)=>{
+    const bytes=Buffer.from(JSON.stringify(value)+'\n');assert.ok(bytes.length<=8*1024*1024,'Preparation JSON size limit: '+path);
+    await writeFile(path,bytes,{flag:'wx'});
+  };
   async function step(name,executable,args,cwd,limit,overrides={}) {
     const timeout=remaining(limit),row={name,status:'RUNNING',timeoutMs:timeout};report.steps.push(row);await save();
     try {

@@ -18,9 +18,10 @@ C = A.CANONICAL
 need = A.need
 
 
-def read(path):
-    need(path.stat().st_size <= A.MAX_JSON, 'BOUNDED_JSON_REQUIRED')
-    return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=A.json_object)
+def read(path, maximum=A.MAX_JSON):
+    need(path.stat().st_size <= maximum, 'BOUNDED_JSON_REQUIRED')
+    data = path.read_bytes(); need(len(data) <= maximum, 'BOUNDED_JSON_REQUIRED')
+    return json.loads(data.decode('utf-8'), object_pairs_hook=A.json_object)
 
 
 def regular(path):
@@ -119,13 +120,14 @@ class Producer:
         with path.open('xb') as stream: stream.write((json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode('utf-8'))
         return {'path': name, 'sha256': A.digest(path)}
 
-    def keep(self, path, name):
+    def keep(self, path, name, maximum=A.MAX_JSON):
         path = regular(path)
+        need(path.stat().st_size <= maximum, 'BOUNDED_JSON_REQUIRED')
         if name in self.refs:
             need(A.digest(path) == self.refs[name]['sha256'], 'RAW_SOURCE_CHANGED'); return self.refs[name]
         # Parse before retention; retain original bytes, not reserialized JSON.
-        read(path)
-        checksum = stable_copy(path, self.output / name, limit=A.MAX_JSON)
+        read(path, maximum)
+        checksum = stable_copy(path, self.output / name, limit=maximum)
         self.refs[name] = {'path': name, 'sha256': checksum}; return self.refs[name]
 
     def raw(self, relative): return self.keep(A.owned_file(self.reports, relative), 'raw/product/' + relative)
@@ -201,6 +203,8 @@ class Producer:
             try:
                 C.validate_checkout({**environment, 'sourceSha256': {'scripts/xray-cross-platform/m6/release/' + name: value for name, value in implementation.items()}}, source)
             except Exception as error: self.blocked('producer-source', error)
+            need(len((json.dumps(source, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode('utf-8')) <= A.MAX_SOURCE_MANIFEST,
+                 'CANONICAL_SOURCE_MANIFEST_TOO_LARGE')
             source_ref = self.put('source-manifest.json', source)
             lock = self.output / 'yarn.lock'; lock.write_bytes(inputs['yarn.lock']); lock_ref = {'path': 'yarn.lock', 'sha256': A.digest(lock)}
             package = json.loads(inputs['apps/desktop/package.json']); package_root = json.loads(inputs['package.json'])
@@ -301,7 +305,7 @@ class Producer:
                             proof['sessionContextReport'] = self.raw('session-context.json')
                         if name == 'platform-disabled':
                             prepared = self.disabled_preparation or A.owned_file(directory, 'preparation.json')
-                            proof['preparationReport'] = self.keep(prepared, 'raw/' + name + '/preparation.json')
+                            proof['preparationReport'] = self.keep(prepared, 'raw/' + name + '/preparation.json', maximum=A.MAX_SOURCE_REPORT)
                     if name == 'runtime':
                         proof['startupReport'] = self.raw(self.paths['startup'])
                         proof['matrices'] = {kind: self.raw(self.paths[kind]) for kind in ('ordinary', 'shared')}

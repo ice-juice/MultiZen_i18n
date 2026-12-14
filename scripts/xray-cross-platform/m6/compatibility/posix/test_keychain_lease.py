@@ -499,6 +499,72 @@ class NativeProcessObservation(unittest.TestCase):
         self.assertEqual(rows['second']['native']['killErrno'], errno.ESRCH)
         self.assertLessEqual(self.command.call_args.kwargs['timeout'], 1)
 
+    def test_owned_exit_can_become_waitable_after_both_immediate_polls(self):
+        self.child.poll.side_effect = [None, None, None, 0]
+        self.command.side_effect = [self.failure(), self.result()]
+        with patch.object(lease.time, 'sleep'), patch.object(lease.os, 'kill') as signal, patch.object(lease.os, 'waitpid', create=True) as wait:
+            self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        signal.assert_not_called();wait.assert_not_called()
+        self.assertEqual(self.child.poll.call_count, 4);self.assertEqual(self.command.call_count, 2)
+        pair = self.instance.process_rechecks[-1];record = pair['first']['ownedExitWait']
+        self.assertEqual(pair['first']['ownedPopenPollsAfterFailure'][0]['returnCode'], None)
+        self.assertEqual([row['returnCode'] for row in record['attempts']], [None, 0])
+        self.assertTrue(record['exitObserved']);self.assertLessEqual(record['deadline'] - record['startedMonotonic'], 1)
+        self.assertEqual(pair['deadline'], record['deadline']);self.assertLess(pair['completedMonotonic'], record['deadline'])
+
+    def test_owned_exit_still_running_is_bounded_and_keeps_original_native_failure(self):
+        self.child.poll.side_effect = None;self.child.poll.return_value = None
+        self.command.side_effect = [self.failure()]
+        with patch.object(lease.time, 'sleep'), patch.object(lease.os, 'kill') as signal:
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+        signal.assert_not_called();self.assertEqual(self.command.call_count, 1);self.assertEqual(self.child.poll.call_count, 7)
+        record = self.instance.process_observations[0]['ownedExitWait']
+        self.assertFalse(record['exitObserved']);self.assertEqual(record['failure'], 'OWNED_EXIT_NOT_CONFIRMED')
+        self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
+
+    def test_owned_exit_wait_and_native_recheck_share_original_deadline(self):
+        clock = [10.0]
+        self.child.poll.side_effect = [None, None, None, 0]
+        self.command.side_effect = [self.failure(), self.result()]
+        with (patch.object(lease.time, 'monotonic', side_effect=lambda: clock[0]),
+              patch.object(lease.time, 'sleep', side_effect=lambda duration: clock.__setitem__(0, clock[0] + duration))):
+            self.assertEqual(self.observe(process_timeout=0.12)['status'], 'absent')
+        pair = self.instance.process_rechecks[-1];record = pair['first']['ownedExitWait']
+        self.assertAlmostEqual(record['deadline'], 10.12);self.assertAlmostEqual(pair['deadline'], 10.12)
+        self.assertAlmostEqual(self.command.call_args_list[1].kwargs['timeout'], 10.12 - clock[0])
+        self.assertLess(self.command.call_args_list[1].kwargs['timeout'], 0.05)
+
+    def test_owned_exit_poll_refuses_changed_binding_pending_launch_and_poll_errors(self):
+        original = copy.deepcopy(self.instance.config)
+        changes = [lambda: setattr(self.instance, 'active_fault_child', SimpleNamespace(pid=1234, poll=Mock(return_value=0))),
+                   lambda: setattr(self.child, 'pid', 5678), lambda: self.instance.helper.write_bytes(b'changed'),
+                   lambda: self.instance.config_path.write_text('{}'), lambda: self.instance.config.update(uid=502),
+                   lambda: setattr(self.instance, 'tracking', {'workerLaunchPending': {'pid': 99}})]
+        for change in [*changes, None]:
+            self.instance.active_fault_child = self.child;self.child.pid = 1234;self.instance.tracking = None
+            self.instance.config = copy.deepcopy(original);self.instance.helper.write_bytes(b'inert')
+            self.instance.config_path.write_text(json.dumps(original));self.instance.process_observations = []
+            polls = [0]
+            def poll():
+                polls[0] += 1
+                if polls[0] < 3:return None
+                if change is None:raise OSError(errno.EPERM, 'denied')
+                change();return 0
+            self.child.poll.side_effect = poll;self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with patch.object(lease.time, 'sleep'), patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            signal.assert_not_called();self.assertEqual(self.command.call_count, 1)
+            self.assertFalse(self.instance.process_observations[0]['ownedExitWait']['exitObserved'])
+
+    def test_owned_exit_wait_requires_exact_original_native_error_packet(self):
+        for failure in (self.failure('path'), self.failure(error=errno.EINTR),
+                        SimpleNamespace(returncode=1, stdout=b'{}', stderr=self.failure().stderr),
+                        SimpleNamespace(returncode=1, stdout=b'', stderr=b'extra\n' + self.failure().stderr)):
+            self.child.poll.reset_mock();self.child.poll.side_effect = None;self.child.poll.return_value = None
+            self.command.reset_mock();self.command.side_effect = [failure]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count, 1);self.assertEqual(self.child.poll.call_count, 2)
+
     def test_path_exit_failure_requires_original_executable_even_with_a_declared_transition(self):
         self.command.side_effect = [self.failure('path'), self.result(absent=False)]
         self.assertEqual(self.observe()['start'], self.actor['start'])
@@ -573,6 +639,20 @@ class NativeProcessObservation(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe({**self.actor,**change})
             self.assertEqual(self.command.call_count,1)
 
+    def test_cleanup_never_converts_identity_failure_with_successful_kill_zero_to_absence(self):
+        exact = '\n'.join([
+            'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=1234 bytes=0 errno=3 expected=136 killResult=0 killErrno=0',
+            'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0'])
+        self.instance.native_failure = {'operation': 'process', 'exitCode': 1, 'diagnostic': exact}
+        with patch.object(self.instance, 'observe_process', side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1')):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.same_actor(self.actor)
+        self.instance.native_failure = {'operation': 'process', 'exitCode': 1,
+            'diagnostic': 'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=1234 bytes=0 errno=1 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0'}
+        with patch.object(self.instance, 'observe_process', side_effect=RuntimeError('NATIVE_HELPER_FAILED_process_1')):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.same_actor(self.actor)
+
     def test_stop_polls_only_held_handles_and_preserves_unregistered_intent(self):
         self.child.poll.side_effect=None;self.child.poll.return_value=0
         guardian=SimpleNamespace(pid=2222,poll=Mock(return_value=None));self.instance.guardian_process=guardian
@@ -603,7 +683,8 @@ class RegisteredDescendantObservation(unittest.TestCase):
                        'executable': '/owned/application', 'children': [1234]}
         self.actor = {**self.parent, 'pid': 1234, 'ppid': 200, 'start': '5678', 'executable': '/owned/renderer', 'children': []}
         self.chain = [self.root, self.parent]
-        self.journal = {'actors': {str(x['pid']) + ':' + x['start']: copy.deepcopy(x) for x in [*self.chain, self.actor]}, 'intent': None}
+        self.journal = {'actors': {str(x['pid']) + ':' + x['start']: copy.deepcopy(x) for x in [*self.chain, self.actor]},
+                        'ownedGroups': [100, 200], 'intent': None}
         self.instance.journal_path = self.run / 'journal.json'
         self.instance.tracking = self.journal
         self.save()
@@ -628,6 +709,63 @@ class RegisteredDescendantObservation(unittest.TestCase):
         parent = self.parent if running else {**self.parent, 'children': []}
         return [self.failure(), self.live(parent), self.live(self.actor) if running else self.absent(), self.live(parent)]
 
+    def cleanup_observe(self, phase='pre-signal-SIGKILL'):
+        self.instance.cleanup_process_context = {'phase': phase, 'actor': copy.deepcopy(self.actor)}
+        return self.instance.same_actor(self.actor)
+
+    def test_cleanup_rechecks_archived_contradictory_esrch_without_signalling_or_assuming_absence(self):
+        parent = {**self.parent, 'ppid': 1, 'children': []}
+        self.command.side_effect = [self.failure(), self.live(parent), self.absent(), self.live(parent)]
+        with patch.object(lease.os, 'kill', side_effect=AssertionError('no signal before fresh identity')):
+            self.assertFalse(self.cleanup_observe())
+        row = self.instance.process_rechecks[-1]
+        self.assertEqual(row['kind'], 'registered-cleanup-descendant');self.assertTrue(row['resolved'])
+        self.assertEqual(row['first']['phase'], 'same-actor');self.assertEqual(row['first']['native']['killResult'], 0)
+        self.assertEqual(row['second']['native']['killResult'], -1)
+        self.assertEqual([int(call.args[0][-1]) for call in self.command.call_args_list], [1234, 200, 1234, 200])
+        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], 1)
+
+    def test_cleanup_live_adopted_actor_requires_original_parent_native_absence_on_both_sides(self):
+        parent_absent = SimpleNamespace(returncode=0, stdout=b'{"status":"absent","pid":200}',
+            stderr=b'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=200 bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n')
+        self.command.side_effect = [self.failure(), parent_absent, self.live({**self.actor, 'ppid': 1}), parent_absent]
+        self.assertTrue(self.cleanup_observe())
+        for before, after in [(self.live(self.parent), parent_absent), (parent_absent, self.live(self.parent))]:
+            self.command.side_effect = [self.failure(), before, self.live({**self.actor, 'ppid': 1}), after]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe()
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'DESCENDANT_REPARENTING_UNPROVEN')
+
+    def test_cleanup_unknown_reuse_parent_contradiction_and_unproven_absence_stay_failed(self):
+        values = [self.responses(), self.responses(), self.responses(True), self.responses(True)]
+        values[0][2] = self.absent(False)
+        values[1][3] = self.live(self.parent)
+        values[2][2] = self.live({**self.actor, 'start': '9999'})
+        values[3][1] = self.live({**self.parent, 'executable': '/foreign'})
+        values.append([self.failure(), self.live(self.parent), *[self.failure()] * 5])
+        for responses in values:
+            self.command.reset_mock();self.command.side_effect = responses
+            with patch.object(lease.os, 'kill', side_effect=AssertionError('unknown must not signal')):
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe()
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+            self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
+            self.assertLessEqual(self.command.call_count, 7)
+
+    def test_cleanup_retry_requires_exact_durable_parent_edge_owned_group_and_active_cleanup_phase(self):
+        original = copy.deepcopy(self.journal)
+        changes = [lambda j:j['actors']['200:2000'].update(children=[]), lambda j:j['actors'].pop('1234:5678'),
+                   lambda j:j.update(ownedGroups=[]), lambda j:j.update(workerLaunchPending={'pid': 99}),
+                   lambda j:j.update(intent='create')]
+        for change in changes:
+            self.journal = copy.deepcopy(original);change(self.journal);self.instance.tracking = self.journal;self.save()
+            self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe()
+            self.assertEqual(self.command.call_count, 1)
+        self.journal = original;self.instance.tracking = original;self.save()
+        for phase in ('actors-stopped', 'owned-group-scan', 'setup'):
+            self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe(phase)
+            self.assertEqual(self.command.call_count, 1)
+
     def test_exact_registered_grandchild_can_reobserve_absent_or_same_live_identity_without_reaping_or_signals(self):
         for running in (False, True):
             self.command.reset_mock();self.command.side_effect = self.responses(running)
@@ -643,18 +781,141 @@ class RegisteredDescendantObservation(unittest.TestCase):
             self.assertEqual(record['parentAfter']['result']['start'], '2000')
             self.assertIsNone(self.instance.active_fault_child.poll())
 
-    def test_observe_tree_carries_actual_root_chain_and_never_retries_a_child_first_seen_this_walk(self):
+    def test_unrelated_parent_child_churn_and_parent_exit_are_accepted_only_for_an_absent_target(self):
+        # Electron helpers appear and disappear during normal launch/teardown.
+        # The target's exact native ESRCH remains the absence proof; unrelated
+        # child churn must not turn a valid recheck into a false failure.
+        values = self.responses()
+        values[1] = self.live({**self.parent, 'children': [999]})
+        values[3] = self.live({**self.parent, 'children': [888]})
+        self.command.side_effect = values
+        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+
+        parent_absent = SimpleNamespace(returncode=0, stdout=json.dumps({'status': 'absent', 'pid': 200}).encode(),
+            stderr=b'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=200 bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n')
+        values = [self.failure(), parent_absent, self.absent(), parent_absent]
+        self.command.reset_mock();self.command.side_effect = values
+        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+
+        values = self.responses(True)
+        values[1] = self.live({**self.parent, 'children': [1234, 999]})
+        values[3] = self.live({**self.parent, 'children': [1234, 888]})
+        self.command.reset_mock();self.command.side_effect = values
+        self.assertEqual(self.observe()['status'], 'running')
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+
+    def test_final_parent_cannot_contradict_target_absence_or_infer_pid_reuse(self):
+        values = self.responses()
+        values[1] = self.live({**self.parent, 'children': [1234]})
+        values[3] = self.live({**self.parent, 'children': [1234]})
+        self.command.side_effect = values
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.observe()
+        self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+        self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'DESCENDANT_ABSENT_PID_REAPPEARED')
+        values[3] = self.live({**self.parent, 'children': [999]})
+        self.command.side_effect = values
+        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+
+    def test_parent_identity_failure_is_not_absence_even_after_target_absence(self):
+        values = [self.failure(), self.live(self.parent), self.absent(), self.failure(pid=200)]
+        self.command.side_effect = values
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.observe()
+        record = self.instance.process_rechecks[-1]
+        self.assertFalse(record['resolved'])
+        self.assertNotIn('result', record['parentAfter'])
+        self.assertEqual(record['parentAfter']['native']['killResult'], 0)
+
+    def test_nested_parent_exit_is_polled_then_requires_fresh_native_absence(self):
+        parent_absent = SimpleNamespace(returncode=0, stdout=b'{"status":"absent","pid":100}',
+            stderr=b'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=100 bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n')
+        self.actor.update(ppid=100);self.root['children']=[1234];self.chain=[self.root]
+        self.journal['actors']={'100:1000':self.root,'1234:5678':self.actor};self.save()
+        child=self.instance.active_fault_child
+        child.poll.side_effect=[None,None,None,None,None,37]
+        self.command.side_effect=[self.failure(),self.live({**self.root,'children':[]}),self.absent(),self.failure(pid=100),parent_absent]
+        with patch.object(lease.os,'kill',side_effect=AssertionError('read only')):
+            self.assertEqual(self.observe(),{'status':'absent','pid':1234})
+        row=self.instance.process_rechecks[-1]
+        self.assertTrue(row['resolved']);self.assertEqual(row['parentAfter']['attempt'],2)
+        self.assertEqual(row['parentAfter']['ownedPopenPolls'],[{'slot':'active_fault_child','pid':100,'returnCode':37}])
+        self.assertEqual(row['parentAfter']['native']['killResult'],-1)
+        self.assertEqual([value['native']['killResult'] for value in row['observations'] if value['phase']=='parentAfter'],[0,-1])
+
+    def test_nested_poll_handle_replacement_or_pid_change_is_rejected_before_native_read(self):
+        original=self.instance.active_fault_child
+        for variant in ('replace','pid'):
+            self.instance.active_fault_child=original;original.pid=100;original.poll.side_effect=None;original.poll.return_value=None
+            def run(*_args,**_kwargs):
+                if self.command.call_count==1:return self.failure()
+                if variant=='replace':self.instance.active_fault_child=SimpleNamespace(pid=100,poll=Mock(return_value=37))
+                else:original.pid=101
+                return self.live({**self.parent,'children':[]})
+            self.command.reset_mock();self.command.side_effect=run
+            with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count,2)
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'],'DESCENDANT_OWNED_HANDLE_CHANGED')
+
+    def test_nested_poll_exit_does_not_replace_unknown_or_missing_native_proof(self):
+        child=self.instance.active_fault_child
+        for parent_result in (self.failure(pid=200),self.live({'pid':200,'status':'absent'})):
+            child.poll.side_effect=None;child.poll.return_value=37
+            self.command.side_effect=[self.failure(),self.live(self.parent),self.absent(),*[parent_result for _ in range(5)]]
+            with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+    def test_inconsistent_esrch_is_retried_within_the_original_deadline(self):
+        self.command.side_effect = [self.failure(), self.failure(pid=200), self.live(self.parent), self.failure(), self.absent(), self.live({**self.parent, 'children': []})]
+        self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        record = self.instance.process_rechecks[-1]
+        self.assertTrue(record['resolved'])
+        self.assertEqual(record['second']['attempt'], 3)
+        self.assertEqual([row['exitCode'] for row in record['observations']], [1, 0, 1, 0, 0])
+        self.assertNotIn('result', record['observations'][0])
+
+    def test_repeated_unknown_is_bounded_and_preserves_each_observation_and_first_failure(self):
+        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure()] * 5]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.observe()
+        record = self.instance.process_rechecks[-1]
+        self.assertFalse(record['resolved'])
+        self.assertEqual(record['failure'], 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
+        self.assertEqual(self.command.call_count, 7)
+        self.assertEqual([row['attempt'] for row in record['observations'][1:]], [2, 3, 4, 5, 6])
+        self.assertTrue(all('result' not in row for row in record['observations'][1:]))
+        self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
+
+    def test_parent_absence_without_native_proof_and_malformed_transients_are_rejected(self):
+        unknown = self.failure(pid=200)
+        bad = [SimpleNamespace(returncode=0, stdout=b'{"status":"absent","pid":200}', stderr=b''),
+               SimpleNamespace(returncode=1, stdout=b'unexpected', stderr=unknown.stderr),
+               SimpleNamespace(returncode=1, stdout=b'', stderr=b'extra\n' + unknown.stderr),
+               SimpleNamespace(returncode=2, stdout=b'', stderr=unknown.stderr)]
+        for value in bad:
+            with self.subTest(value=value):
+                self.command.reset_mock();self.command.side_effect = [self.failure(), value]
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.observe()
+                self.assertEqual(self.command.call_count, 2)
+                self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+
+    def test_observe_tree_carries_actual_root_chain_but_never_adopts_an_unknown_new_child(self):
         self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
         with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
             self.instance.observe_tree(self.root, self.journal)
         self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
         self.assertEqual([x['pid'] for x in self.instance.process_rechecks[-1]['authorization']['parentChain']], [100, 200])
         del self.journal['actors']['1234:5678'];self.save()
-        self.command.reset_mock();self.command.side_effect = [self.live(self.root), self.live(self.parent), self.failure()]
+        self.command.reset_mock();self.command.side_effect = [self.live(self.root), self.live(self.parent),
+            self.failure(), self.live(self.parent), self.live(self.actor)]
         with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease, 'durable'):
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
                 self.instance.observe_tree(self.root, self.journal)
-        self.assertEqual(self.command.call_count, 3)
+        self.assertEqual(self.command.call_count, 5)
+        self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'LISTED_CHILD_IDENTITY_NOT_REGISTERED')
+        self.assertNotIn('1234:5678', self.journal['actors'])
 
     def test_permission_partial_other_phase_or_malformed_native_failure_never_authorizes_retry(self):
         failures = [self.failure(error=errno.EPERM), self.failure(error=errno.EACCES), self.failure(size=8),
@@ -694,8 +955,7 @@ class RegisteredDescendantObservation(unittest.TestCase):
         for result in [self.failure(), self.absent(False), self.live({'pid': 1234, 'status': 'unknown'})]:
             values = self.responses();values[2] = result;variants.append(values)
         values = self.responses(True);values[3] = self.live({**self.parent, 'children': []});variants.append(values)
-        values = self.responses();values[3] = self.live({**self.parent, 'children': [999]});variants.append(values)
-        values = self.responses();values[3] = self.live(self.parent);variants.append(values)
+
         for values in variants:
             self.command.reset_mock();self.command.side_effect = values
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe()
@@ -735,7 +995,180 @@ class RegisteredDescendantObservation(unittest.TestCase):
             self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
 
 
+class ListedChildObservation(unittest.TestCase):
+    """A listed but unregistered PID can only resolve to proven native absence."""
+    save = RegisteredDescendantObservation.save
+    failure = RegisteredDescendantObservation.failure
+    live = RegisteredDescendantObservation.live
+    absent = RegisteredDescendantObservation.absent
+    responses = RegisteredDescendantObservation.responses
+
+    def setUp(self):
+        RegisteredDescendantObservation.setUp(self)
+        self.journal['actors'].pop('1234:5678');self.save()
+
+    def observe(self, **options):
+        return self.instance.observe_process(1234, 'observe-tree', parent_chain=self.chain, **options)
+
+    def test_real_tree_walk_keeps_disappearing_new_child_unregistered_and_preserves_initial_failure(self):
+        self.command.side_effect = [self.live(self.root), self.live(self.parent), *self.responses()]
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+              patch.object(lease.os, 'kill', side_effect=AssertionError('read-only discovery')),
+              patch.object(lease, 'durable', side_effect=lambda path, value: self.save())):
+            self.instance.observe_tree(self.root, self.journal)
+        self.assertEqual(set(self.journal['actors']), {'100:1000', '200:2000'})
+        row = self.instance.process_rechecks[-1]
+        self.assertEqual(row['kind'], 'listed-child-absence');self.assertTrue(row['resolved'])
+        self.assertNotIn('expected', row['first']);self.assertNotIn('child', row['authorization'])
+        self.assertEqual(row['authorization']['listedPid'], 1234)
+        self.assertEqual(row['first']['native']['killResult'], 0)
+        self.assertEqual(row['second']['native']['killResult'], -1)
+        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], 1)
+
+    def test_new_application_and_host_are_durable_before_disappearing_child_recheck(self):
+        application = {**self.parent, 'children': [300]}
+        self.parent = {**self.parent, 'pid': 300, 'ppid': 200, 'start': '3000', 'executable': '/owned/host'}
+        self.actor = {**self.actor, 'ppid': 300}
+        self.journal['actors'] = {'100:1000': copy.deepcopy(self.root)};self.save()
+        snapshots = []
+        def persist(_path, value):
+            snapshots.append(copy.deepcopy(value));self.save()
+        self.command.side_effect = [self.live(self.root), self.live(application), self.live(self.parent), *self.responses()]
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+              patch.object(lease.os, 'kill', side_effect=AssertionError('discovery must not signal')),
+              patch.object(lease, 'durable', side_effect=persist)):
+            self.instance.observe_tree(self.root, self.journal)
+        self.assertEqual(set(self.journal['actors']), {'100:1000', '200:2000', '300:3000'})
+        self.assertTrue(self.instance.process_rechecks[-1]['resolved'])
+        self.assertEqual([row['pid'] for row in self.instance.process_rechecks[-1]['authorization']['parentChain']], [100, 200, 300])
+        self.assertIn({'100:1000', '200:2000'}, [set(row['actors']) for row in snapshots])
+        self.assertIn({'100:1000', '200:2000', '300:3000'}, [set(row['actors']) for row in snapshots])
+        self.assertTrue(all('1234:5678' not in row['actors'] for row in snapshots))
+
+    def test_new_parent_persistence_failure_stops_before_child_observation(self):
+        self.journal['actors'].pop('200:2000');self.save()
+        original = lease.read(self.instance.journal_path)
+        self.command.side_effect = [self.live(self.root), self.live(self.parent), self.live(self.actor)]
+        def persist(_path, value):
+            if '200:2000' in value['actors']:raise OSError('durable parent failed')
+            self.save()
+        with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+              patch.object(lease, 'durable', side_effect=persist)):
+            with self.assertRaisesRegex(OSError, 'durable parent failed'):
+                self.instance.observe_tree(self.root, self.journal)
+        self.assertEqual(self.command.call_count, 2)
+        self.assertEqual(lease.read(self.instance.journal_path), original)
+
+    def test_registered_parent_identity_change_is_not_persisted_before_child_read(self):
+        original = lease.read(self.instance.journal_path)
+        for changed in ({'start': 'reused'}, {'pgid': 300}, {'executable': '/foreign'}):
+            self.command.reset_mock();self.command.side_effect = [self.live(self.root), self.live({**self.parent, **changed})]
+            self.journal = copy.deepcopy(original);self.instance.tracking = self.journal
+            with (patch.object(lease.os, 'getuid', return_value=501, create=True),
+                  patch.object(lease, 'durable', side_effect=lambda _path, _value: self.save())):
+                with self.assertRaisesRegex(RuntimeError, 'OWNED_PROCESS_IDENTITY_CHANGED'):
+                    self.instance.observe_tree(self.root, self.journal)
+            self.assertEqual(self.command.call_count, 2)
+            self.assertEqual(lease.read(self.instance.journal_path), original)
+
+    def test_still_running_or_reused_target_is_not_adopted_even_if_parent_lists_it(self):
+        for change in ({}, {'start': '9999'}, {'ppid': 999}, {'executable': '/foreign'}):
+            self.command.side_effect = [self.failure(), self.live(self.parent), self.live({**self.actor, **change})]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'], 'LISTED_CHILD_IDENTITY_NOT_REGISTERED')
+            self.assertNotIn('1234:5678', self.journal['actors'])
+
+    def test_parent_change_contradiction_and_unproven_absence_keep_the_first_failure(self):
+        variants = []
+        for index in (1, 3):
+            rows = self.responses();rows[index] = self.live({**self.parent, 'start': 'reused'});variants.append(rows)
+        rows = self.responses();rows[3] = self.live(self.parent);variants.append(rows)
+        rows = self.responses();rows[2] = self.absent(False);variants.append(rows)
+        for rows in variants:
+            self.command.side_effect = rows
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+            self.assertIn('killResult=0', self.instance.native_failure['diagnostic'])
+
+    def test_durable_parent_chain_unregistered_target_and_completed_intents_are_required(self):
+        original = copy.deepcopy(self.journal)
+        changes = [lambda j: j['actors'].pop('200:2000'),
+                   lambda j: j['actors']['200:2000'].update(start='9999'),
+                   lambda j: j['actors'].update({'1234:5678': self.actor}),
+                   lambda j: j.update(intent='create'), lambda j: j.update(workerLaunchPending={'pid': 99}),
+                   lambda j: j.update(nativeHelperLaunchPending={'pid': 99}), lambda j: j.update(partitionLaunchPending={'pid': 99})]
+        for change in changes:
+            self.journal = copy.deepcopy(original);self.instance.tracking = self.journal;change(self.journal);self.save()
+            self.command.reset_mock();self.command.side_effect = [self.failure()]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count, 1)
+
+    def test_missing_listing_or_parent_chain_cannot_authorize_more_reads(self):
+        self.chain = [self.root, {**self.parent, 'children': []}]
+        self.command.side_effect = [self.failure()]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+        self.assertEqual(self.command.call_count, 1)
+        self.command.reset_mock();self.command.side_effect = [self.failure()]
+        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+            self.instance.observe_process(1234, 'observe-tree')
+        self.assertEqual(self.command.call_count, 1)
+
+    def test_unknown_reads_are_bounded_and_original_deadline_is_shared(self):
+        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure() for _ in range(5)]]
+        with patch.object(lease.time, 'sleep'):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+        self.assertEqual(self.command.call_count, 7)
+        self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
+        now = [10.0]
+        def run(*args, **kwargs):
+            if self.command.call_count == 1:return self.failure()
+            now[0] = 10.31;return self.live(self.parent)
+        self.command.reset_mock();self.command.side_effect = run
+        with patch.object(lease.time, 'monotonic', side_effect=lambda: now[0]):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe(process_timeout=0.3)
+        self.assertEqual(self.command.call_count, 2)
+        self.assertEqual(self.instance.process_rechecks[-1]['deadline'], 10.3)
+
+    def test_changed_helper_or_config_during_recheck_cannot_resolve_absence(self):
+        files = [(self.instance.helper, 'HELPER_CHANGED'), (self.instance.config_path, 'CONFIG_CHANGED'),
+                 (self.run / 'config.plist', 'CONFIG_CHANGED')]
+        for path, error in files:
+            original = path.read_bytes()
+            def run(*args, **kwargs):
+                if self.command.call_count == 1:return self.failure()
+                path.write_bytes(b'{}' if path == self.instance.config_path else
+                    lease.plistlib.dumps({}) if path.suffix == '.plist' else b'changed')
+                return self.live(self.parent)
+            self.command.reset_mock();self.command.side_effect = run
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.instance.process_rechecks[-1]['failure'], error)
+            self.assertEqual(self.command.call_count, 2)
+            path.write_bytes(original)
+
+    def test_permission_or_extra_output_does_not_enter_the_discovery_recheck(self):
+        for failure in (self.failure(error=errno.EPERM), self.failure(error=errno.EACCES),
+                        SimpleNamespace(returncode=1, stdout=b'{}', stderr=self.failure().stderr),
+                        SimpleNamespace(returncode=1, stdout=b'', stderr=b'extra\n' + self.failure().stderr)):
+            self.command.reset_mock();self.command.side_effect = [failure]
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
+            self.assertEqual(self.command.call_count, 1)
+
+
 class DescendantProbeProtocol(unittest.TestCase):
+    def test_suite_budget_keeps_one_deadline_for_all_scenarios_and_final_group_observation(self):
+        spec = importlib.util.spec_from_file_location('process_probe_budget', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
+        probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
+        with patch.object(probe.time, 'monotonic', return_value=10):budget = probe.process_probe_budget()
+        self.assertEqual(budget, {'maximumSeconds': 30, 'startedMonotonic': 10, 'deadline': 40})
+        for now, cap, expected in [(10, 3, 3), (21.974, 10, 10), (39.974, 3, .026)]:
+            with patch.object(probe.time, 'monotonic', return_value=now):
+                self.assertAlmostEqual(probe.process_probe_remaining(budget, cap), expected)
+            self.assertEqual(budget['deadline'], 40)
+        for now in (40, 41):
+            with patch.object(probe.time, 'monotonic', return_value=now):
+                with self.assertRaisesRegex(RuntimeError, 'PROCESS_LIFECYCLE_DEADLINE'):
+                    probe.process_probe_remaining(budget, 3)
+
     def test_fixed_parent_releases_and_reaps_only_its_held_child_then_exits_on_eof(self):
         spec = importlib.util.spec_from_file_location('descendant_probe_protocol', Path(__file__).with_name('mac-process-lifecycle-probe.py'))
         probe = importlib.util.module_from_spec(spec);spec.loader.exec_module(probe)
@@ -778,6 +1211,47 @@ class CleanupProcessDiagnostics(unittest.TestCase):
         patcher = patch.object(lease.signal, 'SIGKILL', SimpleNamespace(name='SIGKILL'), create=True)
         patcher.start();self.addCleanup(patcher.stop)
 
+    def test_escalation_stops_verified_parent_before_rechecking_held_exited_child(self):
+        parent = {**self.actor, 'pid': 900, 'ppid': 42, 'start': '9000', 'children': [100]}
+        child = {**self.actor, 'pid': 100, 'ppid': 900, 'start': '1000', 'children': []}
+        journal = {'actors': {'100:1000': child, '900:9000': parent}, 'ownedGroups': []}
+        sent = []
+        def observe(actor):
+            phase = self.instance.cleanup_process_context['phase']
+            if actor is child and phase == 'pre-signal-SIGKILL':
+                self.assertIn((900, 'SIGKILL'), sent, 'live parent must not retain the exited child during escalation')
+            return (900, 'SIGKILL') not in sent
+        self.instance.same_actor = Mock(side_effect=observe)
+        self.instance.send_owned_signal = lambda pid, sig: sent.append((pid, sig.name))
+        with patch.object(lease.time, 'monotonic', side_effect=[0, 4, 5, 9]):
+            self.instance.stop_actors(journal, True)
+        self.assertEqual(sent, [(100, 'SIGTERM'), (900, 'SIGTERM'), (900, 'SIGKILL')])
+        self.assertEqual(self.instance.cleanup_process_context['phase'], 'actors-stopped')
+
+    def test_unknown_parent_blocks_escalation_without_signalling_unknown_descendants(self):
+        parent = {**self.actor, 'pid': 900, 'ppid': 42, 'start': '9000'}
+        child = {**self.actor, 'pid': 100, 'ppid': 900, 'start': '1000'}
+        journal = {'actors': {'100:1000': child, '900:9000': parent}, 'ownedGroups': []}
+        def observe(actor):
+            if self.instance.cleanup_process_context['phase'] == 'pre-signal-SIGKILL':
+                self.assertIs(actor, parent)
+                raise RuntimeError('NATIVE_HELPER_FAILED_process_1')
+            return True
+        self.instance.same_actor = Mock(side_effect=observe)
+        self.instance.send_owned_signal = Mock()
+        with patch.object(lease.time, 'monotonic', side_effect=[0, 4]):
+            with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                self.instance.stop_actors(journal, True)
+        self.assertEqual([call.args[1].name for call in self.instance.send_owned_signal.call_args_list], ['SIGTERM', 'SIGTERM'])
+
+    def test_cyclic_registered_parent_graph_refuses_before_signals(self):
+        parent = {**self.actor, 'pid': 900, 'ppid': 100}
+        child = {**self.actor, 'pid': 100, 'ppid': 900}
+        with patch.object(lease.os, 'kill') as signal:
+            with self.assertRaisesRegex(RuntimeError, 'OWNED_ACTOR_PARENT_CYCLE'):
+                self.instance.stop_actors({'actors': {'900': parent, '100': child}}, True)
+        signal.assert_not_called()
+
     def test_each_stop_subphase_and_actual_signal_success_or_errno_are_distinct(self):
         failure = RuntimeError('NATIVE_HELPER_FAILED_process_1')
         for responses, phase, sent in [([failure], 'pre-signal-SIGTERM', 0),
@@ -809,6 +1283,28 @@ class CleanupProcessDiagnostics(unittest.TestCase):
         result = self.instance.cleanup_process_diagnostics()
         self.assertEqual(result['phase'], 'owned-group-scan');self.assertEqual(result['actor']['pid'], 1234)
         self.assertEqual(result['signals'], []);signal.assert_not_called()
+
+    def test_real_helper_identity_unknown_blocks_registered_and_unregistered_group_cleanup(self):
+        failure = NativeProcessObservation.failure(self)
+        for registered in (True, False):
+            self.command.side_effect = [SimpleNamespace(returncode=0, stdout=b'1234 1234 501\n', stderr=b''), failure]
+            journal = {**self.journal, 'ownedGroups': [1234]}
+            if not registered: journal['actors'] = {}
+            with patch.object(lease.os, 'getuid', return_value=501, create=True), patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.instance.stop_actors(journal, True)
+            signal.assert_not_called()
+            self.assertEqual(self.instance.native_failure['diagnostic'], failure.stderr.decode())
+
+    def test_real_helper_unknown_blocks_pre_signal_and_final_stop_verification(self):
+        failure = NativeProcessObservation.failure(self)
+        for force, phase in ((True, 'pre-signal-SIGTERM'), (False, 'final-stop-verification')):
+            self.command.side_effect = [failure]
+            with patch.object(lease.os, 'kill') as signal:
+                with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+                    self.instance.stop_actors(self.journal, force)
+            signal.assert_not_called()
+            self.assertEqual(self.instance.cleanup_process_context['phase'], phase)
 
     def test_snapshot_is_bounded_process_only_and_does_not_invent_old_recheck_resolution(self):
         observation = {'pid': 1234, 'phase': 'same-actor', 'exitCode': 0, 'expected': self.actor,

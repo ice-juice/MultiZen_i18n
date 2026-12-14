@@ -15,8 +15,10 @@ HERE = Path(__file__).resolve().parent
 CONTRACT = json.loads((HERE / 'contract.json').read_text(encoding='utf-8'))
 SHA256 = re.compile('[0-9a-f]{64}')
 MAX_JSON = 2 * 1024 * 1024
+MAX_SOURCE_REPORT = 8 * 1024 * 1024
 _spec = importlib.util.spec_from_file_location('release_canonical_sources', HERE / 'canonical.py')
 CANONICAL = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(CANONICAL)
+MAX_SOURCE_MANIFEST = CANONICAL.MAX_MANIFEST_BYTES
 _spec = importlib.util.spec_from_file_location('release_updater_evidence', HERE / 'updater.py')
 UPDATER = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(UPDATER)
 _spec = importlib.util.spec_from_file_location('release_installer_evidence', HERE / 'installer.py')
@@ -200,7 +202,7 @@ def validate_linux_roundtrip_closure(root, proof, receipt, raw, gate, source):
 def validate_linux_disabled_closure(root, proof, receipt, raw, gate, source):
     controller, _, context, product = validate_linux_session_closure(root, proof, receipt, raw, gate, source,
         'M6_SAME_SESSION_LINUX_DISABLED_POLICY_ROUNDTRIP_GATE')
-    preparation = referenced(root, proof['preparationReport'])
+    preparation = referenced(root, proof['preparationReport'], max_bytes=MAX_SOURCE_REPORT)
     need(product.get('sessionId') == gate['sessionId'] and product.get('m6DisabledRequested') is True
          and product.get('m6DisabledPolicyRoundtripAcceptance') is True
          and product.get('m6DisabledRuntimeSha256') == proof['rawReport']['sha256']
@@ -306,7 +308,7 @@ def validate_requirement(root, name, proof, receipt, spec, artifact_hashes, sour
         for key, value in receipt['subject'].items():
             need(b['package'].get('manifestSha256' if key == 'runtimeManifestSha256' and receipt['platformKey'] == 'win32-x64' else key) == value, 'COMPATIBILITY_CANDIDATE_DIFFERS')
     if name == 'platform-disabled':
-        preparation = referenced(root, proof['preparationReport']); disabled_source = preparation['source']
+        preparation = referenced(root, proof['preparationReport'], max_bytes=MAX_SOURCE_REPORT); disabled_source = preparation['source']
         need(proof['scenario'] == 'B-D-B' and raw.get('databaseEditedByHarness') is False and raw.get('secretEditingCalled') is False
              and raw.get('environmentOverrideUsed', False) is False
              and raw.get('dataReusedWithoutReset') is True and raw.get('sourceGuardsVerified') is True

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {join,dirname} from 'node:path';
 import {mkdtemp,readFile,writeFile,rm,realpath,cp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {BUSINESS_CASES,FAULT_STEPS,businessSelection,validateFaultRun,validateFaultJobs,selectFaultArtifacts,noBusinessToken} from './keychain-business-prerequisites.mjs';
 import {decodeBusinessFaultArtifact} from './keychain-business-artifact.mjs';
 import {collectBusinessPrerequisites,verifyBusinessAdmission,intakeBusinessPrerequisites,businessAdmissionDirectory,admissionBinding,verifyBusinessClosure} from './keychain-business-admission.mjs';
@@ -15,6 +17,25 @@ import {githubTransport} from './keychain-fault-intake.mjs';
 const json=value=>Buffer.from(JSON.stringify(value,null,2)+'\n');
 let complete;
 const example=async()=>complete??=await admittedProtocolFixture();
+test('direct business CLI finishes module loading and rejects invalid prerequisites before native work',()=>{
+  const entry=new URL('./keychain-fixture-ci.mjs',import.meta.url),nativeModule=new URL('./mac-keychain-compile.mjs',import.meta.url);
+  // Stub only the hosted context assertion. Keep the actual entrypoint, its
+  // CLI bootstrap and the complete admission import graph in a fresh process.
+  const context={sourceCommit:'a'.repeat(64),platformKey:'darwin-'+process.arch,runId:'999',runAttempt:'1'};
+  const hook=`import {registerHooks} from 'node:module';
+    registerHooks({load(url,context,next){const result=next(url,context);
+      if(url!==${JSON.stringify(nativeModule.href)})return result;
+      const original=Buffer.from(result.source).toString(),pattern=/export function nativeContext\\(\\) \\{[\\s\\S]*?\\n\\}/;
+      if(!pattern.test(original))throw Error('TEST_NATIVE_CONTEXT_NOT_FOUND');
+      return {...result,source:original.replace(pattern,${JSON.stringify('export function nativeContext(){return '+JSON.stringify(context)+';}')})};}});`;
+  const env={...process.env,M6_KEYCHAIN_PREREQUISITE_RUN_ID:'100',M6_KEYCHAIN_FAULT_RUN_IDS:'201,202,203,999'};
+  for(const name of ['GH_TOKEN','GITHUB_TOKEN','XRAY_ENGINE_GITHUB_TOKEN'])delete env[name];
+  const result=spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(hook),fileURLToPath(entry),'business'],
+    {env,encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:65536});
+  assert.ifError(result.error);assert.equal(result.signal,null);assert.equal(result.status,1,result.stderr);
+  assert.doesNotMatch(result.stderr,/unsettled top-level await/);
+  const failure=JSON.parse(result.stderr.trim());assert.equal(failure.status,'FAIL');assert.match(failure.error,/K3_DISTINCT_PRIOR_RUNS_REQUIRED/);
+});
 function local(f){const directory=businessAdmissionDirectory(f.context),files=new Map([[join(directory,'admission.json'),json(f.admission)],...Object.entries(f.archives).map(([name,bytes])=>[join(directory,name),bytes])]);
   return {files,options:{env:{},selection:f.selection,freeze:f.io.freeze,read:async(path,max)=>{assert.ok(files.has(path),path);const bytes=files.get(path);assert.ok(bytes.length<=max);return bytes;}}};}
 

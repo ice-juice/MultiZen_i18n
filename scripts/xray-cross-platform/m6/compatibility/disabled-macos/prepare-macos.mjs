@@ -29,8 +29,13 @@ export async function prepareMacDisabled(values={}) {
   try {
     await save();const admitted=await inspectAdmittedB(ctx,stage,'prepare-before');report.baseBinding=admitted.binding;
     derived=await deriveMacDisabledSource({sourceRoot:root,baseCommit:ctx.sourceCommit,target:ctx.platformKey,tempRoot:ctx.temp,runId:ctx.runId,runAttempt:ctx.runAttempt});
-    report.source=derived.source;report.disabledCommit=derived.source.disabledCommit;
-    const originalPath=join(evidence,'original-b.json');await writeJson(originalPath,derived.original,{exclusive:true});report.originalBeforeSha256=await hashFile(originalPath);await save();
+    // sourceFiles is the canonical source manifest; originalB is the same
+    // full tree's unchanged-B witness and is retained separately in
+    // original-b.json. Keep it out of the bounded preparation report so the
+    // report stays below MAX_JSON without weakening either on-disk artifact.
+    const {originalB: _originalB, sourceFiles: _sourceFiles, ...sourceForReport} = derived.source;
+    report.source=sourceForReport;report.disabledCommit=derived.source.disabledCommit;
+    const originalPath=join(evidence,'original-b.json');await writeJson(originalPath,derived.original,{exclusive:true,compact:true});report.originalBeforeSha256=await hashFile(originalPath);await save();
     const checkout=derived.checkout,desktop=join(checkout,'apps/desktop'),require=createRequire(join(desktop,'package.json'));
     assert.equal(JSON.parse(await readFile(join(checkout,'package.json'),'utf8')).packageManager,'yarn@4.5.0');
     assert.equal((await step('yarn-version','corepack',['yarn','--version'],checkout,120000)).stdout.trim(),'4.5.0');
@@ -66,6 +71,7 @@ export async function prepareMacDisabled(values={}) {
       inventoryFileSha256:await hashFile(join(evidence,'disabled-package-inventory.json')),finishedAt:new Date().toISOString()});await save();return report;
   }catch(error) {
     report.status='FAIL';report.error=String(error.message).slice(0,3000);
+    if(error.gitFailure)report.gitFailure=error.gitFailure;
     if(derived)try{report.sourceGuardsOnFailure=await derived.verify();}catch(failure){report.sourceGuardError=String(failure.message).slice(0,2000);}
     report.finishedAt=new Date().toISOString();await save();throw error;
   }finally{await receipt.close();}

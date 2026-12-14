@@ -170,6 +170,12 @@ export async function readProofBundle(directory,proof) {
   };
   const raw=await read(proof,'proof');raw.sealedPolicyBytes=await rawBytes(join(directory,proof.sealedPolicyReport.path));return raw;
 }
+export async function retainBusinessCiphertext(name,reportPath,keep) {
+  assert.ok(Object.hasOwn(BUSINESS_STAGES,name),'EXACT_BUSINESS_NAME_REQUIRED');
+  const refs={};
+  for(const stage of BUSINESS_STAGES[name])refs[stage]=await keep(join(dirname(reportPath),stage+'-ciphertext.json'),name+'/'+stage+'-ciphertext.json');
+  return refs;
+}
 export async function createBusinessGate(context) {
   const output=join(here,'evidence/keychain-fixture',context.platformKey),envPath=join(output,'environment.json'),environment=JSON.parse(await rawBytes(envPath));
   identity(environment,context);const run=environment.runDirectory;
@@ -197,7 +203,7 @@ export async function createBusinessGate(context) {
     proof.auditReports[name]=[];
     for(const [index,row]of rows.entries()) {assert.equal(dirname(row.auditReport.path),run);assert.match(basename(row.auditReport.path),/^audit-hook-[1-9][0-9]*-[1-9][0-9]*\.json$/);
       const ref=await keep(row.auditReport.path,name+'/audit-'+index+'.json');assert.equal(ref.sha256,row.auditReport.sha256);proof.auditReports[name].push(ref);}
-    for(const stage of BUSINESS_STAGES[name])proof.business[name].ciphertextReports[stage]=await keep(join(base,stage+'-ciphertext.json'),name+'/'+stage+'-ciphertext.json');
+    proof.business[name].ciphertextReports=await retainBusinessCiphertext(name,path,keep);
     if(name==='disabled') {
       proof.business[name].gateReport=await keep(join(base,'gate.json'),name+'/gate.json');proof.business[name].commandLedger=await keep(join(base,'commands.json'),name+'/commands.json');
       proof.business[name].commandLogs={};for(const command of [...COMMAND_NAMES,...PREPARE_COMMANDS])proof.business[name].commandLogs[command]=await keep(join(base,command+'.log'),name+'/'+command+'.log',true);

@@ -6,7 +6,8 @@ import {dirname} from 'node:path';
 import {privateBytes} from './keychain-fault-admission.mjs';
 export function deadlineBudget(milliseconds,{now=()=>performance.now(),schedule=setTimeout,clear=clearTimeout}={}){
   assert.ok(Number.isFinite(milliseconds)&&milliseconds>0&&milliseconds<=900000);const deadline=now()+milliseconds,controller=new AbortController();
-  const remaining=(maximum=milliseconds)=>{const left=deadline-now();assert.ok(left>0&&!controller.signal.aborted,'FAULT_ABSOLUTE_DEADLINE');return Math.min(left,maximum);};
+  const remaining=(maximum=milliseconds)=>{const left=deadline-now();if(!(left>0))controller.abort();
+    assert.ok(left>0&&!controller.signal.aborted,'FAULT_ABSOLUTE_DEADLINE');return Math.min(left,maximum);};
   const run=async work=>{let timer;try{remaining();return await Promise.race([Promise.resolve().then(()=>{remaining();return work();}),new Promise((_,reject)=>{
     timer=schedule(()=>{controller.abort();reject(Error('FAULT_ABSOLUTE_DEADLINE'));},remaining());})]);}finally{clear(timer);} };
   return {remaining,run,signal:controller.signal,now};

@@ -11,12 +11,16 @@ function detachedCleanup(){
       stdoutBytes:Buffer.byteLength(stdout),stderrBytes:Buffer.byteLength(stderr),stdoutSha256:sha256(stdout),stderrSha256:sha256(stderr)};},
     calls=[...initial,...initial,renderer,orphan].map(actor=>call(actor)),finalActors=initial.map(actor=>({pid:actor.pid,status:'absent'})),
     group={operation:'owned-groups',exitCode:0,stdoutBytes:12,stderrBytes:0,stdoutSha256:'a'.repeat(64),stderrSha256:sha256(''),completeListingParsed:true,matchingActors:[]};
+  const heldStderr='KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=700 bytes=0 errno=3 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0\n';
+  calls.push({operation:'process',pid:700,exitCode:1,stdout:'',stderr:heldStderr,stdoutBytes:0,stderrBytes:Buffer.byteLength(heldStderr),stdoutSha256:sha256(''),stderrSha256:sha256(heldStderr)},call(orphan),call(orphan));
   for(const actor of finalActors)calls.push(call(actor,`KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=${actor.pid} bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n`));calls.push(group);
   return {status:'PASS_NATIVE_OWNED_TREE_CLEANUP',keychainAccessed:false,productionCleanupSucceeded:true,stableWalkCount:2,initialJournalSha256:'a'.repeat(64),
     initialActors:initial,ownedGroups:[500,600],workerExit:{pid:500,returnCode:37,observation:{pid:500,status:'absent'},control:'held-Popen-EOF'},applicationAfterWorkerExit:orphan,
     signalLedger:[{actor:core(renderer),signal:'SIGTERM',planned:true,sent:true,parentAbsence:null,finalObservationIndex:6},
-      {actor:core(orphan),signal:'SIGTERM',planned:true,sent:true,parentAbsence:{pid:500,status:'absent'},finalObservationIndex:7}],
-    finalActors,finalGroups:group,nativeCalls:calls,cleanupProcessDiagnostics:{phase:'actors-stopped',signalAttemptCount:2},
+      {actor:core(orphan),signal:'SIGTERM',planned:true,sent:true,parentAbsence:{pid:500,status:'absent'},finalObservationIndex:7},
+      {actor:core(orphan),signal:'SIGKILL',planned:true,sent:true,parentAbsence:{pid:500,status:'absent'},finalObservationIndex:10}],
+    heldDescendantExit:{pid:700,noteExit:true,reapedBeforeObservation:false,observationIndex:8},applicationAfterTerm:{identity:orphan,observationIndex:9},
+    finalActors,finalGroups:group,nativeCalls:calls,cleanupProcessDiagnostics:{phase:'actors-stopped',signalAttemptCount:3},
     fallback:{method:'private-EOF-only',productionStatusUnchanged:true,status:'EOF_DELIVERED'}};
 }
 
@@ -35,6 +39,14 @@ function registeredDescendant(){
       parentBefore:observedParent(10.01,10.1),second,parentAfter:observedParent(10.4,10.5),startedMonotonic:10,originalDeadline:20,deadline:11,completedMonotonic:10.6}]};
 }
 
+function listedChildAbsence(){
+  const value=JSON.parse(JSON.stringify(registeredDescendant()),(_key,item)=>item===300||item===400?item+1000:item),row=value.rechecks[0];
+  value.registeredBeforeExit=false;value.registeredActorPidsBefore=[value.parentIdentity.pid];value.registeredActorPidsAfter=[value.parentIdentity.pid];
+  for(const first of [value.firstObservation,row.first]){delete first.expected;first.parentChain=[structuredClone(value.parentIdentity)];}
+  row.kind='listed-child-absence';delete row.authorization.child;row.authorization.listedPid=value.childIdentity.pid;
+  return value;
+}
+
 function processLifecycle(rechecked=true) {
   const actor={status:'running',pid:200,ppid:100,uid:501,pgid:200,start:'123456',executable:'/fixed/python'},
     expected=Object.fromEntries(Object.entries(actor).filter(([key])=>key!=='status')),
@@ -42,13 +54,37 @@ function processLifecycle(rechecked=true) {
   const first={pid:200,attempt:1,expected,exitCode:rechecked?1:0,ownedPopenPolls:[{slot:'active_fault_child',pid:200,returnCode:null}],
     ...(rechecked?{errorLabel:'PROCESS_IDENTITY_UNKNOWN',native:{...native,killResult:0,killErrno:0},
       recheckAuthorizedBy:{slot:'active_fault_child',pid:200,returnCode:37}}:{result:absent,native})};
+  const cleanupDescendant=JSON.parse(JSON.stringify(registeredDescendant()),(_key,value)=>value===300||value===400?value+500:value);
+  cleanupDescendant.cleanupPhase='pre-signal-SIGKILL';cleanupDescendant.firstObservation.phase='same-actor';
+  cleanupDescendant.rechecks[0].first.phase='same-actor';cleanupDescendant.rechecks[0].kind='registered-cleanup-descendant';
   return {schemaVersion:1,kind:'M6_NATIVE_PROCESS_LIFECYCLE_PROBE',status:'PASS_NATIVE_PROCESS_LIFECYCLE',keychainAccessed:false,
+    timing:{maximumSeconds:30,startedMonotonic:1,deadline:31,completedMonotonic:15},
     platform:'darwin',machine:'arm64',uid:501,helperSha256:'a'.repeat(64),liveIdentity:actor,
     exitEvent:{pid:200,noteExit:true,reapedBeforeFirstQuery:false},firstObservation:first,recheckExercised:rechecked,
     rechecks:rechecked?[{first:structuredClone(first),second:{attempt:2,exitCode:0,result:absent,native}}]:[],
-    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},registeredDescendant:registeredDescendant(),detachedTreeCleanup:detachedCleanup()};
+    ownedPolls:[{slot:'active_fault_child',pid:200,returnCode:37}],finalObservation:{attempt:3,exitCode:0,result:absent,native},
+    registeredDescendant:registeredDescendant(),registeredCleanupDescendant:cleanupDescendant,listedChildAbsence:listedChildAbsence(),exitingOwnedParent:exitingOwnedParent(),detachedTreeCleanup:detachedCleanup()};
+}
+function exitingOwnedParent(){
+  const value=JSON.parse(JSON.stringify(registeredDescendant()),(_key,item)=>item===300||item===400?item+1500:item),row=value.rechecks[0],pid=value.parentIdentity.pid;
+  value.parentExitEvent={pid,noteExit:true,reapedBeforeFirstQuery:false};value.parentReturnCode=0;value.finalParentIdentity={pid,status:'absent'};
+  const first={...structuredClone(row.parentAfter),phase:'parentAfter',attempt:1,exitCode:1,native:{...row.first.native,pid},
+    ownedPopenPolls:[{slot:'active_fault_child',pid,returnCode:null}],startedMonotonic:10.4,completedMonotonic:10.41};delete first.result;delete first.children;
+  const final={...structuredClone(row.parentAfter),phase:'parentAfter',attempt:2,result:{pid,status:'absent'},native:{...row.second.native,pid},
+    ownedPopenPolls:[{slot:'active_fault_child',pid,returnCode:0}],startedMonotonic:10.45,completedMonotonic:10.5};delete final.children;
+  row.parentAfter=final;row.observations=[row.parentBefore,row.second,first,final];value.parentFinalObservation=structuredClone(final);return value;
 }
 const processProbeExpected={helperSha256:'a'.repeat(64),uid:501,arch:'arm64'};
+function shiftProbeClock(value,start){
+  const shifted=JSON.parse(JSON.stringify(value),(key,item)=>typeof item==='number'&&
+    (key.endsWith('Monotonic')||key==='deadline'||key==='originalDeadline')?start+(item-10):item);
+  if(shifted.timing)shifted.timing.deadline=shifted.timing.startedMonotonic+30;
+  return shifted;
+}
+function nextFloat(value,direction=1n){
+  const view=new DataView(new ArrayBuffer(8));view.setFloat64(0,value);
+  view.setBigUint64(0,view.getBigUint64(0)+direction);return view.getFloat64(0);
+}
 test('native process probe distinguishes observed recheck from a direct successful exit observation',()=>{
   for(const rechecked of [true,false])validateProcessLifecycleProbe(processLifecycle(rechecked),processProbeExpected);
 });
@@ -57,7 +93,13 @@ test('native process lifecycle receipt requires owned exit/reap, exact original 
     v=>v.exitEvent.reapedBeforeFirstQuery=true,v=>v.ownedPolls[0].pid=201,v=>v.ownedPolls[0].returnCode=null,
     v=>v.firstObservation.ownedPopenPolls[0].returnCode=37,v=>v.finalObservation.native.killErrno=1,
     v=>v.finalObservation.result.status='running',v=>v.rechecks[0].second.result={status:'running',...v.firstObservation.expected,start:'reused'},
-    v=>v.recheckExercised=false,v=>v.rechecks[0].second.exitCode=1]){
+    v=>v.recheckExercised=false,v=>v.rechecks[0].second.exitCode=1,
+    v=>delete v.registeredCleanupDescendant,v=>v.registeredCleanupDescendant=structuredClone(v.registeredDescendant),
+    v=>v.registeredCleanupDescendant.cleanupPhase='setup',v=>v.registeredCleanupDescendant.rechecks[0].resolved=false,
+    v=>v.registeredCleanupDescendant.rechecks[0].second.native.killResult=0,v=>delete v.listedChildAbsence,
+    v=>v.listedChildAbsence=structuredClone(v.registeredDescendant),v=>delete v.timing,
+    v=>v.timing.maximumSeconds=60,v=>v.timing.deadline=32,v=>v.timing.completedMonotonic=31,
+    v=>v.timing.completedMonotonic=0,v=>v.timing.startedMonotonic=NaN,v=>delete v.exitingOwnedParent]){
     const value=processLifecycle();change(value);assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
   }
 });
@@ -72,12 +114,81 @@ test('registered descendant SDK receipt requires an exercised retry, live exact 
     v=>v.firstObservation.ownedPopenPolls[0].pid=400]){
     const value=registeredDescendant();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501));}
 });
+
+test('listed child SDK receipt proves fresh absence without adopting an unregistered identity',()=>{
+  validateRegisteredDescendantProbe(listedChildAbsence(),501,{listed:true});
+  for(const change of [v=>v.registeredBeforeExit=true,v=>v.registeredActorPidsBefore.push(v.childIdentity.pid),
+    v=>v.registeredActorPidsAfter.push(v.childIdentity.pid),v=>v.firstObservation.expected={pid:v.childIdentity.pid},
+    v=>v.rechecks[0].authorization.child=v.childIdentity,v=>v.rechecks[0].authorization.listedPid=999,
+    v=>v.rechecks[0].second.expected=v.childIdentity,v=>v.rechecks[0].second.result.status='running',
+    v=>v.rechecks[0].second.native.killResult=0,v=>v.rechecks[0].parentAfter.children=[v.childIdentity.pid],
+    v=>v.rechecks[0].parentBefore.result.start='reused',v=>v.rechecks[0].deadline=12]){
+    const value=listedChildAbsence();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501,{listed:true}));}
+});
+
+test('one-second native deadlines survive floating point cancellation without accepting the next representable extension',()=>{
+  // Captured native values cross the binary exponent boundary at 256 seconds.
+  assert.equal(255.0442315+1,256.0442315);assert.ok(256.0442315-255.0442315>1);
+  for(const start of [255.0442315,511.012345,1023.9]){
+    const value=shiftProbeClock(listedChildAbsence(),start),row=value.rechecks[0];
+    assert.equal(row.deadline,start+1);validateRegisteredDescendantProbe(value,501,{listed:true});
+    for(const change of [r=>r.deadline=nextFloat(start+1),r=>r.originalDeadline=nextFloat(start+1,-1n),
+      r=>r.deadline=start,r=>r.completedMonotonic=r.deadline]){
+      const changed=structuredClone(value);change(changed.rechecks[0]);
+      assert.throws(()=>validateRegisteredDescendantProbe(changed,501,{listed:true}));
+    }
+    row.originalDeadline=start+0.75;row.deadline=row.originalDeadline;
+    validateRegisteredDescendantProbe(value,501,{listed:true});
+  }
+});
+
+test('exiting owned parent probe requires preserved unknown, exact held poll and fresh native absence',()=>{
+  validateRegisteredDescendantProbe(exitingOwnedParent(),501,{parentExit:true});
+  for(const change of [v=>v.parentExitEvent.reapedBeforeFirstQuery=true,v=>v.parentReturnCode=null,
+    v=>v.rechecks[0].observations[2].native.killResult=-1,v=>v.rechecks[0].observations[2].ownedPopenPolls[0].returnCode=0,
+    v=>v.rechecks[0].parentAfter.ownedPopenPolls[0].pid=999,v=>v.rechecks[0].parentAfter.native.killErrno=0,
+    v=>v.parentFinalObservation.native.killResult=0,v=>v.finalParentIdentity.status='running',
+    v=>v.rechecks[0].observations.pop(),v=>v.rechecks[0].parentAfter.completedMonotonic=11]){
+    const value=exitingOwnedParent();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501,{parentExit:true}));}
+});
+
+test('late owned exit requires bounded polls of the same child and one deadline through native readback',()=>{
+  const fixture=()=>{const value=processLifecycle(),first=value.firstObservation;
+    first.ownedPopenPollsAfterFailure=structuredClone(first.ownedPopenPolls);
+    first.ownedExitWait={pid:200,slot:'active_fault_child',exitObserved:true,startedMonotonic:10,deadline:11,originalDeadline:30,completedMonotonic:10.1,
+      attempts:[{pid:200,slot:'active_fault_child',attempt:1,returnCode:null,observedMonotonic:10.05},
+        {pid:200,slot:'active_fault_child',attempt:2,returnCode:37,observedMonotonic:10.1}]};
+    Object.assign(value.rechecks[0],{first:structuredClone(first),startedMonotonic:10.1,deadline:11,completedMonotonic:10.2});return value;};
+  validateProcessLifecycleProbe(fixture(),processProbeExpected);
+  for(const change of [v=>v.firstObservation.ownedExitWait.pid=999,v=>v.firstObservation.ownedExitWait.exitObserved=false,
+    v=>v.firstObservation.ownedExitWait.attempts[1].returnCode=null,v=>v.firstObservation.ownedExitWait.deadline=12,
+    v=>v.firstObservation.ownedExitWait.attempts[1].observedMonotonic=11,v=>v.rechecks[0].deadline=12,
+    v=>v.firstObservation.ownedExitWait.attempts.push(...Array(4).fill({}))]){
+    const value=fixture();change(value);value.rechecks[0].first=structuredClone(value.firstObservation);
+    assert.throws(()=>validateProcessLifecycleProbe(value,processProbeExpected));
+  }
+  for(const start of [255.0442315,511.012345,1023.9]){
+    const value=shiftProbeClock(fixture(),start);validateProcessLifecycleProbe(value,processProbeExpected);
+    for(const change of [w=>w.deadline=nextFloat(start+1),w=>w.originalDeadline=nextFloat(start+1,-1n)]){
+      const changed=structuredClone(value);change(changed.firstObservation.ownedExitWait);
+      changed.rechecks[0].first=structuredClone(changed.firstObservation);
+      changed.rechecks[0].deadline=changed.firstObservation.ownedExitWait.deadline;
+      assert.throws(()=>validateProcessLifecycleProbe(changed,processProbeExpected));
+    }
+    const wait=value.firstObservation.ownedExitWait;wait.originalDeadline=start+0.75;wait.deadline=wait.originalDeadline;
+    value.rechecks[0].first=structuredClone(value.firstObservation);value.rechecks[0].deadline=wait.deadline;
+    validateProcessLifecycleProbe(value,processProbeExpected);
+  }
+});
 test('detached cleanup receipt rejects unproven ownership, reparenting, signals, absence and fallback-only success',()=>{
   validateDetachedCleanupProbe(detachedCleanup(),501);
   for(const change of [v=>v.productionCleanupSucceeded=false,v=>v.status='FAIL_NATIVE_OWNED_TREE_CLEANUP',v=>v.stableWalkCount=1,
     v=>v.initialActors[1].ppid=999,v=>v.ownedGroups=[500],v=>v.signalLedger[1].parentAbsence=null,v=>v.signalLedger[0].sent=false,
     v=>v.signalLedger[0].actor.start='reused',v=>v.signalLedger[1].finalObservationIndex=6,v=>v.finalActors[1].status='unknown',
-    v=>v.finalGroups.matchingActors=[{pid:600,pgid:600,uid:501}],v=>v.nativeCalls[0].stdout='{}',v=>v.fallback.status='UNKNOWN']){
+    v=>v.finalGroups.matchingActors=[{pid:600,pgid:600,uid:501}],v=>v.nativeCalls[0].stdout='{}',v=>v.fallback.status='UNKNOWN',
+    v=>v.heldDescendantExit.noteExit=false,v=>v.heldDescendantExit.reapedBeforeObservation=true,v=>v.heldDescendantExit.observationIndex=10,
+    v=>v.applicationAfterTerm.observationIndex=10,v=>v.applicationAfterTerm.identity.start='reused',
+    v=>v.signalLedger[2].signal='SIGTERM',v=>v.signalLedger[2].actor.pid=700,v=>v.nativeCalls[8].exitCode=0]){
     const value=detachedCleanup();change(value);assert.throws(()=>validateDetachedCleanupProbe(value,501));}
 });
 test('compile artifact retains structured failed probe and exact output bindings before rejecting it',()=>{

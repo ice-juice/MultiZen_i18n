@@ -2,6 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {invokePublic,successful,explicitlyDisabled,preservedState,assertInstanceState,assertRefusedEnableState,assertProbe,observeRefusalQueue,validateRuntimeReport,STAGES,ROUTES,DISABLED_CODE} from './runtime-contract.mjs';
 
+test('B-D-B fixture explicitly creates distinct same-node intents under current instance reuse semantics',async()=>{
+  const prior=globalThis.window,instances=[],enabled=[],profiles=[];
+  try{
+    globalThis.window={multizen:{xray:{
+      parse:async()=>({name:'parsed',type:'vless',host:'127.0.0.1',port:1234,uuid:'synthetic-secret'}),
+      saveNode:async()=>({id:'node'}),
+      create:async()=>({id:'reused',proxyId:'node'}),
+      createConfigured:async(input,independent)=>{
+        assert.equal(input.uuid,'synthetic-secret');
+        const instance=independent?{id:'instance-'+instances.length,proxyId:'node'}:{id:'reused',proxyId:'node'};
+        instances.push(instance);return {instance};
+      },action:async(id,action)=>enabled.push({id,action})},
+      network:{create:async()=>({id:'exit'})},profiles:{create:async input=>{const p={...input,id:'profile-'+profiles.length};profiles.push(p);return p;}},
+      settings:{update:async()=>{}}}};
+    const result=successful(await invokePublic({method:'create',args:[{uri:'synthetic-uri',exitPort:2345,username:'user',password:'synthetic-password'}]}));
+    assert.equal(instances.length,2);assert.notEqual(result.enabledId,result.disabledId);
+    assert.deepEqual(enabled,[{id:result.enabledId,action:'enable'}]);
+    assert.ok(instances.every(row=>row.proxyId===result.nodeId));assert.equal(profiles.length,4);
+    assert.equal(profiles[0].network.instanceId,result.enabledId);assert.equal(profiles[1].network.upstream.instanceId,result.enabledId);
+    globalThis.window.multizen.xray.createConfigured=async()=>({instance:{id:'reused',proxyId:'node'}});
+    const rejected=await invokePublic({method:'create',args:[{uri:'synthetic-uri'}]});
+    assert.equal(rejected.ok,false);assert.match(rejected.message,/M6_DISTINCT_SAME_NODE_INSTANCES_REQUIRED/);
+    assert.equal(enabled.length,1,'Refused fixture must not enable a reused instance');
+  }finally{if(prior===undefined)delete globalThis.window;else globalThis.window=prior;}
+});
+
 test('public IPC refusal keeps exact metadata through a serialized result',async()=>{
   const prior=globalThis.window;
   try {

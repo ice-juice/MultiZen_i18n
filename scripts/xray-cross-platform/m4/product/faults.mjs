@@ -227,8 +227,12 @@ try {
   await writeFile(join(data,'settings.json'),JSON.stringify({uiLanguage:'zh-CN',closeToTray:false,startupInitialized:true,autoUpdate:false,engineAutoUpdate:false,usageReporting:false,mcpHttpEnabled:false,appProxyMode:'direct'}));
   phase='launch';await launch();
   const ids=await api(async uri=>{
-    const node=await window.multizen.xray.saveNode({...await window.multizen.xray.parse(uri),name:'Owned fault peer'});
-    const victim=await window.multizen.xray.create('Fault victim',node.id),healthy=await window.multizen.xray.create('Healthy witness',node.id);
+    const parsed=await window.multizen.xray.parse(uri);
+    const node=await window.multizen.xray.saveNode({...parsed,name:'Owned fault peer'});
+    const victim=await window.multizen.xray.create('Fault victim',node.id);
+    // Two instances of the same node are intentionally deduplicated by the
+    // product unless explicitly independent; the witness must be independent.
+    const healthy=(await window.multizen.xray.createConfigured({...parsed,name:'Healthy witness'},true)).instance;
     await window.multizen.xray.action(victim.id,'enable');await window.multizen.xray.action(healthy.id,'enable');return {victim:victim.id,healthy:healthy.id};
   },peer.uri);victimId=ids.victim;healthyId=ids.healthy;
   for(const name of cases){phase=name;if(name==='normal-close')await normalClose();else {if(!app)await launch();await liveFault(name);}}

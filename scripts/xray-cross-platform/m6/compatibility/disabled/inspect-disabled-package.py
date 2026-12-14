@@ -19,7 +19,14 @@ def inspect(preparation, output):
     prepared_path = helper['owned_path'](preparation, BASE)
     output_path = helper['owned_path'](output, BASE, missing=True)
     need(output_path != prepared_path and output_path.suffix == '.json', 'SEPARATE_JSON_OUTPUT_REQUIRED')
-    prepared = read(prepared_path)
+    # Only the complete source preparation report has the inventory allowance.
+    # The imported inventory helper keeps its 2 MiB bound for ordinary reports.
+    info = prepared_path.stat()
+    need(prepared_path.name == 'preparation.json' and info.st_nlink == 1 and info.st_size <= 8 * 1024 * 1024,
+         'BOUNDED_SOURCE_PREPARATION_REQUIRED')
+    prepared_bytes = prepared_path.read_bytes()
+    need(len(prepared_bytes) <= 8 * 1024 * 1024, 'SOURCE_PREPARATION_TOO_LARGE')
+    prepared = json.loads(prepared_bytes)
     need(prepared['kind'] == 'M6_DECLARED_DISABLED_PACKAGE_PREPARATION' and prepared['status'] == 'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION', 'DECLARED_D_PREPARATION_REQUIRED')
     for key, variable in [('sourceCommit', 'GITHUB_SHA'), ('runId', 'GITHUB_RUN_ID'), ('runAttempt', 'GITHUB_RUN_ATTEMPT')]:
         need(prepared[key] == os.environ[variable], 'D_PREPARATION_FROM_ANOTHER_JOB')

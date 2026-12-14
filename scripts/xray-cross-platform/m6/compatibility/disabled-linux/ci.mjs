@@ -19,7 +19,8 @@ export async function collect(source,destination) {
   for(const name of await readdir(source)) {
     assert.ok(EVIDENCE.has(name),'Unexpected preparation payload cannot enter evidence: '+name);
     const path=join(source,name),stat=await lstat(path);
-    assert.ok(stat.isFile()&&!stat.isSymbolicLink()&&stat.nlink===1&&stat.size<=8*1024*1024,'Only bounded original evidence files');
+    assert.ok(stat.isFile()&&!stat.isSymbolicLink()&&stat.nlink===1&&stat.size<=8*1024*1024,
+      `Only bounded original evidence files: ${name} bytes=${stat.size} links=${stat.nlink}`);
     if(name.endsWith('.json'))JSON.parse(await readFile(path,'utf8'));
     const target=join(destination,name);await copyFile(path,target,constants.COPYFILE_EXCL);
     const sha256=await hashFile(path);assert.equal(await hashFile(target),sha256);files.push({file:name,bytes:stat.size,sha256});

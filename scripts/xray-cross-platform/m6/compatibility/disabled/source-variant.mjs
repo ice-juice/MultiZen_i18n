@@ -22,12 +22,18 @@ export function cleanEnvironment(environment=process.env) {
   return {...env,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',
     GIT_TERMINAL_PROMPT:'0',GIT_OPTIONAL_LOCKS:'0',GIT_NO_REPLACE_OBJECTS:'1'};
 }
-export async function git(root,args,{input,env=cleanEnvironment()}={}) {
+export async function git(root,args,{input,env=cleanEnvironment(),timeout=60000}={}) {
+  assert.ok(Number.isSafeInteger(timeout)&&timeout>0&&timeout<=300000,'Bounded Git timeout required');
   const endings=await lineEndingConfiguration(root);
   const child=execute('git',[...Object.entries(endings).flatMap(([key,value])=>['-c',key+'='+value]),'-c','core.hooksPath='+join(root,'.git/disabled-hooks'),...args],
-    {cwd:root,env,encoding:'utf8',windowsHide:true,timeout:60000,maxBuffer:16*1024*1024});
+    {cwd:root,env,encoding:'utf8',windowsHide:true,timeout,maxBuffer:16*1024*1024});
   if(input!==undefined)child.child.stdin.end(input);
-  return (await child).stdout;
+  try{return (await child).stdout;}catch(error){
+    const stdout=Buffer.from(error.stdout??''),stderr=Buffer.from(error.stderr??'');
+    error.gitFailure={operation:args[0],timeoutMs:timeout,code:error.code??null,signal:error.signal??null,killed:error.killed===true,
+      stdoutBytes:stdout.length,stdoutSha256:digest(stdout),stderrBytes:stderr.length,stderrSha256:digest(stderr),stderrTail:stderr.toString('utf8').slice(-4096)};
+    throw error;
+  }
 }
 async function lineEndingConfiguration(root) {
   const env=cleanEnvironment();delete env.GIT_CONFIG_NOSYSTEM;delete env.GIT_CONFIG_GLOBAL;

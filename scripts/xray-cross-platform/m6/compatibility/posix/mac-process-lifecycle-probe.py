@@ -7,17 +7,31 @@ import os
 from pathlib import Path
 import platform
 import select
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
+PROCESS_PROBE_SECONDS = 30
 
 
 def demand(value, code):
     if not value:
         raise RuntimeError(code)
+
+
+def process_probe_budget():
+    started = time.monotonic()
+    return {'maximumSeconds': PROCESS_PROBE_SECONDS, 'startedMonotonic': started,
+            'deadline': started + PROCESS_PROBE_SECONDS}
+
+
+def process_probe_remaining(budget, cap):
+    left = budget['deadline'] - time.monotonic()
+    demand(left > 0, 'PROCESS_LIFECYCLE_DEADLINE')
+    return min(cap, left)
 
 
 def read_message(stream, deadline):
@@ -33,13 +47,17 @@ def read_message(stream, deadline):
     raise RuntimeError('DESCENDANT_PIPE_LIMIT')
 
 
-def descendant_parent():
+def descendant_parent(hold_exited=False):
     """Fixed parent owns/reaps exactly its Popen child and remains alive on EOF pipe."""
     deadline = time.monotonic() + 12
     child = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'child'],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         demand(select.select([child.stdout], [], [], 3)[0] and os.read(child.stdout.fileno(), 1) == b'1', 'DESCENDANT_CHILD_NOT_READY')
+        if hold_exited:
+            # Install after spawning: the child retains default SIGTERM, while
+            # this exact parent keeps its Popen unreaped until KILL or pipe EOF.
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
         os.write(1, (json.dumps({'pid': child.pid}) + '\n').encode())
         while time.monotonic() < deadline:
             if not select.select([sys.stdin], [], [], max(0, deadline - time.monotonic()))[0]:
@@ -64,8 +82,9 @@ def descendant_parent():
         child.stdout.close()
 
 
-def descendant_probe(helper, module, deadline):
-    """Real registered descendant failure/reobservation; no native result substitution."""
+def descendant_probe(helper, module, deadline, cleanup=False, listed=False, parent_exit=False):
+    """Real descendant failure/reobservation; no native result substitution."""
+    demand(sum(map(bool, (cleanup, listed, parent_exit))) <= 1, 'DESCENDANT_PROBE_MODE')
     native_run = subprocess.run
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     parent = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'descendant-parent'],
@@ -103,20 +122,32 @@ def descendant_probe(helper, module, deadline):
             initial = instance.observe_process(parent.pid, 'native-descendant-parent', process_timeout=remaining())
             demand(initial['status'] == 'running' and initial['pid'] == initial['pgid'] == parent.pid and
                    initial['ppid'] == os.getpid() and initial['uid'] == os.getuid(), 'DESCENDANT_PARENT_IDENTITY')
-            journal = {'actors': {str(parent.pid) + ':' + initial['start']: initial}, 'intent': None}
+            journal = {'actors': {str(parent.pid) + ':' + initial['start']: initial},
+                       'ownedGroups': [parent.pid], 'intent': None}
             instance.tracking = journal
             module.durable(instance.journal_path, journal)
-            instance.observe_tree(initial, journal)
-            matches = [actor for actor in journal['actors'].values() if actor['pid'] == child_pid]
-            demand(len(matches) == 1, 'DESCENDANT_NOT_REGISTERED')
-            actor = matches[0]
+            if listed:
+                # Independently record the probe child's identity, without
+                # registering it in the production lease under test.
+                actor = instance.observe_process(child_pid, 'native-listed-child-identity', process_timeout=remaining())
+            else:
+                instance.observe_tree(initial, journal)
+                matches = [actor for actor in journal['actors'].values() if actor['pid'] == child_pid]
+                demand(len(matches) == 1, 'DESCENDANT_NOT_REGISTERED')
+                actor = matches[0]
             demand(actor['status'] == 'running' and actor['ppid'] == parent.pid and actor['uid'] == os.getuid(), 'DESCENDANT_CHILD_IDENTITY')
-            report.update(parentIdentity=initial, childIdentity=actor, registeredBeforeExit=True,
+            report.update(parentIdentity=initial, childIdentity=actor, registeredBeforeExit=not listed,
                           journalSha256BeforeExit=hashlib.sha256(instance.journal_path.read_bytes()).hexdigest())
+            if listed:
+                demand(list(journal['actors']) == [str(parent.pid) + ':' + initial['start']], 'LISTED_CHILD_PRE_REGISTERED')
+                report['registeredActorPidsBefore'] = [value['pid'] for value in journal['actors'].values()]
             queue = select.kqueue()
             queue.control([select.kevent(child_pid, filter=select.KQ_FILTER_PROC, flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
                                          fflags=select.KQ_NOTE_EXIT)], 0, 0)
-            released, reaped = False, False
+            if parent_exit:
+                queue.control([select.kevent(parent.pid, filter=select.KQ_FILTER_PROC, flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                             fflags=select.KQ_NOTE_EXIT)], 0, 0)
+            released, reaped, parent_released = False, False, False
 
             def reap_by_parent():
                 nonlocal reaped
@@ -127,7 +158,7 @@ def descendant_probe(helper, module, deadline):
                     reaped = True
 
             def controlled_exit(args, **options):
-                nonlocal released
+                nonlocal released, parent_released
                 call_deadline = time.monotonic() + options['timeout']
                 demand(args in ([str(helper), 'process', str(parent.pid)], [str(helper), 'process', str(child_pid)]), 'DESCENDANT_FIXED_HELPER')
                 if args[-1] == str(child_pid) and not released:
@@ -141,13 +172,29 @@ def descendant_probe(helper, module, deadline):
                     # Only the real parent reaps its held Popen, after the first
                     # child's actual native observation and before parentBefore.
                     reap_by_parent()
+                    if parent_exit and not parent_released and instance.process_rechecks[-1].get('second', {}).get('result') == {'pid': child_pid, 'status': 'absent'}:
+                        # Exit after production polled its held parent as live,
+                        # but before the real parentAfter native query. Only the
+                        # next production poll may reap this exact Popen.
+                        parent.stdin.close()
+                        events = queue.control(None, 1, min(0.5, remaining()))
+                        demand(len(events) == 1 and events[0].ident == parent.pid and events[0].fflags & select.KQ_NOTE_EXIT,
+                               'DESCENDANT_PARENT_EXIT_EVENT_UNKNOWN')
+                        report['parentExitEvent'] = {'pid': parent.pid, 'noteExit': True, 'reapedBeforeFirstQuery': parent.returncode is not None}
+                        demand(parent.returncode is None, 'DESCENDANT_PARENT_PRE_REAPED')
+                        parent_released = True
                 options['timeout'] = call_deadline - time.monotonic()
                 demand(options['timeout'] > 0, 'DESCENDANT_PROBE_QUERY_DEADLINE')
                 return bounded_native(args, **options)
 
             module.subprocess.run = controlled_exit
             try:
-                instance.observe_tree(initial, journal)
+                if cleanup:
+                    report['cleanupPhase'] = 'pre-signal-SIGKILL'
+                    instance.cleanup_process_context = {'phase': report['cleanupPhase'], 'actor': actor}
+                    demand(instance.same_actor(actor) is False, 'CLEANUP_DESCENDANT_NOT_ABSENT')
+                else:
+                    instance.observe_tree(initial, journal)
             finally:
                 module.subprocess.run = bounded_native
             records = getattr(instance, 'process_rechecks', [])
@@ -156,16 +203,25 @@ def descendant_probe(helper, module, deadline):
                 row for row in reversed(instance.process_observations) if row['pid'] == child_pid and row['attempt'] == 1)
             report['recheckExercised'] = bool(records)
             if records:
-                demand(len(records) == 1 and records[0]['kind'] == 'registered-descendant' and records[0]['resolved'], 'DESCENDANT_RECHECK_NOT_RESOLVED')
+                kind = 'listed-child-absence' if listed else 'registered-cleanup-descendant' if cleanup else 'registered-descendant'
+                demand(len(records) == 1 and records[0]['kind'] == kind and records[0]['resolved'], 'DESCENDANT_RECHECK_NOT_RESOLVED')
+            if listed:
+                report['registeredActorPidsAfter'] = [value['pid'] for value in module.read(instance.journal_path)['actors'].values()]
+                demand(report['registeredActorPidsAfter'] == [parent.pid], 'LISTED_CHILD_ADOPTED')
             reap_by_parent()
             final = bounded_native([str(helper), 'process', str(child_pid)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=remaining())
             report['finalObservation'] = instance.record_process_observation(child_pid, final, 3)
             demand(final.returncode == 0 and report['finalObservation']['result'] == {'pid': child_pid, 'status': 'absent'} and
                    report['finalObservation']['native']['killErrno'] == errno.ESRCH, 'DESCENDANT_FINAL_ABSENCE_UNPROVEN')
             last_parent = instance.observe_process(parent.pid, 'native-descendant-parent-final', initial, process_timeout=remaining())
-            demand(last_parent['status'] == 'running' and all(last_parent[key] == initial[key] for key in module.PROCESS_IDENTITY_FIELDS), 'DESCENDANT_PARENT_CHANGED')
+            if parent_exit:
+                demand(last_parent == {'pid': parent.pid, 'status': 'absent'} and parent.poll() == 0, 'DESCENDANT_PARENT_NOT_REAPED')
+                report['parentFinalObservation'] = instance.process_observations[-1]
+                report['parentReturnCode'] = parent.returncode
+            else:
+                demand(last_parent['status'] == 'running' and all(last_parent[key] == initial[key] for key in module.PROCESS_IDENTITY_FIELDS), 'DESCENDANT_PARENT_CHANGED')
+                demand(parent.poll() is None, 'DESCENDANT_PARENT_EXITED_EARLY')
             report['finalParentIdentity'] = last_parent
-            demand(parent.poll() is None, 'DESCENDANT_PARENT_EXITED_EARLY')
             demand(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'PROCESS_HELPER_CHANGED')
             report['status'] = 'PASS_NATIVE_DESCENDANT_RECHECK' if records else 'PASS_NATIVE_DESCENDANT_OBSERVATION_ONLY'
     except Exception as error:
@@ -176,16 +232,17 @@ def descendant_probe(helper, module, deadline):
         module.subprocess.run = native_run
         if queue is not None:
             queue.close()
-        parent.stdin.close()  # EOF releases only this exact fixed parent/child pair.
+        if not parent.stdin.closed:
+            parent.stdin.close()  # EOF releases only this exact fixed parent/child pair.
         parent.wait(timeout=3)
         parent.stdout.close()
-    report['scope'] = 'Controlled exact registered descendant exit while its parent remains alive; no historical failure is repaired'
+    report['scope'] = 'Controlled listed child absence without registration' if listed else 'Controlled registered descendant exit while its parent remains alive'
     return report
 
 
 def cleanup_worker(control_fd):
     """Leave a fixed detached child under the probe's separate EOF control pipe."""
-    app = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'descendant-parent'],
+    app = subprocess.Popen([sys.executable, '-B', str(Path(__file__).resolve()), 'cleanup-held-parent'],
                            stdin=control_fd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
     os.close(control_fd)
     ready = read_message(app.stdout, time.monotonic() + 4)
@@ -198,7 +255,7 @@ def cleanup_probe(helper, module, deadline):
     native_run, native_kill = subprocess.run, os.kill
     helper_hash = hashlib.sha256(helper.read_bytes()).hexdigest()
     control_read, control_write = None, None
-    worker = None
+    worker, queue = None, None
     report = {'status': 'FAIL_NATIVE_OWNED_TREE_CLEANUP', 'keychainAccessed': False,
               'productionCleanupSucceeded': False, 'nativeCalls': [], 'signalLedger': []}
     instance, actors, groups = None, {}, set()
@@ -222,7 +279,7 @@ def cleanup_probe(helper, module, deadline):
             remaining()
             process_call = len(args) == 3 and args[:2] == [str(helper), 'process'] and int(args[2]) in pids
             demand(process_call or args == ['/bin/ps', '-axo', 'pid=,pgid=,uid='], 'CLEANUP_PROBE_FIXED_READ')
-            demand(len(report['nativeCalls']) < 64, 'CLEANUP_PROBE_OBSERVATION_LIMIT')
+            demand(len(report['nativeCalls']) < 128, 'CLEANUP_PROBE_OBSERVATION_LIMIT')
             options['timeout'] = min(options['timeout'], remaining())
             result = native_run(args, **options)
             row = {'operation': 'process' if process_call else 'owned-groups', 'exitCode': result.returncode,
@@ -273,7 +330,8 @@ def cleanup_probe(helper, module, deadline):
             demand(groups == {worker.pid, ready['appPid']}, 'CLEANUP_PROBE_DETACHED_GROUPS_REQUIRED')
             for group in groups:
                 demand(actors[group]['pgid'] == group, 'CLEANUP_PROBE_GROUP_LEADER_UNKNOWN')
-            journal = {'actors': {str(pid) + ':' + actor['start']: actor for pid, actor in actors.items()}, 'ownedGroups': sorted(groups), 'intent': None}
+            journal = {'actors': {str(pid) + ':' + actor['start']: actor for pid, actor in reversed(list(actors.items()))},
+                       'ownedGroups': sorted(groups), 'intent': None}
             instance.tracking = journal;module.durable(instance.journal_path, journal)
             report.update(initialActors=list(actors.values()), ownedGroups=sorted(groups), stableWalkCount=2,
                           initialJournalSha256=hashlib.sha256(instance.journal_path.read_bytes()).hexdigest())
@@ -285,6 +343,9 @@ def cleanup_probe(helper, module, deadline):
             demand(app['status'] == 'running' and app['ppid'] == 1 and all(app[key] == actors[app['pid']][key]
                    for key in ('pid', 'start', 'uid', 'pgid', 'executable')), 'CLEANUP_PROBE_ORPHAN_IDENTITY_CHANGED')
             report['applicationAfterWorkerExit'] = app
+            queue = select.kqueue()
+            queue.control([select.kevent(ready['rendererPid'], filter=select.KQ_FILTER_PROC,
+                flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT, fflags=select.KQ_NOTE_EXIT)], 0, 0)
 
             def signal_exact(pid, sig):
                 remaining();demand(pid in actors and sig in (module.signal.SIGTERM, module.signal.SIGKILL), 'CLEANUP_PROBE_FIXED_SIGNAL')
@@ -308,6 +369,21 @@ def cleanup_probe(helper, module, deadline):
                     native_kill(pid, sig);entry['sent'] = True
                 except OSError as error:
                     entry['errorErrno'] = error.errno;raise
+                if pid == ready['appPid'] and sig == module.signal.SIGTERM:
+                    events = queue.control(None, 1, min(2, remaining()))
+                    demand(len(events) == 1 and events[0].ident == ready['rendererPid'] and
+                           events[0].fflags & select.KQ_NOTE_EXIT, 'CLEANUP_PROBE_HELD_EXIT_UNKNOWN')
+                    child_pid = ready['rendererPid']
+                    held = execute([str(helper), 'process', str(child_pid)], stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, timeout=remaining())
+                    demand(held.returncode == 1 and not held.stdout and held.stderr.decode('ascii') ==
+                        f'KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid={child_pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0\n'
+                        'KEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0\n', 'CLEANUP_PROBE_HELD_EXIT_NOT_EXERCISED')
+                    report['heldDescendantExit'] = {'pid': child_pid, 'noteExit': True,
+                        'reapedBeforeObservation': False, 'observationIndex': len(report['nativeCalls']) - 1}
+                    live_parent = observe(pid, 'cleanup-probe-parent-after-term')
+                    demand(live_parent['status'] == 'running' and core(live_parent) == core(final), 'CLEANUP_PROBE_PARENT_DID_NOT_SURVIVE_TERM')
+                    report['applicationAfterTerm'] = {'identity': live_parent, 'observationIndex': len(report['nativeCalls']) - 1}
 
             instance.send_owned_signal = signal_exact
             try:
@@ -328,6 +404,8 @@ def cleanup_probe(helper, module, deadline):
             report['cleanupProcessDiagnostics'] = instance.cleanup_process_diagnostics()
     finally:
         module.subprocess.run = native_run
+        if queue is not None:
+            queue.close()
         if control_read is not None:
             os.close(control_read)
         if control_write is not None:
@@ -362,24 +440,32 @@ def probe(helper):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     lease = module.Lease.__new__(module.Lease)
-    lease.config = {'uid': os.getuid()}
+    lease.helper = helper
+    lease.config = {'uid': os.getuid(), 'helperSha256': helper_hash}
     lease.tracking = None
     lease.env = dict(os.environ)
-    deadline = time.monotonic() + 12
+    # Sequential real-process scenarios include fixed TERM grace and
+    # final native group checks. Keep one bounded suite deadline; production
+    # recheck limits and each child's EOF lifetime are independent and unchanged.
+    timing = process_probe_budget()
+    deadline = timing['deadline']
 
     def remaining(cap):
-        left = deadline - time.monotonic()
-        demand(left > 0, 'PROCESS_LIFECYCLE_DEADLINE')
-        return min(cap, left)
+        return process_probe_remaining(timing, cap)
 
     command = [sys.executable, '-B', str(Path(__file__).resolve()), 'child']
     child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, start_new_session=True)
     lease.active_fault_child = child
     native_run = subprocess.run
-    queue = None
+    queue, direct_directory = None, None
     try:
         queue = select.kqueue()
+        direct_directory = tempfile.TemporaryDirectory(prefix='process-direct-', dir=helper.parent)
+        lease.run = Path(direct_directory.name).resolve();os.chmod(lease.run, 0o700)
+        lease.config_path = lease.run / 'config.json'
+        module.durable(lease.config_path, lease.config)
+        module.private_plist(lease.run / 'config.plist', lease.config)
         ready, _, _ = select.select([child.stdout], [], [], remaining(3))
         demand(ready and os.read(child.stdout.fileno(), 1) == b'1', 'PROCESS_CHILD_NOT_READY')
         args = [str(helper), 'process', str(child.pid)]
@@ -435,15 +521,26 @@ def probe(helper):
         demand(last['native']['killResult'] == -1 and last['native']['killErrno'] == errno.ESRCH, 'PROCESS_ABSENCE_NOT_ESRCH')
         demand(hashlib.sha256(helper.read_bytes()).hexdigest() == helper_hash, 'PROCESS_HELPER_CHANGED')
         descendants = descendant_probe(helper, module, deadline)
+        cleanup_descendants = descendant_probe(helper, module, deadline, cleanup=True)
+        listed_child = descendant_probe(helper, module, deadline, listed=True)
+        exiting_parent = descendant_probe(helper, module, deadline, parent_exit=True)
         cleanup = cleanup_probe(helper, module, deadline)
+        timing['completedMonotonic'] = time.monotonic()
         status = ('PASS_NATIVE_PROCESS_LIFECYCLE' if descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
-                  cleanup['status'] == 'PASS_NATIVE_OWNED_TREE_CLEANUP' else 'FAIL_NATIVE_PROCESS_LIFECYCLE')
+                  cleanup_descendants['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
+                  listed_child['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
+                  exiting_parent['status'] == 'PASS_NATIVE_DESCENDANT_RECHECK' and
+                  cleanup['status'] == 'PASS_NATIVE_OWNED_TREE_CLEANUP' and timing['completedMonotonic'] < deadline
+                  else 'FAIL_NATIVE_PROCESS_LIFECYCLE')
         return {'schemaVersion': 1, 'kind': 'M6_NATIVE_PROCESS_LIFECYCLE_PROBE', 'status': status,
                 'directChildStatus': 'PASS_NATIVE_DIRECT_CHILD_LIFECYCLE',
+                'timing': timing,
                 'platform': sys.platform, 'machine': platform.machine(), 'uid': os.getuid(), 'helperSha256': helper_hash,
                 'keychainAccessed': False, 'liveIdentity': actor, 'exitEvent': exit_event,
                 'firstObservation': first, 'recheckExercised': bool(rechecks), 'rechecks': rechecks,
-                'ownedPolls': polls, 'finalObservation': last, 'registeredDescendant': descendants, 'detachedTreeCleanup': cleanup,
+                'ownedPolls': polls, 'finalObservation': last, 'registeredDescendant': descendants,
+                'registeredCleanupDescendant': cleanup_descendants, 'listedChildAbsence': listed_child,
+                'exitingOwnedParent': exiting_parent, 'detachedTreeCleanup': cleanup,
                 'scope': 'Controlled native process exit/reap only; does not diagnose the earlier Intel failure'}
     finally:
         module.subprocess.run = native_run
@@ -457,6 +554,8 @@ def probe(helper):
             child.kill()  # Only the still-held exact Popen child, never a process search.
             child.wait(timeout=3)
         child.stdout.close()
+        if direct_directory is not None:
+            direct_directory.cleanup()
 
 
 if __name__ == '__main__':
@@ -467,6 +566,9 @@ if __name__ == '__main__':
             os._exit(37)
         if sys.argv[1:] == ['descendant-parent']:
             descendant_parent()
+            sys.exit(0)
+        if sys.argv[1:] == ['cleanup-held-parent']:
+            descendant_parent(hold_exited=True)
             sys.exit(0)
         if len(sys.argv) == 3 and sys.argv[1] == 'cleanup-worker' and sys.argv[2].isdigit():
             cleanup_worker(int(sys.argv[2]))

@@ -79,6 +79,16 @@
       "dependsOn": [
         "M4",
         "M5"
+      ],
+      "currentScopeComplete": true,
+      "runtimeGatePassed": true,
+      "currentScopeEvidence": "m6/recheck/evidence/d2c74905-five-target-acceptance.json",
+      "remainingIndependentQualifications": [
+        "Minimum macOS 13 real-machine validation",
+        "Trusted signing and notarization",
+        "Existing login Keychain item migration and first system-item creation",
+        "Complete cross-platform installer semver and clean first A install",
+        "Automatic update and single release invocation qualification"
       ]
     }
   ],
@@ -480,7 +490,7 @@
     "scope": "Validation branch only; product and baseline artifacts downloaded and source-bound. Other green workflow results alone do not refresh native acceptance. No main merge, release or version tag"
   },
   "m6": {
-    "status": "NORMAL_K2A_BOTH_ACCEPTED_SAME_SOURCE_FOUR_FAULTS_RUNNING",
+    "status": "PASS_SAME_SOURCE_FIVE_TARGET_CURRENT_SCOPE_INDEPENDENT_REVIEW",
     "windowsAcceptance": {
       "status": "TRIGGER_PUSHED_AWAITING_NATIVE_EVIDENCE",
       "platformKey": "win32-x64",
@@ -500,11 +510,13 @@
       "historicalAcceptedSourceCommit": "3f4d71b728b68dadab50d732324c81793adfb83e4a96d9336ea1d48ce658859c",
       "automaticUpdateValidated": false,
       "minimumWindowsVersionValidated": false,
-      "publicationAuthorized": false
+      "publicationAuthorized": false,
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
     "contract": "m6/compatibility/contract.json",
     "sourceAudit": "m6/compatibility/source-audit.json",
-    "runtimeAcceptance": false,
+    "runtimeAcceptance": true,
     "installerVersionAcceptance": false,
     "minimumMacOS13": "DEFERRED_BY_USER_FOR_REAL_MACHINE_VALIDATION",
     "baselinePreparation": {
@@ -574,7 +586,9 @@
       "evidence": "evidence/m6/posix-roundtrip-ci-runs/47151034795/verified-downloads.json",
       "sourceBinding": "evidence/m6/posix-roundtrip-ci-runs/47151034795/source-binding-review.json",
       "stagesCompleted": 0,
-      "diagnosisPending": true
+      "diagnosisPending": true,
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
     "windowsDisabledCandidate": {
       "status": "PASS_NATIVE_WINDOWS_B_D_B",
@@ -630,31 +644,58 @@
     },
     "releaseReceiptProducer": {
       "implementationCommit": "7cb1f0112cc3a0a7be24515bd799f516b75321ba",
-      "status": "WINDOWS_NATIVE_RECEIPT_PASS_LINUX_DATA_PASS_MAC_COMPATIBILITY_INCOMPLETE",
+      "status": "PASS_SAME_SOURCE_FIVE_COMPLETE_NATIVE_RECEIPTS_AND_AGGREGATE",
       "localTests": 27,
       "realRawReportCases": 4,
       "publicationAuthorized": false,
-      "ciCommit": "60ece3bd89c0e5d16511a0bbc185f634148d5832e9d502f46b959151a4b55505",
+      "ciCommit": "d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a",
       "evidence": [
-        "m6/retained-run-47186164575.json",
-        "m6/retained-run-47186164314.json"
+        "m6/recheck/evidence/d2c74905-five-target-acceptance.json",
+        "m6/recheck/evidence/d2c74905-five-target-independent-review.json"
       ],
       "targetsVerified": [
         "win32-x64",
+        "darwin-arm64",
         "darwin-x64",
-        "linux-arm64",
-        "linux-x64"
+        "linux-x64",
+        "linux-arm64"
       ],
       "requirementsPassed": [
-        "product, installation, runtime on four retained targets",
-        "data-roundtrip on Windows and both Linux architectures",
-        "platform-disabled on Windows"
+        "product, installation, runtime, data-roundtrip and platform-disabled on all five targets",
+        "Both Mac K3 original business proof, prerequisite closure and independent recovery",
+        "Windows manual NSIS semver roundtrip and exact restored B"
       ],
       "requirementsMissing": [
-        "platform-disabled on both Linux architectures",
-        "data-roundtrip and platform-disabled on Mac",
-        "final-source five-target qualification, versioned installer and updater metadata"
-      ]
+        "Minimum macOS 13 real-machine validation",
+        "Trusted signing and notarization",
+        "Existing login Keychain item migration and first system-item creation",
+        "Complete cross-platform installer semver and clean first A install",
+        "Automatic update and single release invocation qualification"
+      ],
+      "historicalQualification": {
+        "status": "WINDOWS_NATIVE_RECEIPT_PASS_LINUX_DATA_PASS_MAC_COMPATIBILITY_INCOMPLETE",
+        "ciCommit": "60ece3bd89c0e5d16511a0bbc185f634148d5832e9d502f46b959151a4b55505",
+        "targetsVerified": [
+          "win32-x64",
+          "darwin-x64",
+          "linux-arm64",
+          "linux-x64"
+        ],
+        "requirementsPassed": [
+          "product, installation, runtime on four retained targets",
+          "data-roundtrip on Windows and both Linux architectures",
+          "platform-disabled on Windows"
+        ],
+        "requirementsMissing": [
+          "platform-disabled on both Linux architectures",
+          "data-roundtrip and platform-disabled on Mac",
+          "final-source five-target qualification, versioned installer and updater metadata"
+        ],
+        "evidence": [
+          "m6/retained-run-47186164575.json",
+          "m6/retained-run-47186164314.json"
+        ]
+      }
     },
     "macStorageDiagnosticsCandidate": {
       "implementationCommit": "487d4b0a67e52603d908bd5b049998675df88279",
@@ -671,7 +712,9 @@
       "nativeKeychainCallObserved": "SecKeychainFindGenericPassword",
       "securityAgentWindowAppeared": true,
       "exactAuthenticationCause": "UNRESOLVED",
-      "arm64": "HOSTED_RUNNER_NOT_ACQUIRED"
+      "arm64": "HOSTED_RUNNER_NOT_ACQUIRED",
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
     "macDisabledCandidate": {
       "implementationCommit": "3250ffc89ec0525c3ae5bd63cdcad565efa5daf0",
@@ -681,7 +724,9 @@
       "ciCommit": "60ece3bd89c0e5d16511a0bbc185f634148d5832e9d502f46b959151a4b55505",
       "runId": 47186164575,
       "runtimeAcceptance": false,
-      "sourceBinding": "evidence/m6/mac-disabled-ci-runs/47186164575/source-binding-review.json"
+      "sourceBinding": "evidence/m6/mac-disabled-ci-runs/47186164575/source-binding-review.json",
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
     "latestWindowsRoundtrip": {
       "status": "PASS_APPLICATION_PACKAGE_ROUNDTRIP",
@@ -692,9 +737,11 @@
       "authenticatedRouteRequests": 12,
       "installerSemverUpgradeTested": false,
       "evidence": "evidence/m6/roundtrip-ci-runs/47296148974/verified-downloads.json",
-      "sourceBinding": "evidence/m6/roundtrip-ci-runs/47296148974/source-binding-review.json"
+      "sourceBinding": "evidence/m6/roundtrip-ci-runs/47296148974/source-binding-review.json",
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
-    "latestReview": "m6/review-47336918971.md",
+    "latestReview": "m6/recheck/README.md",
     "linuxRoundtripCandidate": {
       "status": "PASS_BOTH_NATIVE_LINUX_FOUR_STAGE_ROUNDTRIPS",
       "implementationCommit": "6b5022935d7c578e3d92863e39d1e24d51fc69fe",
@@ -716,7 +763,9 @@
       "outerSessionNormalClosure": true,
       "sourcePathsBound": 393,
       "sourceBinding": "evidence/m5/product-ci-runs/47186164314/inner-source-binding-review.json",
-      "retainedBytesAudit": "m6/retained-run-47186164314.json"
+      "retainedBytesAudit": "m6/retained-run-47186164314.json",
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
     "publisher": {
       "status": "IMPLEMENTED_LOCAL_QUALIFICATIONS_INCOMPLETE",
@@ -1022,9 +1071,9 @@
     "nativeFaultFramework": {
       "implementationCommit": "8028f066e313ad5ded178fef1d194c671b7a1503",
       "workflowCommit": "56b29a2",
-      "status": "SAME_SOURCE_FOUR_CASE_BATCH_RUNNING",
+      "status": "PASS_SAME_SOURCE_FOUR_CASES_BOTH_ARCHITECTURES_INDEPENDENT_REVIEW",
       "nativeExecuted": true,
-      "businessEnabled": false,
+      "businessEnabled": true,
       "prerequisite": "Both native Macs normal K2a on the same final complete source plus current-job A/B/D normal K2a and independent recovery",
       "review": "m6/compatibility/posix/keychain-fault-workflow.md",
       "isolationTriggerCommit": "985b655",
@@ -1234,6 +1283,74 @@
         "status": "RUNNING_SAME_SOURCE_FOUR_ISOLATED_CASES",
         "faultAccepted": false,
         "businessPrerequisiteQualified": false
+      },
+      "currentValidationBatch": {
+        "sourceCommit": "d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a",
+        "normalRunId": "49149800026",
+        "faults": {
+          "KF01-owner-after-seal": {
+            "branch": "ci/xray-keychain-fault/49149800026/KF01-owner-after-seal",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49154528430",
+            "duration": "1h 2m 4s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF01-owner-after-seal-independent-review.json"
+          },
+          "KF02-worker-native-ready": {
+            "branch": "ci/xray-keychain-fault/49149800026/KF02-worker-native-ready",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49154528270",
+            "duration": "54m 42s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF02-worker-native-ready-independent-review.json"
+          },
+          "KF03-guardian-before-worker": {
+            "branch": "ci/xray-keychain-fault/49149800026/KF03-guardian-before-worker",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49154528210",
+            "duration": "45m 27s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF03-guardian-before-worker-independent-review.json"
+          },
+          "KF04-owner-and-guardian": {
+            "branch": "ci/xray-keychain-fault/49149800026/KF04-owner-and-guardian",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49154528653",
+            "duration": "54m 0s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
+          }
+        },
+        "review": "m6/recheck/evidence/d2c74905-native-prerequisites.json"
       }
     },
     "latestLinuxCandidate": {
@@ -1243,13 +1360,15 @@
       "status": "PASS_BOTH_NATIVE_TARGETS_ORIGINAL_RECEIPTS",
       "review": "m5/review-47336918918.md",
       "evidenceCommit": "1c0433e56e4330f283bfefbed83e33b44da9165e",
-      "scope": "Normal Linux only; same-source Mac fault and K3 prerequisites pending"
+      "scope": "Normal Linux only; same-source Mac fault and K3 prerequisites pending",
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
     "keychainBusinessAdmission": {
       "implementationCommit": "30bdc13",
       "releaseAdapterCommit": "3321d8a",
       "workflowCommit": "3ed8b9b",
-      "status": "IMPLEMENTED_LOCAL_CHECKS_PASS_NATIVE_NOT_EXECUTED",
+      "status": "PASS_BOTH_NATIVE_K3_AND_COMPLETE_RECEIPTS_INDEPENDENT_REVIEW",
       "normalPrerequisiteArtifacts": 2,
       "faultPrerequisiteArtifacts": 8,
       "node22Tests": 95,
@@ -1258,7 +1377,10 @@
       "releaseSidecarNode22Tests": 10,
       "workflowSelectionCases": 21,
       "guide": "m6/compatibility/posix/keychain-business-workflow.md",
-      "publicationAuthorized": false
+      "publicationAuthorized": false,
+      "sourceCommit": "d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a",
+      "runId": 49161218515,
+      "review": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
     },
     "releasePrerequisiteOrchestration": {
       "implementationCommit": "897b42e746bc1e1c6a72bd0637e31dd9a9bb21c3",
@@ -1382,7 +1504,981 @@
       "businessAccepted": false,
       "review": "m6/review-47336918971.md",
       "runDuration": "38m 20s",
-      "finalRunUi": "evidence/m6/keychain-k2a-ci-runs/47336918971/run-status-ui.json"
+      "finalRunUi": "evidence/m6/keychain-k2a-ci-runs/47336918971/run-status-ui.json",
+      "historicalCandidate": true,
+      "currentScopeSupersededBy": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
+    },
+    "kf02RecheckContinuation": {
+      "baseCommit": "995f7153f19834f12bc9baa06a8beed4d2da50aa00aef73681aab8e7db08dc9e",
+      "historicalRunId": 48680946501,
+      "historicalRunConclusion": "failure",
+      "armOriginalReduction": "PASS_RECOVERY_VERIFIED",
+      "sourcePathsVerified": 457,
+      "intel": "D_SOURCE_CHECKOUT_FAILED_K2A_AND_KF02_NOT_EXECUTED",
+      "intelCheckoutRootCause": "UNKNOWN_ORIGINAL_EXIT_DIAGNOSTICS_NOT_RETAINED",
+      "localChecks": {
+        "nodePassed": 142,
+        "pythonPassed": 123,
+        "pythonSkipped": 1
+      },
+      "status": "PASS_D2_SAME_SOURCE_NORMAL_FOUR_FAULTS_K3_AND_FIVE_TARGET_AGGREGATE",
+      "currentCandidateNativeAccepted": true,
+      "review": "m6/recheck/README.md",
+      "firstRepairCandidate": {
+        "sourceCommit": "7493b9a2753b1f009dc3372e55cee938973ad4aa224040140906f85be4943674",
+        "productRunId": 49001579759,
+        "linuxRunId": 49001750970,
+        "sdk": "PASS_BOTH_NATIVE_TARGETS_INDEPENDENT_REVIEW",
+        "windows": "M4_AND_ABA_PASS_D_REFUSED_TRACKED_ARCHIVE_REPORT_CHANGES",
+        "linux": "D_PREPARATION_PASS_COLLECTION_FAILED_PRODUCT_NOT_EXECUTED",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW"
+      },
+      "additionalLocalChecks": {
+        "linuxDPassed": 17,
+        "nativeIsolationPassed": 5,
+        "packagingPassed": 11,
+        "windowsArchivePassed": 18,
+        "sharedInstanceAndKeychainPassed": 129,
+        "windowsDisabledPassed": 26,
+        "releasePassed": 120,
+        "releaseSkipped": 1,
+        "canonicalSourceFiles": 23316,
+        "canonicalExcludedPaths": 0,
+        "releaseConsumerPassed": 121,
+        "releaseConsumerSkipped": 1,
+        "publisherConsumerPassed": 31,
+        "publisherConsumerSkipped": 2,
+        "largeGitTreeFullProducerPassed": 1
+      },
+      "secondRepairCandidate": {
+        "sourceCommit": "70ebd732bd0df0b4ed945c6414684b04bc1ab56f015b2a761daba6e876c08108",
+        "productRunId": 49003525430,
+        "linuxRunId": 49003369370,
+        "sdk": "PASS_BOTH_NATIVE_TARGETS_INDEPENDENT_REVIEW",
+        "windows": "M4_AND_ABA_PASS_D_SOURCE_REPORT_EXCEEDED_OLD_2_MIB_LIMIT",
+        "linux": "D_PREPARATION_AND_COLLECTION_PASS_BDB_FIXTURE_REUSED_INSTANCE",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW",
+        "currentCandidateNativeAccepted": false
+      },
+      "thirdRepairCandidate": {
+        "sourceCommit": "c1f69fb32d3d4364ec918466ba2360fe1d40efbc7f44105f41edd306e9d767c6",
+        "productRunId": 49006706559,
+        "linuxRunId": 49006617485,
+        "sdk": "PASS_BOTH_NATIVE_TARGETS_INDEPENDENT_REVIEW",
+        "linux": "BOTH_PRODUCT_APPIMAGE_ABAB_BDB_PASS_ORIGINAL_COMPATIBILITY_REDUCED",
+        "nativeReceipt": "INCOMPLETE_UPDATER_CANONICAL_SOURCE_READER_2_MIB_LIMIT",
+        "windows": "M4_NSIS_ACCESS_VIOLATION_0XC0000005_WER_QUERY_TIMED_OUT_M6_NOT_EXECUTED",
+        "macNormalK2a": "ARM_EXPORTED_INTEL_PENDING",
+        "currentCandidateNativeAccepted": false
+      },
+      "fourthRepairCandidate": {
+        "sourceCommit": "9a227a98193702ac11be393e1897cce2de8a164fd5f1e751453d0cac2eb40b4a",
+        "productRunId": 49009064189,
+        "linuxRunId": 49008988438,
+        "sdk": "PASS_BOTH_NATIVE_TARGETS_INDEPENDENT_REVIEW",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "faultRuns": {
+          "KF01-owner-after-seal": 49013957390,
+          "KF02-worker-native-ready": 49013956514,
+          "KF03-guardian-before-worker": 49013956780,
+          "KF04-owner-and-guardian": 49013956947
+        },
+        "faultRunConclusions": "ALL_CANCELLED_AFTER_VERIFYING_ACTIVE_JOBS_PRE_KEYCHAIN",
+        "kf02Arm": "ORIGINAL_FAIL_RECOVERY_UNKNOWN_CLEANUP_SAME_ACTOR_NOT_RECHECKED",
+        "kf04Arm": "M4_PRODUCT_DOM_READY_TIMEOUT_FAULT_NOT_EXECUTED_ROOT_CAUSE_UNKNOWN",
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false,
+        "failureReview": "m6/recheck/evidence/kf02-9a227a98-cleanup-failure.json"
+      },
+      "cleanupRecheckRepair": {
+        "ciRef": "ci/m6-recheck/cleanup-readback-20261213",
+        "status": "NATIVE_PROBE_PASSED_ORIGINAL_KF02_RECHECK_EXERCISED_UNRESOLVED_PARENT_ESCALATION_REQUIRED",
+        "pythonPassed": 127,
+        "pythonSkipped": 1,
+        "nodePassed": 115,
+        "requiredNativeProbe": "registeredCleanupDescendant",
+        "historicalFailureAccepted": false
+      },
+      "fifthRepairCandidate": {
+        "sourceCommit": "a509b98126c5e1031a368a28241b8f14fd44c13b1ead864443196c2678b82542",
+        "productRunId": 49018326459,
+        "linuxRunId": 49018227595,
+        "sdk": "PASS_BOTH_INDEPENDENT_REVIEW_CLEANUP_RECHECK_EXERCISED",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23319,
+        "faultRuns": {
+          "KF01-owner-after-seal": 49022686931,
+          "KF02-worker-native-ready": 49022687333,
+          "KF03-guardian-before-worker": 49022687091,
+          "KF04-owner-and-guardian": 49022687341
+        },
+        "armOriginalPasses": [
+          "KF01",
+          "KF03",
+          "KF04"
+        ],
+        "kf02Arm": "FIVE_CLEANUP_RECHECKS_UNKNOWN_PARENT_LIVE_ESCALATION_NOT_REACHED",
+        "kf03Intel": "DEADLINE_SIGNAL_NOT_ABORTED_CONTRACT_TEST_FAILED_BEFORE_KEYCHAIN",
+        "runConclusions": {
+          "KF01": "cancelled",
+          "KF02": "cancelled",
+          "KF03": "failure",
+          "KF04": "cancelled"
+        },
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false
+      },
+      "escalationAndDeadlineRepair": {
+        "ciRef": "ci/m6-recheck/parent-escalation-20261213",
+        "status": "NATIVE_SDK_BOTH_PASSED_FULL_CANDIDATE_BLOCKED_ON_MAC_SOURCE_SERIALIZATION",
+        "nodePassed": 117,
+        "pythonPassed": 130,
+        "pythonSkipped": 1,
+        "requiredNativeProbe": "detachedTreeCleanup heldDescendantExit and parent SIGKILL",
+        "historicalFailureAccepted": false
+      },
+      "sixthRepairCandidate": {
+        "sourceCommit": "10e554e284e7859b67389c477c631f881ee0242839c2f8004b7be9c785fe7adc",
+        "productRunId": 49028260877,
+        "linuxRunId": 49028568373,
+        "sdk": "PASS_BOTH_INDEPENDENT_REVIEW_HELD_EXIT_PARENT_ESCALATION_EXERCISED",
+        "macArmD": "SOURCE_DERIVATION_PASS_ORIGINAL_B_PRETTY_JSON_EXCEEDS_8_MIB_PACKAGE_AND_KEYCHAIN_NOT_EXECUTED",
+        "linux": "CI_SUCCESS_NOT_INDEPENDENTLY_REDUCED",
+        "canonicalSourceFiles": 23321,
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false,
+        "failureReview": "m6/recheck/evidence/mac-source-10e554e2-size-failure.json"
+      },
+      "macCompactSourceRepair": {
+        "ciRef": "ci/m6-recheck/mac-source-compact-20261213",
+        "status": "ARM_NATIVE_D_PACKAGE_PREPARATION_PASSED",
+        "macDisabledTestsPassed": 16,
+        "fullSyntheticSourceFiles": 23321,
+        "jsonLimitBytes": 8388608,
+        "historicalFailureAccepted": false
+      },
+      "seventhRepairCandidate": {
+        "sourceCommit": "944b357b159e142ab055c5386aa236d4800df3e95cd6c8319dc75f713c4b116b",
+        "productRunId": 49031092039,
+        "linuxRunId": 49031208573,
+        "sdk": "PASS_BOTH_INDEPENDENT_REVIEW_HELD_EXIT_PARENT_ESCALATION_EXERCISED",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23322,
+        "macArmD": "PASS_NATIVE_PACKAGE_PREPARATION_COMPACT_ORIGINAL_SOURCE",
+        "macArmK2a": "FIRST_NATIVE_OWNED_WORKER_OBSERVATION_FAILED_BOTH_IMMEDIATE_POLLS_NONE_RECOVERY_PASS",
+        "macNormalK2aAccepted": false,
+        "faults": "NOT_EXECUTED",
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false,
+        "failureReview": "m6/recheck/evidence/owned-exit-944b357b-observation-failure.json",
+        "productConclusion": "failure",
+        "productDuration": "53m 52s",
+        "macIntelK2a": "PASS_19_ORIGINALS_457_SOURCES_INDEPENDENT_REVIEW",
+        "windows": "CI_COMPLETED_NO_FAILED_STEPS_NOT_INDEPENDENTLY_REVIEWED"
+      },
+      "ownedExitWaitRepair": {
+        "ciRef": "ci/m6-recheck/owned-exit-wait-20261213",
+        "status": "DUAL_SDK_AND_ARM_K2A_PASS_LATE_POLL_NOT_OBSERVED_INTEL_NEW_CHILD_DISCOVERY_FAILED",
+        "maximumAdditionalPolls": 5,
+        "maximumAdditionalSecondsIncludingNativeRecheck": 1,
+        "nodePassed": 118,
+        "pythonPassed": 135,
+        "pythonSkipped": 1,
+        "historicalFailureAccepted": false
+      },
+      "eighthRepairCandidate": {
+        "sourceCommit": "c01214c6a22d3253eda6006df23585c6ce3b5fb5c29a9deade8d4e6593172bab",
+        "productRunId": 49035230613,
+        "linuxRunId": 49035360830,
+        "productConclusion": "failure",
+        "productDuration": "40m 5s",
+        "sdk": "PASS_BOTH_INDEPENDENT_REVIEW",
+        "macArmK2a": "PASS_19_ORIGINALS_457_SOURCES_INDEPENDENT_REVIEW",
+        "macIntelK2a": "FIRST_UNREGISTERED_LISTED_CHILD_NATIVE_OBSERVATION_UNKNOWN_RECOVERY_PASS",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23323,
+        "ownedExitWaitNativeCoverage": "NOT_OBSERVED_IN_SDK_OR_ARM_K2A",
+        "faults": "NOT_EXECUTED",
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false,
+        "failureReview": "m6/recheck/evidence/listed-child-c01214c6-observation-failure.json"
+      },
+      "listedChildAbsenceRepair": {
+        "ciRef": "ci/m6-recheck/listed-child-absence-20261213",
+        "status": "BOTH_NATIVE_SDK_LISTED_CHILD_ABSENCE_EXERCISED_NORMAL_K2A_PASS",
+        "nodePassed": 119,
+        "pythonPassed": 143,
+        "pythonSkipped": 1,
+        "bindingTestsPassed": 8,
+        "maximumAdditionalSeconds": 1,
+        "maximumReadsPerPhase": 5,
+        "requiredNativeProbe": "listedChildAbsence",
+        "unknownLiveChildAdopted": false,
+        "historicalFailureAccepted": false
+      },
+      "ninthRepairCandidate": {
+        "sourceCommit": "313410f8ad3cf0e7b392042fb02eaf12f8b73fa558cecedf3762379efd28b194",
+        "productRunId": 49039773671,
+        "linuxRunId": 49039848124,
+        "productConclusion": "success",
+        "productDuration": "40m 53s",
+        "sdk": "BOTH_PASS_LISTED_CHILD_ABSENCE_EXERCISED",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23324,
+        "faultRuns": {
+          "KF01": 49043840677,
+          "KF02": 49043667664,
+          "KF03": 49043840744,
+          "KF04": 49043840855
+        },
+        "armOriginalPasses": [
+          "KF01",
+          "KF02",
+          "KF03",
+          "KF04"
+        ],
+        "kf02Intel": "SDK_SUITE_FINAL_PS_TIMEOUT_26_MS_REMAINING_KEYCHAIN_AND_FAULT_NOT_EXECUTED",
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false,
+        "failureReview": "m6/recheck/evidence/sdk-313410f8-suite-deadline-failure.json",
+        "runConclusions": {
+          "KF01": "cancelled",
+          "KF02": "failure",
+          "KF03": "cancelled",
+          "KF04": "cancelled"
+        }
+      },
+      "processProbeBudgetRepair": {
+        "ciRef": "ci/m6-recheck/probe-suite-budget-20261213",
+        "status": "BOTH_NORMAL_AND_ALL_FAULT_SDK_ORIGINALS_INDEPENDENT_PASS",
+        "suiteSeconds": 30,
+        "outerProcessMilliseconds": 40000,
+        "productionRecheckMaximumSeconds": 1,
+        "nodePassed": 119,
+        "pythonPassed": 144,
+        "pythonSkipped": 1,
+        "historicalFailureAccepted": false
+      },
+      "tenthRepairCandidate": {
+        "sourceCommit": "a1e1516ffcd5fe324c8d4a9fb741627ebb3bcfd0d881d4cf592cc1c491a045d0",
+        "productRunId": 49047202252,
+        "linuxRunId": 49047266300,
+        "productConclusion": "success",
+        "productDuration": "45m 50s",
+        "sdk": "PASS_BOTH_INDEPENDENT_REVIEW",
+        "macNormalK2a": "PASS_BOTH_ORIGINALS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23325,
+        "faultRuns": {
+          "KF01": 49051560143,
+          "KF02": 49051459715,
+          "KF03": 49051560262,
+          "KF04": 49051560688
+        },
+        "independentFaultPairsPassed": [
+          "KF01",
+          "KF02",
+          "KF04"
+        ],
+        "kf03Initial": "ARM_ORIGINAL_PASS_INTEL_M4_CDP_ENDPOINT_TIMEOUT_BEFORE_KEYCHAIN",
+        "kf03FollowupRunId": 49054820224,
+        "kf03Followup": "ARM_ORIGINAL_PASS_INTEL_NORMAL_K2A_PARENT_AFTER_UNKNOWN_NO_NESTED_HELD_POLL_RECOVERY_PASS",
+        "runConclusions": {
+          "KF01": "success",
+          "KF02": "success",
+          "KF03": "failure",
+          "KF04": "success",
+          "KF03Followup": "failure"
+        },
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false
+      },
+      "nestedParentPollRepair": {
+        "ciRef": "ci/m6-recheck/nested-parent-poll-20261213",
+        "status": "BOTH_NATIVE_EXITING_OWNED_PARENT_PROBES_INDEPENDENT_PASS",
+        "nodePassed": 120,
+        "pythonPassed": 147,
+        "pythonSkipped": 1,
+        "requiredNativeProbe": "exitingOwnedParent",
+        "maximumAdditionalSeconds": 1,
+        "maximumReadsPerPhase": 5,
+        "historicalFailureAccepted": false
+      },
+      "eleventhRepairCandidate": {
+        "sourceCommit": "97812adf8ef4dd88a0a95486b2f41f72f4bc42d474265625bca0f2605de637f6",
+        "productRunId": 49060188697,
+        "linuxRunId": 49060269714,
+        "sdk": "PASS_BOTH_EXITING_OWNED_PARENT_EXERCISED",
+        "macArmK2a": "PASS_19_ORIGINALS_457_SOURCES_INDEPENDENT_REVIEW",
+        "macIntel": "M4_ORDINARY_CHROMIUM_PAGE_TARGET_TIMEOUT_SHARED_PASS_KEYCHAIN_NOT_EXECUTED",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23327,
+        "faults": "NOT_EXECUTED",
+        "business": "NOT_EXECUTED",
+        "currentCandidateNativeAccepted": false,
+        "productConclusion": "failure"
+      },
+      "macChromiumStartupAllowance": {
+        "ciRef": "ci/m6-recheck/mac-cdp-startup-20261213",
+        "status": "NORMAL_AND_FOUR_FAULT_RUNS_NATIVE_PASS_K3_PRODUCT_STAGE_PASS",
+        "macBudgetMs": 60000,
+        "windowsBudgetMs": 60000,
+        "linuxBudgetMs": 15000,
+        "readinessTestsPassed": 5,
+        "driverLifecycleTestsPassed": 4,
+        "desktopTypecheck": "PASS",
+        "historicalFailureAccepted": false,
+        "underlyingNativeDelayCause": "UNKNOWN"
+      },
+      "twelfthRepairCandidate": {
+        "sourceCommit": "966abae2ba8f553ac9ec2d7c132ec6ebfbccf7a0166d9ca5fe36e74dd7625e39",
+        "productRunId": 49063016352,
+        "productConclusion": "success",
+        "linuxRunId": 49063092561,
+        "linuxConclusion": "success",
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "macNormalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23329,
+        "faultRuns": {
+          "KF01-owner-after-seal": 49066718872,
+          "KF02-worker-native-ready": 49066612241,
+          "KF03-guardian-before-worker": 49066718837,
+          "KF04-owner-and-guardian": 49066718971
+        },
+        "faultConclusions": {
+          "KF01-owner-after-seal": "success",
+          "KF02-worker-native-ready": "success",
+          "KF03-guardian-before-worker": "success",
+          "KF04-owner-and-guardian": "success"
+        },
+        "independentFaultPairsPassed": [
+          "KF01-owner-after-seal",
+          "KF02-worker-native-ready",
+          "KF03-guardian-before-worker",
+          "KF04-owner-and-guardian"
+        ],
+        "businessRunId": 49072394716,
+        "business": "BOTH_EXIT_13_DYNAMIC_IMPORT_CYCLE_BEFORE_LEASE_PREPARATION",
+        "currentCandidateNativeAccepted": false,
+        "businessConclusion": "failure"
+      },
+      "businessCliEntryRepair": {
+        "ciRef": "ci/m6-recheck/business-entry-20261213",
+        "status": "NATIVE_BUSINESS_ENTRY_ADVANCED_PAST_PREVIOUS_EXIT_13",
+        "fixtureTopLevelAwaitRemoved": true,
+        "dynamicAdmissionAndErrorHandlerPreserved": true,
+        "directSubprocessRegression": "OLD_EXIT_13_REPRODUCED_NEW_PRECONDITION_REJECTION_EXIT_1",
+        "targetedPassed": 31,
+        "nodePassed": 121,
+        "historicalFailureAccepted": false
+      },
+      "thirteenthRepairCandidate": {
+        "sourceCommit": "679354a097162f4cb24e508f1682ad59ae2363fa462c5eab9494bfdf97eee982",
+        "productRunId": 49074663601,
+        "productConclusion": "success",
+        "linuxRunId": 49074789088,
+        "linuxConclusion": "success",
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "macNormalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "canonicalSourceFiles": 23330,
+        "acceptedFaultRuns": {
+          "KF01": 49078469520,
+          "KF02": 49079335050,
+          "KF03": 49078469948,
+          "KF04": 49078469667
+        },
+        "independentFaultPairsPassed": [
+          "KF01",
+          "KF02",
+          "KF03",
+          "KF04"
+        ],
+        "originalKf02RunId": 49078367720,
+        "originalKf02Failure": "INTEL_INTAKE_UNKNOWN_LATER_UPLOAD_TIMEOUTS_ARM_ORIGINAL_PASS",
+        "businessRunId": 49086114837,
+        "business": "ARM_ABAB_REPORTED_PASS_DISABLED_NO_STAGES_WORKER_FAILED_RECOVERY_PASS",
+        "currentCandidateNativeAccepted": false,
+        "businessConclusion": "failure",
+        "businessDuration": "1h 13m 8s",
+        "businessIntel": "ABAB_REPORTED_PASS_D_ZERO_STAGES_COMMAND_CLOSE_UNCONFIRMED_RECOVERY_CLEANUP_UNKNOWN",
+        "intelFailureReview": "m6/recheck/evidence/k3-679354a0-intel-recovery-failure.json"
+      },
+      "macDerivedManifestRepair": {
+        "ciRef": "ci/m6-recheck/mac-d-manifest-20261213",
+        "status": "ARM_NATIVE_B_D_B_AND_DISABLED_GATE_PASS_FULL_BUSINESS_COLLECTION_FAILED",
+        "restoredFrom": "UNCHANGED_FULL_B_MANIFEST_AND_SINGLE_DECLARED_POLICY_RECIPE",
+        "exactDPolicyFields": [
+          "object",
+          "bytes",
+          "sha256"
+        ],
+        "fullSourceComparisonPreserved": true,
+        "boundedPerFileMismatch": true,
+        "historicalWorkerTerminationCause": "UNKNOWN_CODE_NULL_EMPTY_OUTPUT",
+        "historicalFailureAccepted": false
+      },
+      "fourteenthRepairCandidate": {
+        "sourceCommit": "01785c4ffe591b8e72774eee1a2de7a265bf402293fe39c9745fdb5c34bfdef4",
+        "productRunId": "49089530568",
+        "linuxRunId": "49089662271",
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "faults": {
+          "KF02-worker-native-ready": {
+            "branch": "ci/xray-keychain-fault/49089530568/KF02-worker-native-ready",
+            "runId": "49094447041",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "armOriginal": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW",
+            "duration": "28m 43s",
+            "reviewPath": "fault-originals/KF02-worker-native-ready-independent-review.json"
+          },
+          "KF01-owner-after-seal": {
+            "branch": "ci/xray-keychain-fault/49089530568/KF01-owner-after-seal",
+            "runId": "49094788804",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "intelSdk": "PASS_INDEPENDENT_SDK_REVIEW",
+            "duration": "41m 57s",
+            "reviewPath": "fault-originals/KF01-owner-after-seal-independent-review.json"
+          },
+          "KF03-guardian-before-worker": {
+            "branch": "ci/xray-keychain-fault/49089530568/KF03-guardian-before-worker",
+            "runId": "49094788681",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "47m 30s",
+            "reviewPath": "fault-originals/KF03-guardian-before-worker-independent-review.json"
+          },
+          "KF04-owner-and-guardian": {
+            "branch": "ci/xray-keychain-fault/49089530568/KF04-owner-and-guardian",
+            "runId": "49094788955",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "1h 15m 37s",
+            "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
+          }
+        },
+        "business": "BOTH_ABAB_BDB_AND_RECOVERY_PASS_CIPHERTEXT_COLLECTION_ENOENT",
+        "canonicalSourceFiles": 23331,
+        "linuxConclusion": "success",
+        "normalReview": "originals/k2a-independent-review.json",
+        "productConclusion": "success",
+        "productDuration": "51m 32s",
+        "businessRunId": "49101872141",
+        "businessBranch": "ci/xray-keychain-business/49089530568/49094788804/49094447041/49094788681/49094788955",
+        "businessSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "businessJobs": {
+          "darwin-x64": "151041640169",
+          "darwin-arm64": "151041640149"
+        },
+        "businessIntel": "ABAB_BDB_AND_RECOVERY_PASS_SAME_COLLECTION_ENOENT_163_ACTORS_ABSENT",
+        "currentCandidateNativeAccepted": false,
+        "failureReview": "m6/recheck/evidence/k3-01785c4f-ciphertext-retention-failure.json",
+        "businessConclusion": "failure",
+        "businessDuration": "1h 15m 7s"
+      },
+      "roundtripCiphertextRetentionRepair": {
+        "ciRef": "ci/m6-recheck/ciphertext-retention-20261213",
+        "status": "LOCAL_16_TARGETED_123_KEYCHAIN_PASS_NATIVE_BUSINESS_NOT_EXECUTED",
+        "originalSnapshotDestination": "ALONGSIDE_ROUNDTRIP_REPORT",
+        "originalBytesCopied": true,
+        "missingOriginalReconstructed": false,
+        "oldLocationRegression": "ENOENT_REPRODUCED_WITH_REAL_SQLITE_HELPER",
+        "historicalFailureAccepted": false
+      },
+      "fifteenthRepairCandidate": {
+        "sourceCommit": "b83ca84f69862b834433530461b0a801b455b87398978430d1666817987d0ed2",
+        "branch": "ci/m6-recheck/ciphertext-retention-20261213",
+        "productRunId": "49105070679",
+        "linuxRunId": "49105222858",
+        "dispatch": {
+          "product": "gate",
+          "linux": "dual-browser"
+        },
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "faults": {
+          "KF02-worker-native-ready": {
+            "branch": "ci/xray-keychain-fault/49105070679/KF02-worker-native-ready",
+            "runId": "49108394883",
+            "status": "Cancelled",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "INCOMPLETE_PAIR",
+            "duration": "34m 8s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "cancellationScope": "ARM_ORIGINAL_REVIEWED_INTEL_BEFORE_KEYCHAIN"
+          },
+          "KF01-owner-after-seal": {
+            "branch": "ci/xray-keychain-fault/49105070679/KF01-owner-after-seal",
+            "runId": "49108613632",
+            "status": "Cancelled",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "INCOMPLETE_PAIR",
+            "duration": "30m 57s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "cancellationScope": "ARM_ORIGINAL_REVIEWED_INTEL_BEFORE_KEYCHAIN"
+          },
+          "KF03-guardian-before-worker": {
+            "branch": "ci/xray-keychain-fault/49105070679/KF03-guardian-before-worker",
+            "runId": "49108613559",
+            "status": "Cancelled",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "INCOMPLETE_PAIR",
+            "duration": "32m 16s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "cancellationScope": "ARM_ORIGINAL_REVIEWED_INTEL_BEFORE_KEYCHAIN"
+          },
+          "KF04-owner-and-guardian": {
+            "branch": "ci/xray-keychain-fault/49105070679/KF04-owner-and-guardian",
+            "runId": "49108613585",
+            "status": "Failure",
+            "sdk": "FAIL_ARM_DEADLINE_FLOAT_SUBTRACTION",
+            "independentReview": "ARM_NOT_EXECUTED_SDK_PRECONDITION_FAILED",
+            "duration": "1h 1m 14s",
+            "sdkTargets": {
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-arm64": "FAIL_VALIDATOR_AFTER_NATIVE_PROCESS_PROBE"
+            },
+            "independentTargets": {
+              "darwin-x64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW",
+              "darwin-arm64": "NOT_EXECUTED_AFTER_ORIGINAL_SDK_FAILURE"
+            }
+          }
+        },
+        "business": "NOT_EXECUTED",
+        "canonicalSourceFiles": 23334,
+        "originalProductRunId": "49105070679",
+        "followupBranch": "ci/m6-recheck/windows-nsis-followup-20261213",
+        "followupProductRunId": "49106629110",
+        "followupStatus": "Success",
+        "linuxConclusion": "success",
+        "linuxDuration": "13m 2s",
+        "followupSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "normalReview": "original-k2a/k2a-independent-review.json",
+        "productConclusion": "failure",
+        "productDuration": "34m 42s",
+        "normalPrerequisiteScope": "BOTH_MAC_ORIGINAL_K2A_PROOFS_ACCEPTED_PER_EXISTING_COMPLETED_RUN_CONTRACT_WINDOWS_FIRST_FAILURE_RETAINED",
+        "followupDuration": "41m 31s",
+        "followupNormalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windowsReceiptRunId": "49106629110",
+        "originalWindowsFailure": "FIRST_NSIS_0XC0000005_WER_TIMEOUT_PRESERVED",
+        "currentCandidateNativeAccepted": false,
+        "failureReview": "m6/recheck/evidence/sdk-b83ca84f-deadline-rounding-failure.json"
+      },
+      "probeDeadlineRoundingRepair": {
+        "ciRef": "ci/m6-recheck/probe-deadline-rounding-20261213",
+        "status": "LOCAL_18_TARGETED_124_KEYCHAIN_PASS_NATIVE_REQUIRED",
+        "comparison": "deadline <= min(originalDeadline, startedMonotonic + 1)",
+        "productionDeadlineChanged": false,
+        "toleranceAdded": false,
+        "nextRepresentableExtensionRejected": true,
+        "historicalFailureAccepted": false
+      },
+      "sixteenthRepairCandidate": {
+        "sourceCommit": "dfa92bf3d25ef55784de55311d179efb0bc0d8ad340f3e2b2d8f09c68c4edc8c",
+        "branch": "ci/m6-recheck/probe-deadline-rounding-20261213",
+        "productRunId": "49112153919",
+        "linuxRunId": "49112308345",
+        "dispatch": {
+          "product": "gate",
+          "linux": "dual-browser"
+        },
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "faults": {
+          "KF02-worker-native-ready": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF02-worker-native-ready",
+            "status": "Success",
+            "runId": "49115383985",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "53m 25s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF02-worker-native-ready-independent-review.json"
+          },
+          "KF01-owner-after-seal": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF01-owner-after-seal",
+            "runId": "49115651638",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "1h 17m 32s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF01-owner-after-seal-independent-review.json"
+          },
+          "KF03-guardian-before-worker": {
+            "branch": "ci/m6-recheck/kf03-shared-followup-dfa-20261213",
+            "runId": "49119731815",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "originalsDirectory": ".cache/m6-native-dfa92bf3/kf03-followup-originals",
+            "originalRunId": "49115651754",
+            "duration": "52m 45s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "kf03-followup-originals/KF03-guardian-before-worker-independent-review.json"
+          },
+          "KF04-owner-and-guardian": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF04-owner-and-guardian",
+            "runId": "49115652003",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "duration": "49m 38s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
+          }
+        },
+        "business": "FAIL_ARM_PARENT_CHAIN_DURABILITY_AND_INTEL_COMPONENT",
+        "canonicalSourceFiles": 23335,
+        "sdkDownload": "OFFICIAL_LOGGED_IN_GITHUB_AFTER_NIGHTLY_LINK_HTTP_500",
+        "originalProductRunId": "49112153919",
+        "followupBranch": "ci/m6-recheck/nsis-followup-dfa-20261213",
+        "followupProductRunId": "49113780981",
+        "followupStatus": "Success",
+        "followupSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "originalArmK2a": "PASS_19_ORIGINALS_457_SOURCES_INDEPENDENT_REVIEW",
+        "linuxConclusion": "success",
+        "linuxDuration": "13m 14s",
+        "normalReview": "original-k2a/k2a-independent-review.json",
+        "productConclusion": "failure",
+        "productDuration": "30m 44s",
+        "normalPrerequisiteScope": "BOTH_MAC_ORIGINAL_K2A_PROOFS_ACCEPTED_PER_EXISTING_COMPLETED_RUN_CONTRACT_WINDOWS_FIRST_FAILURE_RETAINED",
+        "windowsReceiptRunId": "49113780981",
+        "originalWindowsFailure": "FIRST_NSIS_0XC0000005_WER_TIMEOUT_PRESERVED",
+        "followupDuration": "36m 33s",
+        "followupNormalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "originalKf03RunId": "49115651754",
+        "originalKf03Failure": "ARM_SHARED_CAMOUFOX_DOM_TIMEOUT_AFTER_FIRST_CHROMIUM_CLOSE_FORCED_PRODUCT_RECLAMATION",
+        "originalFaults": {
+          "KF03-guardian-before-worker": {
+            "branch": "ci/xray-keychain-fault/49112153919/KF03-guardian-before-worker",
+            "runId": "49115651754",
+            "status": "Failure",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "INCOMPLETE_PAIR_ARM_PRODUCT_FAILED",
+            "duration": "1h 0m 19s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "arm": "SHARED_DOM_FAILURE_BEFORE_KEYCHAIN",
+            "independentTargets": {
+              "darwin-x64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "kf03-first-fault-originals/KF03-guardian-before-worker-darwin-x64-independent-review.json"
+          }
+        },
+        "kf03FollowupRunId": "49119731815",
+        "businessBranch": "ci/xray-keychain-business/49112153919/49115651638/49115383985/49119731815/49115652003",
+        "businessRunId": "49125291221",
+        "businessStatus": "Failure",
+        "businessSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "originalBusinessRunId": "49125291221",
+        "businessFirstIntel": "FAIL_PRIVATE_ELECTRON_COMPONENT_BEFORE_KEYCHAIN",
+        "businessFirstFailureReview": "business-first-intel-product-failure/independent-failure-review.json",
+        "businessFollowupRunId": "49127455965",
+        "businessFollowupBranch": "ci/m6-recheck/k3-electron-followup-dfa-20261213",
+        "businessFollowupStatus": "Cancelled",
+        "businessFollowupOriginalsDirectory": ".cache/m6-native-dfa92bf3/business-followup-originals",
+        "businessFollowupSdkDirectory": ".cache/m6-native-dfa92bf3/business-followup-sdk",
+        "businessFollowupNativeDirectory": ".cache/m6-native-dfa92bf3/business-followup-native-originals",
+        "businessDuration": "21m 29s",
+        "businessFollowupDuration": "7m 59s",
+        "businessFollowupCancellationScope": "BOTH_MAC_PRODUCT_STEP_BEFORE_KEYCHAIN",
+        "businessFollowupSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "businessArmFailureReview": "business-first-arm-failure/independent-failure-review.json",
+        "currentCandidateNativeAccepted": false
+      },
+      "parentChainDurabilityRepair": {
+        "ciRef": "ci/m6-recheck/parent-chain-durable-20261213",
+        "status": "LOCAL_109_LEASE_150_PYTHON_PLUS_1_SKIP_124_KEYCHAIN_PASS_NATIVE_REQUIRED",
+        "newIdentityPersistedBeforeChildRead": true,
+        "knownIdentityChangesRejected": true,
+        "rootParentIdentityRetained": true,
+        "unknownChildAdopted": false,
+        "productionRecheckDeadlineChanged": false,
+        "historicalFailureAccepted": false
+      },
+      "seventeenthRepairCandidate": {
+        "sourceCommit": "4541ac7ad42ccd616e016e21195c97f9de2ef26966ab004a7e2bdee61ecab404",
+        "branch": "ci/m6-recheck/parent-chain-durable-20261213",
+        "productRunId": "49128983894",
+        "linuxRunId": "49129115074",
+        "dispatch": {
+          "product": "gate",
+          "linux": "dual-browser"
+        },
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "faults": {
+          "KF02-worker-native-ready": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF02-worker-native-ready",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133697212",
+            "duration": "51m 10s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF02-worker-native-ready-independent-review.json"
+          },
+          "KF01-owner-after-seal": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF01-owner-after-seal",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133703191",
+            "duration": "52m 42s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF01-owner-after-seal-independent-review.json"
+          },
+          "KF03-guardian-before-worker": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF03-guardian-before-worker",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133703214",
+            "duration": "1h 1m 20s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-x64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF03-guardian-before-worker-independent-review.json"
+          },
+          "KF04-owner-and-guardian": {
+            "branch": "ci/xray-keychain-fault/49128983894/KF04-owner-and-guardian",
+            "status": "Success",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+            "runId": "49133703563",
+            "duration": "1h 12m 9s",
+            "sdkTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_SDK_REVIEW",
+              "darwin-x64": "PASS_INDEPENDENT_SDK_REVIEW"
+            },
+            "independentTargets": {
+              "darwin-arm64": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW"
+            },
+            "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
+          }
+        },
+        "business": "FAIL_ARM_BUSINESS_GATE_MISSING_SQLITE_DIGEST",
+        "canonicalSourceFiles": 23340,
+        "canonicalSourceManifestSha256": "fa93433c7ab33b6b0e9eb30b65c8ba03c2fb6a09286dea3d30fc41e4b145c034",
+        "normalTargets": {
+          "darwin-arm64": "PASS_INDEPENDENT_SINGLE_TARGET_K2A_REVIEW"
+        },
+        "linuxTargets": {
+          "linux-arm64": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+          "linux-x64": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW"
+        },
+        "linuxConclusion": "success",
+        "linuxDuration": "14m 14s",
+        "windowsReceiptRunId": "49128983894",
+        "normalReview": "original-k2a/k2a-independent-review.json",
+        "productConclusion": "success",
+        "productDuration": "43m 6s",
+        "businessBranch": "ci/xray-keychain-business/49128983894/49133703191/49133697212/49133703214/49133703563",
+        "businessRunId": "49141554182",
+        "businessStatus": "Cancelled",
+        "businessSdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "businessDuration": "36m 38s",
+        "businessArmExecution": "PASS_ABAB_BDB_AND_INDEPENDENT_RECOVERY_ORIGINAL_GATE_FAILED",
+        "businessArmActorsAbsent": 146,
+        "businessArmAdmission": "PASS_INDEPENDENT_RETAINED_PREREQUISITES_ONLY",
+        "businessFailureReview": "m6/recheck/evidence/k3-4541ac7a-sqlite-evidence-failure.json",
+        "businessCancellationScope": "ARM_FAILED_AND_ORIGINALS_RETAINED_INTEL_A_PREPARATION_BEFORE_KEYCHAIN",
+        "currentCandidateNativeAccepted": false
+      },
+      "roundtripSqliteEvidenceRepair": {
+        "ciRef": "ci/m6-recheck/roundtrip-sqlite-evidence-20261214",
+        "status": "PASS_LOCAL_17_TARGETED_127_KEYCHAIN_AND_BOTH_NATIVE_K3",
+        "sixActualCandidateFilesMeasured": true,
+        "admittedBindingRechecked": true,
+        "genericInspectionCrossChecked": true,
+        "consumerRequirementsRelaxed": false,
+        "originalEvidenceModified": false,
+        "historicalFailureAccepted": false,
+        "sourceCommit": "d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a",
+        "nativeRunId": 49161218515
+      },
+      "currentCandidate": {
+        "sourceCommit": "d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a",
+        "productRunId": "49149800026",
+        "productConclusion": "success",
+        "productDuration": "42m 57s",
+        "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+        "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+        "windowsRunId": "49146804918",
+        "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+        "linuxRunId": "49146900825",
+        "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "businessRunId": "49161218515",
+        "businessStatus": "Success",
+        "businessDuration": "48m 42s",
+        "business": "PASS_BOTH_COMPLETE_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+        "businessTargets": {
+          "darwin-arm64": "PASS_COMPLETE_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+          "darwin-x64": "PASS_COMPLETE_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW"
+        },
+        "currentCandidateNativeAccepted": true,
+        "fiveTargetCandidateReady": true,
+        "canonicalSourceFiles": 23343,
+        "canonicalSourceManifestSha256": "5bddf956ee9ce6b947e795510ecc127d230c804ebd4f12aed2bfc1643c342e43",
+        "faults": {
+          "KF01-owner-after-seal": {
+            "runId": "49154528430",
+            "status": "Success",
+            "duration": "1h 2m 4s",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW"
+          },
+          "KF02-worker-native-ready": {
+            "runId": "49154528270",
+            "status": "Success",
+            "duration": "54m 42s",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW"
+          },
+          "KF03-guardian-before-worker": {
+            "runId": "49154528210",
+            "status": "Success",
+            "duration": "45m 27s",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW"
+          },
+          "KF04-owner-and-guardian": {
+            "runId": "49154528653",
+            "status": "Success",
+            "duration": "54m 0s",
+            "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+            "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW"
+          }
+        },
+        "initialNormalFailure": {
+          "runId": "49146804918",
+          "conclusion": "failure",
+          "reason": "CANCELLED_GITHUB_RUNNER_CAPACITY_BEFORE_EXECUTION",
+          "review": "m6/recheck/evidence/d2c74905-runner-capacity-failure.json"
+        }
+      },
+      "currentCandidateReview": "m6/recheck/evidence/d2c74905-five-target-acceptance.json"
+    },
+    "currentScopeAcceptance": {
+      "sourceCommit": "d2c7490555a1dac2edc1a35ac720f1e2b745b2f2182ce189ea14dd8f41ef023a",
+      "status": "PASS_CURRENT_SCOPE_EVIDENCE",
+      "fiveTargetCandidateReady": true,
+      "canonicalSourceFiles": 23343,
+      "canonicalSourceManifestSha256": "5bddf956ee9ce6b947e795510ecc127d230c804ebd4f12aed2bfc1643c342e43",
+      "normalRunId": 49149800026,
+      "faultRunIds": {
+        "KF01-owner-after-seal": 49154528430,
+        "KF02-worker-native-ready": 49154528270,
+        "KF03-guardian-before-worker": 49154528210,
+        "KF04-owner-and-guardian": 49154528653
+      },
+      "businessRunId": 49161218515,
+      "windowsRunId": 49146804918,
+      "linuxRunId": 49146900825,
+      "platforms": {
+        "win32-x64": "PASS",
+        "darwin-arm64": "PASS",
+        "darwin-x64": "PASS",
+        "linux-x64": "PASS",
+        "linux-arm64": "PASS"
+      },
+      "review": "m6/recheck/evidence/d2c74905-five-target-acceptance.json",
+      "independentAggregate": "m6/recheck/evidence/d2c74905-five-target-independent-review.json",
+      "sourceCommitIsTestedCandidateNotDocumentationCommit": true,
+      "historicalFailuresPreserved": true,
+      "minimumOsValidationComplete": false,
+      "installerSemverValidationComplete": false,
+      "automaticUpdateValidationComplete": false,
+      "publicationAuthorized": false,
+      "singleReleaseInvocationExecuted": false
     }
   },
   "pendingValidationCandidate": {

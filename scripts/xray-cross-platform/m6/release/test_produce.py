@@ -17,6 +17,28 @@ REAL_REPOSITORY = REAL_EVIDENCE = None
 
 
 class ProducerBoundaries(unittest.TestCase):
+    def test_large_source_receipts_keep_exact_bytes_without_expanding_ordinary_report_limit(self):
+        with tempfile.TemporaryDirectory(prefix='release-large-source-') as temporary:
+            root = Path(temporary).resolve(); source = root / 'preparation.json'
+            raw = json.dumps({'kind': 'M6_DECLARED_DISABLED_PACKAGE_PREPARATION', 'inventory': 'x' * (P.A.MAX_JSON + 1)}).encode()
+            source.write_bytes(raw)
+            producer = P.Producer.__new__(P.Producer); producer.output = root / 'bundle'; producer.output.mkdir(); producer.refs = {}
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                producer.keep(source, 'ordinary.json')
+            ref = producer.keep(source, 'raw/platform-disabled/preparation.json', maximum=P.A.MAX_SOURCE_REPORT)
+            self.assertEqual((producer.output / ref['path']).read_bytes(), raw)
+            self.assertEqual(P.A.referenced(producer.output, ref, max_bytes=P.A.MAX_SOURCE_REPORT), json.loads(raw))
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                P.A.referenced(producer.output, ref)
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                producer.keep(source, ref['path'])
+            changed = dict(ref, sha256='0' * 64)
+            with self.assertRaisesRegex(ValueError, 'EVIDENCE_BYTES_CHANGED'):
+                P.A.referenced(producer.output, changed, max_bytes=P.A.MAX_SOURCE_REPORT)
+            source.write_bytes(b' ' * (P.A.MAX_SOURCE_REPORT + 1))
+            with self.assertRaisesRegex(ValueError, 'BOUNDED_JSON_REQUIRED'):
+                producer.keep(source, 'oversized.json', maximum=P.A.MAX_SOURCE_REPORT)
+
     def test_git_objects_are_canonical_across_checkout_endings_and_never_follow_head(self):
         for object_format in ('sha1', 'sha256'):
             with self.subTest(object_format=object_format), tempfile.TemporaryDirectory(prefix='release-source-contract-') as temporary:
@@ -189,7 +211,7 @@ class CollectionBoundaries(unittest.TestCase):
             self.assertTrue(all(row['reason'] == "'sourceManifest'" for row in result['collectionFailures']))
             self.assertTrue((self.fixture.root / ('missing-source-' + str(count)) / 'aggregate.json').is_file())
 
-    def producer_fixture(self):
+    def producer_fixture(self, large_manifest=False):
         """Real local Git source objects and the complete reusable native graph."""
         repository = self.fixture.root / 'producer-repository'; repository.mkdir()
         def git(*arguments): return P.C.git(repository, *arguments)
@@ -202,7 +224,16 @@ class CollectionBoundaries(unittest.TestCase):
             shutil.copyfile(BASE.parents[3] / name, destination)
         (repository / 'package.json').write_bytes(b'{"packageManager":"yarn@4.5.0"}\n')
         (repository / 'apps/desktop/package.json').write_bytes(b'{"name":"@multizen/desktop","version":"0.4.7"}\n')
-        git('add', '.'); git('commit', '-m', 'Independent synthetic release source')
+        git('add', '.')
+        if large_manifest:
+            # Real Git blobs/tree entries exercise the full producer graph without
+            # creating thousands of unrelated worktree files for the fixture.
+            blob = subprocess.check_output(['git', '-C', str(repository), 'hash-object', '-w', '--stdin'],
+                input=b'Synthetic retained source\n', timeout=60).decode().strip()
+            rows = ''.join(f'100644 {blob}\tretained/evidence/{index}/' + 'x' * 80 + '.json\0' for index in range(23318))
+            subprocess.run(['git', '-C', str(repository), 'update-index', '-z', '--index-info'],
+                input=rows.encode(), check=True, timeout=60, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        git('commit', '-m', 'Independent synthetic release source')
         commit = git('rev-parse', 'HEAD').decode().strip()
         manifest, inputs = P.C.source_manifest(repository, commit)
         fixture = type(self.fixture)(); fixture.source_override = manifest; fixture.lock_override = inputs['yarn.lock']
@@ -242,12 +273,13 @@ class CollectionBoundaries(unittest.TestCase):
         return fixture, repository, reports, roundtrip, disabled, installer, receipt
 
     def test_producer_revalidates_full_manual_cycle_before_retaining_exact_normal_nsis(self):
-        fixture, repository, reports, roundtrip, disabled, installer, receipt = self.producer_fixture()
+        fixture, repository, reports, roundtrip, disabled, installer, receipt = self.producer_fixture(large_manifest=True)
         output = fixture.root / 'produced-complete'
         result = P.Producer(repository, reports, output, 'win32-x64',
             {'nsis': fixture.root / receipt['artifacts'][0]['path']}, fixture.root / receipt['runEvidence']['path'],
             fixture.root / receipt['jobEvidence']['path'], roundtrip, disabled, installer_roundtrip=installer).execute()
         self.assertEqual(result['status'], 'PASS_NATIVE_RELEASE_RECEIPT', result['blockers'])
+        self.assertGreater((output / result['sourceManifest']['path']).stat().st_size, P.A.MAX_JSON)
         self.assertEqual(len(result['artifacts']), 1)
         self.assertEqual((output / result['artifacts'][0]['path']).read_bytes(), (fixture.root / receipt['artifacts'][0]['path']).read_bytes())
         self.assertTrue(all(result['requirements'][name]['status'] == 'PASS' for name in P.A.requirement_names('win32-x64')))

@@ -59,6 +59,10 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
   assert.equal(value.schemaVersion,1);assert.equal(value.kind,'M6_NATIVE_PROCESS_LIFECYCLE_PROBE');assert.equal(value.status,'PASS_NATIVE_PROCESS_LIFECYCLE');
   assert.equal(value.keychainAccessed,false);assert.equal(value.platform,'darwin');assert.equal(value.machine,arch==='arm64'?'arm64':'x86_64');
   assert.equal(value.uid,uid);assert.equal(value.helperSha256,helperSha256);assert.match(helperSha256,/^[a-f0-9]{64}$/);
+  const timing=value.timing;assert.equal(timing?.maximumSeconds,30);
+  for(const key of ['startedMonotonic','deadline','completedMonotonic'])assert.ok(Number.isFinite(timing[key]));
+  assert.ok(timing.startedMonotonic>=0&&timing.deadline===timing.startedMonotonic+30);
+  assert.ok(timing.completedMonotonic>=timing.startedMonotonic&&timing.completedMonotonic<timing.deadline);
   const actor=value.liveIdentity;assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
   for(const key of ['pid','ppid','pgid'])assert.ok(Number.isSafeInteger(actor[key])&&actor[key]>1);
   assert.equal(actor.pgid,actor.pid);assert.match(actor.start,/^[1-9][0-9]*$/);assert.ok(actor.executable.startsWith('/'));
@@ -76,6 +80,24 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
     assert.ok(['PROCESS_IDENTITY_UNKNOWN','PROCESS_PATH'].includes(first.errorLabel));assert.ok(['bsd','path'].includes(first.native.phase));
     assert.equal(first.native.pid,actor.pid);assert.ok(first.native.bytes<=0);assert.ok([0,3,4].includes(first.native.errno));
     assert.deepEqual(first.recheckAuthorizedBy,{slot:'active_fault_child',pid:actor.pid,returnCode:37});
+    if(first.ownedExitWait){
+      const wait=first.ownedExitWait;assert.equal(wait.pid,actor.pid);assert.equal(wait.slot,'active_fault_child');
+      assert.equal(wait.exitObserved,true);assert.equal(wait.failure,undefined);
+      assert.deepEqual(first.native,{phase:'bsd',pid:actor.pid,bytes:0,errno:3,expected:136,killResult:0,killErrno:0});
+      assert.deepEqual(first.ownedPopenPollsAfterFailure,[{slot:'active_fault_child',pid:actor.pid,returnCode:null}]);
+      assert.ok(wait.attempts.length>0&&wait.attempts.length<=5);
+      // Match Python's min(originalDeadline, start + 1.0). Subtraction across
+      // a binary exponent boundary can round a valid one-second span above 1.
+      assert.ok(wait.deadline<=Math.min(wait.originalDeadline,wait.startedMonotonic+1)&&wait.deadline>wait.startedMonotonic);
+      let previous=wait.startedMonotonic;
+      for(const [index,poll]of wait.attempts.entries()){
+        assert.equal(poll.attempt,index+1);assert.equal(poll.pid,actor.pid);assert.equal(poll.slot,'active_fault_child');
+        assert.equal(poll.returnCode,index===wait.attempts.length-1?37:null);
+        assert.ok(poll.observedMonotonic>=previous&&poll.observedMonotonic<wait.deadline);previous=poll.observedMonotonic;
+      }
+      assert.ok(wait.completedMonotonic>=previous&&wait.completedMonotonic<wait.deadline);
+      assert.equal(pair.deadline,wait.deadline);assert.ok(pair.startedMonotonic>=wait.completedMonotonic&&pair.completedMonotonic>=pair.startedMonotonic&&pair.completedMonotonic<pair.deadline);
+    }
     assert.equal(pair.second.exitCode,0);assert.equal(pair.second.attempt,2);
     if(pair.second.result.status==='absent'){
       assert.deepEqual(pair.second.result,{pid:actor.pid,status:'absent'});assert.equal(pair.second.native.pid,actor.pid);
@@ -87,38 +109,68 @@ export function validateProcessLifecycleProbe(value,{helperSha256,uid,arch}) {
     else assert.deepEqual(first.result,{status:'running',...expected});
   }
   validateRegisteredDescendantProbe(value.registeredDescendant,uid);
+  validateRegisteredDescendantProbe(value.registeredCleanupDescendant,uid,{cleanup:true});
+  assert.notEqual(value.registeredCleanupDescendant.childIdentity.pid,value.registeredDescendant.childIdentity.pid);
+  assert.notEqual(value.registeredCleanupDescendant.parentIdentity.pid,value.registeredDescendant.parentIdentity.pid);
+  validateRegisteredDescendantProbe(value.listedChildAbsence,uid,{listed:true});
+  validateRegisteredDescendantProbe(value.exitingOwnedParent,uid,{parentExit:true});
+  for(const other of [value.registeredDescendant,value.registeredCleanupDescendant,value.listedChildAbsence]){
+    assert.notEqual(value.exitingOwnedParent.childIdentity.pid,other.childIdentity.pid);
+    assert.notEqual(value.exitingOwnedParent.parentIdentity.pid,other.parentIdentity.pid);}
+  for(const other of [value.registeredDescendant,value.registeredCleanupDescendant]){
+    assert.notEqual(value.listedChildAbsence.childIdentity.pid,other.childIdentity.pid);
+    assert.notEqual(value.listedChildAbsence.parentIdentity.pid,other.parentIdentity.pid);}
   validateDetachedCleanupProbe(value.detachedTreeCleanup,uid);
   return value;
 }
-export function validateRegisteredDescendantProbe(value,uid){
+export function validateRegisteredDescendantProbe(value,uid,{cleanup=false,listed=false,parentExit=false}={}){
+  assert.ok(Number(cleanup)+Number(listed)+Number(parentExit)<=1);
   assert.equal(value?.status,'PASS_NATIVE_DESCENDANT_RECHECK','REGISTERED_DESCENDANT_RECHECK_NOT_EXERCISED');
-  assert.equal(value.keychainAccessed,false);assert.equal(value.recheckExercised,true);assert.equal(value.registeredBeforeExit,true);
+  assert.equal(value.keychainAccessed,false);assert.equal(value.recheckExercised,true);assert.equal(value.registeredBeforeExit,!listed);
   assert.match(value.journalSha256BeforeExit,/^[a-f0-9]{64}$/);assert.equal(value.error,undefined);
   const fields=['pid','start','uid','ppid','pgid','executable'],core=actor=>Object.fromEntries(fields.map(key=>[key,actor[key]]));
   const parent=value.parentIdentity,child=value.childIdentity;
-  for(const actor of [parent,child,value.finalParentIdentity]){assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
+  for(const actor of [parent,child,...(parentExit?[]:[value.finalParentIdentity])]){assert.equal(actor.status,'running');assert.equal(actor.uid,uid);
     for(const name of ['pid','ppid','pgid'])assert.ok(Number.isSafeInteger(actor[name])&&actor[name]>1);
     assert.match(actor.start,/^[1-9][0-9]*$/);assert.ok(actor.executable.startsWith('/'));}
   assert.notEqual(parent.pid,child.pid);assert.equal(parent.pgid,parent.pid);assert.equal(child.ppid,parent.pid);
-  assert.deepEqual(parent.children,[child.pid]);assert.deepEqual(core(value.finalParentIdentity),core(parent));assert.deepEqual(value.finalParentIdentity.children,[]);
+  assert.deepEqual(parent.children,[child.pid]);
+  if(parentExit)assert.deepEqual(value.finalParentIdentity,{pid:parent.pid,status:'absent'});
+  else{assert.deepEqual(core(value.finalParentIdentity),core(parent));assert.deepEqual(value.finalParentIdentity.children,[]);}
   assert.deepEqual(value.exitEvent,{pid:child.pid,noteExit:true,reapedBeforeFirstQuery:false});
   assert.deepEqual(value.parentReapAck,{reapedPid:child.pid,returnCode:37});
   assert.equal(value.rechecks.length,1);const row=value.rechecks[0],first=value.firstObservation;
-  assert.deepEqual(row.first,first);assert.equal(row.kind,'registered-descendant');assert.equal(row.resolved,true);assert.equal(row.failure,undefined);
-  assert.equal(first.phase,'observe-tree');assert.equal(first.pid,child.pid);assert.equal(first.exitCode,1);assert.equal(first.attempt,1);
-  assert.equal(first.errorLabel,'PROCESS_IDENTITY_UNKNOWN');assert.deepEqual(first.expected,core(child));
+  assert.deepEqual(row.first,first);assert.equal(row.kind,listed?'listed-child-absence':cleanup?'registered-cleanup-descendant':'registered-descendant');assert.equal(row.resolved,true);assert.equal(row.failure,undefined);
+  assert.equal(first.phase,cleanup?'same-actor':'observe-tree');assert.equal(first.pid,child.pid);assert.equal(first.exitCode,1);assert.equal(first.attempt,1);
+  if(cleanup)assert.equal(value.cleanupPhase,'pre-signal-SIGKILL');
+  assert.equal(first.errorLabel,'PROCESS_IDENTITY_UNKNOWN');assert.deepEqual(first.expected,listed?undefined:core(child));
   assert.deepEqual(first.ownedPopenPolls,[{slot:'active_fault_child',pid:parent.pid,returnCode:null}]);
   assert.deepEqual(first.ownedPopenPollsAfterFailure,first.ownedPopenPolls);
   const native={phase:'bsd',pid:child.pid,bytes:0,errno:3,expected:136,killResult:0,killErrno:0};assert.deepEqual(first.native,native);
-  assert.deepEqual(row.authorization.child,core(child));assert.deepEqual(row.authorization.parentChain,[parent]);
-  for(const observation of [row.parentBefore,row.parentAfter]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{status:'running',...core(parent)});
+  assert.deepEqual(row.authorization.child,listed?undefined:core(child));assert.deepEqual(row.authorization.parentChain,[parent]);
+  if(listed){assert.equal(row.authorization.listedPid,child.pid);assert.deepEqual(first.parentChain,[parent]);
+    assert.deepEqual(value.registeredActorPidsBefore,[parent.pid]);assert.deepEqual(value.registeredActorPidsAfter,[parent.pid]);
+    assert.equal(row.second.expected,undefined);}
+  for(const observation of [row.parentBefore,...(parentExit?[]:[row.parentAfter])]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{status:'running',...core(parent)});
     assert.deepEqual(observation.children,[]);assert.deepEqual(observation.expected,core(parent));}
+  if(parentExit){
+    assert.deepEqual(value.parentExitEvent,{pid:parent.pid,noteExit:true,reapedBeforeFirstQuery:false});assert.equal(value.parentReturnCode,0);
+    const after=row.observations.filter(observation=>observation.phase==='parentAfter');assert.equal(after.length,2);
+    assert.equal(after[0].exitCode,1);assert.equal(after[0].attempt,1);assert.deepEqual(after[0].expected,core(parent));
+    assert.deepEqual(after[0].native,{...native,pid:parent.pid});
+    assert.deepEqual(after[0].ownedPopenPolls,[{slot:'active_fault_child',pid:parent.pid,returnCode:null}]);
+    assert.deepEqual(after[1],row.parentAfter);assert.equal(row.parentAfter.attempt,2);
+    assert.deepEqual(row.parentAfter.ownedPopenPolls,[{slot:'active_fault_child',pid:parent.pid,returnCode:0}]);
+    for(const observation of [row.parentAfter,value.parentFinalObservation]){assert.equal(observation.exitCode,0);
+      assert.deepEqual(observation.expected,core(parent));assert.deepEqual(observation.result,{pid:parent.pid,status:'absent'});
+      assert.deepEqual(observation.native,{...native,pid:parent.pid,killResult:-1,killErrno:3});}
+  }
   for(const observation of [row.second,value.finalObservation]){assert.equal(observation.exitCode,0);assert.deepEqual(observation.result,{pid:child.pid,status:'absent'});
     assert.deepEqual(observation.native,{...native,killResult:-1,killErrno:3});}
   assert.equal(row.second.attempt,2);assert.equal(value.finalObservation.attempt,3);
   for(const name of ['startedMonotonic','originalDeadline','deadline','completedMonotonic'])assert.ok(Number.isFinite(row[name]));
-  assert.ok(row.deadline<=row.originalDeadline&&row.deadline-row.startedMonotonic<=1&&row.deadline>row.startedMonotonic);
-  let previous=row.startedMonotonic;for(const observation of [row.parentBefore,row.second,row.parentAfter]){
+  assert.ok(row.deadline<=Math.min(row.originalDeadline,row.startedMonotonic+1)&&row.deadline>row.startedMonotonic);
+  let previous=row.startedMonotonic;for(const observation of parentExit?row.observations:[row.parentBefore,row.second,row.parentAfter]){
     assert.ok(Number.isFinite(observation.startedMonotonic)&&observation.startedMonotonic>=previous);
     assert.ok(Number.isFinite(observation.completedMonotonic)&&observation.completedMonotonic>=observation.startedMonotonic);
     previous=observation.completedMonotonic;}
@@ -139,7 +191,8 @@ export function validateDetachedCleanupProbe(value,uid){
   assert.equal(app.children.length,1);const renderer=actors.get(app.children[0]);assert.ok(renderer);assert.equal(renderer.ppid,app.pid);assert.equal(renderer.pgid,app.pgid);assert.deepEqual(renderer.children,[]);
   assert.deepEqual(value.ownedGroups,[worker.pid,app.pid].sort((a,b)=>a-b));
   for(const key of fields)assert.equal(value.applicationAfterWorkerExit[key],app[key]);assert.equal(value.applicationAfterWorkerExit.ppid,1);assert.equal(value.applicationAfterWorkerExit.status,'running');
-  assert.ok(value.signalLedger.length>0&&value.signalLedger.length<=6);
+  assert.deepEqual(value.signalLedger.map(row=>[row.actor.pid,row.signal]),[
+    [renderer.pid,'SIGTERM'],[app.pid,'SIGTERM'],[app.pid,'SIGKILL']]);
   for(const signal of value.signalLedger){const original=actors.get(signal.actor.pid);assert.ok(original);assert.notEqual(original.pid,worker.pid);
     assert.ok(['SIGTERM','SIGKILL'].includes(signal.signal));assert.equal(signal.planned,true);assert.equal(signal.sent,true);assert.equal(signal.errorErrno,undefined);
     for(const key of fields)assert.equal(signal.actor[key],original[key]);
@@ -152,12 +205,24 @@ export function validateDetachedCleanupProbe(value,uid){
   assert.equal(value.finalGroups.operation,'owned-groups');assert.equal(value.finalGroups.exitCode,0);assert.equal(value.finalGroups.completeListingParsed,true);assert.deepEqual(value.finalGroups.matchingActors,[]);
   assert.equal(value.cleanupProcessDiagnostics.phase,'actors-stopped');assert.equal(value.cleanupProcessDiagnostics.signalAttemptCount,value.signalLedger.length);
   assert.equal(value.fallback.productionStatusUnchanged,true);assert.equal(value.fallback.method,'private-EOF-only');assert.equal(value.fallback.status,'EOF_DELIVERED');
-  assert.ok(value.nativeCalls.length>0&&value.nativeCalls.length<=64);assert.deepEqual(value.nativeCalls.at(-1),value.finalGroups);
+  assert.ok(value.nativeCalls.length>0&&value.nativeCalls.length<=128);assert.deepEqual(value.nativeCalls.at(-1),value.finalGroups);
+  const held=value.heldDescendantExit,afterTerm=value.applicationAfterTerm;
+  assert.equal(held.pid,renderer.pid);assert.equal(held.noteExit,true);assert.equal(held.reapedBeforeObservation,false);
+  assert.ok(Number.isSafeInteger(held.observationIndex)&&held.observationIndex>value.signalLedger[1].finalObservationIndex);
+  assert.ok(Number.isSafeInteger(afterTerm.observationIndex)&&afterTerm.observationIndex>held.observationIndex&&
+    afterTerm.observationIndex<value.signalLedger[2].finalObservationIndex);
+  const heldCall=value.nativeCalls[held.observationIndex];assert.equal(heldCall.pid,renderer.pid);assert.equal(heldCall.exitCode,1);
+  const parentCall=value.nativeCalls[afterTerm.observationIndex];assert.equal(parentCall.pid,app.pid);assert.equal(parentCall.exitCode,0);
+  assert.deepEqual(JSON.parse(parentCall.stdout),afterTerm.identity);assert.equal(afterTerm.identity.status,'running');assert.equal(afterTerm.identity.ppid,1);
+  for(const key of fields)assert.equal(afterTerm.identity[key],app[key]);
   for(let index=0;index<6;index++){const call=value.nativeCalls[index];assert.equal(call.operation,'process');assert.deepEqual(JSON.parse(call.stdout),value.initialActors[index%3]);}
-  for(const call of value.nativeCalls){assert.equal(call.exitCode,0);for(const key of ['stdoutSha256','stderrSha256'])assert.match(call[key],/^[a-f0-9]{64}$/);
+  for(const call of value.nativeCalls){for(const key of ['stdoutSha256','stderrSha256'])assert.match(call[key],/^[a-f0-9]{64}$/);
     if(call.operation==='process'){assert.ok(actors.has(call.pid));assert.equal(digest(call.stdout),call.stdoutSha256);assert.equal(digest(call.stderr),call.stderrSha256);
-      assert.equal(Buffer.byteLength(call.stdout),call.stdoutBytes);assert.equal(Buffer.byteLength(call.stderr),call.stderrBytes);const result=JSON.parse(call.stdout);assert.equal(result.pid,call.pid);}
-    else{assert.equal(call.operation,'owned-groups');assert.equal(call.completeListingParsed,true);}}
+      assert.equal(Buffer.byteLength(call.stdout),call.stdoutBytes);assert.equal(Buffer.byteLength(call.stderr),call.stderrBytes);
+      if(call.exitCode===0){const result=JSON.parse(call.stdout);assert.equal(result.pid,call.pid);}
+      else{assert.equal(call.exitCode,1);assert.equal(call.stdout,'');assert.equal(call.stderr,
+        `KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=${call.pid} bytes=0 errno=3 expected=136 killResult=0 killErrno=0\nKEYCHAIN_FIXTURE:PROCESS_IDENTITY_UNKNOWN:0\n`);}}
+    else{assert.equal(call.operation,'owned-groups');assert.equal(call.exitCode,0);assert.equal(call.completeListingParsed,true);}}
   for(const pid of actors.keys()){const final=value.nativeCalls.findLast(call=>call.operation==='process'&&call.pid===pid);
     assert.ok(final);assert.deepEqual(JSON.parse(final.stdout),{pid,status:'absent'});assert.equal(final.stderr,
       `KEYCHAIN_PROCESS_OBSERVATION:phase=bsd pid=${pid} bytes=0 errno=3 expected=136 killResult=-1 killErrno=3\n`);}
@@ -181,7 +246,7 @@ export async function compileOnly() {
     const helper=await compileHelper(run);report.helper=helper;
     // The bounded native-call ledger must survive a failing probe, not be cut
     // off by the former single-child receipt size limit.
-    const lifecycle=await bounded(process.env.PRODUCT_PYTHON??'python3',[join(here,'mac-process-lifecycle-probe.py'),helper.binary],{cwd:run,timeout:20000,max:512*1024});
+    const lifecycle=await bounded(process.env.PRODUCT_PYTHON??'python3',[join(here,'mac-process-lifecycle-probe.py'),helper.binary],{cwd:run,timeout:40000,max:512*1024});
     retainProcessLifecycleExecution(report,lifecycle,{helperSha256:helper.binarySha256,uid:process.getuid(),arch:process.arch});
     const config=join(run,'config.plist'),entries={runDirectory:run,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID()};
     const xml='<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+Object.entries(entries).map(([k,v])=>'<key>'+k+'</key><string>'+escapeXml(v)+'</string>').join('')+'<key>uid</key><integer>'+process.getuid()+'</integer></dict></plist>';

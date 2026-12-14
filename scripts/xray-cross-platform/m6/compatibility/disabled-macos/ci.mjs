@@ -9,7 +9,7 @@ import {fixtureChildEnvironment} from '../posix/keychain-fixture-hooks.mjs';
 import {waitProductCoresStopped} from '../../../m4/product/support.mjs';
 import {CIPHERTEXT_HELPER_SHA256} from '../disabled/runtime-contract.mjs';
 import {recordEnvironment,frozenEnvironment,inspectAdmittedB,M4_FILES} from './admission.mjs';
-import {assertPrimaryUnchanged,assertMacDerivedSource} from './source-variant.mjs';
+import {assertPrimaryUnchanged,assertMacDerivedSource,restoreMacSourceManifest,POLICY_PATH} from './source-variant.mjs';
 import {inspectCurrentMac,validateMacPreparation} from './package-contract.mjs';
 import {validateMacRuntimeReport} from './runtime-contract.mjs';
 import {root,here,paths,nativeContext,json,writeJson,hashFile,ordinary,command,writeLog,childEnvironment,MAX_JSON,MAX_LOG,MAX_TOTAL} from './mac-support.mjs';
@@ -42,8 +42,11 @@ export async function gate(ctx) {
     assert.equal(prepared.status,'PASS_DECLARED_DISABLED_PACKAGE_PREPARATION');
     report.preparation=validateMacPreparation({source:prepared.source,basePackage:prepared.baseBinding.package,disabledPackage:prepared.package,...prepared.validation});
     report.disabledCommit=prepared.disabledCommit;assert.equal(prepared.source.disabledCommit,prepared.disabledCommit);
-    const original=join(evidence,'original-b.json');assert.equal(await hashFile(original),prepared.originalBeforeSha256);await assertPrimaryUnchanged(root,await json(original));
-    await assertMacDerivedSource(prepared.source.staging.checkout,prepared.source);assert.equal(await hashFile(prepared.source.staging.marker),prepared.source.staging.markerSha256);
+    const original=join(evidence,'original-b.json');assert.equal(await hashFile(original),prepared.originalBeforeSha256);const originalManifest=await json(original);await assertPrimaryUnchanged(root,originalManifest);
+    // Rebuild D's exact table from retained B and the single declared policy
+    // edit, including the changed Git blob ID, byte count and content digest.
+    const source=restoreMacSourceManifest(prepared.source,originalManifest,await readFile(join(root,POLICY_PATH)));
+    await assertMacDerivedSource(prepared.source.staging.checkout,source);assert.equal(await hashFile(prepared.source.staging.marker),prepared.source.staging.markerSha256);
     assert.equal(dirname(prepared.source.staging.directory),ctx.temp);assert.equal(dirname(prepared.source.staging.checkout),prepared.source.staging.directory);
     assert.equal(await hashFile(join(evidence,'source-diff.patch')),prepared.source.diffSha256);report.preparationSha256=await hashFile(join(evidence,'preparation.json'));
   });

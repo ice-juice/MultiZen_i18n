@@ -1,0 +1,172 @@
+{
+  "status": "FAIL_BUSINESS_ORIGINAL_COLLECTION_PRESERVED",
+  "sourceCommit": "01785c4ffe591b8e72774eee1a2de7a265bf402293fe39c9745fdb5c34bfdef4",
+  "runId": "49101872141",
+  "platformKey": "darwin-arm64",
+  "fixtureStatus": "PASS_PREPROVISIONED_NATIVE_KEYCHAIN_BUSINESS",
+  "recoveryStatus": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+  "actorsIndependentlyAbsent": 137,
+  "fixtureSourcePaths": 457,
+  "roundtripSourcePaths": 443,
+  "disabledSourcePaths": 457,
+  "roundtripResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP",
+  "roundtripStages": 4,
+  "disabledResult": "PASS_MAC_DECLARED_DISABLED_POLICY_ROUNDTRIP",
+  "disabledStages": 3,
+  "originalFailure": "ENOENT_A_CREATE_UNSUPPORTED_CIPHERTEXT_IN_REPORT_DIRECTORY",
+  "businessGateAccepted": false,
+  "closureAccepted": false,
+  "diagnosis": "roundtrip helper writes original snapshots in private runtime directory while business collector reads beside roundtrip.json",
+  "missingOriginalReconstructed": false,
+  "historicalFailureAccepted": false,
+  "originalArtifacts": [
+    {
+      "name": "xray-m6-keychain-business-admission-darwin-arm64-1",
+      "id": "16671469109",
+      "sha256": "c3987edc061d7677740bd4323a1227f9916b32a813c0850b5ba478cc75c90254"
+    },
+    {
+      "name": "xray-m6-keychain-business-darwin-arm64-1",
+      "id": "16671927236",
+      "sha256": "d334f1df1fc40b73c5f28770bba60ee8898d88cf1383e0aa3ba11d3fdb590e93"
+    },
+    {
+      "name": "xray-m6-keychain-fixture-darwin-arm64-1",
+      "id": "16671004480",
+      "sha256": "0d8f841734bc4db9157191bc8b9250af6eddb21021799a74f818ba9fefd59eee"
+    },
+    {
+      "name": "xray-m6-mac-disabled-darwin-arm64-1",
+      "id": "16672146158",
+      "sha256": "044b34f3eabe066185030e308a55d44eafcc317c46b99551b3ea1be473e675a7"
+    }
+  ],
+  "localChecks": {
+    "targetedPassed": 16,
+    "keychainPassed": 123,
+    "oldLocationRegression": "ENOENT_REPRODUCED_WITH_REAL_SQLITE_SNAPSHOT_HELPER",
+    "logs": {
+      "m6-ciphertext-retention-targeted.log": {
+        "path": ".cache/m6-ciphertext-retention-targeted.log",
+        "sha256": "f62463f3fad8b15a2e15eeea1a0370514c5d224ca943f99a2a77e839ced31703"
+      },
+      "m6-ciphertext-retention-keychain-full.log": {
+        "path": ".cache/m6-ciphertext-retention-keychain-full.log",
+        "sha256": "d3331f3b11b1de0aa0b2de87c0ae936b7f9b51cf9ac17f9b7accc9370ed4efc1"
+      },
+      "m6-ciphertext-old-location-reproduction.log": {
+        "path": ".cache/m6-ciphertext-old-location-reproduction.log",
+        "sha256": "391bc71edd660b67d62fcf34498bdceb79402a939bf8eda56cdba4dd5ba21b22"
+      }
+    }
+  },
+  "failureLogs": {
+    "path": ".cache/m6-native-01785c4f/business-arm-failure-logs.json",
+    "sha256": "5354d10c973348beb8e221cb7214ad4e08e9c64c822d5e320251634bc4b89035"
+  },
+  "normalValidation": {
+    "productRunId": "49089530568",
+    "linuxRunId": "49089662271",
+    "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+    "normalK2a": "PASS_INDEPENDENT_K2A_PAIR_REVIEW",
+    "windows": "PASS_NATIVE_RELEASE_RECEIPT_INDEPENDENT_REVIEW",
+    "linux": "PASS_BOTH_NATIVE_RELEASE_RECEIPTS_INDEPENDENT_REVIEW",
+    "canonicalSourceFiles": 23331,
+    "linuxConclusion": "success",
+    "productConclusion": "success",
+    "productDuration": "51m 32s"
+  },
+  "faults": {
+    "KF02-worker-native-ready": {
+      "branch": "ci/xray-keychain-fault/49089530568/KF02-worker-native-ready",
+      "runId": "49094447041",
+      "status": "Success",
+      "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+      "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+      "armOriginal": "PASS_INDEPENDENT_ORIGINAL_FAULT_TARGET_REVIEW",
+      "duration": "28m 43s",
+      "reviewPath": "fault-originals/KF02-worker-native-ready-independent-review.json"
+    },
+    "KF01-owner-after-seal": {
+      "branch": "ci/xray-keychain-fault/49089530568/KF01-owner-after-seal",
+      "runId": "49094788804",
+      "status": "Success",
+      "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+      "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+      "intelSdk": "PASS_INDEPENDENT_SDK_REVIEW",
+      "duration": "41m 57s",
+      "reviewPath": "fault-originals/KF01-owner-after-seal-independent-review.json"
+    },
+    "KF03-guardian-before-worker": {
+      "branch": "ci/xray-keychain-fault/49089530568/KF03-guardian-before-worker",
+      "runId": "49094788681",
+      "status": "Success",
+      "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+      "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+      "duration": "47m 30s",
+      "reviewPath": "fault-originals/KF03-guardian-before-worker-independent-review.json"
+    },
+    "KF04-owner-and-guardian": {
+      "branch": "ci/xray-keychain-fault/49089530568/KF04-owner-and-guardian",
+      "runId": "49094788955",
+      "status": "Success",
+      "sdk": "PASS_BOTH_INDEPENDENT_SDK_REVIEW",
+      "independentReview": "PASS_INDEPENDENT_ORIGINAL_FAULT_PAIR_REVIEW",
+      "duration": "1h 15m 37s",
+      "reviewPath": "fault-originals/KF04-owner-and-guardian-independent-review.json"
+    }
+  },
+  "businessIntel": "SAME_ORIGINAL_CIPHERTEXT_COLLECTION_ENOENT_AFTER_ABAB_BDB_AND_RECOVERY_PASS",
+  "minimumOsValidationComplete": false,
+  "publicationAuthorized": false,
+  "runConclusion": "failure",
+  "runDuration": "1h 15m 7s",
+  "intelReview": {
+    "status": "FAIL_BUSINESS_ORIGINAL_COLLECTION_PRESERVED",
+    "sourceCommit": "01785c4ffe591b8e72774eee1a2de7a265bf402293fe39c9745fdb5c34bfdef4",
+    "runId": "49101872141",
+    "platformKey": "darwin-x64",
+    "fixtureStatus": "PASS_PREPROVISIONED_NATIVE_KEYCHAIN_BUSINESS",
+    "recoveryStatus": "PASS_INDEPENDENT_KEYCHAIN_RECOVERY",
+    "actorsIndependentlyAbsent": 163,
+    "fixtureSourcePaths": 457,
+    "roundtripSourcePaths": 443,
+    "disabledSourcePaths": 457,
+    "roundtripResult": "PASS_POSIX_APPLICATION_PACKAGE_ROUNDTRIP",
+    "roundtripStages": 4,
+    "disabledResult": "PASS_MAC_DECLARED_DISABLED_POLICY_ROUNDTRIP",
+    "disabledStages": 3,
+    "originalFailure": "ENOENT_A_CREATE_UNSUPPORTED_CIPHERTEXT_IN_REPORT_DIRECTORY",
+    "businessGateAccepted": false,
+    "closureAccepted": false,
+    "diagnosis": "roundtrip helper writes original snapshots in private runtime directory while business collector reads beside roundtrip.json",
+    "missingOriginalReconstructed": false,
+    "historicalFailureAccepted": false
+  },
+  "intelArtifacts": [
+    {
+      "name": "xray-m6-keychain-business-admission-darwin-x64-1",
+      "id": "16673738858",
+      "sha256": "0f64657ef8ba7cbd9a5fde113a649ae821955a0cce9b725538ead474df18e0d0"
+    },
+    {
+      "name": "xray-m6-keychain-business-darwin-x64-1",
+      "id": "16673853276",
+      "sha256": "2d988e35994147dcaa9c03397a52ff16f743a9ed1e87208f1d3cdd355b7f8f77"
+    },
+    {
+      "name": "xray-m6-keychain-fixture-darwin-x64-1",
+      "id": "16673557501",
+      "sha256": "97a1ae53f5cd1db15aa89a84f2cde653e47fa769b1d2b91ae0be335f894c978e"
+    },
+    {
+      "name": "xray-m6-mac-disabled-darwin-x64-1",
+      "id": "16674042145",
+      "sha256": "57da5489f9ed0546587b5cf495f5c2a9713eaa5697255c2ea9120b29ca00c85f"
+    }
+  ],
+  "intelLogs": {
+    "path": ".cache/m6-native-01785c4f/business-intel-failure-logs.json",
+    "sha256": "f8eae35bbd627281190a1eee6450de4525a294e51e18d3328f8a3133a9ebbe8d"
+  }
+}
