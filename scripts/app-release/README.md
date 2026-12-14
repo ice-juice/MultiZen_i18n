@@ -19,12 +19,14 @@
 示例（安装并登录 GitHub CLI 后）：
 
 ```sh
-gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.9 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
+gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.10 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
 ```
 
 ## 验证与失败恢复
 
 每个首发目标必须通过原有原生产品、安装、数据升级/回退、禁用策略、真实加密存储与清理检查。Windows 读取保留的真实 NSIS 升级原始证据；macOS 读取 DMG/ZIP 安装及 A-B-A-B 应用替换原始证据，并要求在声明的最低 macOS 版本运行。发布阶段重新读取这些证据，不能只填 PASS。
+
+Mac 正常与故障前置验收遇到 GitHub 明确的运行器分配失败时，最多自动重试三次。必须同时确认作业未分配运行器、没有执行步骤，并具有对应的容量错误；真实测试失败和用户取消不会触发重试。重试会重新运行该验收任务的全部架构，产物仍严格绑定同一 run / attempt。四种故障分两批执行，每批最多使用四台 Mac 运行器。
 
 恢复入口要求原 run / attempt 已结束、属于本仓库 release 工作流、源码与当前 tag 完全相同。每个原 artifact 的 API SHA-256、ZIP、原始 receipt 和安装包重新核对。删除或过期的 artifact 不能恢复，需使用新版本候选重新验收。
 
