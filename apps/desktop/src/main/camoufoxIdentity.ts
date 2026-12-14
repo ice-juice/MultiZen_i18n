@@ -210,7 +210,10 @@ export async function prepareCamoufoxIdentityLaunch(profile: Profile, input: Rec
   const env = encodeCamoufoxConfig(config, input.env as Record<string, unknown> | undefined);
   if (process.platform === "linux") env.FONTCONFIG_PATH = join(kernel.resourceRoot, "fontconfig", camoufoxOsForDevice(fp.device) === "windows" ? "win" : camoufoxOsForDevice(fp.device) === "macos" ? "mac" : "lin");
   return {
-    options: { executablePath, env, firefoxUserPrefs: { ...prefs }, args: [], headless: input.headless === true, viewport: null },
+    options: { executablePath, env, firefoxUserPrefs: { ...prefs },
+      // Native startup dimensions keep the first real window inside the saved
+      // display. viewport remains null and readback still rejects contradictions.
+      args: ["--width", String(fp.availScreen?.width ?? fp.screen.width), "--height", String(fp.availScreen?.height ?? fp.screen.height)], headless: input.headless === true, viewport: null },
     snapshot, needsSave: !previous || previous.identityRevision !== identity.revision,
     firstLegacyStabilization: identity.origin === "legacy" && !previous,
   };

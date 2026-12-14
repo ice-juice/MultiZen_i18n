@@ -23,6 +23,7 @@ await new Promise<void>(done => fixture.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${(fixture.address() as { port: number }).port}/`;
 const version = await readChromiumIdentityVersion(binary, null);
 const fp = reconcileFingerprint(generateFingerprint("chromium-acceptance-v1"), { localeId: "en-US", screen: { width: 1280, height: 720 } });
+report.observations.push({ requestedPersona: { device: fp.device, platform: fp.platform, userAgent: fp.userAgent, screen: fp.screen, dpr: fp.dpr } });
 const profile = manager.create({ name: "Isolated identity acceptance", engine: "cloakbrowser", startUrl: url, fingerprint: fp });
 // Search is a separate acceptance surface. Keep this fixture on local URLs.
 manager.update(profile.id, { searchProvider: null });
@@ -40,9 +41,10 @@ async function selectFreePort(): Promise<void> {
   (driver as unknown as { nextPort: number }).nextPort = (freePort.address() as { port: number }).port;
   await new Promise<void>(done => freePort.close(() => done()));
 }
-const expression = `JSON.stringify((()=>{const canvas=document.createElement('canvas');canvas.width=200;canvas.height=40;const context=canvas.getContext('2d');context.font='16px Arial';context.fillText('MultiZen identity 123',5,20);const gl=document.createElement('canvas').getContext('webgl');const ext=gl?.getExtension('WEBGL_debug_renderer_info');return {firstLocale:globalThis.firstLocale,firstLanguage:globalThis.firstLanguage,locale:Intl.DateTimeFormat().resolvedOptions().locale,ua:navigator.userAgent,cpu:navigator.hardwareConcurrency,memory:navigator.deviceMemory,screen:[screen.width,screen.height,screen.availWidth,screen.availHeight],gpu:gl&&ext?[gl.getParameter(ext.UNMASKED_VENDOR_WEBGL),gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)]:null,canvas:canvas.toDataURL(),cookie:document.cookie,storage:localStorage.getItem('identity-persist')}})())`;
+const expression = `JSON.stringify((()=>{const canvas=document.createElement('canvas');canvas.width=200;canvas.height=40;const context=canvas.getContext('2d');context.font='16px Arial';context.fillText('MultiZen identity 123',5,20);const gl=document.createElement('canvas').getContext('webgl');const ext=gl?.getExtension('WEBGL_debug_renderer_info');return {firstLocale:globalThis.firstLocale,firstLanguage:globalThis.firstLanguage,locale:Intl.DateTimeFormat().resolvedOptions().locale,ua:navigator.userAgent,platform:navigator.platform,languages:[...navigator.languages],cpu:navigator.hardwareConcurrency,memory:navigator.deviceMemory,screen:[screen.width,screen.height,screen.availWidth,screen.availHeight],gpu:gl&&ext?[gl.getParameter(ext.UNMASKED_VENDOR_WEBGL),gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)]:null,canvas:canvas.toDataURL(),cookie:document.cookie,storage:localStorage.getItem('identity-persist')}})())`;
+let fixtureSession: string | undefined;
 async function evaluate(expression: string): Promise<unknown> {
-  const result = await driver.cdpSend(profile.id, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }) as { result?: { value?: unknown }; exceptionDetails?: unknown };
+  const result = await driver.cdpSend(profile.id, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, fixtureSession) as { result?: { value?: unknown }; exceptionDetails?: unknown };
   assert.equal(result.exceptionDetails, undefined);
   return result.result?.value;
 }
@@ -66,13 +68,25 @@ try {
       assert.ok(targets.targetInfos.some(t => t.type === "page" && t.url === `${url}?second-tab`), "native restore preserves the additional tab");
       report.checks.push({ check: "native session restores both tabs before fixture navigation", attempt: attempt + 1 });
     }
-    // Headless Chromium's native restore is tested separately below; an
-    // explicit local navigation also captures the very first page script.
-    await driver.navigate(profile.id, url);
+    // CDP target order can change after restore. Never navigate an arbitrary
+    // restored tab: that would overwrite the second tab under test.
+    if (attempt === 0) await driver.navigate(profile.id, url);
+    const targets = await driver.cdpSend(profile.id, "Target.getTargets") as { targetInfos: Array<{ targetId: string; type: string; url: string }> };
+    const fixtureTarget = targets.targetInfos.find(t => t.type === "page" && t.url === url);
+    assert.ok(fixtureTarget, "original fixture tab is present");
+    const attachedFixture = await driver.cdpSend(profile.id, "Target.attachToTarget", { targetId: fixtureTarget.targetId, flatten: true }) as { sessionId: string };
+    fixtureSession = attachedFixture.sessionId;
+    const loadedUntil = Date.now() + 10000;
+    while (!(await evaluate("document.readyState==='complete' && !!globalThis.firstLocale")) && Date.now() < loadedUntil)
+      await new Promise(r => setTimeout(r, 100));
     if (attempt === 0) await evaluate("document.cookie='identity=kept; Max-Age=3600; SameSite=Lax';localStorage.setItem('identity-persist','kept');true");
     const values = JSON.parse(String(await evaluate(expression)));
     if (attempt === 0 && values.gpu === null) report.checks.push({ check: "WebGL unavailable on this native runner; null availability is compared on every restart; GPU values are not qualified" });
     values.audio = await evaluate("(async()=>{const context=new OfflineAudioContext(1,5000,44100);const oscillator=context.createOscillator();oscillator.type='triangle';oscillator.frequency.value=10000;const compressor=context.createDynamicsCompressor();oscillator.connect(compressor);compressor.connect(context.destination);oscillator.start(0);const rendered=await context.startRendering();return Array.from(rendered.getChannelData(0)).slice(4500).reduce((sum,x)=>sum+Math.abs(x),0)})()");
+    assert.equal(values.platform, fp.platform, "native platform matches requested persona");
+    assert.equal(values.cpu, fp.hardwareConcurrency);
+    assert.deepEqual(values.screen.slice(0,2), [fp.screen.width, fp.screen.height]);
+    assert.match(values.ua, fp.platform === "MacIntel" ? /Macintosh/ : fp.platform === "Win32" ? /Windows NT/ : /Linux/);
     assert.equal(values.firstLocale, "en-US"); assert.equal(values.firstLanguage, "en-US");
     assert.match(values.cookie, /identity=kept/); assert.equal(values.storage, "kept");
     assert.ok(values.screen[2] <= values.screen[0] && values.screen[3] <= values.screen[1]);
@@ -110,7 +124,10 @@ try {
   engineKind = "dev-system";
   await assert.rejects(driver.launch(profile.id), /FINGERPRINT_KERNEL_UNVERIFIED/);
   report.checks.push({ check: "system Chrome is refused before native identity startup" });
-} catch (error) { report.failures.push(String(error instanceof Error ? error.stack : error)); process.exitCode = 1; }
+} catch (error) {
+  const diagnostic = error as { nativePersona?: unknown; expectedPersona?: unknown };
+  if (diagnostic.nativePersona) report.observations.push({nativePersona:diagnostic.nativePersona,expectedPersona:diagnostic.expectedPersona});
+  report.failures.push(String(error instanceof Error ? error.stack : error)); process.exitCode = 1; }
 finally {
   await driver.closeAll().catch(error => report.failures.push(String(error)));
   fixture.closeAllConnections(); await new Promise<void>(done => fixture.close(() => done())); manager.close();

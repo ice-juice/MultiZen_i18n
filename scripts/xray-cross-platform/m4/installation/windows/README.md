@@ -34,7 +34,7 @@ python -B scripts/xray-cross-platform/m4/installation/windows/run-windows.py
 
 成功状态为 `PASS_WINDOWS_NSIS_INSTALLATION`；失败为 `FAIL_WINDOWS_NSIS_INSTALLATION`，前置条件不满足为 `REFUSED_WINDOWS_NSIS_INSTALLATION`。失败退出码为 2。证据包括源候选 SHA、源码 SHA、完整清单 hash、全部 SQLite binding、NSIS hash、配置 hash、注册表前后状态、原始构建来源、安装/smoke 命令结果、Job 清理确认、系统 PATH、原始来源保持不变，以及安装副本 candidate 字段。
 
-安装器非零退出时，可选诊断保存为 `install-nsis-crash.json`，并由 command 记录绑定其 SHA256。只在进程已结束且 Job 清理已确认后执行一次只读查询：固定 Application 日志、Application Error/1000 和 Windows Error Reporting/1001，时间限制为本 command UTC 区间前 1 秒至后 2 秒，最多读取 32 个候选、输出 8 条、查询超时 10 秒。1000 必须同时匹配精确 executable 路径与 owned PID；1001 必须关联已匹配 1000 的报告 GUID。只保留事件编号/时间、PID、公开版本、故障模块文件名、异常码、偏移及报告 GUID；不导出 Message/XML、账户、路径、附件或 dump。固定 PowerShell 源还通过早期冻结的 Python 模块绑定规范化 SHA。
+安装器非零退出时，可选诊断保存为 `install-nsis-crash.json`，并由 command 记录绑定其 SHA256。只在进程已结束且 Job 清理已确认后执行一次只读查询：固定 Application 日志、Application Error/1000 和 Windows Error Reporting/1001，时间限制为本 command UTC 区间前 1 秒至后 2 秒，最多读取 32 个候选、输出 8 条、查询超时 30 秒。1000 必须同时匹配精确 executable 路径与 owned PID；1001 必须关联已匹配 1000 的报告 GUID。只保留事件编号/时间、PID、公开版本、故障模块文件名、异常码、偏移及报告 GUID；不导出 Message/XML、账户、路径、附件或 dump。固定 PowerShell 源还通过早期冻结的 Python 模块绑定规范化 SHA。
 
 诊断报告绑定 source/run/attempt 和 installer SHA，由现有 M4 JSON artifact 递归收集。查询无匹配、超时或不可用都保持原安装失败，绝不重试或修改安装命令、WER/注册表/系统保护。单次立即查询可能赶不上延迟写入的 WER 事件，因此无事件不能排除崩溃。`0xC0000005` 本身只说明访问冲突，不能据此断言原因或正常打包已修复问题。
 
