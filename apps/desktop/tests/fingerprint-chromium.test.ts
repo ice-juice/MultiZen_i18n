@@ -6,11 +6,46 @@ import { join } from "node:path";
 import type { FingerprintConfig } from "@multizen/types";
 import { isFingerprintLocaleSupported } from "@multizen/types";
 import { generateFingerprint, generateFingerprintForEngine, reconcileFingerprint } from "../../../packages/profile-manager/src/fingerprint";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, resolveChromiumGeography } from "../src/main/chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, readChromiumNativePersona, resolveChromiumGeography } from "../src/main/chromiumIdentity";
 import type { ProxyGeoResult } from "../src/main/proxyGeo";
 import { CdpSession } from "@multizen/cdp-driver";
 
 describe("Chromium identity startup contracts", () => {
+  it("reads native values in an isolated world and reacquires a replaced context without navigating user tabs", async () => {
+    const calls: Array<{ method: string; params?: Record<string, unknown> }> = [];
+    const persona = { date: "en-US", number: "en-US", language: "en-US", platform: "Win32", ua: "actual native UA", dpr: 1 };
+    let reads = 0;
+    const session = { cdpSend: async (method: string, params?: Record<string, unknown>) => {
+      calls.push({ method, params });
+      if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "restored-frame" } } };
+      if (method === "Page.createIsolatedWorld") return { executionContextId: 42 + reads };
+      if (method === "Runtime.evaluate") {
+        if (++reads === 1) throw Error("Cannot find context with specified id");
+        expect(params?.contextId).toBe(43);
+        return { result: { value: persona } };
+      }
+      throw Error("Unexpected mutation or target lifecycle operation");
+    } };
+    expect(await readChromiumNativePersona(session)).toEqual(persona);
+    expect(reads).toBe(2);
+    expect(calls.every(call => ["Page.getFrameTree", "Page.createIsolatedWorld", "Runtime.evaluate"].includes(call.method))).toBe(true);
+  });
+
+  it("does not retry a failed native observation or an unrelated protocol error", async () => {
+    for (const failure of ["exception", "protocol"]) {
+      let reads = 0;
+      const session = { cdpSend: async (method: string) => {
+        if (method === "Page.getFrameTree") return { frameTree: { frame: { id: "restored-frame" } } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 42 };
+        reads++;
+        if (failure === "protocol") throw Error("owned protocol failure");
+        return { exceptionDetails: { text: "no native observation" } };
+      } };
+      await expect(readChromiumNativePersona(session)).rejects.toThrow(failure === "protocol" ? "owned protocol failure" : "FINGERPRINT_IDENTITY_APPLY_FAILED");
+      expect(reads).toBe(1);
+    }
+  });
+
   it("uses supported new-identity defaults and preserves explicit or historical identities", () => {
     for (let i = 0; i < 20; i++) {
       const seed = `mac-release-${i}`;

@@ -26,7 +26,7 @@ import type { ExtensionRuntime, PreparedExtensionLaunch } from "./extensions/Ext
 import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 import { sanitizeStartUrl } from "./startPage";
 import { applyChromiumSearchProvider } from "./search/chromiumSearch";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumIdentityKernelKey, chromiumNativeLocaleEnvironment, equivalentLocale, fingerprintStartupError, readChromiumIdentityVersion, resolveChromiumGeography, verifyChromiumNativeLocale } from "./chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumIdentityKernelKey, chromiumNativeLocaleEnvironment, equivalentLocale, fingerprintStartupError, readChromiumIdentityVersion, readChromiumNativePersona, resolveChromiumGeography, verifyChromiumNativeLocale } from "./chromiumIdentity";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import type { AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { AutomationExecutionError } from "@multizen/browser-automation/execution";
@@ -708,11 +708,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       assertChromiumProtocolVersion(protocol.product, actualVersion);
       if (nativeLocale) {
         initializationPhase = "native-identity";
-        const observed = await session.cdpSend("Runtime.evaluate", {
-          expression: "({date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language,platform:navigator.platform,ua:navigator.userAgent,dpr:devicePixelRatio})",
-          returnByValue: true,
-        }) as { result?: { value?: { date?: string; number?: string; language?: string; platform?: string; ua?: string; dpr?: number } } };
-        const value = observed.result?.value;
+        const value = await readChromiumNativePersona(session);
         if (!value || !equivalentLocale(value.date, fp.locale) || !equivalentLocale(value.number, fp.locale) || !equivalentLocale(value.language, fp.locale))
           throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
         if (process.platform === "darwin" && (value.platform !== fp.platform || value.ua !== fp.userAgent || value.dpr !== fp.dpr))

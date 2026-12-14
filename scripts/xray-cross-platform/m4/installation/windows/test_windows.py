@@ -385,8 +385,9 @@ class CrashDiagnosticTests(unittest.TestCase):
 $ErrorActionPreference='Stop'
 $fakeRows=Get-Content -Raw -LiteralPath $env:MULTIZEN_CRASH_FIXTURE | ConvertFrom-Json
 function Get-WinEvent {
- param($FilterHashtable,$MaxEvents,$ErrorAction)
- if($FilterHashtable.LogName -ne 'Application' -or $MaxEvents -ne 32 -or ($FilterHashtable.Id -join ',') -ne '1000,1001' -or ($FilterHashtable.ProviderName -join ',') -ne 'Application Error,Windows Error Reporting'){throw 'Unbounded query'}
+ param($LogName,$FilterXPath,$MaxEvents,$ErrorAction)
+ $expected="*[System[(EventID=1000 or EventID=1001) and (Provider[@Name='Application Error'] or Provider[@Name='Windows Error Reporting']) and TimeCreated[@SystemTime >= '2026-12-04T09:59:59.0000000Z' and @SystemTime <= '2026-12-04T10:00:04.0000000Z']]]"
+ if($LogName -ne 'Application' -or $MaxEvents -ne 32 -or $FilterXPath -cne $expected){throw 'Unbounded query'}
  foreach($row in $fakeRows){$row.TimeCreated=[datetime]::Parse($row.TimeCreated);$row|Add-Member -MemberType ScriptMethod -Name ToXml -Value {return $this.Xml};$row}
 }
 '''

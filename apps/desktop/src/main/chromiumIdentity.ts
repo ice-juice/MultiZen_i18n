@@ -177,6 +177,34 @@ function bounded<T>(work: Promise<T>, timeout: number): Promise<T> {
   })]).finally(() => clearTimeout(timer));
 }
 
+export interface ChromiumNativePersona { date?: string; number?: string; language?: string; platform?: string; ua?: string; dpr?: number }
+
+/** A restored tab can replace its execution context while startup is reading
+ * identity. A fresh isolated world exposes native values without page scripts
+ * replacing navigator/Intl; retry only context replacement, never a mismatch. */
+export async function readChromiumNativePersona(session: {
+  cdpSend(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<unknown>;
+}): Promise<ChromiumNativePersona> {
+  const deadline = Date.now() + 5000;
+  const send = (method: string, params?: Record<string, unknown>) => bounded(session.cdpSend(method, params), Math.max(1, deadline - Date.now()));
+  for (;;) {
+    try {
+      const tree = await send("Page.getFrameTree") as { frameTree: { frame: { id: string } } };
+      const world = await send("Page.createIsolatedWorld", { frameId: tree.frameTree.frame.id, worldName: "multizen-native-startup-check" }) as { executionContextId: number };
+      const observed = await send("Runtime.evaluate", {
+        expression: "({date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language,platform:navigator.platform,ua:navigator.userAgent,dpr:devicePixelRatio})",
+        contextId: world.executionContextId, returnByValue: true,
+      }) as { result?: { value?: ChromiumNativePersona }; exceptionDetails?: unknown };
+      if (observed.exceptionDetails || !observed.result?.value) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+      return observed.result.value;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (Date.now() >= deadline || !/Cannot find (?:default execution )?context|Cannot find execution context|Execution context was destroyed|No frame for given id|Inspected target navigated or closed/i.test(message)) throw error;
+      await new Promise(resolveDelay => setTimeout(resolveDelay, Math.min(50, Math.max(1, deadline - Date.now()))));
+    }
+  }
+}
+
 const observation = `(realm) => ({realm,date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language})`;
 async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolveListen, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolveListen); });

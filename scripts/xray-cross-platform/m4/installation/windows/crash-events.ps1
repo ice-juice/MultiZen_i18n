@@ -12,7 +12,13 @@ $wanted = [IO.Path]::GetFullPath($Application)
 $wantedName = [IO.Path]::GetFileName($wanted)
 $events = @()
 try {
-    $events = @(Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName=@('Application Error','Windows Error Reporting'); Id=@(1000,1001); StartTime=$start; EndTime=$end} -MaxEvents 32 -ErrorAction Stop)
+    # FilterHashtable with ProviderName enumerates provider metadata first.
+    # Use the native bounded XPath directly; hosted images can stall during
+    # metadata discovery even though the exact Application query is cheap.
+    $startIso = $start.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [Globalization.CultureInfo]::InvariantCulture)
+    $endIso = $end.ToString('yyyy-MM-ddTHH:mm:ss.fffffffZ', [Globalization.CultureInfo]::InvariantCulture)
+    $query = "*[System[(EventID=1000 or EventID=1001) and (Provider[@Name='Application Error'] or Provider[@Name='Windows Error Reporting']) and TimeCreated[@SystemTime >= '$startIso' and @SystemTime <= '$endIso']]]"
+    $events = @(Get-WinEvent -LogName Application -FilterXPath $query -MaxEvents 32 -ErrorAction Stop)
 } catch {
     if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw }
 }

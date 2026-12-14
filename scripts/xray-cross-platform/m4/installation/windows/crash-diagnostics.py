@@ -15,7 +15,7 @@ QUERY_SECONDS = 30
 MAX_OUTPUT = 32768
 # M4's early source inventory includes this Python module. Pin the fixed PS
 # query as LF-normalized source as well, independent of Git checkout newlines.
-QUERY_SOURCE_SHA256 = '5d4188e5eaeac57855361e737a70410f8b1fe65a2c50088ca5321f0a526f01fa'
+QUERY_SOURCE_SHA256 = '43d6bf6a459cdbf41f9e245f591487adb98976442ac5cd65f5b1be6f081d4285'
 GUID = re.compile(r'^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$')
 COMMON = {'provider', 'eventId', 'recordId', 'timeCreatedUtc', 'reportId'}
 FAULT = {'processId', 'appName', 'appVersion', 'moduleName', 'moduleVersion', 'exceptionCode', 'faultOffset'}
