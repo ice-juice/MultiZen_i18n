@@ -142,10 +142,21 @@ class GitHub:
 
 def release_body(plan):
     identity = hashlib.sha256(canonical(plan)).hexdigest()
-    return ('MultiZen ' + plan['version'] + '\n\n' + (plan.get('releaseNotes', '') + '\n\n' if plan.get('releaseNotes') else '')
+    policy = plan.get('releasePolicy')
+    support = ''
+    if policy:
+        labels = {'win32-x64':'Windows x64', 'darwin-x64':'macOS Intel', 'darwin-arm64':'macOS Apple Silicon',
+                  'linux-x64':'Linux x64', 'linux-arm64':'Linux ARM64'}
+        support = 'Platforms: ' + ', '.join(labels[target] for target in policy['targets']) + '.\n'
+        if any(target.startswith('darwin-') for target in policy['targets']):
+            support += 'macOS ' + str(policy['minimumMacOS']) + ' or later. Earlier macOS versions are not supported by this release.\n'
+        support += 'Checksums: see SHA256SUMS.txt. Windows installer is unsigned.\n'
+    return ('MultiZen ' + plan['version'] + '\n\n' + support + '\n'
             + 'Candidate: `' + plan['sourceCommit'] + '`\n'
-            'Seven native accepted payloads; updater metadata is derived from those exact bytes.\n'
+            'Native accepted payloads; updater metadata is derived from those exact bytes.\n'
+            +
             'macOS uses ad-hoc signing and manual DMG installation; Developer ID/notarization is not claimed.\n\n'
+            + (plan.get('releaseNotes', '') + '\n\n' if plan.get('releaseNotes') else '') +
             '<!-- multizen-accepted-plan-sha256:' + identity + ' -->\n')
 
 
@@ -162,7 +173,7 @@ def inventory(client, release, plan, complete=False):
                                    'UNEXPECTED_OR_DUPLICATE_RELEASE_ASSET')
         desired = expected[name]; need(row.get('state') == 'uploaded' and row.get('size') == desired['bytes'], 'REMOTE_ASSET_STATE_OR_SIZE_CONFLICT')
         need(client.remote_sha256(row) == desired['sha256'], 'REMOTE_ASSET_HASH_CONFLICT:' + name); found[name] = row
-    if complete: need(set(found) == set(expected) and len(found) == 14, 'FOURTEEN_VERIFIED_REMOTE_ASSETS_REQUIRED')
+    if complete: need(set(found) == set(expected) and len(found) == len(expected), 'ALL_VERIFIED_REMOTE_ASSETS_REQUIRED')
     return found
 
 
@@ -203,6 +214,6 @@ def execute(client, root, plan, mode, admit):
 
 
 def result_record(status, release, plan, verified):
-    return {'status': status, 'releaseId': release['id'], 'assets': 14, 'sourceCommit': plan['sourceCommit'], 'tag': plan['tag'],
+    return {'status': status, 'releaseId': release['id'], 'assets': len(plan['assets']), 'sourceCommit': plan['sourceCommit'], 'tag': plan['tag'],
         'planSha256': hashlib.sha256(canonical(plan)).hexdigest(), 'remoteAssets':
         [{'name': row['name'], 'assetId': verified[row['name']]['id'], 'bytes': row['bytes'], 'sha256': row['sha256']} for row in plan['assets']]}

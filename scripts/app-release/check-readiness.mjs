@@ -10,6 +10,20 @@ export async function checkReleaseReadiness(root = repositoryRoot, environment =
   if (environment.GITHUB_REPOSITORY && environment.GITHUB_REPOSITORY !== source.repository) throw new Error('RELEASE_REPOSITORY_MISMATCH');
   const pkg = JSON.parse(await readFile(resolve(root, 'apps/desktop/package.json'), 'utf8'));
   if (!/^\d+\.\d+\.\d+$/.test(pkg.version) || environment.GITHUB_REF_NAME !== `v${pkg.version}`) throw new Error('RELEASE_TAG_VERSION_MISMATCH');
+  // Admission validates the committed scope; the publisher independently reads
+  // the actual selected native receipts. Historical global M6 labels are not proof.
+  let policy;
+  try { policy = JSON.parse(await readFile(resolve(root, 'scripts/app-release/policy.json'), 'utf8')); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  if (policy) {
+    const known = ['win32-x64', 'darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'];
+    if (policy.schemaVersion !== 1 || policy.repository !== source.repository || !Array.isArray(policy.targets) || !policy.targets.length
+      || new Set(policy.targets).size !== policy.targets.length || policy.targets.some(value => !known.includes(value))
+      || !Number.isInteger(policy.minimumMacOS) || policy.minimumMacOS < 13) throw new Error('RELEASE_POLICY_INVALID');
+    await access(resolve(root, 'scripts/xray-cross-platform/m6/publish/publish.py'));
+    return { ...source, version: pkg.version, targets: policy.targets, minimumMacOS: policy.minimumMacOS,
+      nativeQualificationRequired: true, publicationPerformed: false };
+  }
   let progress;
   try { progress = JSON.parse(await readFile(resolve(root, 'scripts/xray-cross-platform/progress.json'), 'utf8')); }
   catch { throw new Error('XRAY_ACCEPTANCE_NOT_MERGED: merge completed Xray acceptance and its accepted-candidate release workflow first'); }

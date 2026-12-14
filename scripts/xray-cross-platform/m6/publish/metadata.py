@@ -112,11 +112,12 @@ def payloads(root, manifest):
             need(measured['sha256'] == item['sha256'] and measured['bytes'] == item['bytes'], 'ACCEPTED_PAYLOAD_BYTES_CHANGED')
             result.append({'name': NAMES[(target, item['role'])], 'path': item['path'], 'kind': 'payload',
                 'target': target, 'role': item['role'], 'acceptedArtifact': item, **measured})
-    need(len(result) == 7 and set(row['name'] for row in result) == set(NAMES.values()), 'EXACT_SEVEN_PAYLOADS_REQUIRED')
+    expected = {name for (target, role), name in NAMES.items() if target in manifest['targets']}
+    need(len(result) == len(expected) and set(row['name'] for row in result) == expected, 'EXACT_SELECTED_PAYLOADS_REQUIRED')
     return sorted(result, key=lambda row: row['name'])
 
 
-def derive(root, manifest, release_date, output='publish', node='node', make_map=external_map):
+def derive(root, manifest, release_date, output='publish', node='node', make_map=external_map, checksums=False):
     directory = root / output; need(not directory.exists() and directory.parent == root, 'NEW_METADATA_DIRECTORY_REQUIRED')
     rows = payloads(root, manifest); directory.mkdir()
     tool_hash = None
@@ -133,6 +134,7 @@ def derive(root, manifest, release_date, output='publish', node='node', make_map
     for name, targets in CHANNELS.items():
         selected = sorted([row for row in rows if row['kind'] == 'payload' and row['target'] in targets],
                           key=lambda row: (row['role'] != 'zip', row['target'] != 'darwin-x64', row['name']))
+        if not selected: continue
         files = [{'url': row['name'], 'sha512': row['sha512'], 'size': row['bytes'],
                   **({'blockMapSize': row['blockMapSize']} if 'blockMapSize' in row else {})} for row in selected]
         value = {'version': manifest['candidate']['version'], 'files': files, 'path': files[0]['url'],
@@ -141,21 +143,32 @@ def derive(root, manifest, release_date, output='publish', node='node', make_map
         destination = directory / name; destination.write_bytes(canonical(value))
         rows.append({'name': name, 'path': destination.relative_to(root).as_posix(), 'kind': 'channel',
             'derivedFrom': [row['name'] for row in selected], 'sourceSha256': {row['name']: row['sha256'] for row in selected}, **hashes(destination)})
-    need(len(rows) == 14 and len({row['name'].casefold() for row in rows}) == 14, 'EXACT_FOURTEEN_PUBLIC_ASSETS_REQUIRED')
+    if checksums:
+        destination = directory / 'SHA256SUMS.txt'
+        destination.write_text(''.join(row['sha256'] + '  ' + row['name'] + '\n' for row in sorted(rows, key=lambda row: row['name'])), encoding='utf-8', newline='\n')
+        rows.append({'name': 'SHA256SUMS.txt', 'path': destination.relative_to(root).as_posix(), 'kind': 'checksums', **hashes(destination)})
+    need(len({row['name'].casefold() for row in rows}) == len(rows), 'UNIQUE_PUBLIC_ASSETS_REQUIRED')
     return sorted(rows, key=lambda row: row['name'])
 
 
-def verify_derived(root, rows, version, release_date):
-    need(len(rows) == 14 and len({row['name'] for row in rows}) == 14, 'EXACT_FOURTEEN_PUBLIC_ASSETS_REQUIRED')
+def verify_derived(root, rows, version, release_date, targets=None, checksums=False):
+    targets = set(A.CONTRACT['targets']) if targets is None else set(targets)
+    payload_names = {name for (target, role), name in NAMES.items() if target in targets}
+    channel_names = {name for name, members in CHANNELS.items() if targets.intersection(members)}
+    map_names = {name + '.blockmap' for (target, role), name in NAMES.items() if target in targets and role in ('nsis', 'zip')}
+    need(len(rows) == len({row['name'] for row in rows}), 'UNIQUE_PUBLIC_ASSETS_REQUIRED')
     by_name = {row['name']: row for row in rows}
-    need(set(by_name) == set(NAMES.values()) | set(CHANNELS) | {name + '.blockmap' for (target, role), name in NAMES.items() if role in ('nsis', 'zip')}, 'PUBLIC_ASSET_SET_CHANGED')
+    need(set(by_name) == payload_names | channel_names | map_names | ({'SHA256SUMS.txt'} if checksums else set()), 'PUBLIC_ASSET_SET_CHANGED')
     for row in rows:
-        expected_kind = 'payload' if row['name'] in NAMES.values() else 'channel' if row['name'] in CHANNELS else 'blockmap'
+        expected_kind = 'payload' if row['name'] in NAMES.values() else 'channel' if row['name'] in CHANNELS else 'checksums' if row['name'] == 'SHA256SUMS.txt' else 'blockmap'
         need(row.get('kind') == expected_kind, 'PUBLIC_ASSET_ROLE_CHANGED')
         if expected_kind == 'payload':
             need(NAMES.get((row.get('target'), row.get('role'))) == row['name'], 'PUBLIC_PAYLOAD_TARGET_ROLE_CHANGED')
         path = A.owned_file(root, row['path']); actual = hashes(path)
         need(all(row[key] == actual[key] for key in actual), 'PLANNED_BYTES_CHANGED:' + row['name'])
+        if row['kind'] == 'checksums':
+            expected = ''.join(item['sha256'] + '  ' + item['name'] + '\n' for item in sorted(rows, key=lambda item: item['name']) if item['kind'] != 'checksums')
+            need(path.read_text(encoding='utf-8') == expected, 'CHECKSUM_LIST_DOES_NOT_MATCH_ASSETS')
         if row['kind'] == 'payload' and row['role'] == 'appimage':
             need(all(row[key] == value for key, value in embedded_map(path).items()), 'EMBEDDED_MAP_METADATA_CHANGED')
         if row['kind'] == 'blockmap':

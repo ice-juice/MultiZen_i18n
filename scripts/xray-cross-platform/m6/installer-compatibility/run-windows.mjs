@@ -28,7 +28,7 @@ await assert.rejects(readFile(output),{code:'ENOENT'});
 const safe=cleanEnvironment();for(const key of Object.keys(process.env))if(!Object.hasOwn(safe,key))delete process.env[key];Object.assign(process.env,safe);
 await mkdir(data,{recursive:true});await mkdir(dirname(output),{recursive:true});
 const report={schemaVersion:1,kind:'M6_WINDOWS_INSTALLED_SEMVER_ROUNDTRIP',runId:context.GITHUB_RUN_ID,runAttempt:context.GITHUB_RUN_ATTEMPT,sourceCommit:context.GITHUB_SHA,executionId:runId,platformKey:'win32-x64',startedAt:new Date().toISOString(),result:'RUNNING',stages:[],installations:[],fixtureProcesses:[],cleanupErrors:[],
-  scope:'Native Windows per-user manual NSIS 0.4.6 -> 0.4.7 -> 0.4.6 -> 0.4.7; no automatic update, other platform or release acceptance',
+  scope:'Native Windows per-user manual NSIS frozen baseline -> candidate -> baseline -> candidate; no automatic update, other platform or release acceptance',
   boundaries:['Same new task-only userData across all four installed launches, never restored or edited as a database',
     'All fixture data and selections created by public IPC; no private handlers or replacement encryption',
     'No browser engines launched or copied; network.testSaved performs actual controlled VLESS/authenticated proxy requests',
@@ -221,7 +221,7 @@ async function runStage(name,bound,create) {
 try {
   await checkpoint();a=await readBoundInput(prepared.A.input.path,run);b=await readBoundInput(prepared.B.input.path,run);assertDistinctPackages(a.input,b.input);observer=b.product.assets;
   assert.ok(!inside(prepared.installedDirectory,observer.corePath)&&!inside(prepared.installedDirectory,observer.hostPath));
-  assert.equal(a.input.package.version,'0.4.6');assert.equal(b.input.package.version,'0.4.7');report.preparationSha256=await hashFile(values.preparation);report.sourceSha256=(await frozen()).sourceSha256;report.installationSession=portable(session);
+  assert.equal(a.input.package.version,'0.4.6');assert.equal(b.input.package.version,prepared.B.version);report.preparationSha256=await hashFile(values.preparation);report.sourceSha256=(await frozen()).sourceSha256;report.installationSession=portable(session);
   report.inputs={baseline:a.input,candidate:b.input};report.sameVersionString=a.input.package.version===b.input.package.version;
   report.automaticUpdateExecuted=false;report.otherPlatformsAccepted=false;report.dataReusedWithoutReset=true;report.databaseEditedByHarness=false;
   const {build}=await import(pathToFileURL(join(desktopRoot,'node_modules/esbuild/lib/main.js'))),fixtureSource=join(desktopRoot,'tests/fixtures/networkServers.ts'),bundle=join(run,'network-servers.cjs');

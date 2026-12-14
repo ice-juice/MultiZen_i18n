@@ -10,12 +10,13 @@ P = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(P)
 A, need = P.A, P.need
 
 
-def assemble(inputs, output):
+def assemble(inputs, output, targets=None):
     output = Path(output).absolute(); need(not output.exists(), 'NEW_RELEASE_COLLECTION_REQUIRED')
-    need(set(inputs) == set(A.CONTRACT['targets']), 'EXACT_FIVE_NATIVE_BUNDLES_REQUIRED')
+    selected_targets = tuple(A.CONTRACT['targets']) if targets is None else tuple(targets)
+    need(set(inputs) == set(selected_targets), 'EXACT_SELECTED_NATIVE_BUNDLES_REQUIRED')
     output.mkdir(parents=True)
     common = None; targets = {}; failures = []
-    for target in A.CONTRACT['targets']:
+    for target in selected_targets:
         try:
             source = Path(inputs[target]).resolve(strict=True)
             receipt_path = A.owned_file(source, 'receipt.json'); receipt = P.read(receipt_path)
@@ -49,8 +50,8 @@ def assemble(inputs, output):
     manifest = {'schemaVersion': 1, 'kind': 'XRAY_RELEASE_CANDIDATE', 'candidate': common or {}, 'targets': targets,
                 'sourceManifest': source_ref if common else None, 'lockfile': lock_ref if common else None}
     (output / 'candidate.json').write_bytes((json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + '\n').encode())
-    result = A.aggregate(output, manifest); result['collectionFailures'] = failures
-    if failures: result.update(status='BLOCKED_RELEASE_EVIDENCE', fiveTargetCandidateReady=False)
+    result = A.aggregate(output, manifest, selected_targets); result['collectionFailures'] = failures
+    if failures: result.update(status='BLOCKED_RELEASE_EVIDENCE', fiveTargetCandidateReady=False, selectedTargetCandidateReady=False)
     (output / 'aggregate.json').write_bytes((json.dumps(result, ensure_ascii=False, indent=2) + '\n').encode())
     return result
 
@@ -58,12 +59,14 @@ def assemble(inputs, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', action='append', default=[], help='platformKey=previously produced native bundle directory')
-    parser.add_argument('--output', type=Path, required=True); args = parser.parse_args(); inputs = {}
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--targets', default=','.join(A.CONTRACT['targets']))
+    args = parser.parse_args(); inputs = {}
     for value in args.target:
         key, path = value.split('=', 1); need(key not in inputs, 'DUPLICATE_NATIVE_TARGET'); inputs[key] = Path(path)
-    value = assemble(inputs, args.output)
+    value = assemble(inputs, args.output, args.targets.split(','))
     print(json.dumps({'status': value['status'], 'fiveTargetCandidateReady': value['fiveTargetCandidateReady'], 'collectionFailures': value['collectionFailures']}))
-    return 0 if value['fiveTargetCandidateReady'] else 2
+    return 0 if value['selectedTargetCandidateReady'] else 2
 
 
 if __name__ == '__main__': raise SystemExit(main())

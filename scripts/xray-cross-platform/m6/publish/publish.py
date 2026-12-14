@@ -16,6 +16,8 @@ from transport import GitHub, PREFIX, REPOSITORY, execute
 
 _spec = importlib.util.spec_from_file_location('existing_native_intake', HERE.parent / 'intake-native-artifacts.py')
 I = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(I)
+_spec = importlib.util.spec_from_file_location('release_scope', HERE.parent / 'release/scope.py')
+SCOPE = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(SCOPE)
 
 
 def stable_tag(tag, version):
@@ -39,6 +41,9 @@ def local_identity(repository, tag, commit):
     names.update('scripts/xray-cross-platform/m6/release/' + name for name in ('aggregate.py', 'canonical.py', 'contract.json'))
     names.update(('scripts/xray-cross-platform/m6/intake-native-artifacts.py', 'yarn.lock', 'package.json',
                   'apps/desktop/package.json', 'scripts/release-notes.sh', '.github/workflows/release.yml', '.github/workflows/xray-product.yml', '.github/workflows/xray-linux-product.yml'))
+    policy_path = repository / SCOPE.POLICY_PATH
+    if policy_path.exists():
+        names.update((SCOPE.POLICY_PATH, 'scripts/xray-cross-platform/m6/release/scope.py'))
     sources = {}
     for name in sorted(names):
         file = repository / name; raw = git(repository, 'show', commit + ':' + name)
@@ -74,11 +79,21 @@ def mapped_receipt(value, prefix):
 def intake_binding(root, manifest, intake_root, environment, client=None):
     """Reuse the collector's selection rules; bind its authenticated ZIP to assembly."""
     intake_root = intake_root.resolve(strict=True); receipt = read(A.owned_file(intake_root, 'intake.json'))
-    commit = manifest['candidate']['sourceCommit']; run_id = int(environment['GITHUB_RUN_ID']); attempt = int(environment['GITHUB_RUN_ATTEMPT'])
+    commit = manifest['candidate']['sourceCommit']; run_id = int(environment.get('MULTIZEN_SOURCE_RUN_ID') or environment['GITHUB_RUN_ID']); attempt = int(environment.get('MULTIZEN_SOURCE_RUN_ATTEMPT') or environment['GITHUB_RUN_ATTEMPT'])
     need(receipt.get('kind') == 'XRAY_AUTHENTICATED_NATIVE_ARTIFACT_INTAKE' and receipt.get('status') == 'PASS_AUTHENTICATED_ARTIFACT_INTAKE'
          and receipt.get('sourceCommit') == commit and receipt.get('runId') == run_id and receipt.get('runAttempt') == attempt,
          'CURRENT_AUTHENTICATED_INTAKE_REQUIRED')
-    need(set(receipt['targets']) == set(I.TARGETS), 'FIVE_AUTHENTICATED_TARGETS_REQUIRED')
+    targets = tuple(manifest['targets'])
+    need(set(receipt['targets']) == set(targets), 'SELECTED_AUTHENTICATED_TARGETS_REQUIRED')
+    if environment.get('MULTIZEN_SOURCE_RUN_ID'):
+        original = read(A.owned_file(intake_root, 'api/source-run.json'))
+        if client is not None:
+            original = client.request('GET', PREFIX + f'/actions/runs/{run_id}/attempts/{attempt}')
+        need(original.get('id') == run_id and original.get('run_attempt') == attempt
+             and original.get('head_sha') == commit and original.get('status') == 'completed'
+             and original.get('path') == '.github/workflows/release.yml'
+             and original.get('repository', {}).get('full_name') == REPOSITORY,
+             'EXACT_COMPLETED_RELEASE_SOURCE_RUN_REQUIRED')
     records = []; total = None
     for page in range(1, 6):
         path = A.owned_file(intake_root, f'api/artifacts-page-{page}.json'); value = read(path)
@@ -86,11 +101,11 @@ def intake_binding(root, manifest, intake_root, environment, client=None):
         records.extend(value['artifacts'])
         if len(records) >= total: break
     need(len(records) == total and len({row['id'] for row in records}) == total, 'COMPLETE_INTAKE_API_LIST_REQUIRED')
-    selected = I.select_artifacts(records, run_id, attempt, commit); result = {}
+    selected = I.select_artifacts(records, run_id, attempt, commit, targets); result = {}
     if client is not None:
         # The saved API JSON is a record, not an authentication credential.
         remote = [client.request('GET', PREFIX + '/actions/artifacts/' + str(value['id'])) for value in selected.values()]
-        live = I.select_artifacts(remote, run_id, attempt, commit)
+        live = I.select_artifacts(remote, run_id, attempt, commit, targets)
         for target in selected:
             for key in ('id', 'name', 'digest', 'size_in_bytes'):
                 need(live[target][key] == selected[target][key], 'REMOTE_NATIVE_ARTIFACT_CHANGED')
@@ -119,13 +134,15 @@ def promotion_blockers(scope):
     # Only the independently re-run evidence adapter can supply these truths.
     # There is deliberately no CLI flag or arbitrary qualification JSON override.
     result = []
+    if 'releaseQualification' in scope:
+        return [] if scope['releaseQualification'].get('status') == 'PASS_SELECTED_DISTRIBUTION_QUALIFICATION' else ['SELECTED_DISTRIBUTION_NOT_QUALIFIED']
     if scope.get('minimumOsValidationComplete') is not True: result.append('MINIMUM_OS_NOT_VALIDATED_INCLUDING_MACOS_13')
     if scope.get('installerSemverValidationComplete') is not True: result.append('INSTALLER_SEMVER_UPGRADE_NOT_VALIDATED')
     return result
 
 
 def require_scope(scope, mode, authorize_draft=False, authorize_publish=False):
-    need(scope.get('status') == 'PASS_CURRENT_SCOPE_EVIDENCE' and scope.get('fiveTargetCandidateReady') is True,
+    need(scope.get('status') == 'PASS_CURRENT_SCOPE_EVIDENCE' and (scope.get('selectedTargetCandidateReady', scope.get('fiveTargetCandidateReady')) is True),
          'FIVE_NATIVE_TARGETS_AND_ALL_MANDATORY_GATES_REQUIRED')
     if mode == 'draft': need(authorize_draft is True, 'EXPLICIT_DRAFT_AUTHORIZATION_REQUIRED')
     if mode == 'promote':
@@ -135,7 +152,12 @@ def require_scope(scope, mode, authorize_draft=False, authorize_publish=False):
 
 def verify(root, intake_root, repository, environment, plan=None, mode='plan', authorize_draft=False, authorize_publish=False, client=None):
     root = root.resolve(strict=True); manifest_path = A.owned_file(root, 'candidate.json'); manifest = read(manifest_path)
-    scope = A.aggregate(root, manifest); require_scope(scope, mode, authorize_draft, authorize_publish)
+    source = A.referenced(root, manifest['sourceManifest'], max_bytes=A.CANONICAL.MAX_MANIFEST_BYTES)
+    policy = SCOPE.load(repository, source) if (repository / SCOPE.POLICY_PATH).exists() else None
+    scope = A.aggregate(root, manifest, policy['targets'] if policy else None)
+    if policy:
+        scope['releaseQualification'] = SCOPE.qualify(A, root, manifest, scope, policy)
+    require_scope(scope, mode, authorize_draft, authorize_publish)
     identity = local_identity(repository, environment.get('GITHUB_REF_NAME'), environment.get('GITHUB_SHA'))
     hosted(environment, identity); common = manifest['candidate']
     need(common['sourceCommit'] == identity['sourceCommit'] and common['version'] == identity['version'], 'ACCEPTED_TAG_VERSION_SOURCE_MISMATCH')
@@ -147,9 +169,12 @@ def verify(root, intake_root, repository, environment, plan=None, mode='plan', a
         'evidence': {'status': scope['status'], 'publicationAuthorized': scope['publicationAuthorized'],
             'minimumOsValidationComplete': scope['minimumOsValidationComplete'], 'promotionBlockers': promotion_blockers(scope)},
         'distributionPolicy': 'UNSIGNED_WINDOWS_LINUX_ADHOC_MAC_MANUAL_DMG_NO_DEVELOPER_ID_CLAIM'}
+    if policy:
+        header['releasePolicy'] = policy
+        header['releaseQualification'] = scope['releaseQualification']
     if plan is not None:
         need({key: value for key, value in plan.items() if key != 'assets'} == header, 'PUBLICATION_PLAN_BINDING_CHANGED')
-        verify_derived(root, plan['assets'], identity['version'], identity['releaseDate'])
+        verify_derived(root, plan['assets'], identity['version'], identity['releaseDate'], policy['targets'] if policy else None, checksums=policy is not None)
         accepted = {row['name']: row for row in payloads(root, manifest)}
         for row in plan['assets']:
             if row['kind'] == 'payload':
@@ -172,10 +197,10 @@ def main():
     root = args.root.resolve(strict=True)
     if args.mode == 'plan':
         manifest, plan = verify(root, args.intake, args.repository, environment)
-        plan['assets'] = derive(root, manifest, plan['releaseDate'], node=args.node)
+        plan['assets'] = derive(root, manifest, plan['releaseDate'], node=args.node, checksums='releasePolicy' in plan)
         (root / 'publish/plan.json').write_bytes(canonical(plan))
         verify(root, args.intake, args.repository, environment, plan=plan)
-        print(json.dumps({'status': 'PASS_OFFLINE_PUBLICATION_PLAN', 'assets': 14, 'promotionBlockers': plan['evidence']['promotionBlockers']})); return 0
+        print(json.dumps({'status': 'PASS_OFFLINE_PUBLICATION_PLAN', 'assets': len(plan['assets']), 'promotionBlockers': plan['evidence']['promotionBlockers']})); return 0
     plan = read(A.owned_file(root, 'publish/plan.json'))
     # Refuse unqualified/unauthorized inputs before constructing any network writer.
     verify(root, args.intake, args.repository, environment, plan, args.mode, args.authorize_draft, args.authorize_publish)

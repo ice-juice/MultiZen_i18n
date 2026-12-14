@@ -1,34 +1,46 @@
-# MultiZen 更新源与发行衔接
+# 正式发行与更新源
 
-唯一应用更新源为 https://github.com/ice-juice/MultiZen_i18n/releases 。运行时来源集中在 `apps/desktop/src/shared/releaseSource.json`；`UpdaterService` 显式设置 GitHub provider、stable/latest 通道并禁止降级，应用代理探测和界面链接共用来源。builder、包元数据和当前安装文档由 `node scripts/app-release/check-source.mjs` 校验。
+应用更新源为 https://github.com/ice-juice/MultiZen_i18n/releases 。运行时、包元数据和构建配置由 `check-source.mjs` 校验。
 
-应用更新与浏览器内核/Xray core 的官方资产是不同契约。后者保留已验证的上游版本与摘要，不把不存在的资产地址替换进本仓库。
+发行范围由已提交的 `scripts/app-release/policy.json` 固定。首次发行 Windows x64、macOS Intel 和 Apple Silicon，最低 macOS 15；Linux 和 macOS 13/14 不在首发支持范围。该决定不改写原 M6 历史验收记录。
 
-## 当前发布限制
+## 发布操作
 
-用户要求等 Xray 跨平台开发完成后再发 Release。目前 Xray 独立分支 M6 尚未完成，旧的“创建公开 Release 后并行构建上传”流程已改为只读检查；没有创建 tag、草稿或正式 Release。普通 electron-builder 发布模式只允许草稿；项目 `build:*:publish` 入口拒绝直接发布，避免绕过已验收产物发布器。
+1. 合并要发布的代码到 main，更新 `apps/desktop/package.json` 的稳定版本。保持固定旧版升级基线；Windows 验证读取实际候选版本，不要求永久固定 0.4.7。
+2. 创建指向该提交的唯一 `v<version>` tag 并推送。tag push 默认运行 `build`，不创建公开 Release。
+3. Actions 自动完成发布合同测试、两架构 macOS 正常验收、四种故障验收，再构建 Windows 和两个 macOS 的原生发行候选。
+4. 在 `Release accepted native candidate` 手动运行时，使用相同版本 tag，选择操作：
+   - `build`：完整构建与验证，不写 Release。
+   - `draft`：完整构建与验证，上传草稿。
+   - `publish`：完整构建与验证，直接公开发布。
+   - `resume-draft` / `resume-publish`：填写原始 release run ID 和 attempt，从原产物恢复上传或发布，不运行原生构建。
+5. 发布成功后检查 Releases 的附件、SHA256SUMS.txt 和 Actions 的 publication audit。
 
-`check-readiness.mjs` 是提前检查，要求本仓库、稳定 tag 与桌面版本匹配、M0–M6 完成和对应验收状态；它不授予最终发行资格，也不写 GitHub。不能仅修改状态字段来取代实际验收。
+示例（安装并登录 GitHub CLI 后）：
 
-## Xray 完成后的同一次发布
-
-合并 Xray 工作时，以其 `.github/workflows/release.yml` 中已验收候选发布流程为最终工作流，加入本目录的更新源检查，保留原有 native receipt、原包字节与资格审查。不要恢复旧并行 builder 直接公开发布的流程，也不要用本目录的提前检查代替 Xray 聚合器。
-
-目前 Xray 分支已有 `m6/publish/publish.py` 及五目标验收、组装、发布方案。最终必须接入同一候选的七个原始安装包、四个更新 YAML 和三个外部 blockmap；Mac 两架构共用的 `latest-mac.yml` 由聚合器合并，不能被两个构建任务互相覆盖。Windows 为 `latest.yml`，Linux 为 `latest-linux.yml` / `latest-linux-arm64.yml`。
-
-完成资格审查后，以用户本次“Xray 完成后再发布”的授权执行最终 Release。版本、tag、源提交与验收原包必须匹配。可继续使用固定公共别名 `MultiZen-win-x64.exe`、`MultiZen-mac-{x64,arm64}.{dmg,zip}`、`MultiZen-linux-{x86_64,arm64}.AppImage`。不得用工作区的新构建冒充原来已验收的字节。
-
-Windows NSIS / Linux AppImage 保留自动下载和重启安装；Mac 当前签名策略仍只检查并引导手动下载对应 DMG。首个正式发布之前显示“暂无可访问的正式发布版本”，缺更新 YAML 时提示发布文件不完整。
-
-## 本地验证
-
-```text
-node scripts/app-release/check-source.mjs
-node --test scripts/app-release/release-contract.test.mjs
-cd apps/desktop
-yarn test:updates
-yarn typecheck
-yarn check:i18n
+```sh
+gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.7 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
 ```
 
-实际 GitHub Release 写入、覆盖升级和真实差分下载须在 Xray 最终候选阶段验收；本轮不对这些未执行项宣称通过。
+## 验证与失败恢复
+
+每个首发目标必须通过原有原生产品、安装、数据升级/回退、禁用策略、真实加密存储与清理检查。Windows 读取保留的真实 NSIS 升级原始证据；macOS 读取 DMG/ZIP 安装及 A-B-A-B 应用替换原始证据，并要求在声明的最低 macOS 版本运行。发布阶段重新读取这些证据，不能只填 PASS。
+
+恢复入口要求原 run / attempt 已结束、属于本仓库 release 工作流、源码与当前 tag 完全相同。每个原 artifact 的 API SHA-256、ZIP、原始 receipt 和安装包重新核对。删除或过期的 artifact 不能恢复，需使用新版本候选重新验收。
+
+已有同名不同字节的 Release 资产拒绝覆盖。未知 POST/PATCH 结果不自动重发；再次执行相同原 run / attempt 时先读回并核对已经上传的文件。不要用新构建的不同安装包替换既有草稿。原生 artifact 保留 90 天。
+
+首发附件共 11 个：5 个安装包、2 个更新 YAML、3 个 blockmap 和 SHA256SUMS.txt。Mac 两架构共同使用 latest-mac.yml，Windows 使用 latest.yml。Linux 验收适配器就绪后才可加入发行策略，缺验收时继续拒绝。
+
+Windows 未签名；macOS 为 ad-hoc 签名和手动 DMG 安装，不声明 Developer ID 或公证。真实手动安装/应用升级和更新元数据验证不等同于自动更新端到端验收。
+
+## 本地检查
+
+```sh
+node scripts/app-release/check-source.mjs
+node --test scripts/app-release/release-contract.test.mjs
+python -B -m unittest discover -s scripts/app-release -p 'test_*.py'
+python -B -m unittest discover -s scripts/xray-cross-platform/m6/publish -p test_publish.py
+```
+
+本地发布器测试使用模拟 API，不会创建 Release。真实发行结果以 GitHub Actions 原生验收及 publication-result.json 为准。

@@ -105,7 +105,8 @@ def preparation(path):
         gate = referenced(value[key]); need(gate['status'] == expected and gate['sourceCommit'] == os.environ['GITHUB_SHA'], 'PREREQUISITE_NATIVE_GATE_REQUIRED')
         need(str(gate['runId']) == os.environ['GITHUB_RUN_ID'] and str(gate['runAttempt']) == os.environ['GITHUB_RUN_ATTEMPT'], 'SAME_RUN_PREREQUISITE_REQUIRED')
         need(gate['checks'] and all(row['passed'] is True for row in gate['checks']), 'PREREQUISITE_CHECKS_INCOMPLETE')
-    need(value['A']['version'] == '0.4.6' and value['B']['version'] == '0.4.7', 'REAL_DISTINCT_046_047_INSTALLERS_REQUIRED')
+    need(value['A']['version'] == '0.4.6' and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', value['B']['version'])
+         and tuple(map(int, value['B']['version'].split('.'))) > (0, 4, 6), 'REAL_DISTINCT_BASELINE_CANDIDATE_INSTALLERS_REQUIRED')
     return value
 
 

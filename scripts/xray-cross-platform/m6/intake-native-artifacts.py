@@ -31,9 +31,10 @@ def digest(path):
     return result.hexdigest()
 
 
-def select_artifacts(artifacts, run_id, attempt, commit):
+def select_artifacts(artifacts, run_id, attempt, commit, targets=TARGETS):
     selected = {}
-    for target in TARGETS:
+    need(targets and len(targets) == len(set(targets)) and set(targets) <= set(TARGETS), 'VALID_TARGETS_REQUIRED')
+    for target in targets:
         name = f'xray-native-release-{target}-{attempt}'
         matches = [row for row in artifacts if row.get('name') == name]
         need(len(matches) == 1, 'ONE_CURRENT_ATTEMPT_ARTIFACT_REQUIRED:' + target)
@@ -43,7 +44,7 @@ def select_artifacts(artifacts, run_id, attempt, commit):
         need(re.fullmatch(r'sha256:[0-9a-f]{64}', row.get('digest', '')), 'AUTHENTICATED_ARTIFACT_DIGEST_REQUIRED')
         need(row.get('workflow_run', {}).get('id') == run_id and row['workflow_run'].get('head_sha') == commit, 'ARTIFACT_RUN_SOURCE_MISMATCH')
         selected[target] = row
-    need(len({value['id'] for value in selected.values()}) == len(TARGETS), 'UNIQUE_ARTIFACT_IDS_REQUIRED')
+    need(len({value['id'] for value in selected.values()}) == len(targets), 'UNIQUE_ARTIFACT_IDS_REQUIRED')
     return selected
 
 
@@ -101,12 +102,13 @@ def download_url(value):
     return value
 
 
-def main(output, environment):
+def main(output, environment, targets=TARGETS):
     need(environment.get('GITHUB_ACTIONS') == 'true' and environment.get('GITHUB_REPOSITORY') == REPOSITORY
          and environment.get('GITHUB_API_URL') == 'https://api.github.com', 'EXACT_ACTIONS_REPOSITORY_REQUIRED')
     commit = environment.get('GITHUB_SHA', '')
     need(re.fullmatch('[0-9a-f]{64}', commit), 'EXACT_SHA256_COMMIT_REQUIRED')
-    run_id, attempt = int(environment['GITHUB_RUN_ID']), int(environment['GITHUB_RUN_ATTEMPT'])
+    run_id = int(environment.get('MULTIZEN_SOURCE_RUN_ID') or environment['GITHUB_RUN_ID'])
+    attempt = int(environment.get('MULTIZEN_SOURCE_RUN_ATTEMPT') or environment['GITHUB_RUN_ATTEMPT'])
     need(run_id > 0 and attempt > 0, 'EXACT_RUN_ATTEMPT_REQUIRED')
     token = environment.get('GH_TOKEN')
     need(token and '\n' not in token and '\r' not in token, 'ACTIONS_READ_TOKEN_REQUIRED')
@@ -126,6 +128,16 @@ def main(output, environment):
         return urllib.request.Request('https://api.github.com' + path, headers={'Authorization': 'Bearer ' + token,
             'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MultiZen-native-intake'})
 
+    if environment.get('MULTIZEN_SOURCE_RUN_ID'):
+        with opener.open(api_request(f'{prefix}/runs/{run_id}/attempts/{attempt}'), timeout=30) as response:
+            run_raw = response.read(MAX_API + 1)
+        need(len(run_raw) <= MAX_API, 'BOUNDED_SOURCE_RUN_REQUIRED')
+        original = json.loads(run_raw)
+        need(original.get('id') == run_id and original.get('run_attempt') == attempt
+             and original.get('head_sha') == commit and original.get('status') == 'completed'
+             and original.get('path') == '.github/workflows/release.yml'
+             and original.get('repository', {}).get('full_name') == REPOSITORY, 'EXACT_COMPLETED_RELEASE_SOURCE_RUN_REQUIRED')
+        (raw / 'source-run.json').write_bytes(run_raw)
     artifacts, total = [], None
     for page in range(1, 6):
         path = f'{prefix}/runs/{run_id}/artifacts?per_page=100&page={page}'
@@ -142,7 +154,7 @@ def main(output, environment):
         if len(artifacts) >= total:
             break
     need(len(artifacts) == total and len({row['id'] for row in artifacts}) == total, 'COMPLETE_ARTIFACT_LIST_REQUIRED')
-    selected = select_artifacts(artifacts, run_id, attempt, commit)
+    selected = select_artifacts(artifacts, run_id, attempt, commit, targets)
     receipt = {'schemaVersion': 1, 'kind': 'XRAY_AUTHENTICATED_NATIVE_ARTIFACT_INTAKE', 'sourceCommit': commit,
                'runId': run_id, 'runAttempt': attempt, 'status': 'INCOMPLETE', 'targets': {}, 'productAcceptanceGranted': False}
     receipt_path = output / 'intake.json'
@@ -176,9 +188,10 @@ def main(output, environment):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--targets', default=','.join(TARGETS))
     args = parser.parse_args()
     try:
-        result = main(args.output, os.environ)
+        result = main(args.output, os.environ, tuple(args.targets.split(',')))
         print(json.dumps({'status': result['status'], 'targets': len(result['targets']), 'productAcceptanceGranted': False}))
     except Exception as error:
         # Network exceptions can contain signed download URLs; never print them.

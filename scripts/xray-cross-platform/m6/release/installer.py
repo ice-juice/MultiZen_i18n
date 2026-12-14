@@ -84,7 +84,7 @@ def native_layout(candidate, prepared, inputs, builder, m4, expected):
     need(actual == native_root.joinpath(*executable.parts)
          and win_path(prepared['B']['sourceDirectory']) == actual.parent, 'NORMAL_B_NATIVE_WORKSPACE_CHANGED')
     artifact = candidate['nsisInstaller']
-    installer = output / 'MultiZen-0.4.7-windows-x64-setup.exe'
+    installer = output / ('MultiZen-' + prepared['B']['version'] + '-windows-x64-setup.exe')
     configuration = PurePosixPath('scripts/xray-cross-platform/m4/.runtime') / run / 'win32-x64/builder.json'
     need(relative_path(artifact['path']) == installer and relative_path(artifact['config']) == configuration
          and win_path(prepared['B']['installer']['path']) == native_root.joinpath(*installer.parts), 'NORMAL_B_INSTALLER_OR_CONFIG_PATH_CHANGED')
@@ -197,7 +197,9 @@ def ciphertext_snapshot(value):
 
 def _reports(root, proof, receipt, source):
     expected, candidate = U.bind_source(root, receipt, source, ('updater.py', 'installer.py'))
-    need(expected['platformKey'] == 'win32-x64' and receipt['candidate']['version'] == '0.4.7', 'ONLY_WINDOWS_046_047_MANUAL_INSTALLER_SCOPE')
+    version = receipt['candidate']['version']
+    need(expected['platformKey'] == 'win32-x64' and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version)
+         and tuple(map(int, version.split('.'))) > (0, 4, 6), 'STABLE_WINDOWS_UPGRADE_FROM_FROZEN_BASELINE_REQUIRED')
     updater = U.validate(root, receipt['packagedUpdater'], receipt, source)
     fields = {'gate': 'gateReport', 'runtime': 'rawReport', 'preparation': 'preparationReport', 'environment': 'environmentReport',
               'session': 'finalSessionReport', 'admission': 'admissionReport', 'newA': 'baselineBuildReport',
@@ -262,7 +264,7 @@ def _reports(root, proof, receipt, source):
     linked(prepared['oldBaselineInventoryAfter'], proof['inventories']['oldAfter'], 'OLD_A_AFTER_INVENTORY_CHANGED')
     need(inventories['oldBefore'] == inventories['oldAfter'], 'EARLIER_A_PACKAGE_WAS_OVERWRITTEN')
     inventory(inventories['oldBefore'])
-    for role, version in [('A', '0.4.6'), ('B', '0.4.7')]:
+    for role, version in [('A', '0.4.6'), ('B', receipt['candidate']['version'])]:
         bound = inputs[role]
         linked(prepared[role]['input'], proof['inputs'][role], 'INSTALLER_BOUND_INPUT_CHANGED:' + role)
         linked(prepared[role]['inventory'], proof['inventories'][role], 'INSTALLER_INVENTORY_REFERENCE_CHANGED:' + role)
@@ -303,6 +305,7 @@ def _reports(root, proof, receipt, source):
 
 
 def validate_reports(root, proof, receipt, source):
+    versions = ('0.4.6', receipt['candidate']['version'], '0.4.6', receipt['candidate']['version'])
     expected, candidate, raw, inputs, inventories, updater = _reports(root, proof, receipt, source)
     gate, runtime, prepared, session, admission = (raw[x] for x in ('gate', 'runtime', 'preparation', 'session', 'admission'))
     need(all(value['automaticUpdateExecuted'] is False for value in (gate, runtime, prepared))
@@ -328,7 +331,7 @@ def validate_reports(root, proof, receipt, source):
     original_b = inventory(admission['originalBInventory'])
     need(inventory_hash(admission['originalBInventory']) == raw['m4']['installed']['inventorySha256'], 'INITIAL_M4_B_PAYLOAD_CHANGED')
     attributes(admission['originalBAttributes'], original_b)
-    registry(admission['initialRegistry'], destination, '0.4.7')
+    registry(admission['initialRegistry'], destination, receipt['candidate']['version'])
     account = admission['account']
     need(all(isinstance(account[x], str) and U.SHA.fullmatch(account[x]) for x in ('sidSha256', 'profileSha256')), 'SAME_SID_PROFILE_REQUIRED')
     need(set(admission['userDataIdentity']) == {'device', 'inode'} and all(isinstance(x, str) and x for x in admission['userDataIdentity'].values()), 'ORIGINAL_USERDATA_IDENTITY_REQUIRED')
@@ -339,7 +342,7 @@ def validate_reports(root, proof, receipt, source):
     need(type(peer['pid']) is int and peer['pid'] > 1, 'FIXTURE_PEER_IDENTITY_REQUIRED')
     previous_hash, previous_attributes = inventory_hash(admission['originalBInventory']), admission['originalBAttributes']
     previous_role = 'B'
-    for index, (name, version) in enumerate(zip(STAGES, VERSIONS)):
+    for index, (name, version) in enumerate(zip(STAGES, versions)):
         role = 'A' if index % 2 == 0 else 'B'
         stage, install = runtime['stages'][index], runtime['installations'][index]
         need(stage['packageRole'] == ('baseline' if role == 'A' else 'candidate') and stage['package'] == inputs[role]['package']
@@ -405,7 +408,7 @@ def validate_reports(root, proof, receipt, source):
          and runtime['installationFinal']['originalBRestored'] is True and runtime['installationFinal']['transitions'] == 4
          and runtime['installationFinal']['applicationAcceptanceGranted'] is False and runtime['installationFinal']['otherPlatformsAccepted'] is False,
          'INDEPENDENT_FINAL_INSTALLED_B_CHECK_REQUIRED')
-    acceptance = {'status': RESULT, 'platformKey': 'win32-x64', 'method': METHOD, 'versions': list(VERSIONS),
+    acceptance = {'status': RESULT, 'platformKey': 'win32-x64', 'method': METHOD, 'versions': list(versions),
                   'realInstallerTransitions': 4, 'realAuthenticatedRequests': 16, 'originalBRestored': True,
                   'automaticUpdateExecuted': False, 'otherPlatformsAccepted': False, 'minimumOsValidationComplete': False, 'publicationAuthorized': False}
     need(gate['acceptance'] == acceptance, 'INSTALLER_GATE_ACCEPTANCE_DIFFERS')

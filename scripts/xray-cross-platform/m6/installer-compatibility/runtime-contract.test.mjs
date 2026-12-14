@@ -9,7 +9,7 @@ function fixture(){
     profiles:routes.map(id=>({id,network:({xray:{version:1,mode:'xray',instanceId:'on'},chain:{version:1,mode:'chain',upstream:{source:'xray',instanceId:'on'},exitProxyId:'proxy'},app:{version:1,mode:'app'},ordinary:{version:1,mode:'profile',proxyId:'proxy'}})[id]}))};
   const witness={roles:[{pid:10,start:'100',observation:{status:'same-running'}}],sentinel:{payloadBytes:1024}};
   return {kind:'M6_WINDOWS_INSTALLED_SEMVER_ROUNDTRIP',platformKey:'win32-x64',sourceCommit:'b'.repeat(64),result:'PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP',
-    inputs:{baseline:{provenance:{sourceCommit:'6ff86bcc19811531477c9e3edd3fbfb38cb40ca69e7bfe8b93ae56d6250a06ee'}},candidate:{provenance:{sourceCommit:'b'.repeat(64)}}},
+    inputs:{baseline:{provenance:{sourceCommit:'6ff86bcc19811531477c9e3edd3fbfb38cb40ca69e7bfe8b93ae56d6250a06ee'}},candidate:{package:{version:'0.4.7'},provenance:{sourceCommit:'b'.repeat(64)}}},
     fixtureIds:ids,admission:{account,protectionModifiedByHarness:false},automaticUpdateExecuted:false,otherPlatformsAccepted:false,dataReusedWithoutReset:true,databaseEditedByHarness:false,
     fixtureProcesses:[{pid:10,stopped:true}],fixtureReclamation:{confirmed:true,roles:[{portBindable:true}]},cleanupErrors:[],
     installationFinal:{status:'PASS_WINDOWS_NSIS_INSTALLER_BYTES_RESTORED',originalBRestored:true},
@@ -35,4 +35,10 @@ test('partial cycles, renamed versions, changed SID/data, altered protection, fa
     r=>r.installations[1].process.exitCode=1,r=>r.installations[2].protectionModifiedByHarness=true,r=>r.stages[2].applicationCleanup.forced=true,
     r=>r.fixtureReclamation.roles[0].portBindable=false,r=>r.installationFinal.originalBRestored=false,r=>r.automaticUpdateExecuted=true,r=>r.otherPlatformsAccepted=true];
   for(const [i,change]of changes.entries()){const value=fixture();change(value);assert.throws(()=>validateInstalledCycle(value),'mutation '+i);}
+});
+test('later stable candidate versions still require both exact upgrade and restore transitions',()=>{
+  const value=fixture();value.inputs.candidate.package.version='0.4.8';
+  for(const index of [1,3]){value.stages[index].package.version='0.4.8';value.installations[index].toVersion='0.4.8';}
+  assert.deepEqual(validateInstalledCycle(value).versions,['0.4.6','0.4.8','0.4.6','0.4.8']);
+  value.installations[3].toVersion='0.4.7';assert.throws(()=>validateInstalledCycle(value));
 });

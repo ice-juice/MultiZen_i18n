@@ -6,7 +6,10 @@ export function validateInstalledCycle(report){
   assert.equal(report.result,'PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP');
   assert.deepEqual(report.stages.map(row=>row.name),STAGES);assert.deepEqual(report.installations.map(row=>row.stage),STAGES);
   assert.deepEqual(report.stages.map(row=>row.packageRole),['baseline','candidate','baseline','candidate']);
-  assert.deepEqual(report.stages.map(row=>row.package.version),['0.4.6','0.4.7','0.4.6','0.4.7']);
+  const version=report.inputs.candidate.package.version;assert.match(version,/^[0-9]+\.[0-9]+\.[0-9]+$/);
+  const [major,minor,patch]=version.split('.').map(Number);assert.ok(major>0||minor>4||(minor===4&&patch>6));
+  const versions=['0.4.6',version,'0.4.6',version];
+  assert.deepEqual(report.stages.map(row=>row.package.version),versions);
   assert.deepEqual(report.stages[0].package,report.stages[2].package);assert.deepEqual(report.stages[1].package,report.stages[3].package);
   assert.notEqual(report.stages[0].package.mainSha256,report.stages[1].package.mainSha256);
   assert.notEqual(report.stages[0].package.appAsarSha256,report.stages[1].package.appAsarSha256);
@@ -44,7 +47,7 @@ export function validateInstalledCycle(report){
   assert.equal(generations.size,4);assert.equal(report.fixtureProcesses.length,1);assert.equal(report.fixtureProcesses[0].stopped,true);
   assert.equal(report.fixtureReclamation.confirmed,true);assert.equal(report.fixtureReclamation.roles[0].portBindable,true);assert.deepEqual(report.cleanupErrors,[]);
   assert.equal(report.installationFinal.status,'PASS_WINDOWS_NSIS_INSTALLER_BYTES_RESTORED');assert.equal(report.installationFinal.originalBRestored,true);
-  return {status:'PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP',platformKey:'win32-x64',method:'NSIS_PER_USER_MANUAL',versions:['0.4.6','0.4.7','0.4.6','0.4.7'],
+  return {status:'PASS_WINDOWS_MANUAL_NSIS_SEMVER_ROUNDTRIP',platformKey:'win32-x64',method:'NSIS_PER_USER_MANUAL',versions,
     realInstallerTransitions:4,realAuthenticatedRequests:16,originalBRestored:true,automaticUpdateExecuted:false,
     otherPlatformsAccepted:false,minimumOsValidationComplete:false,publicationAuthorized:false};
 }

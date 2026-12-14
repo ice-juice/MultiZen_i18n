@@ -1,4 +1,5 @@
 name: Xray product and native installation validation
+run-name: ${{ inputs.release_request_id || 'Native product validation' }}
 
 on:
   push:
@@ -31,10 +32,14 @@ on:
       - 'yarn.lock'
   workflow_dispatch:
     inputs:
+      release_request_id:
+        description: Unique release orchestration request identifier
+        type: string
+        default: ''
       target_scope:
         description: Default native matrix or Windows x64 M6 only
         type: choice
-        options: [default, windows-x64]
+        options: [default, windows-x64, macos]
         default: default
       mac_keychain_validation:
         description: Normal gate, one fixed fault, or business after same-source native prerequisites
@@ -84,7 +89,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: xray-product-${{ github.ref }}
+  group: xray-product-${{ github.ref }}-${{ inputs.mac_keychain_validation || 'gate' }}-${{ inputs.mac_keychain_fault_case || 'none' }}
   cancel-in-progress: true
 
 jobs:
@@ -103,7 +108,7 @@ jobs:
       matrix:
         # Fault/business development uses two Macs. An explicit tagged release call also keeps Windows.
         # macOS 13 remains deferred for later real-machine validation.
-        include: ${{ fromJSON(inputs.target_scope == 'windows-x64' && '[{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]' || (inputs.mac_keychain_validation == 'fault' || (inputs.mac_keychain_validation == 'business' && !inputs.business_include_windows)) && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
+        include: ${{ fromJSON(inputs.target_scope == 'windows-x64' && '[{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]' || (inputs.target_scope == 'macos' || inputs.mac_keychain_validation == 'fault' || (inputs.mac_keychain_validation == 'business' && !inputs.business_include_windows)) && '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"}]' || '[{"os":"macos-15","platform":"darwin-arm64","machine":"arm64"},{"os":"macos-15-intel","platform":"darwin-x64","machine":"x86_64"},{"os":"windows-latest","platform":"win32-x64","machine":"AMD64"}]') }}
     defaults:
       run:
         shell: bash
@@ -149,7 +154,10 @@ jobs:
           include_windows = os.environ['BUSINESS_INCLUDE_WINDOWS']
           assert include_windows in ('true', 'false')
           scope = os.environ['TARGET_SCOPE']
-          assert scope in ('default', 'windows-x64'), 'Unknown native target scope'
+          assert scope in ('default', 'windows-x64', 'macos'), 'Unknown native target scope'
+          if scope == 'macos':
+              assert os.environ['PRODUCT_PLATFORM'] in ('darwin-arm64', 'darwin-x64')
+              assert mode == 'gate' and include_windows == 'false', 'Mac prerequisite scope requires normal gate mode'
           if scope == 'windows-x64':
               assert os.environ['PRODUCT_PLATFORM'] == 'win32-x64', 'Windows-only target required'
               assert mode == os.environ['REQUESTED_KEYCHAIN_VALIDATION'] == 'gate', 'Windows scope requires normal gate mode'
@@ -159,7 +167,7 @@ jobs:
           if include_windows == 'true':
               assert os.environ['REQUESTED_KEYCHAIN_VALIDATION'] == 'business', 'Windows inclusion is business-only'
               assert os.environ['REQUIRE_RELEASE_RECEIPT'] == 'true', 'Complete release receipts required'
-              assert os.environ['WORKFLOW_EVENT'] == 'workflow_dispatch', 'Windows business inclusion requires explicit release dispatch'
+              assert os.environ['WORKFLOW_EVENT'] in ('workflow_dispatch', 'push'), 'Tagged release event required'
               assert re.fullmatch(r'refs/tags/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', os.environ['WORKFLOW_REF']), 'Existing stable release tag required'
               assert mode == ('gate' if os.environ['PRODUCT_PLATFORM'] == 'win32-x64' else 'business')
           assert mode in ('gate', 'fault', 'business'), 'Unknown Keychain validation mode'
@@ -183,12 +191,12 @@ jobs:
               runs = os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'].split(',')
               assert len(runs) == len(set(runs)) == 4 and all(re.fullmatch(r'[1-9][0-9]*', run) for run in runs), 'Four distinct ordered fault runs required'
               assert os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'] not in runs
-              if os.environ['WORKFLOW_EVENT'] == 'push':
+              if os.environ['WORKFLOW_EVENT'] == 'push' and include_windows != 'true':
                   assert os.environ['WORKFLOW_CREATED'] == 'true'
                   expected = 'ci/xray-keychain-business/' + '/'.join([os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], *runs])
                   assert os.environ['WORKFLOW_REF_NAME'] == expected, 'Business branch must bind all native prerequisites'
               else:
-                  assert os.environ['WORKFLOW_EVENT'] == 'workflow_dispatch'
+                  assert os.environ['WORKFLOW_EVENT'] == 'workflow_dispatch' or (include_windows == 'true' and os.environ['WORKFLOW_EVENT'] == 'push')
           else:
               assert not os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], 'Gate mode does not accept prerequisite input'
               assert not os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'], 'Business-only fault-run input'
@@ -375,7 +383,7 @@ jobs:
           path: scripts/xray-cross-platform/m6/installer-compatibility/.runtime/upload/
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
       # Native Mac A preparation is separate from Windows A/B/A acceptance.
       - name: Record same-job Mac A preparation after complete M4 acceptance

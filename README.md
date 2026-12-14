@@ -85,7 +85,7 @@ Download [MultiZen-win-x64.exe](https://github.com/ice-juice/MultiZen_i18n/relea
 
 MultiZen checks [ice-juice/MultiZen_i18n releases](https://github.com/ice-juice/MultiZen_i18n/releases) through the saved application proxy. Windows NSIS and Linux AppImage builds download stable updates and offer a restart; macOS offers the architecture-matched DMG for manual installation. Settings shows the repository and distinguishes a missing release, missing update metadata, rate limits and network failures. Development builds do not report themselves as the latest published version.
 
-The next public release is held until Xray cross-platform acceptance is complete. Release assets must come from the accepted-candidate publisher in the Xray work, including the per-platform update metadata and checksums. Browser engines and Xray core retain their separately verified upstream distributions.
+Formal releases use the source-bound accepted-candidate pipeline. The first distribution includes Windows x64 and macOS Intel / Apple Silicon on macOS 15 or later; Linux and earlier macOS versions remain outside this release scope. Each selected native target must pass installation, runtime and data-upgrade acceptance. See [release operations](scripts/app-release/README.md) for building, publishing and recovering the exact original artifacts. Browser engines and Xray core retain their separately verified upstream distributions.
 
 ## How it works
 

@@ -424,8 +424,10 @@ def validate_target(root, target, receipt, common, published_names, source=None)
             'requirements': checks, 'blockedRequirements': failures}
 
 
-def aggregate(root, manifest):
+def aggregate(root, manifest, targets=None):
     root = Path(root).resolve(strict=True)
+    targets = tuple(CONTRACT['targets']) if targets is None else tuple(targets)
+    need(targets and len(targets) == len(set(targets)) and set(targets) <= set(CONTRACT['targets']), 'VALID_RELEASE_TARGET_SCOPE_REQUIRED')
     rows = []; fatal = None
     try:
         need(isinstance(manifest, dict) and manifest.get('schemaVersion') == 1 and manifest.get('kind') == 'XRAY_RELEASE_CANDIDATE', 'CANDIDATE_MANIFEST_REQUIRED')
@@ -439,19 +441,19 @@ def aggregate(root, manifest):
         referenced(root, manifest['lockfile'], as_json=False)
         need(common['lockfileSha256'] == manifest['lockfile']['sha256'], 'FROZEN_LOCKFILE_REQUIRED')
         receipts = manifest['targets']
-        need(set(receipts) == set(CONTRACT['targets']), 'ALL_FIVE_TARGETS_REQUIRED')
+        need(set(receipts) == set(targets), 'ALL_FIVE_TARGETS_REQUIRED' if set(targets) == set(CONTRACT['targets']) else 'EXACT_SELECTED_TARGETS_REQUIRED')
         published_names = set()
-        for target in CONTRACT['targets']:
+        for target in targets:
             try: rows.append(validate_target(root, target, referenced(root, receipts[target]), common, published_names, source))
             except (ValueError, KeyError, TypeError, OSError, AttributeError) as error: rows.append({'platformKey': target, 'status': 'BLOCKED', 'reason': str(error)})
     except (ValueError, KeyError, TypeError, OSError, AttributeError) as error: fatal = str(error)
     observed = {row['platformKey'] for row in rows}
-    for target in CONTRACT['targets']:
+    for target in targets:
         if target not in observed: rows.append({'platformKey': target, 'status': 'BLOCKED', 'reason': fatal or 'TARGET_NOT_ASSESSED'})
-    ready = fatal is None and len(rows) == 5 and all(row['status'] == 'PASS' for row in rows)
+    ready = fatal is None and len(rows) == len(targets) and all(row['status'] == 'PASS' for row in rows)
     common = manifest.get('candidate', {}) if isinstance(manifest, dict) else {}
     return {'schemaVersion': 1, 'status': 'PASS_CURRENT_SCOPE_EVIDENCE' if ready else 'BLOCKED_RELEASE_EVIDENCE',
-            'fiveTargetCandidateReady': ready, 'minimumOsValidationComplete': False, 'publicationAuthorized': False,
+            'fiveTargetCandidateReady': ready and len(targets) == 5, 'selectedTargetCandidateReady': ready, 'selectedTargets': list(targets), 'minimumOsValidationComplete': False, 'publicationAuthorized': False,
             'installerSemverValidationComplete': False, 'automaticUpdateValidationComplete': False,
             'sourceCommit': common.get('sourceCommit') if isinstance(common, dict) else None, 'platforms': rows, 'fatalError': fatal,
             'inputManifestCanonicalSha256': hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest(),

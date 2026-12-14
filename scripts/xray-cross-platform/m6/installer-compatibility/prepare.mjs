@@ -29,7 +29,7 @@ export async function prepare(){
   assert.equal(installation.status,'PASS_WINDOWS_NSIS_INSTALLATION');assert.equal(installation.sourceCommit,ctx.GITHUB_SHA);
   const bOriginal=await json(join(m4,'candidate.json')),bInput=join(evidence,'b-immutable-input.json');
   await bindInstallerInput({role:'candidate',executable:join(projectRoot,bOriginal.executable),receiptPath:join(m4,'candidate.json'),output:bInput});
-  const b=await readBoundInput(bInput,join(here,'.runtime/inspect-b'));assert.equal(b.input.package.version,'0.4.7');
+  const b=await readBoundInput(bInput,join(here,'.runtime/inspect-b'));assert.equal(b.input.package.version,(await json(join(desktopRoot,'package.json'))).version);
   assert.equal(await hashFile(join(projectRoot,installation.producer.installer)),installation.producer.installerSha256);
   const report={schemaVersion:1,kind:'M6_GENUINE_INSTALLER_PREPARATION',status:'RUNNING',context:ctx,sourceSha256:freeze.sourceSha256,
     baselineBuild:await ref(baselinePath),m4Installation:await ref(installationPath),m4Gate:await ref(join(m4,'gate.json')),

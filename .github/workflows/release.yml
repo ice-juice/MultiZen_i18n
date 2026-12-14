@@ -1,46 +1,29 @@
 name: Release accepted native candidate
+run-name: Release ${{ github.ref_name }} - ${{ inputs.operation || 'build' }}
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
-      mac_keychain_prerequisite_run_id:
-        description: Same-source completed normal K2a run containing both Mac architectures
+      operation:
+        description: Build, upload draft, publish, or resume the original accepted bytes
+        type: choice
+        options: [build, draft, publish, resume-draft, resume-publish]
+        default: build
+      source_run_id:
+        description: Original release run ID (resume only; no rebuilding)
         type: string
-        required: true
-      mac_keychain_kf01_run_id:
-        description: Same-source successful KF01-owner-after-seal run
+        default: ''
+      source_run_attempt:
+        description: Original release attempt number (resume only)
         type: string
-        required: true
-      mac_keychain_kf02_run_id:
-        description: Same-source successful KF02-worker-native-ready run
-        type: string
-        required: true
-      mac_keychain_kf03_run_id:
-        description: Same-source successful KF03-guardian-before-worker run
-        type: string
-        required: true
-      mac_keychain_kf04_run_id:
-        description: Same-source successful KF04-owner-and-guardian run
-        type: string
-        required: true
-      authorize_draft:
-        description: Upload the exact accepted candidate as a draft
-        type: boolean
-        default: false
-      authorize_publish:
-        description: Publish only after all release qualifications pass
-        type: boolean
-        default: false
-
+        default: ''
 permissions:
   contents: read
   actions: read
-
 concurrency:
   group: accepted-release-${{ github.ref }}
   cancel-in-progress: false
-
 jobs:
   admission:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -57,16 +40,14 @@ jobs:
           package-manager-cache: false
       - name: Verify application update and download sources
         run: node scripts/app-release/check-source.mjs
-      - name: Require completed Xray acceptance before release integration
+      - name: Validate version and committed distribution scope
         run: node scripts/app-release/check-readiness.mjs
-
   preflight:
     needs: admission
     runs-on: ubuntu-latest
     outputs:
-      native_candidate: ${{ steps.selection.outputs.native_candidate }}
-      prerequisite_run_id: ${{ steps.selection.outputs.prerequisite_run_id }}
-      fault_run_ids: ${{ steps.selection.outputs.fault_run_ids }}
+      resume: ${{ steps.selection.outputs.resume }}
+      linux: ${{ steps.selection.outputs.linux }}
     steps:
       - uses: actions/checkout@v5
         env:
@@ -76,62 +57,84 @@ jobs:
           fetch-depth: 0
       - name: Require exact existing tag, version, source and committed publisher
         run: python3 scripts/xray-cross-platform/m6/publish/publish.py preflight
-      - name: Select explicit native prerequisites; tag pushes remain preflight only
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Install locked verification tools
+        env:
+          YARN_ENABLE_SCRIPTS: 'false'
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Verify release contracts before allocating native runners
+        run: |
+          node --test scripts/app-release/release-contract.test.mjs
+          python3 -B -m unittest discover -s scripts/app-release -p 'test_*.py'
+          PUBLISH_TEST_NODE="$(command -v node)" python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/publish -p test_publish.py
+      - name: Validate operation and immutable artifact recovery selection
         id: selection
         env:
-          WORKFLOW_EVENT: ${{ github.event_name }}
-          WORKFLOW_REF: ${{ github.ref }}
-          CURRENT_RUN_ID: ${{ github.run_id }}
-          K2A_RUN_ID: ${{ inputs.mac_keychain_prerequisite_run_id || '' }}
-          KF01_RUN_ID: ${{ inputs.mac_keychain_kf01_run_id || '' }}
-          KF02_RUN_ID: ${{ inputs.mac_keychain_kf02_run_id || '' }}
-          KF03_RUN_ID: ${{ inputs.mac_keychain_kf03_run_id || '' }}
-          KF04_RUN_ID: ${{ inputs.mac_keychain_kf04_run_id || '' }}
+          RELEASE_OPERATION: ${{ inputs.operation || 'build' }}
+          MULTIZEN_SOURCE_RUN_ID: ${{ inputs.source_run_id || '' }}
+          MULTIZEN_SOURCE_RUN_ATTEMPT: ${{ inputs.source_run_attempt || '' }}
         run: |
           python3 - <<'PY'
-          import os, re
-          assert re.fullmatch(r'refs/tags/v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', os.environ['WORKFLOW_REF']), 'Existing stable release tag required'
-          event = os.environ['WORKFLOW_EVENT']
-          assert event in ('push', 'workflow_dispatch'), 'Unexpected release event'
-          runs = [os.environ[name] for name in ('K2A_RUN_ID', 'KF01_RUN_ID', 'KF02_RUN_ID', 'KF03_RUN_ID', 'KF04_RUN_ID')]
-          if event == 'push':
-              assert not any(runs), 'Tag pushes do not select native prerequisites'
-              outputs = {'native_candidate': 'false'}
-              print('TAG_PREFLIGHT_ONLY: native jobs are not scheduled and no release candidate is produced')
-          else:
-              assert all(re.fullmatch(r'[1-9][0-9]*', run) for run in runs), 'Five explicit positive run IDs required'
-              assert len(set(runs)) == 5, 'Five distinct prerequisite runs required'
-              assert os.environ['CURRENT_RUN_ID'] not in runs, 'Prerequisites must be earlier runs'
-              outputs = {'native_candidate': 'true', 'prerequisite_run_id': runs[0], 'fault_run_ids': ','.join(runs[1:])}
-          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-              for name, value in outputs.items():
-                  output.write(name + '=' + value + '\n')
+          import os, sys
+          sys.path.insert(0, 'scripts/xray-cross-platform/m6/publish')
+          import pipeline
+          resume = pipeline.select(os.environ['RELEASE_OPERATION'], os.environ['MULTIZEN_SOURCE_RUN_ID'], os.environ['MULTIZEN_SOURCE_RUN_ATTEMPT'])
+          policy = pipeline.P.SCOPE.load(pipeline.P.HERE.parents[3])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('resume=' + str(resume).lower() + '\n')
+              output.write('linux=' + str(any(t.startswith('linux-') for t in policy['targets'])).lower() + '\n')
           PY
-
-  native-desktop:
+  prerequisites:
     needs: preflight
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.preflight.outputs.native_candidate == 'true' }}
+    if: needs.preflight.outputs.resume != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      prerequisite_run_id: ${{ steps.native.outputs.prerequisite_run_id }}
+      fault_run_ids: ${{ steps.native.outputs.fault_run_ids }}
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - name: Run normal and four fault prerequisites on this exact source
+        id: native
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/app-release/prerequisites.py
+  native-desktop:
+    needs: [preflight, prerequisites]
+    if: needs.preflight.outputs.resume != 'true'
     uses: ./.github/workflows/xray-product.yml
     with:
       require_release_receipt: true
       mac_keychain_validation: business
       business_include_windows: true
-      mac_keychain_prerequisite_run_id: ${{ needs.preflight.outputs.prerequisite_run_id }}
-      mac_keychain_fault_run_ids: ${{ needs.preflight.outputs.fault_run_ids }}
-
+      mac_keychain_prerequisite_run_id: ${{ needs.prerequisites.outputs.prerequisite_run_id }}
+      mac_keychain_fault_run_ids: ${{ needs.prerequisites.outputs.fault_run_ids }}
   native-linux:
     needs: preflight
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.preflight.outputs.native_candidate == 'true' }}
+    if: needs.preflight.outputs.resume != 'true' && needs.preflight.outputs.linux == 'true'
     uses: ./.github/workflows/xray-linux-product.yml
     with:
       require_release_receipt: true
       appimage_mode: dual-browser
-
   accepted-candidate:
-    needs: [preflight, native-desktop, native-linux]
-    if: ${{ github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && needs.preflight.outputs.native_candidate == 'true' && needs['native-desktop'].result == 'success' && needs['native-linux'].result == 'success' }}
+    needs: [preflight, prerequisites, native-desktop, native-linux]
+    if: >-
+      always() && !cancelled() && needs.preflight.result == 'success' &&
+      (needs.preflight.outputs.resume == 'true' ||
+      (needs['native-desktop'].result == 'success' &&
+      (needs.preflight.outputs.linux != 'true' || needs['native-linux'].result == 'success')))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: write
       actions: read
@@ -139,6 +142,9 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
       YARN_ENABLE_SCRIPTS: 'false'
       YARN_ENABLE_GLOBAL_CACHE: 'false'
+      RELEASE_OPERATION: ${{ inputs.operation || 'build' }}
+      MULTIZEN_SOURCE_RUN_ID: ${{ inputs.source_run_id || '' }}
+      MULTIZEN_SOURCE_RUN_ATTEMPT: ${{ inputs.source_run_attempt || '' }}
     steps:
       - uses: actions/checkout@v5
         env:
@@ -150,51 +156,22 @@ jobs:
         with:
           node-version: '22.23.5'
           package-manager-cache: false
-      - name: Install only locked metadata tools; no native rebuild
+      - name: Install locked metadata tools without rebuilding native packages
         run: corepack yarn install --immutable --mode=skip-build
-      - name: Download this exact run and attempt through the existing authenticated intake
+      - name: Verify original native bytes and perform the selected release operation
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/xray-cross-platform/m6/intake-native-artifacts.py --output "$RUNNER_TEMP/xray-intake"
-      - name: Assemble the five accepted native bundles without changing payload bytes
-        run: |
-          python3 scripts/xray-cross-platform/m6/release/assemble.py \
-            --target "win32-x64=$RUNNER_TEMP/xray-intake/targets/win32-x64" \
-            --target "darwin-arm64=$RUNNER_TEMP/xray-intake/targets/darwin-arm64" \
-            --target "darwin-x64=$RUNNER_TEMP/xray-intake/targets/darwin-x64" \
-            --target "linux-x64=$RUNNER_TEMP/xray-intake/targets/linux-x64" \
-            --target "linux-arm64=$RUNNER_TEMP/xray-intake/targets/linux-arm64" \
-            --output "$RUNNER_TEMP/xray-release"
-      - name: Derive and verify the fourteen-asset updater plan
-        run: |
-          python3 scripts/xray-cross-platform/m6/publish/publish.py plan \
-            --root "$RUNNER_TEMP/xray-release" --intake "$RUNNER_TEMP/xray-intake"
-      - name: Upload or resume the exact draft after explicit authorization
-        if: github.event_name == 'workflow_dispatch' && inputs.authorize_draft && !inputs.authorize_publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 scripts/xray-cross-platform/m6/publish/publish.py draft --authorize-draft \
-            --root "$RUNNER_TEMP/xray-release" --intake "$RUNNER_TEMP/xray-intake" \
-            > "$RUNNER_TEMP/xray-release/publication-result.json"
-      - name: Publish only with explicit authorization and complete release qualification
-        if: github.event_name == 'workflow_dispatch' && inputs.authorize_publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python3 scripts/xray-cross-platform/m6/publish/publish.py promote --authorize-publish \
-            --root "$RUNNER_TEMP/xray-release" --intake "$RUNNER_TEMP/xray-intake" \
-            > "$RUNNER_TEMP/xray-release/publication-result.json"
-      - name: Retain the publication plan and exact remote verification result
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/xray-cross-platform/m6/publish/pipeline.py --output "$RUNNER_TEMP/multizen-release"
+      - name: Retain publication plan and remote verification
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xray-publication-audit-${{ github.run_attempt }}
-          retention-days: 30
+          name: multizen-publication-audit-${{ github.run_attempt }}
+          retention-days: 90
           if-no-files-found: warn
           path: |
-            ${{ runner.temp }}/xray-intake/intake.json
-            ${{ runner.temp }}/xray-release/candidate.json
-            ${{ runner.temp }}/xray-release/aggregate.json
-            ${{ runner.temp }}/xray-release/publish/
-            ${{ runner.temp }}/xray-release/publication-result.json
+            ${{ runner.temp }}/multizen-release/intake/intake.json
+            ${{ runner.temp }}/multizen-release/release/candidate.json
+            ${{ runner.temp }}/multizen-release/release/aggregate.json
+            ${{ runner.temp }}/multizen-release/release/publish/
+            ${{ runner.temp }}/multizen-release/publication-result.json
