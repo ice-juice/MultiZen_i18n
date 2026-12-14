@@ -167,6 +167,13 @@ class GateTests(Fixture):
                 except subprocess.CalledProcessError as error: self.fail(error.stderr.decode(errors='replace')[:2000])
                 self.assertEqual(result['sourceCommit'], commit); self.assertEqual(result['version'], '0.4.7')
                 self.assertIn('publication source fixture', result['releaseNotes'])
+                original_git = P.A.CANONICAL.git
+                def utc_git(repository, *arguments):
+                    if arguments[:3] == ('show', '-s', '--format=%cI'):
+                        return b'2026-12-15T00:00:00Z\n'
+                    return original_git(repository, *arguments)
+                with patch.object(P.A.CANONICAL, 'git', utc_git):
+                    self.assertEqual(P.local_identity(repository, 'v0.4.7', commit)['releaseDate'], '2026-12-15T00:00:00Z')
                 source = publisher / 'metadata.py'; original = source.read_bytes(); source.write_bytes(original + b'\n# uncommitted\n')
                 with self.assertRaisesRegex(ValueError, 'PUBLISHER_NOT_EXACT_COMMITTED_SOURCE'):
                     P.local_identity(repository, 'v0.4.7', commit)

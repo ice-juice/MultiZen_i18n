@@ -35,7 +35,7 @@ def local_identity(repository, tag, commit):
     value = json.loads(package, object_pairs_hook=A.json_object); stable_tag(tag, value['version'])
     need((repository / 'apps/desktop/package.json').read_bytes().replace(b'\r\n', b'\n') == package.replace(b'\r\n', b'\n'), 'LOCAL_PACKAGE_VERSION_SOURCE_CHANGED')
     date = git(repository, 'show', '-s', '--format=%cI', commit).decode().strip()
-    need(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}', date), 'COMMIT_RELEASE_DATE_REQUIRED')
+    need(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})', date), 'COMMIT_RELEASE_DATE_REQUIRED')
     names = {file.relative_to(repository).as_posix() for file in HERE.iterdir()
              if file.suffix in ('.py', '.mjs') and not file.name.startswith('test_')}
     names.update('scripts/xray-cross-platform/m6/release/' + name for name in ('aggregate.py', 'canonical.py', 'contract.json'))
