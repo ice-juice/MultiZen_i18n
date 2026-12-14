@@ -377,6 +377,7 @@ try {
   const env = {
     ...process.env,
     MULTIZEN_NO_TELEMETRY: "1", MULTIZEN_USER_DATA_DIR: data,
+    MULTIZEN_BROWSER_DIAGNOSTICS: "1",
     NODE_EXTRA_CA_CERTS: caPath,
   };
   delete env.ELECTRON_RUN_AS_NODE;

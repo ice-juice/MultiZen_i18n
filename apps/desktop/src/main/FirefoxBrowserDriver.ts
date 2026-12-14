@@ -255,6 +255,23 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     let privacyIdentity: string | undefined;
     let preparedIdentity: PreparedCamoufoxIdentity;
     let runtimeTimezone = profile.fingerprint.timezone;
+    const launchStarted = Date.now();
+    let launchPhase = "configuration";
+    const diagnoseFailure = (error: unknown): void => {
+      if (process.env.MULTIZEN_BROWSER_DIAGNOSTICS !== "1") return;
+      const value = error as { name?: unknown; message?: unknown; errorCode?: unknown };
+      const message = typeof value?.message === "string" ? value.message : "";
+      // Only bounded classifications leave the driver: Playwright errors can
+      // contain URLs, paths, command lines and environment values.
+      console.error("[multizen-firefox] launch-failure", JSON.stringify({
+        phase: launchPhase, elapsedMs: Date.now() - launchStarted,
+        errorType: value?.name === "TimeoutError" ? "TimeoutError" : "Error",
+        errorCode: typeof value?.errorCode === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(value.errorCode) ? value.errorCode : undefined,
+        api: /^(?:browserType|browserContext|page)\.[a-zA-Z]+/.exec(message)?.[0],
+        timeoutMs: /Timeout (\d+)ms exceeded/.exec(message)?.[1],
+        reasons: ["Target page, context or browser has been closed", "Browser closed during startup", "Execution context was destroyed", "NS_BINDING_ABORTED", "Process unexpectedly closed", "Failed to read", "Executable doesn't exist"].filter(reason => message.includes(reason)),
+      }));
+    };
     try {
       // Validate capability before making an optional proxy-country request.
       const needCountry = privacyNeedsProxyCountry(profile);
@@ -339,8 +356,10 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
           opts.firefoxUserPrefs["network.proxy.no_proxies_on"] = bypass;
         }
       }
+      launchPhase = "native-launch";
       context = await firefox.launchPersistentContext(userDataDir, opts);
     } catch (e) {
+      diagnoseFailure(e);
       failPrivacyApplication(profileId, e);
       this.setSearchState(profileId, {
         state: "failed", reasonCode: (e as { errorCode?: string }).errorCode ?? "SEARCH_BROWSER_LAUNCH_FAILED",
@@ -359,12 +378,16 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     try {
     // A launch-specific native acknowledgment is required before exposing ready
     // state; status files from previous launches cannot count as success.
+    launchPhase = "search-acknowledgment";
     if (search) this.setSearchState(profileId, await search.finish({ signal: initializationAbort.signal }));
     if (initializationAbort.signal.aborted) throw new Error("SEARCH_BROWSER_CLOSED");
     const initial = context.pages();
     if (initial.length === 0) initial.push(await context.newPage());
+    launchPhase = "native-identity";
     await verifyCamoufoxIdentity(initial[0]!, { ...preparedIdentity!.snapshot, config: { ...preparedIdentity!.snapshot.config, timezone: runtimeTimezone } }, { checkWindowGeometry: !preparedIdentity!.options.headless });
+    launchPhase = "privacy-readback";
     await verifyAppliedPrivacy(initial[0]!, privacyPlan!);
+    launchPhase = "extension-acknowledgment";
     await extensionLaunch?.finish(context.browser()?.version());
     for (const p of initial) pageIds.set(p, String(nextPageId++));
 
@@ -376,11 +399,13 @@ export class FirefoxBrowserDriver extends EventEmitter implements BrowserDriver 
     // an unawaited goto can cancel the next MCP navigation (NS_BINDING_ABORTED).
     // Network failure remains nonfatal, with a bounded startup wait.
     const startUrl = sanitizeStartUrl(profile.startUrl);
+    launchPhase = "start-page";
     await initial[0]?.goto(startUrl, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
     if (initial[0]?.isClosed()) {
       throw new Error("Browser closed during startup");
     }
     } catch (error) {
+      diagnoseFailure(error);
       failPrivacyApplication(profileId, error);
       this.setSearchState(profileId, {
         ...this.getSearchState(profileId), state: "failed", reasonCode: "SEARCH_BROWSER_INITIALIZATION_FAILED", checkedAt: new Date().toISOString(),
