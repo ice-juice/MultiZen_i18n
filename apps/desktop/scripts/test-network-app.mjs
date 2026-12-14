@@ -998,6 +998,9 @@ try {
     catch { report.programRoutePersistence = { expected: expectedProgramRoute, status: "UNAVAILABLE", observedAfterFailure: true }; }
   }
   if (app) {
+    report.startupDiagnostics = credentialValues.reduce((text, secret) => text.replaceAll(secret, "[redacted]"),
+      logs.split(/\r?\n/).filter(line => /^\[multizen-(?:fingerprint|chromium|firefox)\] (?:locale-probe-failure|initialization-failure|launch-failure) /.test(line))
+        .slice(-8).map(line => line.slice(0, 1500)).join("\n"));
     report.launchDiagnostic = credentialValues.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), logs.slice(-2000));
     console.error("Launch diagnostic:", report.launchDiagnostic);
   }

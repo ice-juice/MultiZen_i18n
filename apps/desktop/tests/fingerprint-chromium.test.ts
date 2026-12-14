@@ -6,11 +6,27 @@ import { join } from "node:path";
 import type { FingerprintConfig } from "@multizen/types";
 import { isFingerprintLocaleSupported } from "@multizen/types";
 import { generateFingerprint, generateFingerprintForEngine, reconcileFingerprint } from "../../../packages/profile-manager/src/fingerprint";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, readChromiumNativePersona, resolveChromiumGeography } from "../src/main/chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, readChromiumNativePersona, resolveChromiumGeography, waitForChromiumProbePage } from "../src/main/chromiumIdentity";
 import type { ProxyGeoResult } from "../src/main/proxyGeo";
 import { CdpSession } from "@multizen/cdp-driver";
 
 describe("Chromium identity startup contracts", () => {
+  it("waits through endpoint readiness and an uncommitted page before probing the isolated blank page", async () => {
+    const page = { targetId: "owned-blank", type: "page", url: "about:blank" };
+    const observations = [[], [{ ...page, url: "" }], [page]];
+    const client = { send: async () => ({ targetInfos: observations.shift() }) };
+    expect(await waitForChromiumProbePage(client)).toEqual(page);
+    expect(observations).toEqual([]);
+  });
+
+  it("refuses unexpected startup pages and never treats a missing page as successful isolation", async () => {
+    for (const pages of [[{ targetId: "external", type: "page", url: "https://unexpected.invalid/" }],
+      [{ targetId: "one", type: "page", url: "about:blank" }, { targetId: "two", type: "page", url: "about:blank" }]]) {
+      await expect(waitForChromiumProbePage({ send: async () => ({ targetInfos: pages }) })).rejects.toThrow("FINGERPRINT_IDENTITY_APPLY_FAILED");
+    }
+    await expect(waitForChromiumProbePage({ send: async () => ({ targetInfos: [] }) }, 15)).rejects.toThrow("FINGERPRINT_IDENTITY_APPLY_FAILED");
+  });
+
   it("reads native values in an isolated world and reacquires a replaced context without navigating user tabs", async () => {
     const calls: Array<{ method: string; params?: Record<string, unknown> }> = [];
     const persona = { date: "en-US", number: "en-US", language: "en-US", platform: "Win32", ua: "actual native UA", dpr: 1 };

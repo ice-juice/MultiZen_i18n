@@ -206,6 +206,27 @@ export async function readChromiumNativePersona(session: {
 }
 
 const observation = `(realm) => ({realm,date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language})`;
+
+/** DevTools can listen before Chromium has created its initial page. Wait for
+ * that page to commit about:blank, while rejecting any extra or external page. */
+export async function waitForChromiumProbePage(client: {
+  send(method: string): Promise<unknown>;
+}, budgetMs = 10000): Promise<{ targetId: string; type: string; url?: string }> {
+  const deadline = Date.now() + budgetMs;
+  while (Date.now() < deadline) {
+    const targets = await bounded(client.send("Target.getTargets"), Math.max(1, deadline - Date.now())) as {
+      targetInfos: Array<{ targetId: string; type: string; url?: string }>;
+    };
+    if (!Array.isArray(targets.targetInfos)) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+    const pages = targets.targetInfos.filter(target => target.type === "page");
+    if (pages.length > 1 || pages.some(page => page.url && page.url !== "about:blank"))
+      throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+    if (pages.length === 1 && pages[0]!.url === "about:blank") return pages[0]!;
+    await new Promise(resolveDelay => setTimeout(resolveDelay, Math.min(50, Math.max(1, deadline - Date.now()))));
+  }
+  throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+}
+
 async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolveListen, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolveListen); });
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -217,6 +238,8 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
   let child: ChildProcess | undefined;
   let client: CDP.Client | undefined;
   const servers: Server[] = [];
+  const probeStarted = Date.now();
+  let probePhase = "prepare";
   try {
     let frameOrigin = "";
     const server = createServer((request, response) => {
@@ -245,6 +268,7 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     // No inherited proxy, extensions, accounts, session or external navigation.
     const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["path", "systemroot", "windir", "systemdrive", "userprofile", "appdata", "localappdata", "temp", "tmp", "programfiles", "pathext", "home", "user", "logname", "tmpdir"].includes(key.toLowerCase())));
     const env = chromiumNativeLocaleEnvironment(locale, inherited);
+    probePhase = "endpoint";
     child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     const processHandle = child;
     const endpoint = await bounded(new Promise<string>((resolveEndpoint, reject) => {
@@ -253,17 +277,20 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
       processHandle.once("error", reject);
       processHandle.once("exit", (code, signal) => reject(Object.assign(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED"), { nativeLaunch: { code, signal, stderr: stderr.slice(-4000) } })));
     }), 20000);
+    probePhase = "connect";
     client = await bounded(CDP({ target: endpoint }), 5000);
+    probePhase = "version";
     const actual = await bounded(client.send("Browser.getVersion"), 5000) as { product?: string };
     assertChromiumProtocolVersion(actual.product, version);
-    const targets = await bounded(client.send("Target.getTargets"), 5000) as { targetInfos: Array<{ targetId: string; type: string; url?: string }> };
-    const initialUrls = targets.targetInfos.filter(t => t.type === "page").map(t => t.url ?? "");
-    if (initialUrls.length !== 1 || initialUrls[0] !== "about:blank") throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
-    const target = targets.targetInfos.find(t => t.type === "page");
-    if (!target) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+    probePhase = "initial-page";
+    const target = await waitForChromiumProbePage(client);
+    const initialUrls = [target.url!];
+    probePhase = "attach";
     const attached = await bounded(client.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }), 5000) as { sessionId: string };
     await bounded(client.send("Page.enable", undefined, attached.sessionId), 5000);
+    probePhase = "navigation";
     await bounded(client.send("Page.navigate", { url: origin }, attached.sessionId), 15000);
+    probePhase = "realms";
     let values: NativeLocaleObservation[] | undefined;
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
@@ -275,6 +302,16 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     if (!Array.isArray(values) || values.length !== 6 || values.some(v => !equivalentLocale(v.date, locale) || !equivalentLocale(v.number, locale) || !equivalentLocale(v.language, locale)))
       throw Object.assign(fingerprintStartupError("FINGERPRINT_LOCALE_UNSUPPORTED"), { nativeLocaleObservations: values, initialUrls });
     return { engineVersion: version.full, locale, observations: values, initialUrls };
+  } catch (error) {
+    if (process.env.MULTIZEN_BROWSER_DIAGNOSTICS === "1") {
+      const value = error as { errorCode?: unknown };
+      console.error("[multizen-fingerprint] locale-probe-failure", JSON.stringify({
+        phase: probePhase, elapsedMs: Date.now() - probeStarted,
+        errorCode: typeof value?.errorCode === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(value.errorCode) ? value.errorCode : undefined,
+        exitCode: child?.exitCode, signal: child?.signalCode,
+      }));
+    }
+    throw error;
   } finally {
     if (client) { await bounded(client.send("Browser.close"), 2000).catch(() => {}); await bounded(client.close(), 2000).catch(() => {}); }
     if (child?.pid && child.exitCode === null) {
