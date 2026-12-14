@@ -22,7 +22,7 @@ async function fileDigest(path: string): Promise<string> {
   const cached = digestCache.get(path);
   if (cached?.signature === signature) return cached.digest;
   const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  for await (const chunk of createReadStream(path, { highWaterMark: 1024 * 1024 })) hash.update(chunk);
   const digest = hash.digest("hex");
   digestCache.set(path, { signature, digest });
   return digest;
@@ -41,7 +41,7 @@ export async function describeCamoufoxIdentityKernel(executablePath: string): Pr
     const version = /^Version=(\d+\.\d+[^\r\n]*)$/m.exec(application)?.[1];
     if (!version) fail("FINGERPRINT_KERNEL_UNVERIFIED");
     const nativeLibrary = process.platform === "win32" ? join(executableRoot, "xul.dll")
-      : process.platform === "darwin" ? resolve(executableRoot, "../Frameworks/XUL") : join(executableRoot, "libxul.so");
+      : process.platform === "darwin" ? join(executableRoot, "XUL") : join(executableRoot, "libxul.so");
     const digest = createHash("sha256").update(`${process.platform}/${process.arch}\0${version}\0${propertiesText}`);
     digest.update(await fileDigest(executablePath)).update(await fileDigest(nativeLibrary));
     const fontsDirectory = join(resourceRoot, "fonts");
@@ -210,10 +210,7 @@ export async function prepareCamoufoxIdentityLaunch(profile: Profile, input: Rec
   const env = encodeCamoufoxConfig(config, input.env as Record<string, unknown> | undefined);
   if (process.platform === "linux") env.FONTCONFIG_PATH = join(kernel.resourceRoot, "fontconfig", camoufoxOsForDevice(fp.device) === "windows" ? "win" : camoufoxOsForDevice(fp.device) === "macos" ? "mac" : "lin");
   return {
-    options: { executablePath, env, firefoxUserPrefs: { ...prefs },
-      // Native startup dimensions keep the first real window inside the saved
-      // display. viewport remains null and readback still rejects contradictions.
-      args: ["--width", String(fp.availScreen?.width ?? fp.screen.width), "--height", String(fp.availScreen?.height ?? fp.screen.height)], headless: input.headless === true, viewport: null },
+    options: { executablePath, env, firefoxUserPrefs: { ...prefs }, args: [], headless: input.headless === true, viewport: null },
     snapshot, needsSave: !previous || previous.identityRevision !== identity.revision,
     firstLegacyStabilization: identity.origin === "legacy" && !previous,
   };

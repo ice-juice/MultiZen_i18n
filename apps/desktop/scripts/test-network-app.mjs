@@ -135,12 +135,11 @@ async function api(fn, arg) {
 }
 async function createRoutingProfile(input) {
   // Routing matrices need a supported, bounded persona, not a random locale
-  // or a window larger than the native runner. Production startup checks stay on.
+  // or a screen smaller than the native Firefox window. Startup checks stay on.
   return api(async (input) => {
     const generated = await window.multizen.fingerprint.generate(input.engine);
-    const host = await window.multizen.system.info();
     const fingerprint = await window.multizen.fingerprint.reconcile(generated, {
-      localeId: "en-US", screen: host.platform === "darwin" ? { width: 1920, height: 1080 } : { width: 1280, height: 720 },
+      localeId: "en-US", screen: { width: 1920, height: 1080 },
     });
     return window.multizen.profiles.create({ ...input, fingerprint: { ...fingerprint, ...input.fingerprint } });
   }, input);

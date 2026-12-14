@@ -1324,8 +1324,12 @@ export function generateFingerprint(seed?: string): FingerprintConfig {
 /** New identity defaults only; historical deterministic generation stays unchanged. */
 export function generateFingerprintForEngine(seed?: string, engine: BrowserEngine = "cloakbrowser", platform: string = process.platform): FingerprintConfig {
   const generated = generateFingerprint(seed);
-  return engine === "cloakbrowser" && platform === "darwin"
-    ? reconcileFingerprint(generated, { localeId: "en-US" }) : generated;
+  if (engine === "cloakbrowser" && platform === "darwin") return reconcileFingerprint(generated, { localeId: "en-US" });
+  // The public Windows Firefox kernel can refuse content-driven window resize.
+  // Start new identities with a desktop screen that fits its native window;
+  // explicit and existing personas remain subject to the real geometry check.
+  if (engine === "camoufox" && platform === "win32") return reconcileFingerprint(generated, { screen: { width: 1920, height: 1080 } });
+  return generated;
 }
 
 /** Returns "mac" | "windows" | "linux" for the running Node/Electron host. */

@@ -1,12 +1,39 @@
 import { describe, expect, it } from "vitest";
 import { generateFingerprint, reconcileFingerprint } from "@multizen/profile-manager";
 import { camoufoxConfigForProfile, camoufoxNoiseSeed } from "../src/main/firefoxFingerprint";
-import { applyCamoufoxPersonaGroups, decodeCamoufoxConfig, encodeCamoufoxConfig, verifyCamoufoxIdentity } from "../src/main/camoufoxIdentity";
+import { applyCamoufoxPersonaGroups, decodeCamoufoxConfig, describeCamoufoxIdentityKernel, encodeCamoufoxConfig, verifyCamoufoxIdentity } from "../src/main/camoufoxIdentity";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { EngineFingerprintSnapshot, Profile } from "@multizen/types";
 
 const persona = () => reconcileFingerprint(generateFingerprint("unit-camoufox"), { device: "windows-laptop-intel", localeId: "en-US", screen: { width: 1280, height: 720 } });
 
 describe("Camoufox identity boundaries", () => {
+  it("binds the Mac package's actual MacOS/XUL and separate Resources tree", async () => {
+    const root = await mkdtemp(join(tmpdir(), "camoufox-mac-layout-"));
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    try {
+      const executable = join(root, "Camoufox.app", "Contents", "MacOS", "camoufox");
+      const resources = join(root, "Camoufox.app", "Contents", "Resources");
+      const library = join(root, "Camoufox.app", "Contents", "MacOS", "XUL");
+      await mkdir(join(resources, "fonts"), { recursive: true });
+      await mkdir(join(root, "Camoufox.app", "Contents", "MacOS"), { recursive: true });
+      await writeFile(executable, "synthetic executable, never launched");
+      await writeFile(library, "synthetic native implementation");
+      await writeFile(join(resources, "application.ini"), "[App]\nVersion=152.0.4\n");
+      await writeFile(join(resources, "properties.json"), "[]");
+      await writeFile(join(resources, "fonts", "sample.ttf"), "synthetic font");
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      const before = await describeCamoufoxIdentityKernel(executable);
+      expect(before.resourceRoot).toBe(resources);
+      await writeFile(library, "changed synthetic native implementation");
+      expect((await describeCamoufoxIdentityKernel(executable)).identity).not.toBe(before.identity);
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
   it("uses independent stable native noise streams and no raw screen-only override", () => {
     const profile = { id: "profile-a", fingerprint: persona() } as Profile;
     const a = camoufoxConfigForProfile(profile), b = camoufoxConfigForProfile(profile);

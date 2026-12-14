@@ -17,6 +17,7 @@ describe("Chromium identity startup contracts", () => {
       const original = generateFingerprint(seed);
       expect(generateFingerprintForEngine(seed, "cloakbrowser", "darwin").locale).toBe("en-US");
       expect(generateFingerprintForEngine(seed, "camoufox", "darwin")).toEqual(original);
+      expect(generateFingerprintForEngine(seed, "camoufox", "win32").screen).toEqual({ width: 1920, height: 1080 });
       expect(generateFingerprintForEngine(seed, "cloakbrowser", "win32")).toEqual(original);
       const explicit = reconcileFingerprint(original, { localeId: "de-DE" });
       expect(isFingerprintLocaleSupported("cloakbrowser", explicit.locale, "darwin")).toBe(false);
