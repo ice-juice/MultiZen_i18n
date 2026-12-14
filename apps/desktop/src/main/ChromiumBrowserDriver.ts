@@ -699,6 +699,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     const startedAt = new Date().toISOString();
     const cdpEndpoint = `http://127.0.0.1:${port}`;
 
+    let initializationPhase = "protocol-version";
     try {
       // Windows applies --lang before any restored page or Worker starts.
       // The isolated kernel/locale probe has already checked all six realms.
@@ -706,6 +707,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       const protocol = await session.cdpSend("Browser.getVersion", {}) as { product?: string };
       assertChromiumProtocolVersion(protocol.product, actualVersion);
       if (nativeLocale) {
+        initializationPhase = "native-identity";
         const observed = await session.cdpSend("Runtime.evaluate", {
           expression: "({date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language,platform:navigator.platform,ua:navigator.userAgent,dpr:devicePixelRatio})",
           returnByValue: true,
@@ -768,6 +770,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       // The verified executable and running protocol agree on actualVersion.
       // Wake the read-only observer in a hidden target before reporting loaded.
       let observerTarget: string | undefined;
+      initializationPhase = "extension-acknowledgment";
       try {
         if (extensionLaunch?.chromiumObserverUrl) {
           const target = await session.cdpSend("Target.createTarget", { url: extensionLaunch.chromiumObserverUrl, hidden: true, background: true }) as { targetId: string };
@@ -775,11 +778,21 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
         }
         await extensionLaunch?.finish(actualVersion.full);
       } finally { if (observerTarget) await session.cdpSend("Target.closeTarget", { targetId: observerTarget }).catch(() => {}); }
+      initializationPhase = "search-provider";
       this.setSearchState(profileId, await applyChromiumSearchProvider({
         cdpEndpoint, binaryPath: chromiumPath, engineVersion: actualVersion.full, profile,
       }));
       if (child.exitCode !== null || child.killed) throw new Error("Chromium closed during search initialization");
     } catch (error) {
+      if (process.env.MULTIZEN_BROWSER_DIAGNOSTICS === "1") {
+        const value = error as { message?: unknown; errorCode?: unknown };
+        const message = typeof value?.message === "string" ? value.message : "";
+        console.error("[multizen-chromium] initialization-failure", JSON.stringify({
+          phase: initializationPhase,
+          errorCode: typeof value?.errorCode === "string" && /^[A-Z][A-Z0-9_]{0,79}$/.test(value.errorCode) ? value.errorCode : undefined,
+          reasons: ["Cannot find context", "Execution context was destroyed", "Cannot access", "Inspected target navigated or closed", "Target closed", "Session closed", "WebSocket is not open", "timeout", "timed out", "Chromium closed during search initialization"].filter(reason => message.toLowerCase().includes(reason.toLowerCase())),
+        }));
+      }
       await withTimeout(session.closeBrowser(), 2000);
       if (!(await waitForPidDeath(pid, 2000))) { killPid(pid, "SIGKILL"); await waitForPidDeath(pid, 2000); }
       await session.close().catch(() => {});

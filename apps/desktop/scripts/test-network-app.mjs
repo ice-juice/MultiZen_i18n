@@ -200,12 +200,16 @@ async function rememberBrowser(launched, engine, osIdentity) {
   return launched;
 }
 async function launchProfile(id, engine) {
+  const attempt = { engine, stage, completed: false };
+  (report.browserLaunches ??= []).push(attempt);
   const parent = applicationActors.find(value => value.kind === "product-main");
   const before = engine === "camoufox" ? await browserIdentityObserver.snapshot(parent) : undefined;
   const launched = await api(value => window.multizen.profiles.launch(value), id);
   const observed = engine === "camoufox" && launched.pid === 0
     ? await browserIdentityObserver.afterLaunch(parent, before, launched.pid) : undefined;
-  return await rememberBrowser(launched, engine, observed);
+  const result = await rememberBrowser(launched, engine, observed);
+  attempt.completed = true;
+  return result;
 }
 async function waitMcpText(client, id, expected, phase) {
   const started = Date.now(), end = started + 20000;
