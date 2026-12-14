@@ -187,7 +187,7 @@ async function listen(server: Server): Promise<string> {
 }
 
 /** Isolated local-only fixture. It runs before the real profile may restore a website. */
-export async function probeChromiumNativeLocale(binary: string, version: ChromiumVersion, locale: string): Promise<NativeLocaleEvidence> {
+export async function probeChromiumNativeLocale(binary: string, version: ChromiumVersion, locale: string, options: { arguments?: string[] } = {}): Promise<NativeLocaleEvidence> {
   const directory = await mkdtemp(join(tmpdir(), "multizen-fingerprint-locale-"));
   let child: ChildProcess | undefined;
   let client: CDP.Client | undefined;
@@ -220,13 +220,13 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     // No inherited proxy, extensions, accounts, session or external navigation.
     const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["path", "systemroot", "windir", "systemdrive", "userprofile", "appdata", "localappdata", "temp", "tmp", "programfiles", "pathext", "home", "user", "logname", "tmpdir"].includes(key.toLowerCase())));
     const env = chromiumNativeLocaleEnvironment(locale, inherited);
-    child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, ...chromiumNativeLocaleArguments(locale), ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, ...(options.arguments ?? chromiumNativeLocaleArguments(locale)), ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     const processHandle = child;
     const endpoint = await bounded(new Promise<string>((resolveEndpoint, reject) => {
       let stderr = "";
       processHandle.stderr!.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-16384); const match = /DevTools listening on (ws:\/\/\S+)/.exec(stderr); if (match) resolveEndpoint(match[1]!); });
       processHandle.once("error", reject);
-      processHandle.once("exit", () => reject(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED")));
+      processHandle.once("exit", (code, signal) => reject(Object.assign(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED"), { nativeLaunch: { code, signal, stderr: stderr.slice(-4000) } })));
     }), 20000);
     client = await bounded(CDP({ target: endpoint }), 5000);
     const actual = await bounded(client.send("Browser.getVersion"), 5000) as { product?: string };

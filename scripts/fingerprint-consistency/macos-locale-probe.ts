@@ -4,7 +4,7 @@ import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { verifyChromiumNativeLocale, parseChromiumVersion, chromiumIdentityKernelKey } from '../../apps/desktop/src/main/chromiumIdentity';
+import { probeChromiumNativeLocale, parseChromiumVersion, chromiumIdentityKernelKey } from '../../apps/desktop/src/main/chromiumIdentity';
 
 const binary = resolve(process.argv[2]!);
 const output = resolve(process.argv[3]!);
@@ -31,16 +31,21 @@ await inventory(contents,0);
 const report: Record<string,unknown> = {platform:process.platform,arch:process.arch,version,binarySha256,kernelIdentity,resources,
   scope:'Native isolated local-only locale probes; this report does not enable production platform support',observations:[]};
 const observations: unknown[]=[];
-for (const locale of ['en-US','de-DE','zh-CN']) {
+const modes=['env-only','cocoa-equals','cocoa-double-dash'];
+for (const mode of modes) for (const locale of ['en-US','de-DE','zh-CN']) {
   try {
-    const evidence=await verifyChromiumNativeLocale(binary,version,locale,'native-trial-'+locale+'-'+binarySha256);
-    observations.push({locale,status:'PASS',...evidence});
+    const prefix=mode==='cocoa-equals'?'-':'--';
+    const arguments_=mode==='env-only'?[]:[`${prefix}AppleLanguages=(${JSON.stringify(locale)})`,`${prefix}AppleLocale=${locale.replaceAll('-','_')}`];
+    const evidence=await probeChromiumNativeLocale(binary,version,locale,{arguments:arguments_});
+    const safeStartup=evidence.initialUrls?.length===1&&evidence.initialUrls[0]==='about:blank';
+    observations.push({mode,locale,status:safeStartup?'PASS':'UNEXPECTED_STARTUP_TARGETS',...evidence});
   } catch(error) {
-    observations.push({locale,status:'FAIL',error:String(error),observations:(error as {nativeLocaleObservations?:unknown}).nativeLocaleObservations,initialUrls:(error as {initialUrls?:unknown}).initialUrls});
+    observations.push({mode,locale,status:'FAIL',error:String(error),observations:(error as {nativeLocaleObservations?:unknown}).nativeLocaleObservations,initialUrls:(error as {initialUrls?:unknown}).initialUrls,nativeLaunch:(error as {nativeLaunch?:unknown}).nativeLaunch});
   }
 }
 report.observations=observations;
-report.status=observations.every(row=>(row as {status:string}).status==='PASS')?'PASS_NATIVE_LOCALE_PROBE':'FAIL_NATIVE_LOCALE_PROBE';
+report.supportedModes=modes.filter(mode=>observations.filter(row=>(row as {mode:string}).mode===mode).every(row=>(row as {status:string}).status==='PASS'));
+report.status=(report.supportedModes as string[]).length?'PASS_NATIVE_LOCALE_PROBE':'FAIL_NATIVE_LOCALE_PROBE';
 await mkdir(dirname(output),{recursive:true});
 await writeFile(output,JSON.stringify(report,null,2));
 console.log(JSON.stringify(report,null,2));
