@@ -6,7 +6,7 @@ import {
 import { z } from "zod";
 import type { ProfileManager } from "@multizen/profile-manager";
 import {
-  generateFingerprint,
+  generateFingerprintForEngine,
   reconcileFingerprint,
   FingerprintReconcileError,
   deviceCatalog,
@@ -571,7 +571,7 @@ async function dispatch(
       // fresh coherent fingerprint, apply the high-level knobs (throws on an
       // incoherent combination → INVALID_INPUT), then persist the seed.
       if (input.fingerprint || seed) {
-        const reconciled = reconcileFingerprint(generateFingerprint(seed), input.fingerprint ?? {});
+        const reconciled = reconcileFingerprint(generateFingerprintForEngine(seed), input.fingerprint ?? {});
         createInput.fingerprint = seed ? { ...reconciled, seed } : reconciled;
       }
       const created = profileManager.create(createInput);

@@ -1321,6 +1321,13 @@ export function generateFingerprint(seed?: string): FingerprintConfig {
   return { ...assemble(device, locale, screen, tz, hwc, mem, webgl), seed: material, timezonePolicy: "fixed", identity };
 }
 
+/** New identity defaults only; historical deterministic generation stays unchanged. */
+export function generateFingerprintForEngine(seed?: string, engine: BrowserEngine = "cloakbrowser", platform: string = process.platform): FingerprintConfig {
+  const generated = generateFingerprint(seed);
+  return engine === "cloakbrowser" && platform === "darwin"
+    ? reconcileFingerprint(generated, { localeId: "en-US" }) : generated;
+}
+
 /** Returns "mac" | "windows" | "linux" for the running Node/Electron host. */
 export function hostPlatformFamily(): "mac" | "windows" | "linux" {
   if (typeof process !== "undefined" && process.platform) {

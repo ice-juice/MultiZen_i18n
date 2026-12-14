@@ -15,7 +15,7 @@ import type { ProfileManager } from "@multizen/profile-manager";
 import { fingerprintSource } from "@multizen/profile-manager";
 import type { ClientHints, FingerprintConfig, LaunchedProfile, ProfileId, SearchApplicationResult } from "@multizen/types";
 import { chromiumStartupBudgetMs, waitForCdpSessionReady } from "./cdpReadiness";
-import { isSearchProviderId, resolveEngine, type BrowserEngine } from "@multizen/types";
+import { isFingerprintLocaleSupported, isSearchProviderId, resolveEngine, type BrowserEngine } from "@multizen/types";
 import { CdpSession } from "@multizen/cdp-driver";
 import { EngineRegistry } from "./engineRegistry.ts";
 import { startBridgeForProfile, stopBridgeForProfile } from "./socks5Bridge";
@@ -26,7 +26,7 @@ import type { ExtensionRuntime, PreparedExtensionLaunch } from "./extensions/Ext
 import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 import { sanitizeStartUrl } from "./startPage";
 import { applyChromiumSearchProvider } from "./search/chromiumSearch";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumIdentityKernelKey, equivalentLocale, fingerprintStartupError, readChromiumIdentityVersion, resolveChromiumGeography, verifyChromiumNativeLocale } from "./chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumIdentityKernelKey, chromiumNativeLocaleEnvironment, equivalentLocale, fingerprintStartupError, readChromiumIdentityVersion, resolveChromiumGeography, verifyChromiumNativeLocale } from "./chromiumIdentity";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import type { AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { AutomationExecutionError } from "@multizen/browser-automation/execution";
@@ -278,7 +278,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     }
     // An ordinary system Chrome can pass locale checks while ignoring every
     // native fingerprint switch. It is not a stable CloakBrowser identity.
-    if (process.platform === "win32" && engineStatus.kind === "dev-system")
+    if ((process.platform === "win32" || process.platform === "darwin") && engineStatus.kind === "dev-system")
       throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
     const chromiumPath = bootstrap.resolveBinaryPath();
     const browserDataDir = browserDataDirForEngine(profile.dataDir, engine);
@@ -289,7 +289,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // JS engine and compare against the claimed UA — claiming Chrome
     // 148 while running 147 is an instant flag.
     const actualVersion = await readChromiumIdentityVersion(chromiumPath, bootstrap.getInstalledVersion());
-    const nativeLocale = process.platform === "win32";
+    const nativeLocale = process.platform === "win32" || process.platform === "darwin";
+    if (!isFingerprintLocaleSupported(engine, profile.fingerprint.locale, process.platform))
+      throw fingerprintStartupError("FINGERPRINT_MAC_CHROMIUM_LOCALE_UNSUPPORTED");
     // Existing non-Windows profiles retain their legacy path. New stable
     // identities require a separately verified platform adapter.
     if (!nativeLocale && profile.fingerprint.identity?.origin !== "legacy")
@@ -541,7 +543,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     // that some stealth Chromium forks (CloakBrowser) interpret as
     // "I'm running inside an Electron host" and SIGTRAP early to prevent
     // automation. Pass only the strict minimum a desktop browser needs.
-    const cleanEnv: NodeJS.ProcessEnv = {
+    const cleanEnv: NodeJS.ProcessEnv = chromiumNativeLocaleEnvironment(fp.locale, {
       PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
       HOME: process.env.HOME ?? "",
       USER: process.env.USER ?? "",
@@ -552,7 +554,7 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       TMPDIR: process.env.TMPDIR ?? "/tmp",
       // macOS app bundles need this to find their frameworks.
       DYLD_FALLBACK_FRAMEWORK_PATH: process.env.DYLD_FALLBACK_FRAMEWORK_PATH ?? "",
-    };
+    });
     if (process.platform === "win32") {
       for (const key of ["SystemRoot", "WINDIR", "SystemDrive", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PROGRAMFILES", "PATHEXT"]) {
         const entry = Object.entries(process.env).find(([name]) => name.toLowerCase() === key.toLowerCase());

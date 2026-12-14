@@ -7,7 +7,7 @@ import {
   ProfileManager,
   exportProfile,
   importProfile,
-  generateFingerprint,
+  generateFingerprintForEngine,
   reconcileFingerprint,
   FingerprintReconcileError,
   deviceCatalog,
@@ -1136,7 +1136,10 @@ startupTask = ownsInstance ? app.whenReady().then(async () => {
 
   // Fingerprint generator IPC — called from create + edit forms when the
   // user hits Regen. Returns a fresh, internally-consistent preset.
-  handle("fingerprint:generate", () => generateFingerprint());
+  handle("fingerprint:generate", (_e, engine?: import("@multizen/types").BrowserEngine) => {
+    if (engine !== undefined && engine !== "cloakbrowser" && engine !== "camoufox") throw new Error("ENGINE_INVALID");
+    return generateFingerprintForEngine(undefined, engine ?? "cloakbrowser");
+  });
   uiHandle("fingerprint:revisions", "PROFILE_UPDATE_FAILED", (_e, id: string) => profileManager.listFingerprintRevisions(id));
   uiHandle("fingerprint:restore", "PROFILE_UPDATE_FAILED", (_e, id: string, revision: number, expectedRevision?: number) => {
     const release = browserDriver.reserveStoppedProfile(id);

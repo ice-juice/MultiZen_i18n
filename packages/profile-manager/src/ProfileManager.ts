@@ -18,7 +18,7 @@ import type {
   ExtensionJob,
   EngineFingerprintSnapshot,
 } from "@multizen/types";
-import { defaultFingerprint, generateFingerprint, reconcileFingerprint, localeCatalog, assertFingerprintCoherence } from "./fingerprint.js";
+import { defaultFingerprint, generateFingerprint, generateFingerprintForEngine, reconcileFingerprint, localeCatalog, assertFingerprintCoherence } from "./fingerprint.js";
 import { ProxyCatalogStore, type ProxySecretCodec } from "./ProxyCatalogStore.js";
 import { XrayInstanceStore } from "./XrayInstanceStore.js";
 import { networkInstanceId } from "@multizen/types";
@@ -500,7 +500,7 @@ export class ProfileManager {
     const dataDir = join(this.profilesRoot, id);
 
     let fingerprint: FingerprintConfig = {
-      ...defaultFingerprint(input.fingerprint?.seed ?? id),
+      ...generateFingerprintForEngine(input.fingerprint?.seed ?? id, input.engine),
       ...input.fingerprint,
     };
     fingerprint.identity = input.fingerprint?.identity ?? createFingerprintIdentity(fingerprint.seed!);

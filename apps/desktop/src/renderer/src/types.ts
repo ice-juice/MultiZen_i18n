@@ -220,7 +220,7 @@ export interface MultizenApi {
   fingerprint: {
     revisions: (id: string) => Promise<Array<{ revision: number; createdAt: string; reason: string }>>;
     restore: (id: string, revision: number, expectedRevision?: number) => Promise<Profile>;
-    generate: () => Promise<FingerprintConfig>;
+    generate: (engine?: BrowserEngine) => Promise<FingerprintConfig>;
     devices: () => Promise<ReadonlyArray<DeviceCatalogEntry>>;
     locales: () => Promise<ReadonlyArray<LocaleCatalogEntry>>;
     reconcile: (

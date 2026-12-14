@@ -46,6 +46,7 @@ class WindowsReview(unittest.TestCase):
 
     def setUp(self):
         self.f = F.ReleaseEvidence()
+        self.f.version_override = json.loads(self.inputs['apps/desktop/package.json'])['version']
         self.f.source_override = self.source
         self.f.lock_override = self.inputs['yarn.lock']
         self.f.setUp()

@@ -92,12 +92,6 @@ export interface NativeLocaleObservation { realm: string; date: string; number: 
 export interface NativeLocaleEvidence { engineVersion: string; locale: string; observations: NativeLocaleObservation[]; initialUrls?: string[] }
 const localeChecks = new Map<string, Promise<NativeLocaleEvidence>>();
 
-/** Cocoa reads its native language before the first Chromium realm is created. */
-export function chromiumNativeLocaleArguments(locale: string, platform: NodeJS.Platform = process.platform): string[] {
-  const canonical = new Intl.Locale(locale).baseName;
-  return platform === "darwin" ? ["-AppleLanguages", `(${JSON.stringify(canonical)})`, "-AppleLocale", canonical.replaceAll("-", "_")] : [];
-}
-
 export function chromiumNativeLocaleEnvironment(locale: string, environment: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
   if (platform !== "darwin") return environment;
   const native = new Intl.Locale(locale).baseName.replaceAll("-", "_") + ".UTF-8";
@@ -163,6 +157,9 @@ export async function chromiumIdentityKernelKey(binary: string, _locale?: string
 }
 
 export async function verifyChromiumNativeLocale(binary: string, version: ChromiumVersion, locale: string, kernelIdentity?: string): Promise<NativeLocaleEvidence> {
+  // Cocoa also consults user language preferences. A kernel-only cache cannot
+  // establish that the current Mac session still has the same native locale.
+  if (process.platform === "darwin") return probeChromiumNativeLocale(binary, version, locale);
   const key = `${kernelIdentity ?? await chromiumIdentityKernelKey(binary, locale)}:${locale}`;
   let result = localeChecks.get(key);
   if (!result) {
@@ -187,7 +184,7 @@ async function listen(server: Server): Promise<string> {
 }
 
 /** Isolated local-only fixture. It runs before the real profile may restore a website. */
-export async function probeChromiumNativeLocale(binary: string, version: ChromiumVersion, locale: string, options: { arguments?: string[] } = {}): Promise<NativeLocaleEvidence> {
+export async function probeChromiumNativeLocale(binary: string, version: ChromiumVersion, locale: string): Promise<NativeLocaleEvidence> {
   const directory = await mkdtemp(join(tmpdir(), "multizen-fingerprint-locale-"));
   let child: ChildProcess | undefined;
   let client: CDP.Client | undefined;
@@ -220,7 +217,7 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     // No inherited proxy, extensions, accounts, session or external navigation.
     const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["path", "systemroot", "windir", "systemdrive", "userprofile", "appdata", "localappdata", "temp", "tmp", "programfiles", "pathext", "home", "user", "logname", "tmpdir"].includes(key.toLowerCase())));
     const env = chromiumNativeLocaleEnvironment(locale, inherited);
-    child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, ...(options.arguments ?? chromiumNativeLocaleArguments(locale)), ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     const processHandle = child;
     const endpoint = await bounded(new Promise<string>((resolveEndpoint, reject) => {
       let stderr = "";
@@ -233,6 +230,7 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     assertChromiumProtocolVersion(actual.product, version);
     const targets = await bounded(client.send("Target.getTargets"), 5000) as { targetInfos: Array<{ targetId: string; type: string; url?: string }> };
     const initialUrls = targets.targetInfos.filter(t => t.type === "page").map(t => t.url ?? "");
+    if (initialUrls.length !== 1 || initialUrls[0] !== "about:blank") throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
     const target = targets.targetInfos.find(t => t.type === "page");
     if (!target) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
     const attached = await bounded(client.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }), 5000) as { sessionId: string };

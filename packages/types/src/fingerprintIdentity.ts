@@ -1,6 +1,11 @@
 import type { BrowserEngine, FingerprintConfig } from "./index.js";
 import { parseBrowserPrivacyPolicy } from "./privacy.js";
 
+/** Distribution capability only; the native adapter must still probe every Mac launch. */
+export function isFingerprintLocaleSupported(engine: BrowserEngine, locale: string, platform: string | undefined): boolean {
+  return engine !== "cloakbrowser" || platform !== "darwin" || locale === "en-US";
+}
+
 export type FingerprintJsonValue = string | number | boolean | null | FingerprintJsonValue[] | { [key: string]: FingerprintJsonValue };
 
 /** Portable identity data only: never process environment, proxy credentials or paths. */

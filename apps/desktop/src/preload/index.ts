@@ -349,8 +349,8 @@ const api = {
   fingerprint: {
     revisions: (id: string): Promise<Array<{ revision: number; createdAt: string; reason: string }>> => invokeUi("fingerprint:revisions", id),
     restore: (id: string, revision: number, expectedRevision?: number): Promise<Profile> => invokeUi("fingerprint:restore", id, revision, expectedRevision),
-    generate: (): Promise<FingerprintConfig> =>
-      ipcRenderer.invoke("fingerprint:generate"),
+    generate: (engine?: BrowserEngine): Promise<FingerprintConfig> =>
+      ipcRenderer.invoke("fingerprint:generate", engine),
     devices: (): Promise<ReadonlyArray<DeviceCatalogEntry>> =>
       ipcRenderer.invoke("fingerprint:devices"),
     locales: (): Promise<ReadonlyArray<LocaleCatalogEntry>> =>

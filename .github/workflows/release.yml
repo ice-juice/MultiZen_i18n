@@ -87,8 +87,12 @@ jobs:
               output.write('resume=' + str(resume).lower() + '\n')
               output.write('linux=' + str(any(t.startswith('linux-') for t in policy['targets'])).lower() + '\n')
           PY
-  prerequisites:
+  fingerprint-macos:
     needs: preflight
+    if: needs.preflight.outputs.resume != 'true'
+    uses: ./.github/workflows/fingerprint-macos.yml
+  prerequisites:
+    needs: [preflight, fingerprint-macos]
     if: needs.preflight.outputs.resume != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360

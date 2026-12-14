@@ -1,3 +1,5 @@
+import { isFingerprintLocaleSupported } from "@multizen/types";
+import { useBrowserPrivacyHost } from "../../lib/useBrowserPrivacyHost";
 import { Select } from "../atoms/Select";
 import { BrowserPrivacyFields } from "./BrowserPrivacyFields";
 import { formatUiError } from "../../i18n/errors";
@@ -40,6 +42,9 @@ interface Props {
 
 export function FingerprintForm({ fingerprint, onChange, proxy, network, engine = "cloakbrowser", privacyState }: Props): JSX.Element {
   const { t: tr, i18n } = useTranslation("profiles");
+  const host = useBrowserPrivacyHost();
+  const macChromium = host?.platform === "darwin" && engine === "cloakbrowser";
+  const supportsLocale = (locale: string) => isFingerprintLocaleSupported(engine, locale, host?.platform);
   const [devices, setDevices] = useState<ReadonlyArray<DeviceCatalogEntry>>([]);
   const [locales, setLocales] = useState<ReadonlyArray<LocaleCatalogEntry>>([]);
   const [detecting, setDetecting] = useState(false);
@@ -89,7 +94,7 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
     setUpdating(true);
     setDetectError(null);
     try {
-      let next = await window.multizen.fingerprint.generate();
+      let next = await window.multizen.fingerprint.generate(engine);
       // A preserved Windows font policy must not accidentally acquire a Mac
       // persona while replacing the rest of its identity.
       if (latestPrivacy.current?.fonts?.mode === "region-preset" && !next.device.startsWith("windows")) {
@@ -146,6 +151,10 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
         setDetectError(
           { key: "fingerprint:missingLocale", params: { locale: localeId } },
         );
+        return;
+      }
+      if (!supportsLocale(match.locale)) {
+        setDetectError({ error: { errorCode: "FINGERPRINT_MAC_CHROMIUM_LOCALE_UNSUPPORTED" } });
         return;
       }
       // Use the detected timezone if it's in the locale's allowed list,
@@ -225,9 +234,11 @@ export function FingerprintForm({ fingerprint, onChange, proxy, network, engine 
           value={currentLocale?.id ?? fingerprint.locale}
           disabled={updating || detecting}
           onValueChange={(v) => void reconcile({ localeId: v })}
-          options={locales.map((l) => ({ value: l.id, label: localeDisplayName(l.locale, i18n.resolvedLanguage) }))}
+          options={locales.map((l) => ({ value: l.id, label: localeDisplayName(l.locale, i18n.resolvedLanguage), disabled: !supportsLocale(l.locale) }))}
         />
       </Field>
+
+      {macChromium && <p role={supportsLocale(fingerprint.locale) ? "note" : "alert"} className="text-[11px] text-amber-300">{tr("fingerprint:macChromiumLocale")}</p>}
 
       <Field label={tr("fingerprint:field.timezonePolicy")}>
         <Select

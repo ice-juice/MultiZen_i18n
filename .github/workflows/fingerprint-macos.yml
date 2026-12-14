@@ -3,6 +3,7 @@ on:
   push:
     branches: ['ci/fingerprint-release-*']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -54,10 +55,22 @@ jobs:
           PY
       - name: Probe actual native locale across page frames and workers
         run: node scripts/fingerprint-consistency/run-macos-locale-probe.mjs "$FINGERPRINT_PROBE_BINARY"
+      - name: Prepare isolated Electron and native SQLite for the real driver
+        working-directory: apps/desktop
+        run: |
+          node -e "require(require.resolve('electron/install.js'))"
+          corepack yarn exec electron-builder install-app-deps
+      - name: Verify real driver identity and storage through repeated restarts
+        env:
+          MULTIZEN_CHROMIUM_ACCEPTANCE_RESTARTS: '3'
+        run: node scripts/fingerprint-consistency/run-chromium-driver-acceptance.mjs "$FINGERPRINT_PROBE_BINARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: fingerprint-macos-${{ matrix.arch }}-${{ github.run_attempt }}
-          path: artifacts/fingerprint-macos/
+          path: |
+            artifacts/fingerprint-macos/
+            .xiaojiu/fingerprint-consistency/chromium-driver-*/report.json
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 30

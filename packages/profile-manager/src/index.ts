@@ -4,6 +4,7 @@ export { ProxyCatalogStore, type ProxySecretCodec } from "./ProxyCatalogStore.js
 export {
   defaultFingerprint,
   generateFingerprint,
+  generateFingerprintForEngine,
   reconcileFingerprint,
   assertFingerprintCoherence,
   migrateLegacyArchiveFingerprint,

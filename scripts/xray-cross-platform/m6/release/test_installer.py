@@ -40,6 +40,7 @@ def registry(destination, version):
 class InstallerFixture(T.Fixture):
     def __init__(self, root, mutate=None, **fixture_options):
         super().__init__(root, source_names=I.REQUIRED_SOURCES, mutate=mutate, **fixture_options)
+        candidate_version = self.receipt['candidate']['version']
         self.native_root = PureWindowsPath('C:/work/native-repo')
         self.execution = '12345678-1234-4123-8123-123456789abc'
         self.session_relative = 'scripts/xray-cross-platform/m6/installer-compatibility/.runtime/' + self.execution
@@ -53,11 +54,11 @@ class InstallerFixture(T.Fixture):
                                           'electronVersion': '33.4.11'})
         self.nsis = b'tiny synthetic B NSIS - never executable'
         self.candidate.update(executable=output + '/win-unpacked/MultiZen.exe', nsisInstaller={
-            'path': output + '/MultiZen-0.4.7-windows-x64-setup.exe', 'sha256': sha(self.nsis), 'bytes': len(self.nsis),
+            'path': output + '/MultiZen-' + candidate_version + '-windows-x64-setup.exe', 'sha256': sha(self.nsis), 'bytes': len(self.nsis),
             'config': config_relative, 'configSha256': builder['sha256'], 'publish': 'never'})
         self.receipt['candidateEvidence'] = self.put('candidate.json', self.candidate)
         self.receipt['testedArtifactSha256'] = {'nsis': sha(self.nsis)}
-        package_b = {'version': '0.4.7', 'productName': 'MultiZen', 'platformKey': 'win32-x64', 'manifestSchemaVersion': 2,
+        package_b = {'version': candidate_version, 'productName': 'MultiZen', 'platformKey': 'win32-x64', 'manifestSchemaVersion': 2,
                      'mainSha256': sha('B main'), 'manifestSourceCommit': self.context['sourceCommit'],
                      **{('manifestSha256' if k == 'runtimeManifestSha256' else k): v for k, v in self.receipt['subject'].items()}}
         package_a = {'version': '0.4.6', 'productName': 'MultiZen', 'platformKey': 'win32-x64', 'manifestSchemaVersion': 1,
@@ -121,7 +122,7 @@ class InstallerFixture(T.Fixture):
         account = {'sidSha256': sha('test SID'), 'profileSha256': sha('test profile')}
         admission = {'kind': 'M6_OWNED_INSTALLER_SESSION', 'context': nested, 'preparation': native(prepared_ref), 'account': account,
                      'installedDirectory': destination, 'data': data, 'userDataIdentity': {'device': '12', 'inode': '34'},
-                     'initialRegistry': registry(destination, '0.4.7'), 'originalBInventory': installed_b, 'originalBAttributes': attributes_b,
+                     'initialRegistry': registry(destination, candidate_version), 'originalBInventory': installed_b, 'originalBAttributes': attributes_b,
                      'protectionModifiedByHarness': False}
         admission_ref = self.put('admission.json', admission)
         ids = {'nodeId': 'node-one', 'proxyId': 'proxy-one', 'enabledId': 'enabled-one', 'disabledId': 'disabled-one',
@@ -184,7 +185,7 @@ class InstallerFixture(T.Fixture):
         runtime_ref = self.put('runtime.json', runtime)
         session_ref = self.put('session.json', {'admission': native(admission_ref), 'status': 'RUNNING', 'pending': None, 'currentRole': 'B',
                                               'originalBRestored': True, 'transitions': runtime['installations']})
-        acceptance = {'status': I.RESULT, 'platformKey': 'win32-x64', 'method': I.METHOD, 'versions': list(I.VERSIONS),
+        acceptance = {'status': I.RESULT, 'platformKey': 'win32-x64', 'method': I.METHOD, 'versions': ['0.4.6', candidate_version, '0.4.6', candidate_version],
                       'realInstallerTransitions': 4, 'realAuthenticatedRequests': 16, 'originalBRestored': True,
                       'automaticUpdateExecuted': False, 'otherPlatformsAccepted': False, 'minimumOsValidationComplete': False, 'publicationAuthorized': False}
         gate = {'kind': 'M6_WINDOWS_INSTALLER_SEMVER_GATE', 'status': I.RESULT, **self.context, 'sourceSha256': self.source_map,

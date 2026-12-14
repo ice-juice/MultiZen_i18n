@@ -20,7 +20,7 @@ def sha(raw):
 class Fixture:
     """Fixture provenance is synthetic; only the adapter source hashes are real."""
     def __init__(self, root, target='win32-x64', source_names=(), mutate=None, *, context=None,
-                 source=None, source_map=None, subject=None, prefix=''):
+                 source=None, source_map=None, subject=None, prefix='', version='0.4.7'):
         self.root, self.values, self.mutate, self.prefix = Path(root), {}, mutate, prefix
         self.context = context or {'sourceCommit': 'a' * 64, 'platformKey': target, 'runId': '12345', 'runAttempt': '2'}
         self.source_map = source_map or {name: sha(name) for name in (*source_names, U.CHECKER, 'apps/desktop/package.json', 'yarn.lock')}
@@ -43,7 +43,7 @@ class Fixture:
         self.proof = {'configurationFile': config_ref, 'inspectionReport': inspection_ref, 'productGateReport': product_ref,
                       'packageEntryReport': self.put('entry.json', {'status': 'PASS_PACKAGE_ENTRY', 'target': target, 'publish': 'never'})}
         self.receipt = {'platformKey': target, 'run': {'id': self.context['runId'], 'attempt': self.context['runAttempt']},
-                        'candidate': {'sourceCommit': self.context['sourceCommit'], 'version': '0.4.7',
+                        'candidate': {'sourceCommit': self.context['sourceCommit'], 'version': version,
                                       'toolchain': {'electronBuilder': '25.1.8'}, 'canonicalSourceManifestSha256': source_ref['sha256']},
                         'subject': subject, 'sourceManifest': source_ref, 'candidateEvidence': self.put('candidate.json', self.candidate),
                         'environmentEvidence': self.put('environment.json', {**self.context, 'status': 'PASS_NATIVE_IDENTITY', 'sourceSha256': self.source_map}),

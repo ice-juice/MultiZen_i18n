@@ -4,19 +4,32 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FingerprintConfig } from "@multizen/types";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleArguments, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, resolveChromiumGeography } from "../src/main/chromiumIdentity";
+import { isFingerprintLocaleSupported } from "@multizen/types";
+import { generateFingerprint, generateFingerprintForEngine, reconcileFingerprint } from "../../../packages/profile-manager/src/fingerprint";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, resolveChromiumGeography } from "../src/main/chromiumIdentity";
 import type { ProxyGeoResult } from "../src/main/proxyGeo";
 import { CdpSession } from "@multizen/cdp-driver";
 
 describe("Chromium identity startup contracts", () => {
+  it("limits only new Mac Chromium defaults and preserves explicit or historical identities", () => {
+    for (let i = 0; i < 20; i++) {
+      const seed = `mac-release-${i}`;
+      const original = generateFingerprint(seed);
+      expect(generateFingerprintForEngine(seed, "cloakbrowser", "darwin").locale).toBe("en-US");
+      expect(generateFingerprintForEngine(seed, "camoufox", "darwin")).toEqual(original);
+      expect(generateFingerprintForEngine(seed, "cloakbrowser", "win32")).toEqual(original);
+      const explicit = reconcileFingerprint(original, { localeId: "de-DE" });
+      expect(isFingerprintLocaleSupported("cloakbrowser", explicit.locale, "darwin")).toBe(false);
+      expect(isFingerprintLocaleSupported("camoufox", explicit.locale, "darwin")).toBe(true);
+      expect(explicit.locale).toBe("de-DE");
+    }
+  });
   it("applies Cocoa locale only to the owned child process and preserves Windows behavior", () => {
     const env=Object.freeze({HOME:"owned-home",LANG:"en_US.UTF-8",LC_ALL:"system"});
     expect(chromiumNativeLocaleEnvironment("zh-CN",env,"darwin")).toEqual({HOME:"owned-home",LANG:"zh_CN.UTF-8",LC_ALL:"zh_CN.UTF-8"});
     expect(env.LC_ALL).toBe("system");
     expect(chromiumNativeLocaleEnvironment("zh-CN",env,"win32")).toBe(env);
-    expect(chromiumNativeLocaleArguments("de-DE","darwin")).toEqual(["-AppleLanguages", '("de-DE")', "-AppleLocale", "de_DE"]);
-    expect(chromiumNativeLocaleArguments("de-DE","win32")).toEqual([]);
-    expect(()=>chromiumNativeLocaleArguments("en-US;invalid","darwin")).toThrow();
+    expect(()=>chromiumNativeLocaleEnvironment("en-US;invalid",env,"darwin")).toThrow();
   });
 
   it("binds the actual Mac framework and locale resources and refuses ambiguous versions", async () => {

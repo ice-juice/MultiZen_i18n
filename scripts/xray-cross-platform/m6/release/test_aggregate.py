@@ -41,7 +41,7 @@ class ReleaseEvidence(unittest.TestCase):
         self.source = self.put('source-manifest.json', source)
         self.native_source_map = {name: source['files'][name] for name in names if not name.startswith('scripts/xray-cross-platform/m6/release/')}
         self.lock = self.put('yarn.lock', getattr(self, 'lock_override', b'owned synthetic lock bytes'))
-        self.common = {'sourceCommit': source_sha, 'gitObjectFormat': 'sha256', 'version': '0.4.7',
+        self.common = {'sourceCommit': source_sha, 'gitObjectFormat': 'sha256', 'version': getattr(self, 'version_override', '0.4.7'),
                        'toolchain': A.CONTRACT['toolchain'], 'canonicalSourceManifestSha256': self.source['sha256'], 'lockfileSha256': self.lock['sha256']}
         self.manifest = {'schemaVersion': 1, 'kind': 'XRAY_RELEASE_CANDIDATE', 'candidate': self.common,
                          'sourceManifest': self.source, 'lockfile': self.lock, 'targets': {}}
@@ -215,7 +215,7 @@ class ReleaseEvidence(unittest.TestCase):
             if name == 'candidate.json' and key != 'win32-x64':
                 value['executable'] = 'candidate/product'
         options = {'context': context, 'source': source, 'source_map': self.native_source_map,
-                   'subject': receipt['subject'], 'prefix': key + '/complete', 'mutate': mutate}
+                   'subject': receipt['subject'], 'prefix': key + '/complete', 'mutate': mutate, 'version': self.common['version']}
         fixture = N.InstallerFixture(self.root, **options) if key == 'win32-x64' else N.T.Fixture(self.root, target=key, **options)
         receipt.update(sourceManifest=self.source, lockfile=self.lock, packagedUpdater=fixture.proof,
                        candidateEvidence=fixture.receipt['candidateEvidence'])

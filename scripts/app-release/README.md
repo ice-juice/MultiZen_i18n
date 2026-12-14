@@ -2,13 +2,13 @@
 
 应用更新源为 https://github.com/ice-juice/MultiZen_i18n/releases 。运行时、包元数据和构建配置由 `check-source.mjs` 校验。
 
-发行范围由已提交的 `scripts/app-release/policy.json` 固定。首次发行 Windows x64、macOS Intel 和 Apple Silicon，最低 macOS 15；Linux 和 macOS 13/14 不在首发支持范围。该决定不改写原 M6 历史验收记录。
+发行范围由已提交的 `scripts/app-release/policy.json` 固定。首次发行 Windows x64、macOS Intel 和 Apple Silicon，最低 macOS 15；Linux 和 macOS 13/14 不在首发支持范围。该决定不改写原 M6 历史验收记录。macOS Chromium 首发仅开放英语（美国），其余语言使用 Firefox。已有指纹不会自动改写；每次 Mac Chromium 启动仍执行原生页面、同源/跨源 iframe、专用/共享/服务 worker 语言一致性验证。
 
 ## 发布操作
 
 1. 合并要发布的代码到 main，更新 `apps/desktop/package.json` 的稳定版本。保持固定旧版升级基线；Windows 验证读取实际候选版本，不要求永久固定 0.4.7。
 2. 创建指向该提交的唯一 `v<version>` tag 并推送。tag push 默认运行 `build`，不创建公开 Release。
-3. Actions 自动完成发布合同测试、两架构 macOS 正常验收、四种故障验收，再构建 Windows 和两个 macOS 的原生发行候选。
+3. Actions 自动完成发布合同测试、两架构 Mac 原生语言与真实驱动重复重启验收、两架构 macOS 正常验收、四种故障验收，再构建 Windows 和两个 macOS 的原生发行候选。
 4. 在 `Release accepted native candidate` 手动运行时，使用相同版本 tag，选择操作：
    - `build`：完整构建与验证，不写 Release。
    - `draft`：完整构建与验证，上传草稿。

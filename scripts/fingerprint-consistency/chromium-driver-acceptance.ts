@@ -4,12 +4,13 @@ import { createServer } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { resolve, join } from "node:path";
 import { ProfileManager, generateFingerprint, reconcileFingerprint } from "@multizen/profile-manager";
+import { readChromiumIdentityVersion } from "../../apps/desktop/src/main/chromiumIdentity";
 import { ChromiumBrowserDriver } from "../../apps/desktop/src/main/ChromiumBrowserDriver";
 
 const root = resolve(process.env.MULTIZEN_CHROMIUM_ACCEPTANCE_ROOT!);
 const binary = resolve(process.env.MULTIZEN_CHROMIUM_ACCEPTANCE_BINARY!);
 const report: { scope: string; checks: unknown[]; failures: string[]; observations: unknown[] } = {
-  scope: "Windows x64, real ChromiumBrowserDriver + Electron SQLite, isolated headless profile; no visible-window/DPI or external detection acceptance",
+  scope: `${process.platform} ${process.arch}, real ChromiumBrowserDriver + Electron SQLite, isolated headless profile; no visible-window/DPI or external detection acceptance`,
   checks: [], failures: [], observations: [],
 };
 await mkdir(root, { recursive: true });
@@ -20,7 +21,8 @@ const fixture = createServer((_req, response) => {
 });
 await new Promise<void>(done => fixture.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${(fixture.address() as { port: number }).port}/`;
-const fp = reconcileFingerprint(generateFingerprint("chromium-acceptance-v1"), { device: "windows-laptop-intel", localeId: "en-US", screen: { width: 1280, height: 720 } });
+const version = await readChromiumIdentityVersion(binary, null);
+const fp = reconcileFingerprint(generateFingerprint("chromium-acceptance-v1"), { localeId: "en-US", screen: { width: 1280, height: 720 } });
 const profile = manager.create({ name: "Isolated identity acceptance", engine: "cloakbrowser", startUrl: url, fingerprint: fp });
 // Search is a separate acceptance surface. Keep this fixture on local URLs.
 manager.update(profile.id, { searchProvider: null });
@@ -28,7 +30,7 @@ const directNetwork = { direct: true, hops: [], summary: { fingerprint: "isolate
 let engineKind: "ready" | "dev-system" = "ready";
 const driver = new ChromiumBrowserDriver({
   profileManager: manager,
-  engineRegistry: { get: () => ({ ensure: async () => ({ kind: engineKind, version: "146.0.7680.177.5" }), resolveBinaryPath: () => binary, getInstalledVersion: () => "146.0.7680.177.5" }) } as never,
+  engineRegistry: { get: () => ({ ensure: async () => ({ kind: engineKind, version: version.full }), resolveBinaryPath: () => binary, getInstalledVersion: () => version.full }) } as never,
   networkService: { current: () => directNetwork } as never,
   getDefaultEngine: () => "cloakbrowser", extensionStoreRoot: join(root, "extensions"), launchHeadlessForValidation: true,
 });
@@ -76,7 +78,7 @@ try {
     if (attempt === 0) expected = values; else assert.deepEqual(values, expected);
     report.observations.push({ attempt: attempt + 1, ...values, canvas: values.canvas.length + " bytes; exact value compared" });
     const snapshot = manager.get(profile.id)!.fingerprint.identity!.snapshots!.cloakbrowser!;
-    assert.equal(snapshot.engineVersion, "146.0.7680.177");
+    assert.equal(snapshot.engineVersion, version.full);
     report.checks.push({ check: "complete restart preserves actual identity and storage", attempt: attempt + 1 });
     if (attempt === 0) {
       const created = await driver.cdpSend(profile.id, "Target.createTarget", { url: `${url}?second-tab` }) as { targetId: string };
@@ -98,6 +100,12 @@ try {
   manager.update(profile.id, { fingerprint: reconcileFingerprint(manager.get(profile.id)!.fingerprint, { localeId: "de-DE" }) });
   assert.throws(() => manager.saveEngineFingerprintSnapshot(profile.id, "cloakbrowser", snapshot, snapshot.identityRevision), /FINGERPRINT_IDENTITY_CONFLICT/);
   report.checks.push({ check: "real SQLite snapshot CAS rejects a stale startup revision" });
+  if (process.platform === "darwin") {
+    const preserved = JSON.stringify(manager.get(profile.id)!.fingerprint);
+    await assert.rejects(driver.launch(profile.id), /FINGERPRINT_MAC_CHROMIUM_LOCALE_UNSUPPORTED/);
+    assert.equal(JSON.stringify(manager.get(profile.id)!.fingerprint), preserved);
+    report.checks.push({ check: "unsupported Mac language is rejected without rewriting saved identity" });
+  }
   engineKind = "dev-system";
   await assert.rejects(driver.launch(profile.id), /FINGERPRINT_KERNEL_UNVERIFIED/);
   report.checks.push({ check: "system Chrome is refused before native identity startup" });

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
-import type { FingerprintConfig } from "@multizen/types";
+import type { BrowserEngine, FingerprintConfig } from "@multizen/types";
 import { FingerprintForm } from "../src/renderer/src/components/profile/FingerprintForm";
 import { createI18n } from "../src/shared/i18n/resources";
 import { changeControl } from "./select-control";
@@ -22,14 +22,32 @@ function makeApi() {
 }
 beforeEach(() => { api = makeApi(); Object.defineProperty(window, "multizen", { configurable: true, value: api }); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
-async function mount(fp = initial) {
+async function mount(fp = initial, engine: BrowserEngine = "camoufox") {
   function Form() {
     const [value, setValue] = useState(fp);
-    return <FingerprintForm engine="camoufox" fingerprint={value} onChange={next => { changes(next); setValue(next); }} />;
+    return <FingerprintForm engine={engine} fingerprint={value} onChange={next => { changes(next); setValue(next); }} />;
   }
   render(<I18nextProvider i18n={createI18n("en")}><Form /></I18nextProvider>);
   await act(async () => {});
 }
+
+it("keeps an existing unsupported Mac identity visible and disables only Chromium language choices", async () => {
+  api.system.info.mockResolvedValue({ platform: "darwin" });
+  api.fingerprint.locales.mockResolvedValue([
+    { id: "en-US", locale: "en-US", timezones: ["America/New_York"] },
+    { id: "de-DE", locale: "de-DE", timezones: ["Europe/Berlin"] },
+  ] as never);
+  await mount({ ...initial, locale: "de-DE" }, "cloakbrowser");
+  expect(changes).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("Use Firefox");
+  fireEvent.click(screen.getByRole("combobox", { name: "Locale" }));
+  expect(screen.getByRole("option", { name: /German/ }).getAttribute("aria-disabled")).toBe("true");
+  cleanup();
+  await mount({ ...initial, locale: "de-DE" }, "camoufox");
+  expect(screen.queryByText(/supports English \(US\) only/)).toBeNull();
+  fireEvent.click(screen.getByRole("combobox", { name: "Locale" }));
+  expect(screen.getByRole("option", { name: /German/ }).getAttribute("aria-disabled")).not.toBe("true");
+});
 
 it("keeps timezone fixed until the user explicitly chooses proxy following", async () => {
   await mount();
