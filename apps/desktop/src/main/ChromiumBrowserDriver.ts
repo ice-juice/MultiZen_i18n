@@ -707,14 +707,14 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       assertChromiumProtocolVersion(protocol.product, actualVersion);
       if (nativeLocale) {
         const observed = await session.cdpSend("Runtime.evaluate", {
-          expression: "({date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language,platform:navigator.platform,ua:navigator.userAgent})",
+          expression: "({date:Intl.DateTimeFormat().resolvedOptions().locale,number:Intl.NumberFormat().resolvedOptions().locale,language:navigator.language,platform:navigator.platform,ua:navigator.userAgent,dpr:devicePixelRatio})",
           returnByValue: true,
-        }) as { result?: { value?: { date?: string; number?: string; language?: string; platform?: string; ua?: string } } };
+        }) as { result?: { value?: { date?: string; number?: string; language?: string; platform?: string; ua?: string; dpr?: number } } };
         const value = observed.result?.value;
         if (!value || !equivalentLocale(value.date, fp.locale) || !equivalentLocale(value.number, fp.locale) || !equivalentLocale(value.language, fp.locale))
           throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
-        if (process.platform === "darwin" && (value.platform !== fp.platform || value.ua !== fp.userAgent))
-          throw Object.assign(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED"), { nativePersona: value, expectedPersona: { platform: fp.platform, ua: fp.userAgent } });
+        if (process.platform === "darwin" && (value.platform !== fp.platform || value.ua !== fp.userAgent || value.dpr !== fp.dpr))
+          throw Object.assign(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED"), { nativePersona: value, expectedPersona: { platform: fp.platform, ua: fp.userAgent, dpr: fp.dpr } });
       } else {
         // Compatibility path only. Non-Windows legacy identities have not
         // passed the v2 native-locale cross-realm acceptance suite.
@@ -1062,10 +1062,9 @@ function buildCloakBrowserFingerprintArgs(profileId: ProfileId, fp: FingerprintC
   const args = [
     `--fingerprint=${chromiumFingerprintSeed(profileId, fp)}`,
     `--fingerprint-platform=${cloakBrowserPlatform(fp)}`,
-    // The public Mac 145 kernel can retain a Windows UA despite its platform
-    // switch. Apply Chromium's native UA switch before any page/worker exists;
-    // actual platform and UA are checked again before exposing the launch.
-    ...(process.platform === "darwin" ? [`--user-agent=${fp.userAgent}`] : []),
+    // Bind the Mac adapter's native UA and layout scale to the selected persona
+    // before any page/worker exists, with actual readback before launch succeeds.
+    ...(process.platform === "darwin" ? [`--user-agent=${fp.userAgent}`, `--force-device-scale-factor=${fp.dpr}`] : []),
     // NOTE: CloakBrowser has NO --fingerprint-locale switch (verified against
     // the binary — its --fingerprint-* set covers timezone/platform/screen/etc
     // but not locale/language). Verified Windows kernels use --lang natively

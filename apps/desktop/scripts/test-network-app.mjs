@@ -138,8 +138,9 @@ async function createRoutingProfile(input) {
   // or a window larger than the native runner. Production startup checks stay on.
   return api(async (input) => {
     const generated = await window.multizen.fingerprint.generate(input.engine);
+    const host = await window.multizen.system.info();
     const fingerprint = await window.multizen.fingerprint.reconcile(generated, {
-      localeId: "en-US", screen: { width: 1280, height: 720 },
+      localeId: "en-US", screen: host.platform === "darwin" ? { width: 1920, height: 1080 } : { width: 1280, height: 720 },
     });
     return window.multizen.profiles.create({ ...input, fingerprint: { ...fingerprint, ...input.fingerprint } });
   }, input);

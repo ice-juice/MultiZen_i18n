@@ -22,7 +22,7 @@ const fixture = createServer((_req, response) => {
 await new Promise<void>(done => fixture.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${(fixture.address() as { port: number }).port}/`;
 const version = await readChromiumIdentityVersion(binary, null);
-const fp = reconcileFingerprint(generateFingerprint("chromium-acceptance-v1"), { localeId: "en-US", screen: { width: 1280, height: 720 } });
+const fp = reconcileFingerprint(generateFingerprint("chromium-acceptance-v1"), { localeId: "en-US", screen: process.platform === "darwin" ? { width: 1920, height: 1080 } : { width: 1280, height: 720 } });
 report.observations.push({ requestedPersona: { device: fp.device, platform: fp.platform, userAgent: fp.userAgent, screen: fp.screen, dpr: fp.dpr } });
 const profile = manager.create({ name: "Isolated identity acceptance", engine: "cloakbrowser", startUrl: url, fingerprint: fp });
 // Search is a separate acceptance surface. Keep this fixture on local URLs.
@@ -41,7 +41,7 @@ async function selectFreePort(): Promise<void> {
   (driver as unknown as { nextPort: number }).nextPort = (freePort.address() as { port: number }).port;
   await new Promise<void>(done => freePort.close(() => done()));
 }
-const expression = `JSON.stringify((()=>{const canvas=document.createElement('canvas');canvas.width=200;canvas.height=40;const context=canvas.getContext('2d');context.font='16px Arial';context.fillText('MultiZen identity 123',5,20);const gl=document.createElement('canvas').getContext('webgl');const ext=gl?.getExtension('WEBGL_debug_renderer_info');return {firstLocale:globalThis.firstLocale,firstLanguage:globalThis.firstLanguage,locale:Intl.DateTimeFormat().resolvedOptions().locale,ua:navigator.userAgent,platform:navigator.platform,languages:[...navigator.languages],cpu:navigator.hardwareConcurrency,memory:navigator.deviceMemory,screen:[screen.width,screen.height,screen.availWidth,screen.availHeight],gpu:gl&&ext?[gl.getParameter(ext.UNMASKED_VENDOR_WEBGL),gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)]:null,canvas:canvas.toDataURL(),cookie:document.cookie,storage:localStorage.getItem('identity-persist')}})())`;
+const expression = `JSON.stringify((()=>{const canvas=document.createElement('canvas');canvas.width=200;canvas.height=40;const context=canvas.getContext('2d');context.font='16px Arial';context.fillText('MultiZen identity 123',5,20);const gl=document.createElement('canvas').getContext('webgl');const ext=gl?.getExtension('WEBGL_debug_renderer_info');return {firstLocale:globalThis.firstLocale,firstLanguage:globalThis.firstLanguage,locale:Intl.DateTimeFormat().resolvedOptions().locale,ua:navigator.userAgent,platform:navigator.platform,dpr:devicePixelRatio,languages:[...navigator.languages],cpu:navigator.hardwareConcurrency,memory:navigator.deviceMemory,screen:[screen.width,screen.height,screen.availWidth,screen.availHeight],gpu:gl&&ext?[gl.getParameter(ext.UNMASKED_VENDOR_WEBGL),gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)]:null,canvas:canvas.toDataURL(),cookie:document.cookie,storage:localStorage.getItem('identity-persist')}})())`;
 let fixtureSession: string | undefined;
 async function evaluate(expression: string): Promise<unknown> {
   const result = await driver.cdpSend(profile.id, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, fixtureSession) as { result?: { value?: unknown }; exceptionDetails?: unknown };
@@ -85,6 +85,7 @@ try {
     values.audio = await evaluate("(async()=>{const context=new OfflineAudioContext(1,5000,44100);const oscillator=context.createOscillator();oscillator.type='triangle';oscillator.frequency.value=10000;const compressor=context.createDynamicsCompressor();oscillator.connect(compressor);compressor.connect(context.destination);oscillator.start(0);const rendered=await context.startRendering();return Array.from(rendered.getChannelData(0)).slice(4500).reduce((sum,x)=>sum+Math.abs(x),0)})()");
     assert.equal(values.platform, fp.platform, "native platform matches requested persona");
     assert.equal(values.cpu, fp.hardwareConcurrency);
+    assert.equal(values.dpr, fp.dpr);
     assert.deepEqual(values.screen.slice(0,2), [fp.screen.width, fp.screen.height]);
     assert.match(values.ua, fp.platform === "MacIntel" ? /Macintosh/ : fp.platform === "Win32" ? /Windows NT/ : /Linux/);
     assert.equal(values.firstLocale, "en-US"); assert.equal(values.firstLanguage, "en-US");
