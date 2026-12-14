@@ -2,7 +2,7 @@
 
 应用更新源为 https://github.com/ice-juice/MultiZen_i18n/releases 。运行时、包元数据和构建配置由 `check-source.mjs` 校验。
 
-发行范围由已提交的 `scripts/app-release/policy.json` 固定。首次发行 Windows x64、macOS Intel 和 Apple Silicon，最低 macOS 15；Linux 和 macOS 13/14 不在首发支持范围。该决定不改写原 M6 历史验收记录。macOS Chromium 首发仅开放英语（美国），其余语言使用 Firefox。已有指纹不会自动改写；每次 Mac Chromium 启动仍执行原生页面、同源/跨源 iframe、专用/共享/服务 worker 语言一致性验证。
+发行范围由已提交的 `scripts/app-release/policy.json` 固定。首次发行 Windows x64、macOS Intel 和 Apple Silicon，最低 macOS 15；Linux 和 macOS 13/14 不在首发支持范围。该决定不改写原 M6 历史验收记录。macOS Chromium 首发仅开放英语（美国），其余语言使用 Firefox。Windows 新生成的 Firefox 指纹默认使用 1920×1080。现有或显式选择的小屏幕如果容纳不了原生窗口，启动会明确拒绝，需用户选择更大的屏幕预设。已有指纹不会自动改写；每次 Mac Chromium 启动仍执行原生页面、同源/跨源 iframe、专用/共享/服务 worker 语言一致性验证。
 
 ## 发布操作
 

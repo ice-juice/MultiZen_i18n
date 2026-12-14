@@ -500,13 +500,13 @@ export class ProfileManager {
     const dataDir = join(this.profilesRoot, id);
 
     let fingerprint: FingerprintConfig = {
-      ...generateFingerprintForEngine(input.fingerprint?.seed ?? id, input.engine),
+      ...generateFingerprintForEngine(input.fingerprint?.seed ?? id, input.engine ?? this.getDefaultEngine()),
       ...input.fingerprint,
     };
     fingerprint.identity = input.fingerprint?.identity ?? createFingerprintIdentity(fingerprint.seed!);
     if (privacy !== undefined) fingerprint.privacy = privacy;
     else {
-      const defaults = defaultBrowserPrivacyPolicy(input.engine ?? "cloakbrowser", { platform: process.platform, arch: process.arch });
+      const defaults = defaultBrowserPrivacyPolicy(input.engine ?? this.getDefaultEngine(), { platform: process.platform, arch: process.arch });
       if (defaults) fingerprint.privacy = defaults;
       else delete fingerprint.privacy;
     }

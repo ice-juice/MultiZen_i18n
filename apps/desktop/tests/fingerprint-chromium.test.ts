@@ -11,7 +11,7 @@ import type { ProxyGeoResult } from "../src/main/proxyGeo";
 import { CdpSession } from "@multizen/cdp-driver";
 
 describe("Chromium identity startup contracts", () => {
-  it("limits only new Mac Chromium defaults and preserves explicit or historical identities", () => {
+  it("uses supported new-identity defaults and preserves explicit or historical identities", () => {
     for (let i = 0; i < 20; i++) {
       const seed = `mac-release-${i}`;
       const original = generateFingerprint(seed);
