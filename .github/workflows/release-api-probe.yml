@@ -1,0 +1,33 @@
+name: Read-only release capacity API probe
+on:
+  push:
+    branches: [ci/release-api-probe-20261215]
+permissions:
+  contents: read
+  actions: read
+  checks: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - name: Classify prior unassigned runner without modifying any run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import importlib.util, json
+          spec=importlib.util.spec_from_file_location('prerequisites','scripts/app-release/prerequisites.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          run=p.request('GET','/actions/runs/49391558901')
+          rows=p.run_jobs(run)
+          for job in rows:
+              print(json.dumps({key:job.get(key) for key in ('id','run_id','run_attempt','name','status','conclusion','runner_id','runner_name')},sort_keys=True))
+              if job.get('conclusion') not in ('success','skipped',None):
+                  print(json.dumps({'jobId':job['id'],'stepCount':len(job.get('steps') or []),'capacityRecognized':p.unassigned_capacity_job(job)}))
+          PY
