@@ -1,0 +1,63 @@
+name: macOS native fingerprint qualification
+on:
+  push:
+    branches: ['ci/fingerprint-release-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  locale:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+          - os: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Install locked probe tools without native rebuilds
+        run: corepack yarn install --immutable --mode=skip-build
+      - name: Download and verify the public kernel selected by product acceptance
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, os, pathlib, re, tarfile, urllib.request
+          name='cloakbrowser-darwin-'+os.environ['TARGET_ARCH']+'.tar.gz'
+          base='https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v145.0.7632.109.2/'
+          sums=urllib.request.urlopen(base+'SHA256SUMS',timeout=60).read(1024*1024).decode()
+          matches=[line.split()[0] for line in sums.splitlines() if line.split() and line.split()[-1].lstrip('*')==name]
+          assert len(matches)==1 and re.fullmatch('[a-f0-9]{64}',matches[0]), 'Exact official checksum required'
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'multizen-fingerprint-kernel'
+          root.mkdir(); archive=root/name; digest=hashlib.sha256(); size=0
+          with urllib.request.urlopen(base+name,timeout=120) as source, archive.open('xb') as output:
+              while chunk:=source.read(1024*1024):
+                  size+=len(chunk); assert size<1024*1024*1024
+                  output.write(chunk); digest.update(chunk)
+          assert digest.hexdigest()==matches[0], 'Kernel checksum mismatch'
+          with tarfile.open(archive) as package: package.extractall(root,filter='data')
+          binaries=list(root.glob('**/Chromium.app/Contents/MacOS/Chromium'))
+          assert len(binaries)==1
+          with open(os.environ['GITHUB_ENV'],'a') as env: env.write('FINGERPRINT_PROBE_BINARY='+str(binaries[0])+'\n')
+          PY
+      - name: Probe actual native locale across page frames and workers
+        run: node scripts/fingerprint-consistency/run-macos-locale-probe.mjs "$FINGERPRINT_PROBE_BINARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fingerprint-macos-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: artifacts/fingerprint-macos/
+          if-no-files-found: warn
+          retention-days: 30
