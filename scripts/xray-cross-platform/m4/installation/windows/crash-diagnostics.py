@@ -11,7 +11,7 @@ import subprocess
 BASE = Path(__file__).resolve().parent
 MAX_EVENTS = 8
 QUERY_LIMIT = 32
-QUERY_SECONDS = 10
+QUERY_SECONDS = 30
 MAX_OUTPUT = 32768
 # M4's early source inventory includes this Python module. Pin the fixed PS
 # query as LF-normalized source as well, independent of Git checkout newlines.

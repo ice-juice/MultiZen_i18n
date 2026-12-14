@@ -133,6 +133,17 @@ async function proxy(type, options) {
 async function api(fn, arg) {
   return page.evaluate(fn, arg);
 }
+async function createRoutingProfile(input) {
+  // Routing matrices need a supported, bounded persona, not a random locale
+  // or a window larger than the native runner. Production startup checks stay on.
+  return api(async (input) => {
+    const generated = await window.multizen.fingerprint.generate(input.engine);
+    const fingerprint = await window.multizen.fingerprint.reconcile(generated, {
+      localeId: "en-US", screen: { width: 1280, height: 720 },
+    });
+    return window.multizen.profiles.create({ ...input, fingerprint: { ...fingerprint, ...input.fingerprint } });
+  }, input);
+}
 async function persistedProgramRoute() {
   // Fixed fixture file; only non-secret reference fields may reach evidence.
   const settings = JSON.parse(await readFile(join(data, "settings.json"), "utf8"));
@@ -519,7 +530,7 @@ try {
       for (const [i, instance] of instances.entries())
         for (let j = 0; j < 2; j++) {
           const label = j === 0 ? "ONE" : "TWO";
-          const profile = await api((input) => window.multizen.profiles.create(input), {
+          const profile = await createRoutingProfile({
             name: `Shared ${i + 1} environment ${j + 1}`,
             engine: j === 0 ? "cloakbrowser" : "camoufox",
             startUrl: "about:blank",
@@ -623,7 +634,7 @@ try {
     for (const [key, value] of Object.entries(expectedProgramRoute))
       assert.equal(report.programRoutePersistence.actual[key], value, "PROGRAM_ROUTE_NOT_PERSISTED");
     const route = { version: 1, mode: "chain", upstream: { source: "app" }, exitProxyId: b.id };
-    const p1 = await api((input) => window.multizen.profiles.create(input), {
+    const p1 = await createRoutingProfile({
       name: "Chromium chain ONE",
       engine: "cloakbrowser",
       startUrl: "http://website.invalid/",
@@ -645,7 +656,7 @@ try {
     const browserPage = browser.contexts()[0].pages()[0];
     await browserPage.waitForFunction(() => document.body?.textContent?.includes("EXIT_ONE"));
     if (xrayRun) {
-      const shared = await api((input) => window.multizen.profiles.create(input), {
+      const shared = await createRoutingProfile({
         name: "Shared instance consumer",
         engine: "cloakbrowser",
         startUrl: "http://website.invalid/",
@@ -692,7 +703,7 @@ try {
       "application proxy change preserves the live browser route and separates running/saved geo results",
     );
     stage = "firefox";
-    const p2 = await api((input) => window.multizen.profiles.create(input), {
+    const p2 = await createRoutingProfile({
       name: "Camoufox chain TWO",
       engine: "camoufox",
       startUrl: "http://website.invalid/",
@@ -791,7 +802,7 @@ try {
     });
     await api((patch) => window.multizen.settings.update(patch), appBinding(a1.id));
     for (const engine of ["cloakbrowser", "camoufox"]) {
-      const p = await api((input) => window.multizen.profiles.create(input), {
+      const p = await createRoutingProfile({
         name: `${engine} modes`,
         engine,
         startUrl: "about:blank",
