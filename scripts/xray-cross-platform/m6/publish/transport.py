@@ -150,6 +150,8 @@ def release_body(plan):
         support = 'Platforms: ' + ', '.join(labels[target] for target in policy['targets']) + '.\n'
         if any(target.startswith('darwin-') for target in policy['targets']):
             support += 'macOS ' + str(policy['minimumMacOS']) + ' or later. Earlier macOS versions are not supported by this release.\n'
+            if policy.get('macChromiumLocales'):
+                support += 'macOS Chromium languages: ' + ', '.join(policy['macChromiumLocales']) + '. Use Firefox for other languages; saved identities are not rewritten.\n'
         support += 'Checksums: see SHA256SUMS.txt. Windows installer is unsigned.\n'
     return ('MultiZen ' + plan['version'] + '\n\n' + support + '\n'
             + 'Candidate: `' + plan['sourceCommit'] + '`\n'

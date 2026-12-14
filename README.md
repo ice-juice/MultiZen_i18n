@@ -57,6 +57,8 @@ The result: your AI agent in Cursor or Claude Desktop can complete real authenti
 
 ### macOS
 
+macOS 15 or later, on Intel or Apple Silicon. Chromium currently supports English (US); use Firefox for other languages. Existing saved fingerprints are preserved and unsupported Chromium languages fail explicitly.
+
 Download the DMG for your architecture from this repository's [releases page](https://github.com/ice-juice/MultiZen_i18n/releases/latest) and run this once after install to bypass the unsigned-app warning:
 
 ```sh
@@ -65,17 +67,7 @@ xattr -cr /Applications/MultiZen.app
 
 ### Linux
 
-```sh
-curl -LO https://github.com/ice-juice/MultiZen_i18n/releases/latest/download/MultiZen-linux-x86_64.AppImage
-chmod +x MultiZen-linux-x86_64.AppImage
-./MultiZen-linux-x86_64.AppImage
-```
-
-Some distros need `libfuse2` (`apt install libfuse2t64` on Ubuntu 24.04+).
-
-On Ubuntu 24.04+ (and other kernels that restrict unprivileged user namespaces) the browser's sandbox is blocked by default. On the first affected launch MultiZen offers a one-time **secure setup**: it installs a small AppArmor profile that re-permits the sandbox for just this browser (one password prompt). The sandbox then stays on with no warning banner. You can also run or re-run it later from Settings. If you decline or it can't run, MultiZen launches the browser without the sandbox so it still works.
-
-Prefer to do it by hand? Settings shows the exact command; it writes `/etc/apparmor.d/multizen-cloakbrowser` and loads it with `apparmor_parser`. To force sandbox-off regardless, launch the AppImage with `--no-sandbox`.
+Linux installers are deferred from the first release until native acceptance is complete. Source builds remain available for development; they are outside the first release support scope.
 
 ### Windows
 
