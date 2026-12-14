@@ -4,7 +4,7 @@ import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { verifyChromiumNativeLocale, parseChromiumVersion } from '../../apps/desktop/src/main/chromiumIdentity';
+import { verifyChromiumNativeLocale, parseChromiumVersion, chromiumIdentityKernelKey } from '../../apps/desktop/src/main/chromiumIdentity';
 
 const binary = resolve(process.argv[2]!);
 const output = resolve(process.argv[3]!);
@@ -16,6 +16,7 @@ if (!version) throw new Error('EXACT_BINARY_VERSION_REQUIRED');
 const hash = createHash('sha256');
 for await (const chunk of createReadStream(binary)) hash.update(chunk);
 const binarySha256 = hash.digest('hex');
+const kernelIdentity=await chromiumIdentityKernelKey(binary);
 const resources: string[] = [];
 async function inventory(path: string, depth: number): Promise<void> {
   if (depth > 8) return;
@@ -27,7 +28,7 @@ async function inventory(path: string, depth: number): Promise<void> {
   }
 }
 await inventory(contents,0);
-const report: Record<string,unknown> = {platform:process.platform,arch:process.arch,version,binarySha256,resources,
+const report: Record<string,unknown> = {platform:process.platform,arch:process.arch,version,binarySha256,kernelIdentity,resources,
   scope:'Native isolated local-only locale probes; this report does not enable production platform support',observations:[]};
 const observations: unknown[]=[];
 for (const locale of ['en-US','de-DE','zh-CN']) {
@@ -35,7 +36,7 @@ for (const locale of ['en-US','de-DE','zh-CN']) {
     const evidence=await verifyChromiumNativeLocale(binary,version,locale,'native-trial-'+locale+'-'+binarySha256);
     observations.push({locale,status:'PASS',...evidence});
   } catch(error) {
-    observations.push({locale,status:'FAIL',error:String(error)});
+    observations.push({locale,status:'FAIL',error:String(error),observations:(error as {nativeLocaleObservations?:unknown}).nativeLocaleObservations,initialUrls:(error as {initialUrls?:unknown}).initialUrls});
   }
 }
 report.observations=observations;

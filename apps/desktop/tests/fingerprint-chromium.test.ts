@@ -1,11 +1,37 @@
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { FingerprintConfig } from "@multizen/types";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, equivalentLocale, parseChromiumVersion, resolveChromiumGeography } from "../src/main/chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleArguments, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, resolveChromiumGeography } from "../src/main/chromiumIdentity";
 import type { ProxyGeoResult } from "../src/main/proxyGeo";
 import { CdpSession } from "@multizen/cdp-driver";
 
 describe("Chromium identity startup contracts", () => {
+  it("applies Cocoa locale only to the owned child process and preserves Windows behavior", () => {
+    const env=Object.freeze({HOME:"owned-home",LANG:"en_US.UTF-8",LC_ALL:"system"});
+    expect(chromiumNativeLocaleEnvironment("zh-CN",env,"darwin")).toEqual({HOME:"owned-home",LANG:"zh_CN.UTF-8",LC_ALL:"zh_CN.UTF-8"});
+    expect(env.LC_ALL).toBe("system");
+    expect(chromiumNativeLocaleEnvironment("zh-CN",env,"win32")).toBe(env);
+    expect(chromiumNativeLocaleArguments("de-DE","darwin")).toEqual(["-AppleLanguages", '("de-DE")', "-AppleLocale", "de_DE"]);
+    expect(chromiumNativeLocaleArguments("de-DE","win32")).toEqual([]);
+    expect(()=>chromiumNativeLocaleArguments("en-US;invalid","darwin")).toThrow();
+  });
+
+  it("binds the actual Mac framework and locale resources and refuses ambiguous versions", async () => {
+    const root=await mkdtemp(join(tmpdir(),"multizen-mac-kernel-"));
+    try {
+      const contents=join(root,"Chromium.app","Contents"),binary=join(contents,"MacOS","Chromium");
+      const versions=join(contents,"Frameworks","Chromium Framework.framework","Versions");
+      const active=join(versions,"145.0.7632.109"),resources=join(active,"Resources");
+      await mkdir(join(contents,"MacOS"),{recursive:true});await mkdir(join(resources,"en.lproj"),{recursive:true});
+      for(const path of [binary,join(contents,"Info.plist"),join(active,"Chromium Framework"),join(resources,"resources.pak"),join(resources,"icudtl.dat"),join(resources,"en.lproj","locale.pak")])await writeFile(path,"synthetic resource");
+      expect(await macChromiumIdentityFiles(binary)).toHaveLength(6);
+      await mkdir(join(versions,"146.0.0.1"));
+      await expect(macChromiumIdentityFiles(binary)).rejects.toThrow("FINGERPRINT_KERNEL_UNVERIFIED");
+    } finally {await rm(root,{recursive:true,force:true});}
+  });
   it("separates an engine release patch from the browser version, without inventing unknown versions", () => {
     expect(parseChromiumVersion("146.0.7680.177.5", true)).toEqual({ major: 146, full: "146.0.7680.177" });
     for (const value of [undefined, null, "", "unknown", "Chrome/147", "146.0.7680.177.5", "146.0.7680.177\nwrong"]) expect(parseChromiumVersion(value)).toBeUndefined();

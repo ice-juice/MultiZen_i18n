@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -27,6 +27,16 @@ export function parseChromiumVersion(value: unknown, release = false): ChromiumV
 /** Read executable metadata; never launch --version against the user's default profile. */
 export async function readChromiumIdentityVersion(binary: string, installedVersion: string | null): Promise<ChromiumVersion> {
   const installed = parseChromiumVersion(installedVersion, true);
+  if (process.platform === "darwin") {
+    let actual: ChromiumVersion | undefined;
+    try {
+      const result = await execFileAsync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", join(dirname(dirname(binary)), "Info.plist")], { timeout: 10000 });
+      actual = parseChromiumVersion(result.stdout.trim());
+    } catch { /* Unknown bundle metadata is never replaced with a guessed version. */ }
+    if (!actual) throw fingerprintStartupError("FINGERPRINT_ENGINE_VERSION_UNKNOWN");
+    if (installed && actual.full !== installed.full) throw fingerprintStartupError("FINGERPRINT_ENGINE_VERSION_MISMATCH");
+    return actual;
+  }
   if (process.platform !== "win32") {
     if (!installed) throw fingerprintStartupError("FINGERPRINT_ENGINE_VERSION_UNKNOWN");
     return installed;
@@ -79,8 +89,51 @@ export function resolveChromiumGeography(fingerprint: FingerprintConfig, hasProx
 }
 
 export interface NativeLocaleObservation { realm: string; date: string; number: string; language: string }
-export interface NativeLocaleEvidence { engineVersion: string; locale: string; observations: NativeLocaleObservation[] }
+export interface NativeLocaleEvidence { engineVersion: string; locale: string; observations: NativeLocaleObservation[]; initialUrls?: string[] }
 const localeChecks = new Map<string, Promise<NativeLocaleEvidence>>();
+
+/** Cocoa reads its native language before the first Chromium realm is created. */
+export function chromiumNativeLocaleArguments(locale: string, platform: NodeJS.Platform = process.platform): string[] {
+  const canonical = new Intl.Locale(locale).baseName;
+  return platform === "darwin" ? ["-AppleLanguages", `(${JSON.stringify(canonical)})`, "-AppleLocale", canonical.replaceAll("-", "_")] : [];
+}
+
+export function chromiumNativeLocaleEnvironment(locale: string, environment: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
+  if (platform !== "darwin") return environment;
+  const native = new Intl.Locale(locale).baseName.replaceAll("-", "_") + ".UTF-8";
+  return { ...environment, LANG: native, LC_ALL: native };
+}
+
+/** Enumerate the active Mac framework and all actual ICU / locale resources. */
+export async function macChromiumIdentityFiles(binary: string): Promise<string[]> {
+  const contents = dirname(dirname(resolve(binary)));
+  const framework = join(contents, "Frameworks", "Chromium Framework.framework");
+  const versions = await realpath(join(framework, "Versions"));
+  let active: string;
+  try { active = await realpath(join(versions, "Current")); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    const entries = (await readdir(versions, { withFileTypes: true })).filter(entry => entry.isDirectory() && /^\d+\.\d+\.\d+\.\d+$/.test(entry.name));
+    if (entries.length !== 1) throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
+    active = await realpath(join(versions, entries[0]!.name));
+  }
+  const child = relative(versions, active);
+  if (!child || child.startsWith("..") || isAbsolute(child)) throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
+  const resources = join(active, "Resources");
+  const files = [resolve(binary), join(contents, "Info.plist"), join(active, "Chromium Framework")];
+  async function visit(directory: string, depth: number): Promise<void> {
+    if (depth > 4) throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await visit(path, depth + 1);
+      else if (entry.isFile() && /\.(pak|dat|bin)$/.test(entry.name)) files.push(path);
+    }
+  }
+  await visit(resources, 0);
+  if (!files.includes(join(resources, "resources.pak")) || !files.includes(join(resources, "icudtl.dat"))
+      || !files.some(path => path.endsWith(`${sep}locale.pak`))) throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
+  return files.sort();
+}
 
 async function digest(path: string): Promise<string> {
   const hash = createHash("sha256");
@@ -91,6 +144,14 @@ async function digest(path: string): Promise<string> {
 /** Bind the capability result to executable, core code and relevant language resources. */
 export async function chromiumIdentityKernelKey(binary: string, _locale?: string): Promise<string> {
   try {
+    if (process.platform === "darwin") {
+      const files = await macChromiumIdentityFiles(binary);
+      const base = dirname(dirname(resolve(binary)));
+      const key = createHash("sha256").update(`darwin:${process.arch}\n`);
+      // Mac bundles contain hundreds of locale files; keep file descriptors bounded.
+      for (const file of files) key.update(relative(base, file).split(sep).join("/") + ":" + await digest(file) + "\n");
+      return key.digest("hex");
+    }
     const directory = dirname(binary);
     const files = [binary, join(directory, "chrome.dll"), join(directory, "resources.pak")];
     // Include the entire locale resource set so a language edit changes identity
@@ -157,8 +218,9 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     frameOrigin = await listen(cross);
     const origin = await listen(server);
     // No inherited proxy, extensions, accounts, session or external navigation.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["path", "systemroot", "windir", "systemdrive", "userprofile", "appdata", "localappdata", "temp", "tmp", "programfiles", "pathext"].includes(key.toLowerCase())));
-    child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => ["path", "systemroot", "windir", "systemdrive", "userprofile", "appdata", "localappdata", "temp", "tmp", "programfiles", "pathext", "home", "user", "logname", "tmpdir"].includes(key.toLowerCase())));
+    const env = chromiumNativeLocaleEnvironment(locale, inherited);
+    child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, ...chromiumNativeLocaleArguments(locale), ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     const processHandle = child;
     const endpoint = await bounded(new Promise<string>((resolveEndpoint, reject) => {
       let stderr = "";
@@ -169,7 +231,8 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     client = await bounded(CDP({ target: endpoint }), 5000);
     const actual = await bounded(client.send("Browser.getVersion"), 5000) as { product?: string };
     assertChromiumProtocolVersion(actual.product, version);
-    const targets = await bounded(client.send("Target.getTargets"), 5000) as { targetInfos: Array<{ targetId: string; type: string }> };
+    const targets = await bounded(client.send("Target.getTargets"), 5000) as { targetInfos: Array<{ targetId: string; type: string; url?: string }> };
+    const initialUrls = targets.targetInfos.filter(t => t.type === "page").map(t => t.url ?? "");
     const target = targets.targetInfos.find(t => t.type === "page");
     if (!target) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
     const attached = await bounded(client.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }), 5000) as { sessionId: string };
@@ -184,8 +247,8 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
       await new Promise(r => setTimeout(r, 50));
     }
     if (!Array.isArray(values) || values.length !== 6 || values.some(v => !equivalentLocale(v.date, locale) || !equivalentLocale(v.number, locale) || !equivalentLocale(v.language, locale)))
-      throw fingerprintStartupError("FINGERPRINT_LOCALE_UNSUPPORTED");
-    return { engineVersion: version.full, locale, observations: values };
+      throw Object.assign(fingerprintStartupError("FINGERPRINT_LOCALE_UNSUPPORTED"), { nativeLocaleObservations: values, initialUrls });
+    return { engineVersion: version.full, locale, observations: values, initialUrls };
   } finally {
     if (client) { await bounded(client.send("Browser.close"), 2000).catch(() => {}); await bounded(client.close(), 2000).catch(() => {}); }
     if (child?.pid && child.exitCode === null) {
