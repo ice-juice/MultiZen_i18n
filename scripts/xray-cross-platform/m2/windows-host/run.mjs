@@ -93,9 +93,14 @@ try{
     const rejected=launch(fixtures.blocked,'check',0,{...process.env,XRAY_HOST_TEST_WINDOW:'job-list-unavailable'},faultHost);await finish(rejected,4);assert.equal(rejected.stdout,'');return{extraInheritableEventExcluded:true,unavailableJobListFailsClosed:true};
   });
   await check('configuration_absent_from_live_argv',async()=>{
-    const state=launch(fixtures.hanging);const started=await message(state,'started');state.p.stdin.write(config(20000)+'\n');
+    // Inspect the real long-lived serving core. A cold CIM query can outlast
+    // the deliberately five-second check fixture and race its expected EOF.
+    const port=await freePort(),state=launch(core,'serve',port);const started=await message(state,'started');state.p.stdin.write(config(port)+'\n');
+    const ready=await message(state,'ready');assert.deepEqual(ready.host,started.host);assert.deepEqual(ready.core,started.core);
     const command=`Get-CimInstance Win32_Process -Filter 'ProcessId = ${started.host.pid} OR ProcessId = ${started.core.pid}' | Select-Object ProcessId, CommandLine | ConvertTo-Json -Compress`;
-    const observed=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',command],6000);assert.equal(observed.code,0);const rows=JSON.parse(observed.stdout);assert.equal(rows.length,2);for(const row of rows){assert(row.CommandLine);assert(!row.CommandLine.includes(secret));assert(!row.CommandLine.includes('inbounds'));}state.p.stdin.end();await finish(state,8,started);
+    const observed=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',command],15000);assert.equal(observed.code,0);const rows=JSON.parse(observed.stdout);assert.equal(rows.length,2);assert.deepEqual(rows.map(row=>row.ProcessId).sort((a,b)=>a-b),[started.host.pid,started.core.pid].sort((a,b)=>a-b));for(const row of rows){assert(row.CommandLine);assert(!row.CommandLine.includes(secret));assert(!row.CommandLine.includes('inbounds'));}
+    for(const role of [started.host,started.core])assert.equal((await inspect(role)).status,'same-running');
+    state.p.stdin.end();await finish(state,0,started);await portReleased(port);return{realServingCore:true,observedIdentitiesConfirmed:true};
   });
   await check('fragmented_utf8_and_exact_byte_limit',async()=>{
     for(const payload of [Buffer.from('{"label":"中文 '+secret+'"}'),Buffer.from('a'.repeat(65536)),Buffer.from('中'.repeat(21845)+'a')]){
