@@ -109,7 +109,7 @@ test('registered descendant SDK receipt requires an exercised retry, live exact 
     v=>v.parentReapAck.reapedPid=999,v=>v.finalParentIdentity.start='reused',v=>v.rechecks[0].resolved=false,
     v=>v.firstObservation.native.errno=1,v=>v.firstObservation.native.bytes=8,v=>v.rechecks[0].second.native.killErrno=1,
     v=>v.rechecks[0].parentAfter.result.ppid=999,v=>v.rechecks[0].parentAfter.children=[400],
-    v=>v.rechecks[0].authorization.child.start='999',v=>v.rechecks[0].deadline=12,v=>v.rechecks[0].originalDeadline=10.5,
+    v=>v.rechecks[0].authorization.child.start='999',v=>v.rechecks[0].deadline=16,v=>v.rechecks[0].originalDeadline=10.5,
     v=>v.rechecks[0].parentAfter.completedMonotonic=11.1,v=>v.rechecks[0].failure='UNKNOWN',
     v=>v.firstObservation.ownedPopenPolls[0].pid=400]){
     const value=registeredDescendant();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501));}
@@ -122,17 +122,17 @@ test('listed child SDK receipt proves fresh absence without adopting an unregist
     v=>v.rechecks[0].authorization.child=v.childIdentity,v=>v.rechecks[0].authorization.listedPid=999,
     v=>v.rechecks[0].second.expected=v.childIdentity,v=>v.rechecks[0].second.result.status='running',
     v=>v.rechecks[0].second.native.killResult=0,v=>v.rechecks[0].parentAfter.children=[v.childIdentity.pid],
-    v=>v.rechecks[0].parentBefore.result.start='reused',v=>v.rechecks[0].deadline=12]){
+    v=>v.rechecks[0].parentBefore.result.start='reused',v=>v.rechecks[0].deadline=16]){
     const value=listedChildAbsence();change(value);assert.throws(()=>validateRegisteredDescendantProbe(value,501,{listed:true}));}
 });
 
-test('one-second native deadlines survive floating point cancellation without accepting the next representable extension',()=>{
+test('five-second descendant deadlines preserve the original budget and reject the next representable extension',()=>{
   // Captured native values cross the binary exponent boundary at 256 seconds.
   assert.equal(255.0442315+1,256.0442315);assert.ok(256.0442315-255.0442315>1);
   for(const start of [255.0442315,511.012345,1023.9]){
     const value=shiftProbeClock(listedChildAbsence(),start),row=value.rechecks[0];
-    assert.equal(row.deadline,start+1);validateRegisteredDescendantProbe(value,501,{listed:true});
-    for(const change of [r=>r.deadline=nextFloat(start+1),r=>r.originalDeadline=nextFloat(start+1,-1n),
+    row.deadline=start+5;validateRegisteredDescendantProbe(value,501,{listed:true});
+    for(const change of [r=>r.deadline=nextFloat(start+5),r=>r.originalDeadline=nextFloat(start+5,-1n),
       r=>r.deadline=start,r=>r.completedMonotonic=r.deadline]){
       const changed=structuredClone(value);change(changed.rechecks[0]);
       assert.throws(()=>validateRegisteredDescendantProbe(changed,501,{listed:true}));

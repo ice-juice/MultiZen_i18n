@@ -723,7 +723,7 @@ class RegisteredDescendantObservation(unittest.TestCase):
         self.assertEqual(row['first']['phase'], 'same-actor');self.assertEqual(row['first']['native']['killResult'], 0)
         self.assertEqual(row['second']['native']['killResult'], -1)
         self.assertEqual([int(call.args[0][-1]) for call in self.command.call_args_list], [1234, 200, 1234, 200])
-        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], 1)
+        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], lease.DESCENDANT_RECHECK_SECONDS)
 
     def test_cleanup_live_adopted_actor_requires_original_parent_native_absence_on_both_sides(self):
         parent_absent = SimpleNamespace(returncode=0, stdout=b'{"status":"absent","pid":200}',
@@ -741,14 +741,14 @@ class RegisteredDescendantObservation(unittest.TestCase):
         values[1][3] = self.live(self.parent)
         values[2][2] = self.live({**self.actor, 'start': '9999'})
         values[3][1] = self.live({**self.parent, 'executable': '/foreign'})
-        values.append([self.failure(), self.live(self.parent), *[self.failure()] * 5])
+        values.append([self.failure(), self.live(self.parent), *[self.failure()] * lease.DESCENDANT_RECHECK_ATTEMPTS])
         for responses in values:
             self.command.reset_mock();self.command.side_effect = responses
             with patch.object(lease.os, 'kill', side_effect=AssertionError('unknown must not signal')):
                 with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.cleanup_observe()
             self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
             self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
-            self.assertLessEqual(self.command.call_count, 7)
+            self.assertLessEqual(self.command.call_count, 2 + lease.DESCENDANT_RECHECK_ATTEMPTS)
 
     def test_cleanup_retry_requires_exact_durable_parent_edge_owned_group_and_active_cleanup_phase(self):
         original = copy.deepcopy(self.journal)
@@ -776,7 +776,7 @@ class RegisteredDescendantObservation(unittest.TestCase):
             record = self.instance.process_rechecks[-1]
             self.assertTrue(record['resolved']);self.assertEqual(record['first']['exitCode'], 1)
             self.assertEqual(record['first']['native']['killResult'], 0)
-            self.assertLessEqual(record['deadline'] - record['startedMonotonic'], 1)
+            self.assertLessEqual(record['deadline'] - record['startedMonotonic'], lease.DESCENDANT_RECHECK_SECONDS)
             self.assertEqual(record['parentBefore']['result']['start'], '2000')
             self.assertEqual(record['parentAfter']['result']['start'], '2000')
             self.assertIsNone(self.instance.active_fault_child.poll())
@@ -863,7 +863,7 @@ class RegisteredDescendantObservation(unittest.TestCase):
         child=self.instance.active_fault_child
         for parent_result in (self.failure(pid=200),self.live({'pid':200,'status':'absent'})):
             child.poll.side_effect=None;child.poll.return_value=37
-            self.command.side_effect=[self.failure(),self.live(self.parent),self.absent(),*[parent_result for _ in range(5)]]
+            self.command.side_effect=[self.failure(),self.live(self.parent),self.absent(),*[parent_result for _ in range(lease.DESCENDANT_RECHECK_ATTEMPTS)]]
             with self.assertRaisesRegex(RuntimeError,'NATIVE_HELPER_FAILED_process_1'):self.observe()
             self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
     def test_inconsistent_esrch_is_retried_within_the_original_deadline(self):
@@ -875,15 +875,36 @@ class RegisteredDescendantObservation(unittest.TestCase):
         self.assertEqual([row['exitCode'] for row in record['observations']], [1, 0, 1, 0, 0])
         self.assertNotIn('result', record['observations'][0])
 
+    def test_slow_renderer_reap_requires_fresh_absence_after_multiple_unknown_reads(self):
+        now = [10.0]
+        def run(args, **options):
+            self.assertGreater(options['timeout'], 0)
+            now[0] += 0.025
+            if int(args[-1]) == self.parent['pid']:
+                return self.live({**self.parent, 'children': [] if now[0] >= 11.2 else [1234]})
+            return self.absent() if now[0] >= 11.2 else self.failure()
+        self.command.side_effect = run
+        with (patch.object(lease.time, 'monotonic', side_effect=lambda: now[0]),
+              patch.object(lease.time, 'sleep', side_effect=lambda seconds: now.__setitem__(0, now[0] + seconds)),
+              patch.object(lease.os, 'kill', side_effect=AssertionError('read-only recheck must not signal'))):
+            self.assertEqual(self.observe(), {'status': 'absent', 'pid': 1234})
+        record = self.instance.process_rechecks[-1]
+        self.assertTrue(record['resolved'])
+        self.assertGreater(record['second']['attempt'], 6)
+        self.assertGreater(record['completedMonotonic'] - record['startedMonotonic'], 1)
+        self.assertLess(record['completedMonotonic'], record['deadline'])
+        self.assertEqual(record['second']['native']['killErrno'], errno.ESRCH)
+        self.assertEqual(record['parentAfter']['result']['start'], self.parent['start'])
+
     def test_repeated_unknown_is_bounded_and_preserves_each_observation_and_first_failure(self):
-        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure()] * 5]
-        with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
+        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure()] * lease.DESCENDANT_RECHECK_ATTEMPTS]
+        with patch.object(lease.time, 'sleep'), self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):
             self.observe()
         record = self.instance.process_rechecks[-1]
         self.assertFalse(record['resolved'])
         self.assertEqual(record['failure'], 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
-        self.assertEqual(self.command.call_count, 7)
-        self.assertEqual([row['attempt'] for row in record['observations'][1:]], [2, 3, 4, 5, 6])
+        self.assertEqual(self.command.call_count, 2 + lease.DESCENDANT_RECHECK_ATTEMPTS)
+        self.assertEqual([row['attempt'] for row in record['observations'][1:]], list(range(2, 2 + lease.DESCENDANT_RECHECK_ATTEMPTS)))
         self.assertTrue(all('result' not in row for row in record['observations'][1:]))
         self.assertEqual(self.instance.native_failure['diagnostic'], self.failure().stderr.decode())
 
@@ -964,7 +985,7 @@ class RegisteredDescendantObservation(unittest.TestCase):
             self.assertLessEqual(self.command.call_count, 4)
 
     def test_shared_deadline_prevents_late_retry_or_parent_after_and_never_overwrites_first_error(self):
-        for timeout, late_at, advance, expected_calls in [(20, 2, 1.01, 2), (20, 3, 1.01, 3), (0.5, 2, 0.51, 2)]:
+        for timeout, late_at, advance, expected_calls in [(20, 2, 5.01, 2), (20, 3, 5.01, 3), (0.5, 2, 0.51, 2)]:
             clock = [10.0];values = self.responses();calls = []
             def command(*args, **options):
                 calls.append(options['timeout'])
@@ -975,7 +996,7 @@ class RegisteredDescendantObservation(unittest.TestCase):
             with patch.object(lease.time, 'monotonic', side_effect=lambda: clock[0]):
                 with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'): self.observe(process_timeout=timeout)
             self.assertEqual(len(calls), expected_calls)
-            self.assertLessEqual(max(calls[1:]), min(1, timeout))
+            self.assertLessEqual(max(calls[1:]), min(lease.DESCENDANT_RECHECK_SECONDS, timeout))
             self.assertIn('DEADLINE_UNKNOWN', self.instance.process_rechecks[-1]['failure'])
 
     def test_changed_helper_or_private_config_during_retry_preserves_original_failure(self):
@@ -1023,7 +1044,7 @@ class ListedChildObservation(unittest.TestCase):
         self.assertEqual(row['authorization']['listedPid'], 1234)
         self.assertEqual(row['first']['native']['killResult'], 0)
         self.assertEqual(row['second']['native']['killResult'], -1)
-        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], 1)
+        self.assertLessEqual(row['deadline'] - row['startedMonotonic'], lease.DESCENDANT_RECHECK_SECONDS)
 
     def test_new_application_and_host_are_durable_before_disappearing_child_recheck(self):
         application = {**self.parent, 'children': [300]}
@@ -1114,10 +1135,10 @@ class ListedChildObservation(unittest.TestCase):
         self.assertEqual(self.command.call_count, 1)
 
     def test_unknown_reads_are_bounded_and_original_deadline_is_shared(self):
-        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure() for _ in range(5)]]
+        self.command.side_effect = [self.failure(), self.live(self.parent), *[self.failure() for _ in range(lease.DESCENDANT_RECHECK_ATTEMPTS)]]
         with patch.object(lease.time, 'sleep'):
             with self.assertRaisesRegex(RuntimeError, 'NATIVE_HELPER_FAILED_process_1'):self.observe()
-        self.assertEqual(self.command.call_count, 7)
+        self.assertEqual(self.command.call_count, 2 + lease.DESCENDANT_RECHECK_ATTEMPTS)
         self.assertFalse(self.instance.process_rechecks[-1]['resolved'])
         now = [10.0]
         def run(*args, **kwargs):

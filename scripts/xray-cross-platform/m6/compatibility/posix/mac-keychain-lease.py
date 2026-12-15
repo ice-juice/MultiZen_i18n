@@ -28,6 +28,8 @@ SCENARIO = 'm6-macos-preprovisioned-private-keychain-v1'
 RESTORE_LOCK_WAIT_SECONDS = 10
 PYTHON_BARRIER_SECONDS = 5
 PROCESS_IDENTITY_FIELDS = ('pid', 'start', 'uid', 'ppid', 'pgid', 'executable')
+DESCENDANT_RECHECK_SECONDS = 5.0
+DESCENDANT_RECHECK_ATTEMPTS = 50
 
 
 def demand(value, code):
@@ -496,7 +498,7 @@ class Lease:
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 return first
         started = time.monotonic()
-        retry_deadline = min(deadline, started + 1.0)
+        retry_deadline = min(deadline, started + DESCENDANT_RECHECK_SECONDS)
         held = {name: (getattr(self, name, None), getattr(getattr(self, name, None), 'pid', None))
                 for name in ('guardian_process', 'active_fault_child', 'active_native_child')}
         record = {'kind': 'listed-child-absence' if listed else 'registered-cleanup-descendant' if cleanup else 'registered-descendant',
@@ -618,12 +620,17 @@ class Lease:
             return result, value, row
 
         def settled_query(actor, label, first_attempt):
-            for attempt in range(first_attempt, first_attempt + 5):
+            # Electron can keep an exited renderer waitable while its main
+            # thread is busy. Do not exhaust five fast reads before the shared
+            # budget is used. Every read still needs exact fresh native proof;
+            # a deadline or attempt limit preserves the original failure.
+            for attempt in range(first_attempt, first_attempt + DESCENDANT_RECHECK_ATTEMPTS):
                 value, actual, row = query(actor, label, attempt)
                 if actual.get('status') in ('absent', 'running'):
                     return value, actual, row
-                demand(attempt < first_attempt + 4 and remaining() > 0.01, 'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
-                time.sleep(min(0.05, remaining() / 2))
+                demand(attempt < first_attempt + DESCENDANT_RECHECK_ATTEMPTS - 1 and remaining() > 0.01,
+                       'DESCENDANT_RECHECK_NATIVE_UNKNOWN')
+                time.sleep(min(0.1, remaining() / 2))
 
         try:
             binding()
