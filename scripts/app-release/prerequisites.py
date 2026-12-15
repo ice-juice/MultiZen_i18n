@@ -29,14 +29,21 @@ def request(method, path, data=None):
         headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json',
                  'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MultiZen-release-prerequisites'},
         data=None if data is None else json.dumps(data).encode(), method=method)
-    try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=45) as response:
-            raw = response.read(4 * 1024 * 1024 + 1)
-            need(len(raw) <= 4 * 1024 * 1024, 'API_RESPONSE_TOO_LARGE')
-            return json.loads(raw) if raw else None
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as error:
-        # An uncertain POST must be recovered by finding its request name, never replayed.
-        raise ValueError('GITHUB_' + method + '_' + str(getattr(error, 'code', 'OUTCOME_UNKNOWN'))) from None
+    for attempt in range(4):
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(req, timeout=45) as response:
+                raw = response.read(4 * 1024 * 1024 + 1)
+                need(len(raw) <= 4 * 1024 * 1024, 'API_RESPONSE_TOO_LARGE')
+                return json.loads(raw) if raw else None
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as error:
+            status = getattr(error, 'code', None)
+            transient = status in (500, 502, 503, 504) or status is None
+            if method == 'GET' and transient and attempt < 3:
+                time.sleep(2 ** (attempt + 1))
+                continue
+            # An uncertain POST is recovered by lookup, never replayed. Auth,
+            # rate-limit and redirect responses are also never retried here.
+            raise ValueError('GITHUB_' + method + '_' + str(status or 'OUTCOME_UNKNOWN')) from None
 
 
 def find(name, commit):

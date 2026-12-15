@@ -2,13 +2,37 @@ import importlib.util
 import os
 from pathlib import Path
 import unittest
-from unittest.mock import patch, call
+from unittest.mock import patch, call, MagicMock
+import urllib.error
 
 spec = importlib.util.spec_from_file_location('prerequisites', Path(__file__).with_name('prerequisites.py'))
 P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)
 
 
 class PrerequisiteTests(unittest.TestCase):
+    def test_get_recovers_transient_gateway_and_network_errors_with_bounded_backoff(self):
+        opener = MagicMock()
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"id":200}'
+        opener.open.side_effect = [urllib.error.HTTPError('https://api.github.com', 502, 'gateway', {}, None),
+                                  urllib.error.URLError('temporary'), response]
+        with patch.dict(os.environ, {'GH_TOKEN':'synthetic-test-token'}), \
+             patch.object(P.urllib.request, 'build_opener', return_value=opener), patch.object(P.time, 'sleep') as pause:
+            self.assertEqual(P.request('GET', '/actions/runs/200'), {'id':200})
+            self.assertEqual(opener.open.call_count, 3)
+            self.assertEqual(pause.call_args_list, [call(2), call(4)])
+
+    def test_reads_stop_after_four_attempts_and_writes_auth_redirects_never_retry(self):
+        for method, status, calls in [('GET',502,4),('GET',401,1),('GET',403,1),('GET',429,1),
+                                      ('GET',302,1),('POST',502,1),('POST',None,1)]:
+            opener=MagicMock()
+            opener.open.side_effect = (urllib.error.HTTPError('https://api.github.com',status,'failure',{},None)
+                                       if status else TimeoutError())
+            with patch.dict(os.environ, {'GH_TOKEN':'synthetic-test-token'}), \
+                 patch.object(P.urllib.request,'build_opener',return_value=opener), patch.object(P.time,'sleep'):
+                with self.assertRaises(ValueError): P.request(method,'/actions/runs/200')
+                self.assertEqual(opener.open.call_count,calls)
+
     def run_fixture(self, status='completed', conclusion='failure', attempt=1):
         return {'id':200, 'head_sha':'a'*64, 'path':'.github/workflows/xray-product.yml',
                 'event':'workflow_dispatch', 'run_attempt':attempt, 'status':status, 'conclusion':conclusion}

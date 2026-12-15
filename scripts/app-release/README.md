@@ -19,7 +19,7 @@
 示例（安装并登录 GitHub CLI 后）：
 
 ```sh
-gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.13 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
+gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.14 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
 ```
 
 ## 验证与失败恢复
@@ -29,6 +29,8 @@ gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.13 -f oper
 Mac 正常与故障前置验收遇到 GitHub 明确的运行器分配失败时，最多自动重试三次。必须同时确认作业未分配运行器、没有执行步骤，并具有对应的容量错误；真实测试失败和用户取消不会触发重试。重试会重新运行该验收任务的全部架构，产物仍严格绑定同一 run / attempt。四种故障分两批执行，每批最多使用四台 Mac 运行器。
 
 恢复入口要求原 run / attempt 已结束、属于本仓库 release 工作流、源码与当前 tag 完全相同。每个原 artifact 的 API SHA-256、ZIP、原始 receipt 和安装包重新核对。删除或过期的 artifact 不能恢复，需使用新版本候选重新验收。
+
+前置验收状态查询遇到临时 500/502/503/504 或网络错误时，最多尝试四次，间隔 2、4、8 秒；认证、限流和重定向错误立即停止。
 
 已有同名不同字节的 Release 资产拒绝覆盖。未知 POST/PATCH 结果不自动重发；再次执行相同原 run / attempt 时先读回并核对已经上传的文件。不要用新构建的不同安装包替换既有草稿。原生 artifact 保留 90 天。
 
