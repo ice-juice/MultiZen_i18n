@@ -40,13 +40,28 @@ export async function inspectRuntime(directory, stage) {
   if (assets.manifestSchemaVersion !== 2 || assets.platformKey !== process.platform + '-' + process.arch) throw fail('PRODUCT_SCHEMA2_NATIVE_REQUIRED');
   return { directory: canonical, assets, manifestSha256: await hashFile(join(canonical, 'manifest.runtime.json')) };
 }
-export async function inspectProcess(assets, pid, start = '1') {
-  if (!Number.isInteger(pid) || pid <= 1) throw fail('PRODUCT_ROLE_PID_INVALID');
-  const argv = assets.platformKey.startsWith('win32-') ? ['--inspect', String(pid), start] : ['inspect', '--pid', String(pid), '--start', start];
-  const result = await promisify(execFile)(assets.hostPath, argv, { timeout: 1000, maxBuffer: 4096, windowsHide: true });
+export async function readProcessObservation(execute, hostPath, argv, pid, timeoutMs) {
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 5000) throw fail('PRODUCT_ROLE_INSPECTION_BUDGET_INVALID');
+  const began = performance.now();
+  let result;
+  try { result = await execute(hostPath, argv, { timeout: timeoutMs, maxBuffer: 4096, windowsHide: true }); }
+  catch (error) {
+    throw Object.assign(fail('PRODUCT_ROLE_INSPECTION_FAILED'), { processInspection: {
+      pid, timeoutMs, elapsedMs: Math.round(performance.now() - began), killed: error.killed === true,
+      signal: typeof error.signal === 'string' && /^SIG[A-Z0-9]+$/.test(error.signal) ? error.signal : null,
+      exitCode: Number.isInteger(error.code) ? error.code : null,
+      stdoutBytes: Buffer.byteLength(error.stdout ?? ''), stderrBytes: Buffer.byteLength(error.stderr ?? ''),
+    } });
+  }
+  if (performance.now() - began >= timeoutMs) throw fail('PRODUCT_ROLE_INSPECTION_DEADLINE');
   const observation = JSON.parse(result.stdout);
   if (observation.pid !== pid || !['same-running', 'same-stopped', 'missing', 'different', 'unknown'].includes(observation.status)) throw fail('PRODUCT_ROLE_OBSERVATION_INVALID');
   return observation;
+}
+export async function inspectProcess(assets, pid, start = '1', timeoutMs = 5000) {
+  if (!Number.isInteger(pid) || pid <= 1) throw fail('PRODUCT_ROLE_PID_INVALID');
+  const argv = assets.platformKey.startsWith('win32-') ? ['--inspect', String(pid), start] : ['inspect', '--pid', String(pid), '--start', start];
+  return readProcessObservation(promisify(execFile), assets.hostPath, argv, pid, timeoutMs);
 }
 export async function captureProductCores(assets, states) {
   const records = [];
@@ -150,7 +165,8 @@ export async function waitApplicationProcessesStopped(assets, records) {
   const started = performance.now(), deadline = started + 5000;
   let observations = [];
   while (performance.now() < deadline) {
-    observations = await Promise.all(records.map(async record => ({ ...record, observation: await inspectProcess(assets, record.pid, record.start) })));
+    observations = await Promise.all(records.map(async record => ({ ...record, observation: await inspectProcess(assets, record.pid, record.start, Math.max(1, Math.floor(deadline - performance.now()))) })));
+    if (performance.now() >= deadline) break;
     if (observations.every(value => ['missing', 'different', 'same-stopped'].includes(value.observation.status)))
       return { confirmed: true, elapsedMs: Math.round(performance.now() - started), roles: observations };
     await new Promise(yes => setTimeout(yes, 20));
@@ -177,7 +193,8 @@ export async function waitProductCoresStopped(assets, records) {
   let observed = [];
   while (performance.now() < deadline) {
     observed = await Promise.all(records.map(async record => ({ ...record,
-      observation: await inspectProcess(assets, record.pid, record.start), portBindable: record.port ? await bindable(record.port) : null })));
+      observation: await inspectProcess(assets, record.pid, record.start, Math.max(1, Math.floor(deadline - performance.now()))), portBindable: record.port ? await bindable(record.port) : null })));
+    if (performance.now() >= deadline) break;
     if (observed.every(record => ['same-stopped', 'missing', 'different'].includes(record.observation.status) && (!record.port || record.portBindable)))
       return { confirmed: true, elapsedMs: Math.round(performance.now() - started), roles: observed };
     await new Promise(yes => setTimeout(yes, 20));

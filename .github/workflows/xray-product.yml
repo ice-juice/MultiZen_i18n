@@ -257,6 +257,7 @@ jobs:
           node --test scripts/xray-cross-platform/m4/product/package-negatives.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/package-negative-unit-tests.log"
           node --test scripts/xray-cross-platform/m4/product/fail-closed-oracle.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/fail-closed-oracle-tests.log"
           node --test scripts/xray-cross-platform/m4/product/screenshot-diagnostics.test.mjs | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/screenshot-diagnostics-tests.log"
+          node --test scripts/xray-cross-platform/m4/product/process-inspection.test.mjs
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/test-runner-environment.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/runner-environment-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m5/linux/test_shared_runner.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/target-routing-tests.log"
           "$PRODUCT_PYTHON" -B scripts/xray-cross-platform/m4/installation/test_installation.py 2>&1 | tee "scripts/xray-cross-platform/evidence/m4/product-ci/$PRODUCT_PLATFORM/installation-unit-tests.log"
