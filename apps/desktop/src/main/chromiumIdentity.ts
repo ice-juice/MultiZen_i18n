@@ -177,6 +177,18 @@ function bounded<T>(work: Promise<T>, timeout: number): Promise<T> {
   })]).finally(() => clearTimeout(timer));
 }
 
+/** A timed-out CDP handshake may still finish later. Close that connection so
+ * an abandoned probe never leaves a socket alive after its process is cleaned. */
+export async function waitForChromiumProbeConnection<T extends { close(): Promise<void> }>(opening: Promise<T>, budgetMs: number): Promise<T> {
+  let abandoned = false;
+  const ready = opening.then(connection => {
+    if (abandoned) void bounded(connection.close(), 2000).catch(() => {});
+    return connection;
+  });
+  try { return await bounded(ready, budgetMs); }
+  catch (error) { abandoned = true; throw error; }
+}
+
 export interface ChromiumNativePersona { date?: string; number?: string; language?: string; platform?: string; ua?: string; dpr?: number }
 
 /** A restored tab can replace its execution context while startup is reading
@@ -271,23 +283,34 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
     probePhase = "endpoint";
     child = spawn(binary, [`--user-data-dir=${directory}`, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--disable-extensions", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=127.0.0.1", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--fingerprint=47110", "--fingerprint-webrtc-ip=127.0.0.1", `--lang=${locale}`, `--accept-lang=${locale}`, ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []), "about:blank"], { env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     const processHandle = child;
+    // An announced endpoint does not mean the protocol or renderer is ready.
+    // Intel Mac cold starts can exceed a five-second handshake. Share one
+    // finite startup budget across endpoint, connection, version and page;
+    // never retry a language mismatch or restart the browser to obtain a pass.
+    const startupDeadline = Date.now() + (process.platform === "darwin" ? 60000 : 30000);
+    const startupRemaining = () => {
+      const remaining = startupDeadline - Date.now();
+      if (remaining <= 0) throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
+      return remaining;
+    };
     const endpoint = await bounded(new Promise<string>((resolveEndpoint, reject) => {
       let stderr = "";
       processHandle.stderr!.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-16384); const match = /DevTools listening on (ws:\/\/\S+)/.exec(stderr); if (match) resolveEndpoint(match[1]!); });
       processHandle.once("error", reject);
       processHandle.once("exit", (code, signal) => reject(Object.assign(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED"), { nativeLaunch: { code, signal, stderr: stderr.slice(-4000) } })));
-    }), 20000);
+    }), startupRemaining());
     probePhase = "connect";
-    client = await bounded(CDP({ target: endpoint }), 5000);
+    const connectBudget = startupRemaining();
+    client = await waitForChromiumProbeConnection(CDP({ target: endpoint }), connectBudget);
     probePhase = "version";
-    const actual = await bounded(client.send("Browser.getVersion"), 5000) as { product?: string };
+    const actual = await bounded(client.send("Browser.getVersion"), startupRemaining()) as { product?: string };
     assertChromiumProtocolVersion(actual.product, version);
     probePhase = "initial-page";
-    const target = await waitForChromiumProbePage(client);
+    const target = await waitForChromiumProbePage(client, startupRemaining());
     const initialUrls = [target.url!];
     probePhase = "attach";
-    const attached = await bounded(client.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }), 5000) as { sessionId: string };
-    await bounded(client.send("Page.enable", undefined, attached.sessionId), 5000);
+    const attached = await bounded(client.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }), startupRemaining()) as { sessionId: string };
+    await bounded(client.send("Page.enable", undefined, attached.sessionId), startupRemaining());
     probePhase = "navigation";
     await bounded(client.send("Page.navigate", { url: origin }, attached.sessionId), 15000);
     probePhase = "realms";

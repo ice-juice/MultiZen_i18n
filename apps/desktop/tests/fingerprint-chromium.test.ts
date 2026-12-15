@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,11 +6,40 @@ import { join } from "node:path";
 import type { FingerprintConfig } from "@multizen/types";
 import { isFingerprintLocaleSupported } from "@multizen/types";
 import { generateFingerprint, generateFingerprintForEngine, reconcileFingerprint } from "../../../packages/profile-manager/src/fingerprint";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, readChromiumNativePersona, resolveChromiumGeography, waitForChromiumProbePage } from "../src/main/chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, readChromiumNativePersona, resolveChromiumGeography, waitForChromiumProbeConnection, waitForChromiumProbePage } from "../src/main/chromiumIdentity";
 import type { ProxyGeoResult } from "../src/main/proxyGeo";
 import { CdpSession } from "@multizen/cdp-driver";
 
 describe("Chromium identity startup contracts", () => {
+  it("accepts a slow cold-start handshake within its remaining budget without reconnecting", async () => {
+    vi.useFakeTimers();
+    try {
+      const connection = { close: vi.fn(async () => {}) };
+      const opening = new Promise<typeof connection>(resolve => setTimeout(() => resolve(connection), 12000));
+      const ready = waitForChromiumProbeConnection(opening, 30000);
+      await vi.advanceTimersByTimeAsync(12000);
+      expect(await ready).toBe(connection);
+      expect(connection.close).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("expires a stalled handshake and closes a connection that arrives after abandonment", async () => {
+    vi.useFakeTimers();
+    try {
+      const connection = { close: vi.fn(async () => {}) };
+      let finish!: (value: typeof connection) => void;
+      const ready = waitForChromiumProbeConnection(new Promise<typeof connection>(resolve => { finish = resolve; }), 60000);
+      const rejected = expect(ready).rejects.toThrow("FINGERPRINT_IDENTITY_APPLY_FAILED");
+      await vi.advanceTimersByTimeAsync(60000);
+      await rejected;
+      finish(connection);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(connection.close).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("waits through endpoint readiness and an uncommitted page before probing the isolated blank page", async () => {
     const page = { targetId: "owned-blank", type: "page", url: "about:blank" };
     const observations = [[], [{ ...page, url: "" }], [page]];

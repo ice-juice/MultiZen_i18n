@@ -19,7 +19,7 @@
 示例（安装并登录 GitHub CLI 后）：
 
 ```sh
-gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.11 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
+gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.12 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
 ```
 
 ## 验证与失败恢复
