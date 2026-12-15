@@ -382,6 +382,7 @@ try {
     ...process.env,
     MULTIZEN_NO_TELEMETRY: "1", MULTIZEN_USER_DATA_DIR: data,
     MULTIZEN_BROWSER_DIAGNOSTICS: "1",
+    MULTIZEN_XRAY_DIAGNOSTICS: "1",
     NODE_EXTRA_CA_CERTS: caPath,
   };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -461,7 +462,10 @@ try {
     );
     const card = page.getByRole("article", { name: "Shared ONE" });
     await card.getByRole("button", { name: "启用", exact: true }).click();
-    await card.getByText("本地入口就绪", { exact: true }).waitFor();
+    // Runtime startup is bounded at 30s including cleanup; allow the UI to
+    // publish that result before the harness captures a failed readiness check.
+    stage = "xray-instance-enable";
+    await card.getByText("本地入口就绪", { exact: true }).waitFor({ timeout: 35000 });
     a1 = (await api(() => window.multizen.xray.list()))[0];
     a2 = await api(async (id) => {
       const i = await window.multizen.xray.create("Shared TWO", id);
@@ -998,9 +1002,13 @@ try {
     catch { report.programRoutePersistence = { expected: expectedProgramRoute, status: "UNAVAILABLE", observedAfterFailure: true }; }
   }
   if (app) {
+    if (stage === "xray-instance-enable") {
+      try { report.xrayEnableStates = (await api(() => window.multizen.xray.list())).map(({ status, errorCode }) => ({ status, errorCode })); }
+      catch { report.xrayEnableStates = "UNAVAILABLE"; }
+    }
     if (error.processInspection) report.processInspection = error.processInspection;
     report.startupDiagnostics = credentialValues.reduce((text, secret) => text.replaceAll(secret, "[redacted]"),
-      logs.split(/\r?\n/).filter(line => /^\[multizen-(?:fingerprint|chromium|firefox)\] (?:locale-probe-failure|initialization-failure|launch-failure) /.test(line))
+      logs.split(/\r?\n/).filter(line => /^\[multizen-(?:fingerprint|chromium|firefox|xray)\] (?:locale-probe-failure|initialization-failure|launch-failure|check-failure) /.test(line))
         .slice(-8).map(line => line.slice(0, 1500)).join("\n"));
     report.launchDiagnostic = credentialValues.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), logs.slice(-2000));
     console.error("Launch diagnostic:", report.launchDiagnostic);

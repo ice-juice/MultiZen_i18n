@@ -191,7 +191,7 @@ def validate():
     def unit_gate():
         report = read(OUT / 'adapter-unit-tests.json')
         need(report['success'] is True and report['numFailedTests'] == 0, 'Adapter unit failure')
-        need(report['numTotalTests'] == 44 and report['numPassedTests'] == (43 if WINDOWS else 44), 'Missing executed adapter tests')
+        need(report['numTotalTests'] == 48 and report['numPassedTests'] == (47 if WINDOWS else 48), 'Missing executed adapter tests')
         need(report['numPendingTests'] == (1 if WINDOWS else 0), 'POSIX socket test must execute')
     gate('adapter units and native socket boundary', unit_gate)
 

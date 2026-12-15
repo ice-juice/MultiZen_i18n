@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
+import { performance as monotonicClock } from "node:perf_hooks";
 import type { spawn as Spawn } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import { XrayProcessAdapter } from "../src/main/xray/XrayProcessAdapter";
@@ -96,6 +97,67 @@ describe("owned Xray process adapter control flow", () => {
     expect(f.launches.some(item => item.argv[0] === "--check")).toBe(true);
     expect(f.launches.every(item => item.file === assets.hostPath && !item.argv.includes("-test"))).toBe(true);
     expect(f.children.every(child => child.ended)).toBe(true);
+  });
+
+  it("allows a slow verified configuration check within one bounded work budget", async () => {
+    const f = fixture();
+    let now = 1000;
+    const clock = vi.spyOn(monotonicClock, "now").mockImplementation(() => now);
+    f.verify.mockImplementation(async () => { now += 800; return assets; });
+    try {
+      await f.adapter.checkConfiguration(assets, context => {
+        now += 5000;
+        return configuration(context);
+      });
+      expect(f.children.every(child => child.ended)).toBe(true);
+      expect(f.launches.filter(item => item.argv[0] === "--check")).toHaveLength(1);
+    } finally { clock.mockRestore(); }
+  });
+
+  it("does not extend an earlier caller deadline after verification", async () => {
+    const f = fixture();
+    let now = 1000, calls = 0;
+    const clock = vi.spyOn(monotonicClock, "now").mockImplementation(() => now);
+    f.verify.mockImplementation(async () => { if (++calls === 2) now += 4000; return assets; });
+    try {
+      await expect(f.adapter.checkConfiguration(assets, configuration, { deadline: now + 4000 }))
+        .rejects.toMatchObject({ errorCode: "XRAY_CHECK_TIMEOUT" });
+      expect(f.launches.map(item => item.argv[0])).toEqual(["--version"]);
+      expect(f.children.every(child => child.ended)).toBe(true);
+    } finally { clock.mockRestore(); }
+  });
+
+  it("keeps configuration failure diagnostics opt-in and free of builder secrets", async () => {
+    const f = fixture();
+    const output = vi.spyOn(console, "error").mockImplementation(() => {});
+    const builder = () => { throw new Error("fixture-secret-not-for-logs"); };
+    vi.stubEnv("MULTIZEN_XRAY_DIAGNOSTICS", "0");
+    try {
+      await expect(f.adapter.checkConfiguration(assets, builder)).rejects.toBeDefined();
+      expect(output).not.toHaveBeenCalled();
+      vi.stubEnv("MULTIZEN_XRAY_DIAGNOSTICS", "1");
+      await expect(f.adapter.checkConfiguration(assets, builder)).rejects.toBeDefined();
+      expect(output).toHaveBeenCalledTimes(1);
+      const line = String(output.mock.calls[0]![0]);
+      expect(line).toContain("[multizen-xray] check-failure ");
+      expect(line).not.toContain("fixture-secret");
+      expect(JSON.parse(line.split("check-failure ")[1]!)).toMatchObject({
+        phase: "native-check-and-cleanup", configured: false, identitiesReceived: true,
+      });
+      expect(f.children.every(child => child.ended)).toBe(true);
+    } finally { output.mockRestore(); vi.unstubAllEnvs(); }
+  });
+
+  it("retains a finite configuration work limit without a caller deadline", async () => {
+    const f = fixture();
+    let now = 1000, calls = 0;
+    const clock = vi.spyOn(monotonicClock, "now").mockImplementation(() => now);
+    f.verify.mockImplementation(async () => { if (++calls === 2) now += 16000; return assets; });
+    try {
+      await expect(f.adapter.checkConfiguration(assets, configuration))
+        .rejects.toMatchObject({ errorCode: "XRAY_CHECK_TIMEOUT" });
+      expect(f.launches.map(item => item.argv[0])).toEqual(["--version"]);
+    } finally { clock.mockRestore(); }
   });
 
   it("cancels a pending builder without ever writing its later-resolved config", async () => {

@@ -13,6 +13,10 @@ import {
 } from "./XrayHostProtocol";
 
 type Child = ChildProcessWithoutNullStreams;
+// Verification and native configuration checking share one work budget. The
+// caller's startup deadline still bounds the complete operation and cleanup.
+const CONFIGURATION_CHECK_WORK_MS = 15000;
+const SERVE_START_WORK_MS = 10000;
 export interface XrayBuildContext {
   mode: "serve" | "check";
   generation: string;
@@ -327,26 +331,44 @@ export class XrayProcessAdapter {
   }
 
   async checkConfiguration(assets: VerifiedXrayAssets, builder: XrayConfigurationBuilder, options: XrayOperationOptions = {}): Promise<void> {
-    const operation = this.operationOptions(options, 5000);
-    const capabilities = await this.version(assets, { signal: options.signal, deadline: operation.workDeadline });
-    if (capabilities.legacy) throw processError("XRAY_HOST_CAPABILITY_UNAVAILABLE", { legacyLimited: true });
-    const session = await this.startSession(assets, builder, "check", capabilities, operation.options, operation.workDeadline);
-    await session.result;
+    const started = performance.now();
+    let phase = "budget";
+    let session: Session | undefined;
+    try {
+      const operation = this.operationOptions(options, CONFIGURATION_CHECK_WORK_MS, "XRAY_CHECK_TIMEOUT");
+      phase = "version";
+      const capabilities = await this.version(assets, { signal: options.signal, deadline: operation.workDeadline });
+      if (capabilities.legacy) throw processError("XRAY_HOST_CAPABILITY_UNAVAILABLE", { legacyLimited: true });
+      phase = "verified-session-start";
+      session = await this.startSession(assets, builder, "check", capabilities, operation.options, operation.workDeadline);
+      phase = "native-check-and-cleanup";
+      await session.result;
+    } catch (error) {
+      if (process.env.MULTIZEN_XRAY_DIAGNOSTICS === "1") {
+        const code = error && typeof error === "object" && "errorCode" in error ? error.errorCode : undefined;
+        console.error("[multizen-xray] check-failure " + JSON.stringify({ phase,
+          elapsedMs: Math.round(performance.now() - started),
+          errorCode: typeof code === "string" && /^(?:XRAY|VLESS)_[A-Z0-9_]+$/.test(code) ? code : "UNCLASSIFIED",
+          configured: session?.configured ?? false, checked: session?.checked ?? false,
+          exited: session?.exited ?? false, identitiesReceived: !!session?.roles }));
+      }
+      throw error;
+    }
   }
 
   async startOwned(assets: VerifiedXrayAssets, builder: XrayConfigurationBuilder, options: XrayOperationOptions = {}): Promise<OwnedXrayProcess> {
-    const operation = this.operationOptions(options, 10000);
+    const operation = this.operationOptions(options, SERVE_START_WORK_MS, "XRAY_START_TIMEOUT");
     const capabilities = await this.version(assets, { signal: options.signal, deadline: operation.workDeadline });
     const session = await this.startSession(assets, builder, "serve", capabilities, operation.options, operation.workDeadline);
     return await session.result as OwnedXrayProcess;
   }
 
-  private operationOptions(options: XrayOperationOptions, workMaximum: number): { options: XrayOperationOptions; workDeadline: number } {
+  private operationOptions(options: XrayOperationOptions, workMaximum: number, timeoutCode: string): { options: XrayOperationOptions; workDeadline: number } {
     const now = performance.now();
     const deadline = options.deadline ?? now + workMaximum + this.deps.cleanupTimeoutMs;
     if (!Number.isFinite(deadline)) throw processError("XRAY_HOST_PROTOCOL_INVALID");
     const workDeadline = Math.min(now + workMaximum, deadline - this.deps.cleanupTimeoutMs);
-    if (workDeadline <= now) throw processError(workMaximum === 5000 ? "XRAY_CHECK_TIMEOUT" : "XRAY_START_TIMEOUT");
+    if (workDeadline <= now) throw processError(timeoutCode);
     return { options: { ...options, deadline }, workDeadline };
   }
 
@@ -570,7 +592,7 @@ export class XrayProcessAdapter {
     options.signal?.addEventListener("abort", session.cancelListener, { once: true });
     if (options.signal?.aborted) session.cancelListener();
     this.timer(session, () => { if (!session.configured && !session.exited) this.stop(session, "XRAY_PREPARE_TIMEOUT"); }, budget(workDeadline, 5000));
-    this.timer(session, () => { if (mode === "check" ? !session.exited : !session.ready) this.stop(session, timeoutCode); }, budget(workDeadline, mode === "check" ? 5000 : 10000));
+    this.timer(session, () => { if (mode === "check" ? !session.exited : !session.ready) this.stop(session, timeoutCode); }, budget(workDeadline, Infinity));
     if (capabilities.legacy) {
       session.messageWork = sendConfiguration().catch(() => this.stop(session, "VLESS_INVALID"));
     }
