@@ -52,8 +52,13 @@ class GitHub:
 
     def repository(self):
         value = self.request('GET', PREFIX)
-        need(value.get('full_name') == REPOSITORY and value.get('permissions', {}).get('push') is True,
-             'AUTHENTICATED_REPOSITORY_WRITE_PERMISSION_REQUIRED')
+        # Installation tokens (including GITHUB_TOKEN) may omit user-level
+        # permissions or return all false even with Contents: write. The push
+        # field describes a user role, not this token's scope. Check identity
+        # here; GitHub authorizes each explicitly requested release mutation.
+        # A 401/403 remains fatal and writes are never retried automatically.
+        need(isinstance(value, dict) and value.get('full_name') == REPOSITORY,
+             'AUTHENTICATED_REPOSITORY_IDENTITY_REQUIRED')
         return value
 
     def verify_ref(self, tag, expected):

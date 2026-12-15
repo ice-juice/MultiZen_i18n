@@ -57,6 +57,17 @@ jobs:
           fetch-depth: 0
       - name: Require exact existing tag, version, source and committed publisher
         run: python3 scripts/xray-cross-platform/m6/publish/publish.py preflight
+      - name: Verify authenticated repository identity before native work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'scripts/xray-cross-platform/m6/publish')
+          from transport import GitHub
+          value = GitHub(os.environ['GH_TOKEN']).repository()
+          print('PASS_AUTHENTICATED_REPOSITORY_IDENTITY ' + value['full_name'])
+          PY
       - uses: actions/setup-node@v5
         with:
           node-version: '22.23.5'

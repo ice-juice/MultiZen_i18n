@@ -364,6 +364,35 @@ def http_error(code, location=None):
 
 
 class HttpTests(unittest.TestCase):
+    def test_installation_token_repository_identity_does_not_require_user_permissions(self):
+        for extra in ({}, {'permissions': {'push': True}}, {'permissions': {'push': False}}):
+            value = {'full_name': T.REPOSITORY, **extra}
+            opener = Opener([value])
+            self.assertEqual(T.GitHub('fixture-token', opener).repository(), value)
+            self.assertEqual([request.method for request in opener.requests], ['GET'])
+        for value in ({'full_name': 'other/repository', 'permissions': {'push': True}}, {}, []):
+            with self.assertRaisesRegex(ValueError, 'AUTHENTICATED_REPOSITORY_IDENTITY_REQUIRED'):
+                T.GitHub('fixture-token', Opener([value])).repository()
+
+    def test_repository_role_does_not_mask_token_write_denial_or_retry_mutations(self):
+        for status in (401, 403):
+            for extra in ({}, {'permissions': {'push': True}}):
+                opener = Opener([{'full_name': T.REPOSITORY, **extra}, http_error(status)])
+                client = T.GitHub('fixture-token', opener)
+                client.repository()
+                plan = {'tag': 'v0.4.7', 'version': '0.4.7', 'sourceCommit': 'a' * 64}
+                with self.assertRaisesRegex(T.ApiError, 'GITHUB_WRITE_HTTP_' + str(status)):
+                    client.create(plan)
+                self.assertEqual([request.method for request in opener.requests], ['GET', 'POST'])
+                self.assertEqual(len(opener.responses), 0)
+
+    def test_repository_authentication_errors_stop_before_mutation(self):
+        for status in (401, 403):
+            opener = Opener([http_error(status)])
+            with self.assertRaisesRegex(T.ApiError, 'GITHUB_READ_HTTP_' + str(status)):
+                T.GitHub('fixture-token', opener).repository()
+            self.assertEqual([request.method for request in opener.requests], ['GET'])
+
     def test_only_real_404_enters_draft_lookup_and_permission_or_network_errors_propagate(self):
         for error in (http_error(401), http_error(403), http_error(429), http_error(500), urllib.error.URLError('offline')):
             opener = Opener([error]); client = T.GitHub('fixture-token', opener)

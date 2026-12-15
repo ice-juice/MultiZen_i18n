@@ -19,7 +19,7 @@
 示例（安装并登录 GitHub CLI 后）：
 
 ```sh
-gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.15 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
+gh workflow run release.yml --repo ice-juice/MultiZen_i18n --ref v0.4.16 -f operation=resume-publish -f source_run_id=原始运行ID -f source_run_attempt=1
 ```
 
 ## 验证与失败恢复
@@ -31,6 +31,8 @@ Mac 正常与故障前置验收遇到 GitHub 明确的运行器分配失败时�
 恢复入口要求原 run / attempt 已结束、属于本仓库 release 工作流、源码与当前 tag 完全相同。每个原 artifact 的 API SHA-256、ZIP、原始 receipt 和安装包重新核对。删除或过期的 artifact 不能恢复，需使用新版本候选重新验收。
 
 前置验收状态查询遇到临时 500/502/503/504 或网络错误时，最多尝试四次，间隔 2、4、8 秒；认证、限流和重定向错误立即停止。
+
+发布使用 Actions 自带的 `GITHUB_TOKEN`，仅发布作业授予 `contents: write`。仓库查询验证准确的仓库身份；安装令牌可能缺少用户级 `permissions` 或将其中各项全部返回为 false，这些字段不能代表令牌的写入权限。每次创建、上传和发布均由 GitHub API 校验实际权限，401/403 立即停止，写请求不自动重试。
 
 已有同名不同字节的 Release 资产拒绝覆盖。未知 POST/PATCH 结果不自动重发；再次执行相同原 run / attempt 时先读回并核对已经上传的文件。不要用新构建的不同安装包替换既有草稿。原生 artifact 保留 90 天。
 
