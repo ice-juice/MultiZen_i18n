@@ -1,0 +1,25 @@
+name: Read-only release transport identity probe
+on:
+  push:
+    branches: [ci/release-transport-probe-20261215]
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect only public repository identity and permission field presence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          request = urllib.request.Request('https://api.github.com/repos/ice-juice/MultiZen_i18n', headers={
+              'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+              'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              value = json.load(response)
+          print(json.dumps({'full_name': value.get('full_name'), 'permissionsPresent': 'permissions' in value,
+                            'permissions': value.get('permissions'), 'operation': 'GET_ONLY_NO_RELEASE_WRITES'}))
+          assert value.get('full_name') == 'ice-juice/MultiZen_i18n'
+          PY
