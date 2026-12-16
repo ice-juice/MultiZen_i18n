@@ -4,6 +4,7 @@ import {afterEach,expect,it,vi} from "vitest";
 import {cleanup,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import {I18nextProvider} from "react-i18next";
 import {createInstance} from "i18next";
+import {parseVlessUri} from "@multizen/types";
 import {resources} from "../src/shared/i18n/resources";
 import {XraySelector} from "../src/renderer/src/components/network/XraySelector";
 import {XrayPanel} from "../src/renderer/src/components/network/XrayPanel";
@@ -82,4 +83,22 @@ it("fails closed on capability lookup failure and supports retry",async()=>{
  fireEvent.click(screen.getByRole("button",{name:"重新读取平台状态"}));
  await waitFor(()=>expect((screen.getByRole("button",{name:"环境自检"}) as HTMLButtonElement).disabled).toBe(false));
  expect(xray.preflight).not.toHaveBeenCalled();
+});
+
+it("imports REALITY links and preserves spiderX when editing and saving the draft",async()=>{
+ const {xray,mount}=await fixture();
+ const parse=vi.fn(async(uri:string)=>parseVlessUri(uri));
+ Object.assign(xray,{parse});
+ const saved=vi.fn();xray.saveNode.mockResolvedValueOnce(node);
+ mount(<VlessEditor onClose={()=>{}} onSaved={saved}/>);
+ const uri="vless://a6e30136-b46b-486f-b650-59f3c3bb9b0e@server.test:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=cover.test&fp=chrome&pbk=-ewOJnceCPsICSnzsiSUfe0_JR0vSlMTbc6MglxZxBc&sid=0c797f&spx=%2Ffixture&type=tcp&headerType=none#Reality";
+ const input=screen.getByLabelText("VLESS 链接（可选）") as HTMLInputElement;
+ fireEvent.change(input,{target:{value:uri}});
+ fireEvent.click(screen.getByRole("button",{name:"解析链接"}));
+ await waitFor(()=>expect((screen.getByLabelText("代理名称") as HTMLInputElement).value).toBe("Reality"));
+ expect(input.value).toBe("");expect(screen.queryByRole("alert")).toBeNull();
+ fireEvent.change(screen.getByLabelText("代理名称"),{target:{value:"Renamed"}});
+ fireEvent.click(screen.getByRole("button",{name:"保存代理"}));
+ await waitFor(()=>expect(saved).toHaveBeenCalledOnce());
+ expect(xray.saveNode).toHaveBeenCalledWith(expect.objectContaining({name:"Renamed",vless:expect.objectContaining({spiderX:"/fixture",flow:"xtls-rprx-vision"})}),undefined,undefined);
 });

@@ -12,6 +12,12 @@ set -euo pipefail
 TAG="${1:?usage: release-notes.sh <tag>}"
 REPO="ice-juice/MultiZen_i18n"
 
+# Prefer the reviewed, bilingual notes frozen in the tagged tree.
+if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && git cat-file -e "$TAG:scripts/app-release/notes/$TAG.md" 2>/dev/null; then
+  git show "$TAG:scripts/app-release/notes/$TAG.md"
+  exit 0
+fi
+
 # Previous tag reachable from this one; empty for the very first release.
 PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
 RANGE="${PREV:+${PREV}..}${TAG}"

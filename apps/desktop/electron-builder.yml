@@ -90,16 +90,8 @@ extraResources:
   - from: resources/linux
     to: linux-sandbox
 
-# Stable artifact names — no version baked in. The GitHub Releases page
-# still surfaces the version (from package.json) in the release title,
-# but the asset URLs stay predictable:
-#   /releases/latest/download/MultiZen-mac-arm64.dmg
-#   /releases/latest/download/MultiZen-mac-x64.dmg
-#   /releases/latest/download/MultiZen-win-x64.exe
-#   /releases/latest/download/MultiZen-linux-x86_64.AppImage
-#     (electron-builder hardcodes the x86_64 suffix on AppImage,
-#      regardless of artifactName — the landing links to that exact name)
-# This lets the landing page hardcode links that never need updating.
+# Native acceptance uses fixed staging names. The publisher assigns versioned
+# public filenames and generates updater manifests from the accepted bytes.
 mac:
   # First formal release supports macOS 15+, validated on both native architectures.
   minimumSystemVersion: "15.0.0"

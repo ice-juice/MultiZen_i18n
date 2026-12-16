@@ -166,6 +166,15 @@ def release_body(plan):
     need(suite in (None, 'standard', 'full'), 'INVALID_RELEASE_SUITE')
     marker = f'<!-- multizen-qualification:{suite} -->\n' if suite else ''
     policy = plan.get('releasePolicy')
+    notes = plan.get('releaseNotes', '')
+    if notes.startswith('## 中文\n'):
+        chinese, separator, english = notes.partition('\n## English\n')
+        need(separator and english.strip(), 'MISSING_ENGLISH_RELEASE_NOTES')
+        for row in plan['assets']:
+            if row.get('role') in ('dmg', 'nsis'):
+                need(row['name'] in chinese and row['name'] in english, 'RELEASE_NOTES_INSTALLER_MISMATCH')
+        return (notes.rstrip() + '\n\nCandidate: `' + plan['sourceCommit'] + '`\n\n'
+                + '<!-- multizen-accepted-plan-sha256:' + identity + ' -->\n' + marker)
     support = ''
     if policy:
         labels = {'win32-x64':'Windows x64', 'darwin-x64':'macOS Intel', 'darwin-arm64':'macOS Apple Silicon',

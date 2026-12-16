@@ -65,6 +65,17 @@ class Fixture(unittest.TestCase):
 
 
 class MetadataTests(Fixture):
+    def test_bilingual_notes_describe_exact_versioned_downloads(self):
+        notes = (HERE.parents[3] / 'scripts/app-release/notes/v0.4.18.md').read_text(encoding='utf-8')
+        assets = [{'name':name, 'role':role} for (_,role),name in M.public_names('0.4.18').items()]
+        plan = {'version':'0.4.18', 'sourceCommit':'a'*64, 'releaseNotes':notes, 'assets':assets}
+        body = T.release_body(plan)
+        self.assertTrue(body.startswith('## 中文\n'))
+        self.assertEqual(body.count('\n## English\n'), 1)
+        plan['releaseNotes'] = notes.replace('MultiZen-0.4.18-win-x64.exe', 'MultiZen-win-x64.exe', 1)
+        with self.assertRaisesRegex(ValueError, 'INSTALLER_MISMATCH'):
+            T.release_body(plan)
+
     def test_four_channels_seven_payloads_three_maps_and_both_mac_architectures(self):
         plan = self.derived(); rows = plan['assets']
         self.assertEqual(len(rows), 14)
@@ -72,7 +83,9 @@ class MetadataTests(Fixture):
         self.assertEqual(sum(row['kind'] == 'blockmap' for row in rows), 3)
         M.verify_derived(self.root, rows, self.manifest['candidate']['version'], self.date)
         mac = M.read(self.root / 'publish/latest-mac.yml')
-        self.assertEqual([row['url'] for row in mac['files'][:2]], ['MultiZen-mac-x64.zip', 'MultiZen-mac-arm64.zip'])
+        self.assertEqual([row['url'] for row in mac['files'][:2]], ['MultiZen-0.4.7-mac-x64.zip', 'MultiZen-0.4.7-mac-arm64.zip'])
+        self.assertTrue(all(row['name'].startswith('MultiZen-0.4.7-') for row in rows
+                            if row['kind'] in ('payload', 'blockmap')))
         self.assertEqual(len(mac['files']), 4)
         for name in ('latest-linux.yml', 'latest-linux-arm64.yml'):
             self.assertGreater(M.read(self.root / 'publish' / name)['files'][0]['blockMapSize'], 0)
@@ -490,7 +503,7 @@ assert.equal(r('electron-updater/package.json').version,'6.8.9');
 for(const name of ['latest.yml','latest-mac.yml','latest-linux.yml','latest-linux-arm64.yml']){
  const value=yaml.load(fs.readFileSync(path.join(process.argv[1],name),'utf8'));assert.ok(value.files.length);assert.equal(value.path,value.files[0].url);
  for(const row of value.files){assert.equal(Buffer.from(row.sha512,'base64').length,64);assert.ok(row.size>0);}
- if(name==='latest-mac.yml'){assert.equal(value.files[0].url,'MultiZen-mac-x64.zip');assert.equal(value.files[1].url,'MultiZen-mac-arm64.zip');}
+ if(name==='latest-mac.yml'){assert.equal(value.files[0].url,'MultiZen-0.4.7-mac-x64.zip');assert.equal(value.files[1].url,'MultiZen-0.4.7-mac-arm64.zip');}
 }process.stdout.write('PASS_INSTALLED_UPDATER_CHANNEL_YAML');
 """
             value = subprocess.run([node, '-e', script, str(fixture.root / 'publish')], cwd=HERE.parents[3], capture_output=True, check=True, timeout=30)

@@ -297,6 +297,9 @@ jobs:
         env:
           XRAY_ENGINE_GITHUB_TOKEN: ${{ github.token }}
         run: '"$PRODUCT_PYTHON" scripts/xray-cross-platform/m4/run-product-ci.py validate'
+      - name: Verify packaged version, executable icons, tray and renderer branding
+        if: ${{ inputs.release_suite != '' }}
+        run: node scripts/app-release/check-branding.mjs
       - name: Upload reports and selected screenshots only
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

@@ -5,11 +5,11 @@ import { APPLICATION_RELEASE_SOURCE, APPLICATION_RELEASES_URL } from "../src/sha
 afterEach(() => vi.unstubAllEnvs());
 
 it.each([
-  ["win32", "x64", "latest.yml", "MultiZen-win-x64.exe"],
-  ["darwin", "x64", "latest-mac.yml", "MultiZen-mac-x64.zip"],
-  ["darwin", "arm64", "latest-mac.yml", "MultiZen-mac-arm64.zip"],
-  ["linux", "x64", "latest-linux.yml", "MultiZen-linux-x86_64.AppImage"],
-  ["linux", "arm64", "latest-linux-arm64.yml", "MultiZen-linux-arm64.AppImage"],
+  ["win32", "x64", "latest.yml", "MultiZen-2.0.0-win-x64.exe"],
+  ["darwin", "x64", "latest-mac.yml", "MultiZen-2.0.0-mac-x64.zip"],
+  ["darwin", "arm64", "latest-mac.yml", "MultiZen-2.0.0-mac-arm64.zip"],
+  ["linux", "x64", "latest-linux.yml", "MultiZen-2.0.0-linux-x86_64.AppImage"],
+  ["linux", "arm64", "latest-linux-arm64.yml", "MultiZen-2.0.0-linux-arm64.AppImage"],
 ])("the actual updater provider resolves %s/%s metadata and assets only from this repository", async (platform, arch, channel, asset) => {
   vi.stubEnv("TEST_UPDATER_ARCH", arch);
   const requests: string[] = [];

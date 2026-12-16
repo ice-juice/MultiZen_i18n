@@ -15,18 +15,24 @@ HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location('publish_release_aggregate', HERE.parent / 'release/aggregate.py')
 A = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(A)
 need = A.need
-NAMES = {
-    ('win32-x64', 'nsis'): 'MultiZen-win-x64.exe',
-    ('darwin-arm64', 'dmg'): 'MultiZen-mac-arm64.dmg',
-    ('darwin-arm64', 'zip'): 'MultiZen-mac-arm64.zip',
-    ('darwin-x64', 'dmg'): 'MultiZen-mac-x64.dmg',
-    ('darwin-x64', 'zip'): 'MultiZen-mac-x64.zip',
-    ('linux-x64', 'appimage'): 'MultiZen-linux-x86_64.AppImage',
-    ('linux-arm64', 'appimage'): 'MultiZen-linux-arm64.AppImage',
+SUFFIXES = {
+    ('win32-x64', 'nsis'): 'win-x64.exe',
+    ('darwin-arm64', 'dmg'): 'mac-arm64.dmg',
+    ('darwin-arm64', 'zip'): 'mac-arm64.zip',
+    ('darwin-x64', 'dmg'): 'mac-x64.dmg',
+    ('darwin-x64', 'zip'): 'mac-x64.zip',
+    ('linux-x64', 'appimage'): 'linux-x86_64.AppImage',
+    ('linux-arm64', 'appimage'): 'linux-arm64.AppImage',
 }
 CHANNELS = {'latest.yml': ['win32-x64'], 'latest-mac.yml': ['darwin-x64', 'darwin-arm64'],
             'latest-linux.yml': ['linux-x64'], 'latest-linux-arm64.yml': ['linux-arm64']}
 MAX_MAP = 32 * 1024 * 1024
+
+
+def public_names(version):
+    need(re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version),
+         'STABLE_ASSET_VERSION_REQUIRED')
+    return {key: f'MultiZen-{version}-{suffix}' for key, suffix in SUFFIXES.items()}
 
 
 def canonical(value): return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n').encode()
@@ -105,14 +111,15 @@ def external_map(source, destination, node):
 
 def payloads(root, manifest):
     result = []
+    names = public_names(manifest['candidate']['version'])
     for target, reference in manifest['targets'].items():
         receipt = A.referenced(root, reference)
         for item in receipt['artifacts']:
             source = A.referenced(root, item, as_json=False); measured = hashes(source)
             need(measured['sha256'] == item['sha256'] and measured['bytes'] == item['bytes'], 'ACCEPTED_PAYLOAD_BYTES_CHANGED')
-            result.append({'name': NAMES[(target, item['role'])], 'path': item['path'], 'kind': 'payload',
+            result.append({'name': names[(target, item['role'])], 'path': item['path'], 'kind': 'payload',
                 'target': target, 'role': item['role'], 'acceptedArtifact': item, **measured})
-    expected = {name for (target, role), name in NAMES.items() if target in manifest['targets']}
+    expected = {name for (target, role), name in names.items() if target in manifest['targets']}
     need(len(result) == len(expected) and set(row['name'] for row in result) == expected, 'EXACT_SELECTED_PAYLOADS_REQUIRED')
     return sorted(result, key=lambda row: row['name'])
 
@@ -153,17 +160,18 @@ def derive(root, manifest, release_date, output='publish', node='node', make_map
 
 def verify_derived(root, rows, version, release_date, targets=None, checksums=False):
     targets = set(A.CONTRACT['targets']) if targets is None else set(targets)
-    payload_names = {name for (target, role), name in NAMES.items() if target in targets}
+    names = public_names(version)
+    payload_names = {name for (target, role), name in names.items() if target in targets}
     channel_names = {name for name, members in CHANNELS.items() if targets.intersection(members)}
-    map_names = {name + '.blockmap' for (target, role), name in NAMES.items() if target in targets and role in ('nsis', 'zip')}
+    map_names = {name + '.blockmap' for (target, role), name in names.items() if target in targets and role in ('nsis', 'zip')}
     need(len(rows) == len({row['name'] for row in rows}), 'UNIQUE_PUBLIC_ASSETS_REQUIRED')
     by_name = {row['name']: row for row in rows}
     need(set(by_name) == payload_names | channel_names | map_names | ({'SHA256SUMS.txt'} if checksums else set()), 'PUBLIC_ASSET_SET_CHANGED')
     for row in rows:
-        expected_kind = 'payload' if row['name'] in NAMES.values() else 'channel' if row['name'] in CHANNELS else 'checksums' if row['name'] == 'SHA256SUMS.txt' else 'blockmap'
+        expected_kind = 'payload' if row['name'] in payload_names else 'channel' if row['name'] in CHANNELS else 'checksums' if row['name'] == 'SHA256SUMS.txt' else 'blockmap'
         need(row.get('kind') == expected_kind, 'PUBLIC_ASSET_ROLE_CHANGED')
         if expected_kind == 'payload':
-            need(NAMES.get((row.get('target'), row.get('role'))) == row['name'], 'PUBLIC_PAYLOAD_TARGET_ROLE_CHANGED')
+            need(names.get((row.get('target'), row.get('role'))) == row['name'], 'PUBLIC_PAYLOAD_TARGET_ROLE_CHANGED')
         path = A.owned_file(root, row['path']); actual = hashes(path)
         need(all(row[key] == actual[key] for key in actual), 'PLANNED_BYTES_CHANGED:' + row['name'])
         if row['kind'] == 'checksums':

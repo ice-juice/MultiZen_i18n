@@ -33,6 +33,7 @@ export function xrayConfig(node: VlessNode, inbound: XrayInbound | number): obje
                   fingerprint: c.fingerprint,
                   password: c.publicKey,
                   shortId: c.shortId,
+                  ...(c.spiderX !== undefined ? { spiderX: c.spiderX } : {}),
                 },
               }
             : {

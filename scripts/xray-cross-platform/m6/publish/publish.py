@@ -45,7 +45,11 @@ def local_identity(repository, tag, commit):
     if policy_path.exists():
         names.update((SCOPE.POLICY_PATH, 'scripts/xray-cross-platform/m6/release/scope.py',
                       'scripts/app-release/qualification.py', 'scripts/app-release/prerequisites.py',
-                      'scripts/app-release/frozen_mac.py', '.github/workflows/release-fault.yml'))
+                      'scripts/app-release/frozen_mac.py', 'scripts/app-release/check-branding.mjs',
+                      '.github/workflows/release-fault.yml'))
+        notes_path = f'scripts/app-release/notes/{tag}.md'
+        if (repository / notes_path).is_file():
+            names.add(notes_path)
     sources = {}
     for name in sorted(names):
         file = repository / name; raw = git(repository, 'show', commit + ':' + name)
@@ -58,6 +62,10 @@ def local_identity(repository, tag, commit):
     notes = subprocess.run([bash, 'scripts/release-notes.sh', tag], cwd=repository,
                            env=env, capture_output=True, timeout=30, check=True).stdout
     need(len(notes) <= 256 * 1024, 'BOUNDED_CANDIDATE_RELEASE_NOTES_REQUIRED')
+    if policy_path.exists() and notes_path in names:
+        need(notes == git(repository, 'show', commit + ':' + notes_path), 'RELEASE_NOTES_SOURCE_CHANGED')
+        need(notes.startswith('## 中文\n'.encode()) and notes.count(b'\n## English\n') == 1,
+             'BILINGUAL_RELEASE_NOTES_REQUIRED')
     return {'tag': tag, 'version': value['version'], 'sourceCommit': commit, 'releaseDate': date,
             'publisherSourceSha256': sources, 'releaseNotes': notes.decode('utf-8').strip()}
 

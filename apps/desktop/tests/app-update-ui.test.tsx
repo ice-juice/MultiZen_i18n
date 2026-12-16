@@ -64,7 +64,7 @@ it("offers restart installation in Settings and keeps download progress from sta
 
 it("offers the released Mac version through the existing fixed-source download IPC", async () => {
   await mount();
-  act(() => listener({ kind: "available", version: "2.0.0", downloadUrl: "https://github.com/ice-juice/MultiZen_i18n/releases/download/v2.0.0/MultiZen-mac-arm64.dmg" }));
+  act(() => listener({ kind: "available", version: "2.0.0", downloadUrl: "https://github.com/ice-juice/MultiZen_i18n/releases/download/v2.0.0/MultiZen-2.0.0-mac-arm64.dmg" }));
   fireEvent.click(screen.getByRole("button", { name: "下载新版本" }));
   await act(async () => {}); expect(download).toHaveBeenCalledExactlyOnceWith("2.0.0"); expect(install).not.toHaveBeenCalled();
 });

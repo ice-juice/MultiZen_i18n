@@ -71,7 +71,7 @@ Linux installers are deferred from the first release until native acceptance is 
 
 ### Windows
 
-Download [MultiZen-win-x64.exe](https://github.com/ice-juice/MultiZen_i18n/releases/latest/download/MultiZen-win-x64.exe). SmartScreen may flag the installer as unrecognized on first download. Click **More info**, then **Run anyway**.
+Download the Windows x64 `.exe` from the [latest release](https://github.com/ice-juice/MultiZen_i18n/releases/latest). SmartScreen may flag the installer as unrecognized on first download. Click **More info**, then **Run anyway**.
 
 ### Application updates
 

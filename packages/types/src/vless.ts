@@ -10,6 +10,7 @@ export interface VlessConfig {
   flow: "" | "xtls-rprx-vision";
   publicKey?: string;
   shortId?: string;
+  spiderX?: string;
   wsHost?: string;
   wsPath?: string;
 }
@@ -123,6 +124,7 @@ export function normalizeVless(
           "flow",
           "publicKey",
           "shortId",
+          "spiderX",
           "wsHost",
           "wsPath",
         ].includes(k),
@@ -168,7 +170,12 @@ export function normalizeVless(
     if (!/^(?:[\da-f]{2}){0,8}$/i.test(sid)) fail();
     config.publicKey = pk;
     config.shortId = sid.toLowerCase();
-  } else if (c.publicKey !== undefined || c.shortId !== undefined) fail();
+    if (c.spiderX !== undefined) {
+      const path = text(c.spiderX, 2048);
+      if (!path.startsWith("/") || path.startsWith("//") || /[\\#]|%(?:0a|0d)/i.test(path)) fail();
+      config.spiderX = path;
+    }
+  } else if (c.publicKey !== undefined || c.shortId !== undefined || c.spiderX !== undefined) fail();
   if (c.transport === "ws") {
     const host = text(c.wsHost ?? serverName);
     if (!host || /[/@?#\\]/.test(host)) fail();
@@ -220,7 +227,7 @@ export function parseVlessUri(value: unknown): VlessInput & { uuid: string } {
     "sid",
     "host",
     "path",
-    // v2rayN compatibility: ignored, but validated against their transport/security.
+    // v2rayN TCP/REALITY exports.
     "spx",
     "headerType",
   ];
@@ -247,17 +254,8 @@ export function parseVlessUri(value: unknown): VlessInput & { uuid: string } {
     fail();
   }
   if (transport !== "ws" && (seen.has("host") || seen.has("path"))) fail();
-  if (security !== "reality" && (seen.has("pbk") || seen.has("sid"))) fail();
-  // v2rayN always exports these two for TCP/REALITY. They are not part of the
-  // normalized node, but accepting the exact defaults avoids rejecting links
-  // that Xray itself handles fine (TCP header is always "none"; spiderX is
-  // optional and only valid for REALITY).
+  if (security !== "reality" && (seen.has("pbk") || seen.has("sid") || seen.has("spx"))) fail();
   if (seen.has("headerType") && (q("headerType") !== "none" || transport !== "tcp")) fail();
-  if (seen.has("spx")) {
-    if (security !== "reality") fail();
-    const spx = q("spx");
-    if (!spx.startsWith("/") || spx.length > 2048 || /[?#\x00-\x1f\x7f]/.test(spx)) fail();
-  }
   return normalizeVless({
     name,
     type: "vless",
@@ -273,6 +271,7 @@ export function parseVlessUri(value: unknown): VlessInput & { uuid: string } {
       alpn: q("alpn") ? q("alpn").split(",") : transport === "ws" ? ["http/1.1"] : [],
       flow: q("flow"),
       ...(security === "reality" ? { publicKey: q("pbk"), shortId: q("sid") } : {}),
+      ...(seen.has("spx") ? { spiderX: q("spx") } : {}),
       ...(transport === "ws"
         ? { wsHost: q("host", q("sni", url.hostname)), wsPath: q("path", "/") }
         : {}),

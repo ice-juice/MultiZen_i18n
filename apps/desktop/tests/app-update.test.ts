@@ -99,7 +99,8 @@ it.each(["x64", "arm64"])("offers the correct macOS %s DMG without automatic dow
     shared.updater.emit("update-available", { version: "2.0.0" });
     return { updateInfo: { version: "2.0.0" } };
   });
-  expect(await service.checkForUpdates({ manual: true })).toEqual({ kind: "available", version: "2.0.0", downloadUrl: `https://github.com/ice-juice/MultiZen_i18n/releases/download/v2.0.0/MultiZen-mac-${arch}.dmg` });
+  expect(await service.checkForUpdates({ manual: true })).toEqual({ kind: "available", version: "2.0.0", downloadUrl: `https://github.com/ice-juice/MultiZen_i18n/releases/download/v2.0.0/MultiZen-2.0.0-mac-${arch}.dmg` });
+  expect(service.downloadUrlFor("0.4.17")).toMatch(new RegExp(`/v0\\.4\\.17/MultiZen-mac-${arch}\\.dmg$`));
   expect(shared.updater.autoDownload).toBe(false); expect(shared.updater.autoInstallOnAppQuit).toBe(false);
   service.installAndRestart(); expect(shared.updater.quitAndInstall).not.toHaveBeenCalled();
 });
