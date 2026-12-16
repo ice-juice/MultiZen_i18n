@@ -112,13 +112,17 @@ def unassigned_capacity_job(job, mac_job_name=None):
     runner = job.get('runner_id')
     if not (runner is None or type(runner) is int and runner == 0) or job.get('runner_name') not in ('', None):
         return False
+    return annotated(job, CAPACITY_MESSAGE)
+
+
+def annotated(job, message):
     prefix = 'https://api.github.com/repos/' + REPO
     check_url = job.get('check_run_url', '')
     need(isinstance(check_url, str) and re.fullmatch(re.escape(prefix) + r'/check-runs/[1-9][0-9]*', check_url),
          'PREREQUISITE_CHECK_SOURCE_CHANGED')
     rows = request('GET', check_url[len(prefix):] + '/annotations?per_page=100')
     need(isinstance(rows, list) and len(rows) < 100, 'PREREQUISITE_ANNOTATION_LIMIT')
-    return any(isinstance(row.get('message'), str) and row['message'].strip() == CAPACITY_MESSAGE for row in rows)
+    return any(isinstance(row.get('message'), str) and row['message'].strip() == message for row in rows)
 
 
 def capacity_failure(run, cancelled_by_us=False):
@@ -129,6 +133,12 @@ def capacity_failure(run, cancelled_by_us=False):
         if job.get('status') != 'completed' or job.get('conclusion') in ('success', 'skipped'):
             continue
         if unassigned_capacity_job(job):
+            found = True
+        elif (run.get('path') == '.github/workflows/release-fault.yml' and run.get('status') == 'completed'
+              and job.get('conclusion') == 'failure' and job.get('name') in ('PRODUCT darwin-arm64', 'PRODUCT darwin-x64')
+              and annotated(job, 'HOST_KEYCHAIN_REPLACED_BEFORE_INJECTION')):
+            # Always use fresh hosted machines. The failed lease and its
+            # original diagnostics cannot satisfy the new attempt.
             found = True
         elif not (cancelled_by_us and job.get('conclusion') == 'cancelled'):
             return False  # Never replay a real test failure or user cancellation.

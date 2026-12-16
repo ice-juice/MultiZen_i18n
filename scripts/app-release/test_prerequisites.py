@@ -126,6 +126,16 @@ class PrerequisiteTests(unittest.TestCase):
         with patch.object(P,'run_jobs',return_value=jobs), patch.object(P,'request',return_value=[{'message':P.CAPACITY_MESSAGE}]):
             self.assertFalse(P.capacity_failure(self.run_fixture()))
 
+    def test_host_database_drift_requires_a_confirmed_pre_injection_marker(self):
+        failed = self.job_fixture(runner_id=9, steps=[{'name':'fault'}], conclusion='failure')
+        run = {**self.run_fixture(), 'path':'.github/workflows/release-fault.yml'}
+        with patch.object(P,'run_jobs',return_value=[failed]), patch.object(P,'request',return_value=[]) as read:
+            self.assertFalse(P.capacity_failure(run))
+            read.return_value = [{'message':'HOST_KEYCHAIN_REPLACED_BEFORE_INJECTION'}]
+            self.assertTrue(P.capacity_failure(run))
+            self.assertFalse(P.capacity_failure(self.run_fixture()))
+            self.assertFalse(P.capacity_failure({**run,'status':'in_progress'}))
+
     def test_retry_rebuilds_all_jobs_and_confirms_exact_next_attempt(self):
         old=self.run_fixture(); new=self.run_fixture(status='queued',conclusion=None,attempt=2)
         with patch.object(P,'read_run',side_effect=[old,new]), patch.object(P,'capacity_failure',return_value=True), \

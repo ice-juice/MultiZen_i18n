@@ -83,12 +83,16 @@ jobs:
       - name: Verify signed applications in a new runner account
         run: python3 scripts/app-release/frozen_mac.py restore
       - name: Wait for the hosted login keychain to stabilize before taking a baseline
-        timeout-minutes: 9
+        timeout-minutes: 16
         run: |
           python3 - <<'PY'
           import os, pathlib, stat, time
           login = pathlib.Path.home() / 'Library/Keychains/login.keychain-db'
-          deadline = time.monotonic() + 480
+          # Both arm64 hosts replaced their login database about five minutes
+          # after startup, during the second lease. Give provisioning time to
+          # finish, then require a stable file before touching any preferences.
+          start = time.monotonic()
+          deadline = start + 900
           previous = None
           while time.monotonic() < deadline:
               info = login.lstat()
@@ -97,7 +101,7 @@ jobs:
               if identity != previous:
                   previous = identity
                   since = time.monotonic()
-              if time.monotonic() - since >= 120:
+              if time.monotonic() - start >= 480 and time.monotonic() - since >= 180:
                   break
               time.sleep(10)
           else:
@@ -123,6 +127,22 @@ jobs:
         if: ${{ !cancelled() && steps.fault.outcome != 'skipped' && steps.fault.outcome != '' }}
         timeout-minutes: 3
         run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs collect --case "$M6_KEYCHAIN_FAULT_CASE"
+      - name: Report a hosted login database replacement before injection
+        if: ${{ failure() && !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          root = pathlib.Path('scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault')
+          folder = root / os.environ['PRODUCT_PLATFORM'] / os.environ['M6_KEYCHAIN_FAULT_CASE']
+          for report in folder.glob('*/case-report.json'):
+              case = json.loads(report.read_bytes())
+              cleanup = report.parent / 'originals/cleanup.json'
+              if (case.get('status') == 'FAIL_INJECTION_NOT_CONFIRMED'
+                  and case.get('error') == 'FAULT_OWNER_EXITED_BEFORE_CHECKPOINT'
+                  and case.get('checkpointConfirmed') is False and case.get('faultObserved') is False
+                  and cleanup.is_file() and json.loads(cleanup.read_bytes()).get('error') == 'UNOWNED_KEYCHAIN_IDENTITY_CHANGED'):
+                  print('::error::HOST_KEYCHAIN_REPLACED_BEFORE_INJECTION')
+          PY
       - name: Retain only the bounded original evidence
         if: ${{ !cancelled() && steps.fault.outcome != 'skipped' && steps.fault.outcome != '' }}
         uses: actions/upload-artifact@v4
