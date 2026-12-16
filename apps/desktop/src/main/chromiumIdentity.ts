@@ -92,6 +92,27 @@ export interface NativeLocaleObservation { realm: string; date: string; number: 
 export interface NativeLocaleEvidence { engineVersion: string; locale: string; observations: NativeLocaleObservation[]; initialUrls?: string[] }
 const localeChecks = new Map<string, Promise<NativeLocaleEvidence>>();
 
+/** Check the probe and the opened profile together so they cannot use different fallbacks. */
+export function consistentChromiumLocale(
+  locale: string,
+  observations: readonly Partial<NativeLocaleObservation>[],
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (!observations.length || !observations.every(value => equivalentLocale(value?.language, locale))) return false;
+  if (observations.every(value => equivalentLocale(value.date, locale) && equivalentLocale(value.number, locale))) return true;
+
+  // On Windows, e.g. fr-LU uses Chromium's shared "fr" formatting resource.
+  // Only a bare language may omit the region. An explicit fr-FR is different,
+  // as is a fallback to another writing system (zh-Hant -> zh-Hans).
+  if (platform !== "win32") return false;
+  const requested = new Intl.Locale(locale);
+  const language = requested.language;
+  if (!language || !requested.region || requested.maximize().script !== new Intl.Locale(language).maximize().script) return false;
+  return observations.every(value =>
+    value.language === locale && value.date === language && value.number === language,
+  );
+}
+
 export function chromiumNativeLocaleEnvironment(locale: string, environment: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
   if (platform !== "darwin") return environment;
   const native = new Intl.Locale(locale).baseName.replaceAll("-", "_") + ".UTF-8";
@@ -322,7 +343,7 @@ export async function probeChromiumNativeLocale(binary: string, version: Chromiu
       if (result.result?.value) { values = result.result.value; break; }
       await new Promise(r => setTimeout(r, 50));
     }
-    if (!Array.isArray(values) || values.length !== 6 || values.some(v => !equivalentLocale(v.date, locale) || !equivalentLocale(v.number, locale) || !equivalentLocale(v.language, locale)))
+    if (!Array.isArray(values) || values.length !== 6 || !consistentChromiumLocale(locale, values))
       throw Object.assign(fingerprintStartupError("FINGERPRINT_LOCALE_UNSUPPORTED"), { nativeLocaleObservations: values, initialUrls });
     return { engineVersion: version.full, locale, observations: values, initialUrls };
   } catch (error) {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { FingerprintConfig } from "@multizen/types";
 import { isFingerprintLocaleSupported } from "@multizen/types";
 import { generateFingerprint, generateFingerprintForEngine, reconcileFingerprint } from "../../../packages/profile-manager/src/fingerprint";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, equivalentLocale, parseChromiumVersion, readChromiumNativePersona, resolveChromiumGeography, waitForChromiumProbeConnection, waitForChromiumProbePage } from "../src/main/chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumNativeLocaleEnvironment, macChromiumIdentityFiles, consistentChromiumLocale, equivalentLocale, parseChromiumVersion, readChromiumNativePersona, resolveChromiumGeography, waitForChromiumProbeConnection, waitForChromiumProbePage } from "../src/main/chromiumIdentity";
 import type { ProxyGeoResult } from "../src/main/proxyGeo";
 import { CdpSession } from "@multizen/cdp-driver";
 
@@ -155,6 +155,31 @@ describe("Chromium identity startup contracts", () => {
       expect(equivalentLocale(actual, expected!)).toBe(true);
     for (const [actual, expected] of [["en-US", "en-PK"], ["zh-CN", "zh-TW"], ["de", "en-US"], ["invalid_locale", "en-US"]])
       expect(equivalentLocale(actual, expected!)).toBe(false);
+  });
+
+  it.each(["fr-LU", "de-LU", "fr-BE", "de-CH"])("accepts a uniform Windows formatting resource for %s", locale => {
+    const language = new Intl.Locale(locale).language;
+    const values = Array.from({ length: 6 }, () => ({ language: locale, date: language, number: language }));
+    expect(equivalentLocale(language, locale)).toBe(false);
+    expect(consistentChromiumLocale(locale, values, "win32")).toBe(true);
+    expect(consistentChromiumLocale(locale, [...values, values[0]!], "win32")).toBe(true);
+    expect(consistentChromiumLocale(locale, values, "darwin")).toBe(false);
+  });
+
+  it("rejects a mixed probe or a live profile that diverges from its probe", () => {
+    const shared = { language: "fr-LU", date: "fr", number: "fr" };
+    const exact = { language: "fr-LU", date: "fr-LU", number: "fr-LU" };
+    const probe = Array(6).fill(shared);
+    expect(consistentChromiumLocale("fr-LU", [exact], "win32")).toBe(true);
+    expect(consistentChromiumLocale("fr-LU", [shared, exact], "win32")).toBe(false);
+    for (const changed of [exact, { ...shared, language: "fr" }, { ...shared, number: "fr-FR" },
+      { ...shared, date: "de" }, { ...shared, date: "fr-FR", number: "fr-FR" }, {}]) {
+      expect(consistentChromiumLocale("fr-LU", [...probe, changed], "win32")).toBe(false);
+    }
+    expect(consistentChromiumLocale("fr-LU", [], "win32")).toBe(false);
+    expect(consistentChromiumLocale("fr-LU", [{ ...shared, language: "invalid_locale" }], "win32")).toBe(false);
+    expect(consistentChromiumLocale("zh-TW", [{ language: "zh-TW", date: "zh", number: "zh" }], "win32")).toBe(false);
+    expect(consistentChromiumLocale("en-PK", [{ language: "en-PK", date: "en-US", number: "en-US" }], "win32")).toBe(false);
   });
 
   it("keeps fixed timezone and changes only an explicitly proxy-following timezone", () => {

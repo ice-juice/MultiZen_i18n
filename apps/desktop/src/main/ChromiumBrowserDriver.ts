@@ -26,7 +26,7 @@ import type { ExtensionRuntime, PreparedExtensionLaunch } from "./extensions/Ext
 import { assertExtensionProfileStopped } from "./extensions/ExtensionProfileGuard";
 import { sanitizeStartUrl } from "./startPage";
 import { applyChromiumSearchProvider } from "./search/chromiumSearch";
-import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumIdentityKernelKey, chromiumNativeLocaleEnvironment, equivalentLocale, fingerprintStartupError, readChromiumIdentityVersion, readChromiumNativePersona, resolveChromiumGeography, verifyChromiumNativeLocale } from "./chromiumIdentity";
+import { assertChromiumProtocolVersion, chromiumFingerprintSeed, chromiumIdentityKernelKey, chromiumNativeLocaleEnvironment, consistentChromiumLocale, fingerprintStartupError, readChromiumIdentityVersion, readChromiumNativePersona, resolveChromiumGeography, verifyChromiumNativeLocale } from "./chromiumIdentity";
 import type { ProfileNetworkService } from "./ProfileNetworkService";
 import type { AutomationContextBinding } from "@multizen/browser-automation/execution";
 import { AutomationExecutionError } from "@multizen/browser-automation/execution";
@@ -300,7 +300,9 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
     const previousIdentity = profile.fingerprint.identity?.snapshots?.cloakbrowser;
     if (previousIdentity && (previousIdentity.kernelIdentity !== kernelIdentity || previousIdentity.engineVersion !== actualVersion.full))
       throw fingerprintStartupError("FINGERPRINT_KERNEL_UNVERIFIED");
-    if (nativeLocale) await verifyChromiumNativeLocale(chromiumPath, actualVersion, profile.fingerprint.locale, kernelIdentity);
+    const localeEvidence = nativeLocale
+      ? await verifyChromiumNativeLocale(chromiumPath, actualVersion, profile.fingerprint.locale, kernelIdentity)
+      : undefined;
     // Reconcile the claimed Chrome version to the actual binary version on
     // every launch; previously materialized identities are kernel-bound above.
     // CloakBrowser is built for cross-platform spoofing — claiming Windows
@@ -706,10 +708,10 @@ export class ChromiumBrowserDriver extends EventEmitter implements BrowserDriver
       // Do not layer a page-only override over that native identity.
       const protocol = await session.cdpSend("Browser.getVersion", {}) as { product?: string };
       assertChromiumProtocolVersion(protocol.product, actualVersion);
-      if (nativeLocale) {
+      if (localeEvidence) {
         initializationPhase = "native-identity";
         const value = await readChromiumNativePersona(session);
-        if (!value || !equivalentLocale(value.date, fp.locale) || !equivalentLocale(value.number, fp.locale) || !equivalentLocale(value.language, fp.locale))
+        if (!value || !consistentChromiumLocale(fp.locale, [...localeEvidence.observations, value]))
           throw fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED");
         if (process.platform === "darwin" && (value.platform !== fp.platform || value.ua !== fp.userAgent || value.dpr !== fp.dpr))
           throw Object.assign(fingerprintStartupError("FINGERPRINT_IDENTITY_APPLY_FAILED"), { nativePersona: value, expectedPersona: { platform: fp.platform, ua: fp.userAgent, dpr: fp.dpr } });

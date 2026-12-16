@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createTcpServer } from "node:net";
 import { resolve, join } from "node:path";
+import Database from "better-sqlite3";
 import { ProfileManager, generateFingerprint, reconcileFingerprint } from "@multizen/profile-manager";
 import { readChromiumIdentityVersion } from "../../apps/desktop/src/main/chromiumIdentity";
 import { ChromiumBrowserDriver } from "../../apps/desktop/src/main/ChromiumBrowserDriver";
@@ -52,7 +53,22 @@ try {
   let expected: unknown;
   const rounds = Number(process.env.MULTIZEN_CHROMIUM_ACCEPTANCE_RESTARTS ?? "10");
   assert.ok(Number.isSafeInteger(rounds) && rounds >= 2 && rounds <= 10);
-  for (let attempt = 0; attempt < rounds; attempt++) {
+  // Reuse the populated browser directory, including the two tabs, cookies and
+  // storage. Only the isolated SQLite row is rewound to the pre-identity schema.
+  const upgradeRounds = process.platform === "win32" ? 2 : 0;
+  for (let attempt = 0; attempt < rounds + upgradeRounds; attempt++) {
+    if (attempt === rounds) {
+      const legacy = reconcileFingerprint(fp, { localeId: "fr-LU" });
+      delete legacy.identity;
+      delete legacy.timezonePolicy;
+      delete legacy.seed;
+      const db = new Database(join(root, "profiles.db"));
+      try {
+        db.prepare("UPDATE profiles SET fingerprint=? WHERE id=?").run(JSON.stringify(legacy), profile.id);
+      } finally {
+        db.close();
+      }
+    }
     await selectFreePort();
     await driver.launch(profile.id);
     if (attempt > 0) {
@@ -88,10 +104,25 @@ try {
     assert.equal(values.dpr, fp.dpr);
     assert.deepEqual(values.screen.slice(0,2), [fp.screen.width, fp.screen.height]);
     assert.match(values.ua, fp.platform === "MacIntel" ? /Macintosh/ : fp.platform === "Win32" ? /Windows NT/ : /Linux/);
-    assert.equal(values.firstLocale, "en-US"); assert.equal(values.firstLanguage, "en-US");
+    if (attempt >= rounds) {
+      const saved = manager.get(profile.id)!.fingerprint;
+      assert.equal(saved.identity?.origin, "legacy");
+      assert.equal(saved.seed, profile.id);
+      assert.equal(saved.locale, "fr-LU");
+      assert.equal(saved.timezone, "Europe/Luxembourg");
+      assert.equal(saved.identity?.snapshots?.cloakbrowser?.config.locale, "fr-LU");
+      assert.equal(values.firstLanguage, "fr-LU");
+      assert.ok(["fr", "fr-LU"].includes(values.firstLocale));
+      assert.equal(await evaluate("Intl.NumberFormat().resolvedOptions().locale"), values.firstLocale);
+      assert.equal(await evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone"), saved.timezone);
+      assert.equal(manager.listFingerprintRevisions(profile.id).filter(item => item.revision === 0).length, 1);
+      report.checks.push({ check: "legacy fr-LU profile and Luxembourg timezone recovered", attempt: attempt - rounds + 1 });
+    } else {
+      assert.equal(values.firstLocale, "en-US"); assert.equal(values.firstLanguage, "en-US");
+    }
     assert.match(values.cookie, /identity=kept/); assert.equal(values.storage, "kept");
     assert.ok(values.screen[2] <= values.screen[0] && values.screen[3] <= values.screen[1]);
-    if (attempt === 0) expected = values; else assert.deepEqual(values, expected);
+    if (attempt === 0 || attempt === rounds) expected = values; else assert.deepEqual(values, expected);
     report.observations.push({ attempt: attempt + 1, ...values, canvas: values.canvas.length + " bytes; exact value compared" });
     const snapshot = manager.get(profile.id)!.fingerprint.identity!.snapshots!.cloakbrowser!;
     assert.equal(snapshot.engineVersion, version.full);
