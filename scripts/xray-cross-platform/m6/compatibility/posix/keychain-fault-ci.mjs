@@ -54,7 +54,9 @@ export async function runFaultFramework(context,caseId,io){
         report.recovery=await io.recover(config,Math.min(BUDGETS.recoveryMs,caseDeadline-io.now()));
         report.originalFixtureModified=!Buffer.from(before).equals(await io.readPrivate(config.output));
         await io.verifySources(config);report.sourcesUnchanged=true;await io.verifyPackages(config,admission);report.packagesUnchanged=true;
-        report.originalConfigurationMatched=io.originalMatches(admission.current.original,report.recovery.cleanup?.restoredConfiguration);
+        // This lease captured its own original after the normal probe was closed.
+        const baseline=JSON.parse(await io.readPrivate(join(paths.run,'original.json')));
+        report.originalConfigurationMatched=io.originalMatches(baseline,report.recovery.cleanup?.restoredConfiguration);
         report.guardianLossBeforeNextSideEffect=original.error==='GUARDIAN_LOST_BEFORE_SIDE_EFFECT'&&original.nativeGate?.probes?.length===0;
         Object.assign(report,classifyFaultResult(report));
       }catch(error){report.recoveryError=String(error.message).slice(0,200);report.status='FAIL_RECOVERY_UNKNOWN';}

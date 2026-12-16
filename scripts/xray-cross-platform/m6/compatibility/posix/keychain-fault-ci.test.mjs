@@ -19,6 +19,7 @@ function harness(caseId){
     verifySources:async()=>{calls.push('sources');},verifyPackages:async()=>{calls.push('packages');},
     launchOwner:async value=>{
       assert.equal(value,config);calls.push('launch');
+      put(join(config.runDirectory,'original.json'),original);
       f.journal.privateIdentity.path=config.keychainPath;
       for(const actor of [f.journal.owner,f.journal.guardian,...Object.values(f.journal.actors)])actors.set(actor.pid,actor);
       const checkpoint={...f.checkpoint,context:config.context,...config.fault,configSha256:config.configSha256ForHooks};

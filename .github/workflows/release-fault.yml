@@ -82,6 +82,27 @@ jobs:
           python3 scripts/app-release/frozen_mac.py fetch
       - name: Verify signed applications in a new runner account
         run: python3 scripts/app-release/frozen_mac.py restore
+      - name: Wait for the hosted login keychain to stabilize before taking a baseline
+        timeout-minutes: 9
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, stat, time
+          login = pathlib.Path.home() / 'Library/Keychains/login.keychain-db'
+          deadline = time.monotonic() + 480
+          previous = None
+          while time.monotonic() < deadline:
+              info = login.lstat()
+              assert stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+              identity = (info.st_dev, info.st_ino, info.st_mode)
+              if identity != previous:
+                  previous = identity
+                  since = time.monotonic()
+              if time.monotonic() - since >= 120:
+                  break
+              time.sleep(10)
+          else:
+              raise SystemExit('HOST_LOGIN_KEYCHAIN_NOT_STABLE')
+          PY
       - name: Check actual storage in a new private Keychain
         id: gate
         run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs gate

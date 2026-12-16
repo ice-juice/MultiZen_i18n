@@ -20,13 +20,23 @@ class IntakeTests(unittest.TestCase):
         attempts = {'win32-x64': 1, 'darwin-arm64': 2}
         job = {'run_id': 200, 'run_attempt': 2, 'name': 'native-desktop / PRODUCT darwin-arm64'}
         page = {'total_count': 1, 'jobs': [job]}
-        M.verify_partial_rerun(attempts, 200, 2, lambda n: page)
+        original = dict(job, name='native-desktop / PRODUCT win32-x64', id=20, run_attempt=1,
+                        started_at='2026-12-16T15:00:00Z', completed_at='2026-12-16T15:30:00Z',
+                        head_sha='b'*64, conclusion='success', steps=[{'name':'verified','conclusion':'success'}])
+        def history(n):
+            return page if n == 2 else {'total_count':1, 'jobs':[original]}
+        M.verify_partial_rerun(attempts, 200, 2, history)
+        job.update(original, id=30, run_attempt=2)
+        M.verify_partial_rerun(attempts, 200, 2, history)
+        job.update(completed_at='2026-12-16T15:59:00Z')
+        with self.assertRaisesRegex(ValueError, 'NEWER_PRODUCER_WITHOUT_ARTIFACT'):
+            M.verify_partial_rerun(attempts, 200, 2, history)
         job.update(name='native-desktop / PRODUCT win32-x64', conclusion='failure')
         with self.assertRaisesRegex(ValueError, 'NEWER_PRODUCER_WITHOUT_ARTIFACT'):
-            M.verify_partial_rerun(attempts, 200, 2, lambda n: page)
+            M.verify_partial_rerun(attempts, 200, 2, history)
         page['total_count'] = 2
         with self.assertRaisesRegex(ValueError, 'INCOMPLETE_RERUN_JOB_HISTORY'):
-            M.verify_partial_rerun(attempts, 200, 2, lambda n: page)
+            M.verify_partial_rerun(attempts, 200, 2, history)
 
     def test_partial_rerun_selects_each_latest_producer_without_resurrecting_expired_artifacts(self):
         targets = ('win32-x64', 'darwin-x64', 'darwin-arm64')

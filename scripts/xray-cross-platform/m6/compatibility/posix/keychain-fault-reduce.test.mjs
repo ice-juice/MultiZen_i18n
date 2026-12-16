@@ -2,9 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {reduceFaultOriginals} from './keychain-fault-reduce.mjs';
+import {reduceFaultOriginals,verifyLeaseContinuity} from './keychain-fault-reduce.mjs';
 import {PROOF_FILES} from './keychain-fault-admission.mjs';
 import {freshFaultConfig} from './keychain-fault-ci.mjs';
+
+test('only the login database inode may rotate between completed, independent leases',()=>{
+  const path='/Users/runner/Library/Keychains/login.keychain-db';
+  const snapshot=ino=>{
+    const login={path,apiPath:path,ino,dev:'16777220',mode:420,uid:501};
+    return {user:[{...login}],effective:[{...login}],userDefault:{...login},effectiveDefault:{...login},
+      system:[{path:'/Library/Keychains/System.keychain',ino:'25'}],common:[],dynamic:[]};
+  };
+  const initial=snapshot('12888131291'),next=snapshot('12888220299');
+  verifyLeaseContinuity(initial,next,501);
+  assert.notDeepEqual(initial,next);
+  for(const change of [x=>x.user[0].uid=0,x=>x.user[0].mode=511,x=>x.effective[0].ino='44',
+    x=>x.effectiveDefault.path='/other',x=>x.system[0].ino='26',x=>x.user.push({...x.user[0]})]){
+    const changed=structuredClone(next);
+    change(changed);
+    assert.throws(()=>verifyLeaseContinuity(initial,changed,501));
+  }
+});
 import {RUN_ORIGINALS,EVIDENCE_ORIGINALS} from './keychain-fault-collect.mjs';
 import {CASES,caseSpec} from './keychain-fault-contract.mjs';
 import {normalK2aRaw,protocolFixture,recoveredReport,context,syntheticPlist,syntheticIdentityChain} from './keychain-fault-test-fixture.mjs';

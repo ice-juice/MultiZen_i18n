@@ -157,7 +157,13 @@ async function runRecovery(context,io,scope,budgetMs) {
     report.runDirectory=run;report.environmentSha256=environmentHash;report.configSha256=environment.configSha256;report.helperSha256=config.helperSha256;report.sourceSha256=sourceBytes;
     const invocation=fixedRecoveryInvocation(config,remaining());report.recoveryInvoked=true;
     const result=await timed(io.execute(invocation.command,invocation.args,{cwd:root,timeout:invocation.timeout,max:65536,env:safeEnvironment()}));
-    report.command={exitCode:result.code,timeoutMs:invocation.timeout};assert.equal(result.code,0,'FIXED_PYTHON_RECOVERY_FAILED');
+    report.command={exitCode:result.code,timeoutMs:invocation.timeout};
+    if(result.code!==0){
+      let reason;
+      try { reason=JSON.parse(result.stdout).error; } catch { /* Non-JSON diagnostics are not safe to publish. */ }
+      if(typeof reason==='string' && /^[A-Z][A-Z0-9_]{2,72}$/.test(reason)) report.command.reason=reason;
+      throw Error('FIXED_PYTHON_RECOVERY_FAILED:'+(report.command.reason??'UNKNOWN'));
+    }
     const cleanup=await record(join(run,'cleanup.json'),true);checkCleanup(cleanup,original);journal=await record(join(run,'journal.json'),true);
     assert.ok(!journal.workerLaunchPending&&!journal.nativeHelperLaunchPending&&!journal.partitionLaunchPending,'RECOVERY_UNREGISTERED_ACTOR_UNKNOWN');
     assert.deepEqual(journal.original,original);assert.ok(journal.actors&&typeof journal.actors==='object'&&!Array.isArray(journal.actors));assert.ok(Array.isArray(journal.ownedGroups));

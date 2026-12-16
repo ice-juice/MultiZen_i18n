@@ -72,7 +72,10 @@ def verify_partial_rerun(attempts, run_id, attempt, read_jobs):
     """An absent artifact may mean a failed job, not an untouched platform."""
     oldest = min(attempts.values())
     need(attempt - oldest <= 50, 'ATTEMPT_HISTORY_LIMIT')
-    for number in range(oldest + 1, attempt + 1):
+    originals = {}
+    if oldest == attempt:
+        return
+    for number in range(oldest, attempt + 1):
         page = read_jobs(number)
         jobs = page['jobs']
         need(0 < len(jobs) == page['total_count'] <= 100, 'INCOMPLETE_RERUN_JOB_HISTORY')
@@ -80,8 +83,18 @@ def verify_partial_rerun(attempts, run_id, attempt, read_jobs):
             need(job['run_id'] == run_id and job['run_attempt'] == number, 'RERUN_JOB_IDENTITY_CHANGED')
             for target, producer in attempts.items():
                 label = 'M5 UNPACKED + APPIMAGE ' if target.startswith('linux-') else 'PRODUCT '
-                if producer < number and job['name'].endswith(' / ' + label + target):
-                    raise ValueError('NEWER_PRODUCER_WITHOUT_ARTIFACT:' + target)
+                if not job['name'].endswith(' / ' + label + target):
+                    continue
+                if number == producer:
+                    originals[target] = job
+                if number > producer:
+                    # GitHub may include a copy of an unchanged successful job
+                    # under a different check-run ID in the new attempt.
+                    original = originals.get(target, {})
+                    same = all(job.get(k) and job[k] == original.get(k)
+                               for k in ('name', 'head_sha', 'started_at', 'completed_at', 'steps'))
+                    need(same and original.get('conclusion') == job.get('conclusion') == 'success',
+                         'NEWER_PRODUCER_WITHOUT_ARTIFACT:' + target)
 
 
 def validate_producer(run, job, original, run_id, attempt, commit, target, tag):

@@ -12,6 +12,29 @@ import {validateRun,selectArtifacts,validateExport,REPOSITORY} from './keychain-
 import {RUN_ORIGINALS,EVIDENCE_ORIGINALS} from './keychain-fault-collect.mjs';
 import {FIXTURE_SOURCE_FILES} from './keychain-fixture-hooks.mjs';
 import {validateFaultConfig,validateCheckpoint,validatePreservedCheckpointActors,validateK2aPair,sameContext,pathTools,classifyFaultResult,caseSpec,actorStopped,UUID} from './keychain-fault-contract.mjs';
+// macOS can atomically rewrite the user's login database between two closed
+// leases. Only this cross-lease comparison allows a new inode. Every recovery
+// must still reproduce its own original configuration exactly.
+export function verifyLeaseContinuity(previous, current, uid) {
+  const normalize = snapshot => {
+    const result = structuredClone(snapshot);
+    const ids = new Set();
+    for (const key of ['user','effective','userDefault','effectiveDefault']) {
+      const values = Array.isArray(result[key]) ? result[key] : [result[key]];
+      for (const row of values) {
+        if (row?.path !== '/Users/runner/Library/Keychains/login.keychain-db') continue;
+        assert.equal(row.apiPath,row.path);
+        assert.equal(row.uid,uid);
+        assert.match(row.ino,/^[1-9][0-9]*$/);
+        ids.add(row.ino);
+        delete row.ino;
+      }
+    }
+    assert.ok(ids.size <= 1,'INCONSISTENT_LOGIN_KEYCHAIN_IDENTITY');
+    return result;
+  };
+  assert.deepEqual(normalize(previous),normalize(current),'KEYCHAIN_CONFIGURATION_CHANGED_BETWEEN_LEASES');
+}
 export function reduceFaultOriginals(report,raw,decodedArchives){
   const allowed=new Set([...RUN_ORIGINALS,...EVIDENCE_ORIGINALS]);assert.deepEqual(Object.keys(report.originals).sort(),[...allowed].sort());
   for(const [name,ref]of Object.entries(report.originals)){
@@ -63,11 +86,13 @@ export function reduceFaultOriginals(report,raw,decodedArchives){
   const fixture=json('fixture.json');sameContext(fixture,config.context);assert.equal(fixture.mode,'gate');assert.equal(fixture.preprovisionedBeforeBusiness,true);assert.equal(fixture.nativeFixtureExecuted,true);
   validateCreationChain(config,raw,parseMetadataPlist,parseMetadataPlist(bytes('created-keychain.plist')).identity,
     {identities:fixture.identities,sealedAudit:fixture.sealedAudit,journalIdentity:journal.privateIdentity,permissions:json('cleanup.json').creationPermissions});
-  assert.deepEqual(fixture.identities,current.fixture.identities);validateAudit(fixture.sealedAudit,fixture.identities,current.original,config.keychainPath,config.label);
+  const original=json('original.json');
+  verifyLeaseContinuity(current.original,original,config.uid);
+  assert.deepEqual(fixture.identities,current.fixture.identities);validateAudit(fixture.sealedAudit,fixture.identities,original,config.keychainPath,config.label);
   assert.deepEqual(json('sealed.json'),sealedPolicy(fixture.sealedAudit));const sealedReady=json('sealed-ready.json');assert.equal(sealedReady.configSha256,config.configSha256ForHooks);
   assert.equal(sealedReady.sealedSha256,digest(bytes('sealed.json')));assert.deepEqual(sealedReady.owner,journal.owner);assert.deepEqual(sealedReady.guardian,journal.guardian);
   assert.deepEqual(bytes('fixture-before-recovery.json'),bytes('fixture.json'),'FAULT_ORIGINAL_FIXTURE_CHANGED');assert.deepEqual(fixture.sourceSha256,config.sourceSha256);
-  const original=json('original.json');assert.deepEqual(original,current.original);assert.deepEqual(fixture.originalKeychainConfiguration,original);
+  assert.deepEqual(fixture.originalKeychainConfiguration,original);
   const finalJournal=json('journal.json');assert.deepEqual(finalJournal.owner,journal.owner);assert.deepEqual(finalJournal.guardian,journal.guardian);
   if(config.fault.caseId==='KF02-worker-native-ready')validatePreservedCheckpointActors(journal,finalJournal);
   assert.ok(!finalJournal.intent&&!finalJournal.workerLaunchPending&&!finalJournal.nativeHelperLaunchPending&&!finalJournal.partitionLaunchPending);

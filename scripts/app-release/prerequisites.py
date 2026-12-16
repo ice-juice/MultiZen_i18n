@@ -101,12 +101,13 @@ def run_jobs(run):
     raise ValueError('PREREQUISITE_JOB_LIMIT')
 
 
-def unassigned_capacity_job(job):
+def unassigned_capacity_job(job, mac_job_name=None):
     # An empty step list alone also describes a user cancellation. Require the
     # exact hosted-runner diagnostic, no allocated runner, and a Mac job.
     if job.get('status') != 'completed' or job.get('conclusion') not in ('failure', 'cancelled'):
         return False
-    if job.get('name') not in ('PRODUCT darwin-x64', 'PRODUCT darwin-arm64') or job.get('steps') != []:
+    allowed = (mac_job_name,) if mac_job_name else ('PRODUCT darwin-x64', 'PRODUCT darwin-arm64')
+    if job.get('name') not in allowed or job.get('steps') != []:
         return False
     runner = job.get('runner_id')
     if not (runner is None or type(runner) is int and runner == 0) or job.get('runner_name') not in ('', None):
