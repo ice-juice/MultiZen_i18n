@@ -89,12 +89,13 @@ const config = {
   // workspace discovery rebuild modules outside this staged application.
   npmRebuild: false,
   directories: { app: appDir, output, buildResources: join(repo, 'build') },
-  win: { ...baseConfig.win, icon: join(repo, 'build/icon.png'), signAndEditExecutable: false,
+  win: { ...baseConfig.win, icon: join(repo, 'build/icon.png'),
     ...(installer ? { target: [{ target: 'nsis', arch: ['x64'] }], artifactName: '${productName}-${version}-windows-x64-setup.${ext}' } : {}) },
   ...(installer ? { nsis: { ...baseConfig.nsis, include: join(desktop, 'packaging/windows/x64.nsh'),
     installerLanguages: ['en_US', 'zh_CN', 'zh_TW'], displayLanguageSelector: true,
     runAfterFinish: false, deleteAppDataOnUninstall: false } } : {}),
   extraResources: [
+    { from: join(repo, 'build/icon.png'), to: 'icon.png' },
     { from: join(appDir, 'resources/search-source'), to: 'search-source' },
     { from: join(desktop, 'src/main/search/camoufoxSearchPatch.ts'), to: 'search-source/camoufoxSearchPatch.ts' },
     { from: join(repo, 'packages/types/src/search.ts'), to: 'search-source/search.ts' },

@@ -71,6 +71,9 @@ asarUnpack:
 # button on Web Store pages). Copied verbatim into <resources>/companion so the
 # driver can pass it to --load-extension for every profile.
 extraResources:
+  # Used by resolveAppIcon() for packaged window and taskbar icons.
+  - from: ../../build/icon.png
+    to: icon.png
   - from: resources/search-source
     to: search-source
   - from: src/main/search/camoufoxSearchPatch.ts
@@ -137,7 +140,8 @@ win:
         - x64
   artifactName: "${productName}-win-${arch}.${ext}"
   icon: ../../build/icon.png
-  signAndEditExecutable: false
+  # Embed the approved icon even when no signing certificate is configured.
+  signAndEditExecutable: true
 
 linux:
   target:
