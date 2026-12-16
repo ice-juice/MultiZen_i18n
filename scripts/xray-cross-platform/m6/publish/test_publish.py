@@ -268,6 +268,9 @@ class FakeGitHub:
     def repository(self): self.calls.append(('read-repository',))
     def verify_ref(self, tag, commit): self.calls.append(('verify-tag', tag, commit))
     def find_release(self, tag): return copy.deepcopy(self.release)
+    def release_by_id(self, release_id):
+        self.calls.append(('read', release_id))
+        return copy.deepcopy(self.release)
     def assets(self, release_id): return [dict(row) for row in self.items.values()]
     def create(self, plan):
         self.calls.append(('create',)); self.release = {'id': 10, 'tag_name': plan['tag'], 'target_commitish': plan['sourceCommit'],
@@ -285,6 +288,30 @@ class FakeGitHub:
 
 
 class TransportTests(Fixture):
+    @patch.object(T.time, 'sleep')
+    def test_eventually_visible_draft_is_read_by_exact_id_and_never_created_twice(self, sleep):
+        plan = self.derived()
+        client = FakeGitHub()
+        original = client.release_by_id
+        failures = [None, T.ApiError(404)]
+        def delayed(release_id):
+            if not failures:
+                return original(release_id)
+            value = failures.pop()
+            if value is not None:
+                raise value
+            return None
+        client.release_by_id = delayed
+        result = T.execute(client, self.root, plan, 'promote', lambda mode: None)
+        self.assertEqual(result['status'], 'PASS_PUBLISHED_EXACT_BYTES')
+        self.assertEqual(client.calls.count(('create',)), 1)
+        self.assertEqual(sleep.call_count, 2)
+        with self.assertRaisesRegex(ValueError, 'RELEASE_ID_CHANGED'):
+            T.read_back(client, 11, plan)
+        client.release_by_id = lambda release_id: None
+        with self.assertRaisesRegex(ValueError, 'RELEASE_NOT_VISIBLE_BY_ID'):
+            T.read_back(client, 10, plan)
+
     def test_complete_draft_upload_is_idempotent_and_rechecks_all_fourteen_remote_hashes(self):
         plan = self.derived(); client = FakeGitHub(); admissions = []
         plan['releaseNotes'] = '### Fixes\n- Candidate changelog fixture'
@@ -393,10 +420,22 @@ class HttpTests(unittest.TestCase):
                 T.GitHub('fixture-token', opener).repository()
             self.assertEqual([request.method for request in opener.requests], ['GET'])
 
-    def test_only_real_404_enters_draft_lookup_and_permission_or_network_errors_propagate(self):
-        for error in (http_error(401), http_error(403), http_error(429), http_error(500), urllib.error.URLError('offline')):
+    @patch.object(T.time, 'sleep')
+    def test_only_real_404_enters_draft_lookup_and_permission_or_network_errors_propagate(self, sleep):
+        for error in (http_error(401), http_error(403), http_error(429)):
             opener = Opener([error]); client = T.GitHub('fixture-token', opener)
             with self.assertRaises(T.ApiError): client.find_release('v0.4.7')
+            self.assertEqual(len(opener.requests), 1)
+        sleep.assert_not_called()
+        for error in (http_error(500), urllib.error.URLError('offline')):
+            opener = Opener([error] * 4)
+            with self.assertRaises(T.ApiError): T.GitHub('fixture-token', opener).find_release('v0.4.7')
+            self.assertEqual(len(opener.requests), 4)
+        opener = Opener([http_error(502), {'full_name': T.REPOSITORY}])
+        self.assertEqual(T.GitHub('fixture-token', opener).repository()['full_name'], T.REPOSITORY)
+        for method in ('POST', 'PATCH'):
+            opener = Opener([http_error(502)])
+            with self.assertRaises(T.ApiError): T.GitHub('fixture-token', opener).request(method, T.PREFIX + '/releases')
             self.assertEqual(len(opener.requests), 1)
         opener = Opener([http_error(404), []]); self.assertIsNone(T.GitHub('fixture-token', opener).find_release('v0.4.7'))
         opener = Opener([http_error(404), http_error(403)])
@@ -504,6 +543,21 @@ process.stdout.write(JSON.stringify({release,product,guard:selector.run,
             value = self.project(inputs)
             self.assertEqual(len(value['matrix']), count)
             for row in value['matrix']: self.guard(value['guard'], row['env'])
+
+    def test_suite_guards_and_single_build_dispatch(self):
+        needs = {'preflight': {'result':'success','outputs':{'resume':'false','linux':'false','mode':'full','baseline':''}},
+                 'prerequisites': {'result':'skipped'},'native-desktop':{'result':'success'},'native-linux':{'result':'skipped'}}
+        for suite in ('full','standard'):
+            needs['preflight']['outputs'].update(mode=suite, baseline='v0.4.17' if suite == 'standard' else '')
+            value = self.project(needs=needs)
+            self.assertEqual(value['guards']['prerequisites'], suite == 'full')
+            self.assertEqual(value['guards']['accepted-candidate'], suite == 'standard')
+            product = self.project(value['desktopWith'])
+            for row in product['matrix']:
+                self.guard(product['guard'], {**row['env'], 'GITHUB_RUN_ID':'999'})
+                self.assertEqual(row['env']['M6_SINGLE_BUILD'], 'true' if row['platform'].startswith('darwin-') else 'false')
+        self.assertEqual(value['release']['jobs']['quick']['uses'], './.github/workflows/desktop-ci.yml')
+        self.assertIn("inputs.operation == 'build'", value['release']['jobs']['quick']['if'])
 
     def test_one_business_call_keeps_windows_normal_and_both_macs_business(self):
         for event in ('push', 'workflow_dispatch'):

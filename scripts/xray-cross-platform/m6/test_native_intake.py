@@ -6,6 +6,8 @@ from pathlib import Path
 import stat
 import tempfile
 import unittest
+from unittest.mock import patch
+import urllib.error
 import zipfile
 
 spec = importlib.util.spec_from_file_location('native_intake', Path(__file__).with_name('intake-native-artifacts.py'))
@@ -14,6 +16,68 @@ spec.loader.exec_module(M)
 
 
 class IntakeTests(unittest.TestCase):
+    def test_missing_newer_failed_job_cannot_fall_back_to_old_pass(self):
+        attempts = {'win32-x64': 1, 'darwin-arm64': 2}
+        job = {'run_id': 200, 'run_attempt': 2, 'name': 'native-desktop / PRODUCT darwin-arm64'}
+        page = {'total_count': 1, 'jobs': [job]}
+        M.verify_partial_rerun(attempts, 200, 2, lambda n: page)
+        job.update(name='native-desktop / PRODUCT win32-x64', conclusion='failure')
+        with self.assertRaisesRegex(ValueError, 'NEWER_PRODUCER_WITHOUT_ARTIFACT'):
+            M.verify_partial_rerun(attempts, 200, 2, lambda n: page)
+        page['total_count'] = 2
+        with self.assertRaisesRegex(ValueError, 'INCOMPLETE_RERUN_JOB_HISTORY'):
+            M.verify_partial_rerun(attempts, 200, 2, lambda n: page)
+
+    def test_partial_rerun_selects_each_latest_producer_without_resurrecting_expired_artifacts(self):
+        targets = ('win32-x64', 'darwin-x64', 'darwin-arm64')
+        rows = self.metadata()
+        arm = next(row for row in rows if 'darwin-arm64' in row['name'])
+        rows.extend([{**arm, 'id': 30, 'name': 'xray-native-release-darwin-arm64-3'},
+                     {**arm, 'id': 40, 'name': 'xray-native-release-darwin-arm64-4'}])
+        attempts = M.producer_attempts(rows, targets, 3)
+        self.assertEqual(attempts, {'win32-x64': 2, 'darwin-x64': 2, 'darwin-arm64': 3})
+        self.assertEqual(M.select_artifacts(rows, 123, 3, 'b'*64, targets, attempts)['darwin-arm64']['id'], 30)
+        rows[-2]['expired'] = True
+        with self.assertRaisesRegex(ValueError, 'AVAILABLE_EXACT_ARTIFACT'):
+            M.select_artifacts(rows, 123, 3, 'b'*64, targets, attempts)
+        with self.assertRaisesRegex(ValueError, 'NO_NATIVE_ARTIFACT'):
+            M.producer_attempts(rows, targets, 1)
+
+    def test_only_successful_original_job_on_exact_release_tag_can_supply_a_platform(self):
+        repo = {'full_name': M.REPOSITORY}
+        run = {'id': 111, 'run_attempt': 2, 'head_sha': 'a'*64, 'head_branch': 'v1.0.0',
+               'status': 'completed', 'path': '.github/workflows/release.yml', 'event': 'workflow_dispatch',
+               'repository': repo, 'head_repository': repo, 'conclusion': 'failure'}
+        job = {'id': 999, 'run_id': 111, 'run_attempt': 2, 'head_sha': 'a'*64,
+               'name': 'native-desktop / PRODUCT win32-x64', 'status': 'completed', 'conclusion': 'success',
+               'steps': [{'name': 'Enforce the complete receipt when invoked for a release candidate',
+                          'conclusion': 'success'}]}
+        original = {'run': {'id': '111', 'attempt': '2', 'jobId': 999, 'job': job['name']},
+                    'candidate': {'sourceCommit': 'a'*64}, 'platformKey': 'win32-x64',
+                    'status': 'PASS_NATIVE_RELEASE_RECEIPT'}
+        args = (111, 2, 'a'*64, 'win32-x64', 'v1.0.0')
+        M.validate_producer(run, job, original, *args)
+        for changes in ({'head_branch': 'main'}, {'event': 'pull_request'}, {'path': '.github/workflows/test.yml'},
+                        {'head_repository': {'full_name': 'other/repo'}}, {'head_sha': 'c'*64}):
+            with self.assertRaises(ValueError):
+                M.validate_producer({**run, **changes}, job, original, *args)
+        for changes in ({'id': 1000}, {'run_attempt': 1}, {'steps': []}, {'conclusion': 'failure'},
+                        {'conclusion': 'cancelled'}, {'steps': [{**job['steps'][0], 'conclusion': 'skipped'}]}):
+            with self.assertRaises(ValueError):
+                M.validate_producer(run, {**job, **changes}, original, *args)
+
+    @patch.object(M.time, 'sleep')
+    def test_download_retry_is_bounded_and_does_not_hide_permission_or_integrity_errors(self, sleep):
+        from unittest.mock import Mock
+        read = Mock(side_effect=[TimeoutError(), urllib.error.HTTPError('url', 502, '', {}, None), b'ok'])
+        self.assertEqual(M.read_with_retry(read), b'ok')
+        self.assertEqual(sleep.call_count, 2)
+        for error in (urllib.error.HTTPError('url', 403, '', {}, None), ValueError('bad digest')):
+            read = Mock(side_effect=error)
+            with self.assertRaises(type(error)):
+                M.read_with_retry(read)
+            self.assertEqual(read.call_count, 1)
+
     def metadata(self):
         return [{'id': index + 1, 'name': f'xray-native-release-{target}-2', 'expired': False, 'size_in_bytes': 30,
                  'digest': 'sha256:' + 'a' * 64, 'workflow_run': {'id': 123, 'head_sha': 'b' * 64}}

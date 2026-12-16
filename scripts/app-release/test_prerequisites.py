@@ -1,5 +1,6 @@
 import importlib.util
 import os
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch, call, MagicMock
@@ -10,6 +11,40 @@ P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)
 
 
 class PrerequisiteTests(unittest.TestCase):
+    def test_single_build_coordinator_only_requests_isolated_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {'GITHUB_ACTIONS':'true', 'GITHUB_REPOSITORY':P.REPO, 'GITHUB_REF_NAME':'v0.4.18',
+                   'M6_SINGLE_BUILD':'true', 'GITHUB_RUN_ID':'203', 'GITHUB_RUN_ATTEMPT':'2',
+                   'GITHUB_OUTPUT':str(Path(directory) / 'result')}
+            with patch.dict(os.environ, env), patch.object(P, 'wait_for_inputs') as ready, \
+                 patch.object(P, 'dispatch', side_effect=['501','502','503','504']) as dispatch, \
+                 patch.object(P, 'wait') as wait:
+                self.assertEqual(P.workflow(), 'release-fault.yml')
+                P.main()
+                ready.assert_called_once_with('203', '2')
+                self.assertEqual(dispatch.call_args_list, [call(case, {'producer':'203', 'attempt':'2', 'case_id':case})
+                                                           for case in P.CASES])
+                self.assertEqual(wait.call_args_list, [call(['501','502']), call(['503','504'])])
+
+    def test_standard_waits_only_for_two_current_normal_proofs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {'M6_SINGLE_BUILD':'true', 'RELEASE_SUITE':'standard', 'GITHUB_RUN_ID':'203',
+                   'GITHUB_RUN_ATTEMPT':'1', 'GITHUB_ENV':str(Path(directory) / 'env')}
+            with patch.dict(os.environ, env), patch.object(P,'wait_for_inputs') as ready, patch.object(P,'request') as request:
+                P.await_faults()
+                ready.assert_called_once_with('203', '1', full=False)
+                request.assert_not_called()
+                self.assertEqual(Path(env['GITHUB_ENV']).read_text(), 'M6_NORMAL_ATTEMPT=1\n')
+
+    def test_partial_repair_requires_a_complete_successful_pair(self):
+        prior = [{'name':'prerequisites','conclusion':'success'}]
+        with patch.object(P,'run_jobs',side_effect=[[],prior,[],prior]), \
+             patch.object(P,'available_inputs',return_value=P.input_names(1,False)):
+            self.assertEqual(P.normal_attempt('203','2',True),'1')
+            prior[0]['conclusion']='failure'
+            with self.assertRaisesRegex(ValueError,'NO_COMPLETE_NORMAL_PAIR'):
+                P.normal_attempt('203','2',True)
+
     def test_get_recovers_transient_gateway_and_network_errors_with_bounded_backoff(self):
         opener = MagicMock()
         response = MagicMock()

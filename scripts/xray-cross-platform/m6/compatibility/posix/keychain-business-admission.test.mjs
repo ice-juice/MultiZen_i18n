@@ -29,7 +29,7 @@ test('direct business CLI finishes module loading and rejects invalid prerequisi
       if(!pattern.test(original))throw Error('TEST_NATIVE_CONTEXT_NOT_FOUND');
       return {...result,source:original.replace(pattern,${JSON.stringify('export function nativeContext(){return '+JSON.stringify(context)+';}')})};}});`;
   const env={...process.env,M6_KEYCHAIN_PREREQUISITE_RUN_ID:'100',M6_KEYCHAIN_FAULT_RUN_IDS:'201,202,203,999'};
-  for(const name of ['GH_TOKEN','GITHUB_TOKEN','XRAY_ENGINE_GITHUB_TOKEN'])delete env[name];
+  for(const name of ['GH_TOKEN','GITHUB_TOKEN','XRAY_ENGINE_GITHUB_TOKEN','RELEASE_SUITE','M6_SINGLE_BUILD','M6_NORMAL_ATTEMPT'])delete env[name];
   const result=spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(hook),fileURLToPath(entry),'business'],
     {env,encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:65536});
   assert.ifError(result.error);assert.equal(result.signal,null);assert.equal(result.status,1,result.stderr);
@@ -48,6 +48,32 @@ test('K3 selection requires ordered four distinct completed prior runs',()=>{
   const ctx={sourceCommit:'a'.repeat(64),platformKey:'darwin-x64',arch:'x64',runId:'999',runAttempt:'1'};
   assert.equal(businessSelection(ctx,'100','201,202,203,204').faults[BUSINESS_CASES[0]],'201');
   for(const ids of ['201,202,203','201,202,203,204,205','201,201,203,204','100,202,203,204','201,202,203,999','0,202,203,204','201,202,203, 204'])assert.throws(()=>businessSelection(ctx,'100',ids));
+});
+test('standard replays both same-release native proofs and binds an explicit baseline', async()=>{
+  const f=await businessProtocolFixture();
+  const ctx={...f.context,runId:'100',runAttempt:'2'};
+  const selection=businessSelection(ctx,'100','',true,'v0.4.17');
+  const run=f.apiRows.get('/repos/ice-juice/MultiZen_i18n/actions/runs/100');
+  Object.assign(run,{path:'.github/workflows/release.yml',head_branch:'v0.4.18',
+    head_repository:{...run.repository},status:'in_progress',conclusion:null});
+  const result=await collectBusinessPrerequisites(ctx,selection,f.io);
+  assert.equal(Object.keys(result.archives).length,2);
+  assert.equal(result.admission.k2a.inventories[ctx.platformKey].length,3);
+  const retained=local({...f,...result,context:ctx,selection});
+  await verifyBusinessAdmission(ctx,retained.options);
+  assert.throws(()=>businessSelection(ctx,'100','',true,'bad-tag'));
+  assert.throws(()=>businessSelection(ctx,'100','201,202,203,204',true,'v0.4.17'));
+  assert.throws(()=>businessSelection(ctx,'100','',true,'v0.4.17','3'));
+  await assert.rejects(verifyBusinessAdmission(ctx,{...retained.options,selection:{...selection,baseline:'v0.4.16'}}));
+});
+test('full binds all eight isolated checks to the same producer and tag',async()=>{
+  const f=await businessProtocolFixture({frozen:true});
+  const result=await collectBusinessPrerequisites(f.context,f.selection,f.io);
+  const retained=local({...f,...result});
+  await verifyBusinessAdmission(f.context,retained.options);
+  assert.equal(Object.keys(result.archives).length,10);
+  f.apiRows.get('/repos/ice-juice/MultiZen_i18n/actions/runs/201').head_branch='v0.4.19';
+  await assert.rejects(collectBusinessPrerequisites(f.context,f.selection,f.io),/FROZEN_FAULT_TAG_CHANGED/);
 });
 test('K3 run/job/step/artifact metadata rejects wrong identity, failed originals and changed attempts',async()=>{
   const f=await example(),caseId=BUSINESS_CASES[0],base='/repos/ice-juice/MultiZen_i18n/actions/runs/201',run=f.apiRows.get(base),jobs=f.apiRows.get(base+'/attempts/1/jobs?per_page=100&page=1').jobs,

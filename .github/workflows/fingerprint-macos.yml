@@ -30,26 +30,47 @@ jobs:
         with:
           node-version: '22.23.5'
           package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            .yarn/cache
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: fingerprint-${{ matrix.arch }}-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
       - name: Install locked probe tools without native rebuilds
+        env:
+          YARN_ENABLE_GLOBAL_CACHE: 'false'
         run: corepack yarn install --immutable --mode=skip-build
-      - name: Download and verify the public kernel selected by product acceptance
+      - name: Resolve official kernel checksum
         env:
           TARGET_ARCH: ${{ matrix.arch }}
         run: |
+          name="cloakbrowser-darwin-$TARGET_ARCH.tar.gz"
+          base='https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v145.0.7632.109.2'
+          sums=$(curl --fail --silent --show-error --location --max-time 60 --retry 3 "$base/SHA256SUMS")
+          sha=$(awk -v name="$name" '$2==name || $2=="*"name {print $1}' <<< "$sums")
+          [[ "$sha" =~ ^[a-f0-9]{64}$ ]]
+          echo "KERNEL_SHA=$sha" >> "$GITHUB_ENV"
+          echo "KERNEL_NAME=$name" >> "$GITHUB_ENV"
+          echo "KERNEL_BASE=$base" >> "$GITHUB_ENV"
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/kernel-cache/${{ env.KERNEL_NAME }}
+          key: chromium-${{ matrix.arch }}-${{ env.KERNEL_SHA }}
+      - name: Download and verify the public kernel selected by product acceptance
+        run: |
+          mkdir -p "$RUNNER_TEMP/kernel-cache"
+          archive="$RUNNER_TEMP/kernel-cache/$KERNEL_NAME"
+          if [[ ! -f "$archive" ]]; then
+            curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+              --max-filesize 1073741824 -o "$archive" "$KERNEL_BASE/$KERNEL_NAME"
+          fi
+          echo "$KERNEL_SHA  $archive" | shasum -a 256 -c -
           python3 - <<'PY'
-          import hashlib, os, pathlib, re, tarfile, urllib.request
-          name='cloakbrowser-darwin-'+os.environ['TARGET_ARCH']+'.tar.gz'
-          base='https://github.com/CloakHQ/CloakBrowser/releases/download/chromium-v145.0.7632.109.2/'
-          sums=urllib.request.urlopen(base+'SHA256SUMS',timeout=60).read(1024*1024).decode()
-          matches=[line.split()[0] for line in sums.splitlines() if line.split() and line.split()[-1].lstrip('*')==name]
-          assert len(matches)==1 and re.fullmatch('[a-f0-9]{64}',matches[0]), 'Exact official checksum required'
+          import os, pathlib, tarfile
+          archive=pathlib.Path(os.environ['RUNNER_TEMP'])/'kernel-cache'/os.environ['KERNEL_NAME']
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'multizen-fingerprint-kernel'
-          root.mkdir(); archive=root/name; digest=hashlib.sha256(); size=0
-          with urllib.request.urlopen(base+name,timeout=120) as source, archive.open('xb') as output:
-              while chunk:=source.read(1024*1024):
-                  size+=len(chunk); assert size<1024*1024*1024
-                  output.write(chunk); digest.update(chunk)
-          assert digest.hexdigest()==matches[0], 'Kernel checksum mismatch'
+          root.mkdir()
           with tarfile.open(archive) as package: package.extractall(root,filter='data')
           binaries=list(root.glob('**/Chromium.app/Contents/MacOS/Chromium'))
           assert len(binaries)==1

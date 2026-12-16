@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import time
+import http.client
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -34,6 +36,15 @@ class GitHub:
                 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MultiZen-accepted-release-publisher'}
 
     def request(self, method, path, body=None, stream=None, size=None, upload=False):
+        for retry in range(4):
+            try:
+                return self._request(method, path, body, stream, size, upload)
+            except ApiError as error:
+                if method != 'GET' or error.status not in (None, 500, 502, 503, 504) or retry == 3:
+                    raise
+                time.sleep(2 ** (retry + 1))
+
+    def _request(self, method, path, body, stream, size, upload):
         need(path.startswith(PREFIX + '/') or path == PREFIX, 'EXACT_REPOSITORY_API_REQUIRED')
         headers = self.headers(); data = canonical(body) if body is not None else stream
         if data is not None:
@@ -48,7 +59,7 @@ class GitHub:
                 raw = response.read(MAX_API + 1); need(len(raw) <= MAX_API, 'BOUNDED_GITHUB_RESPONSE_REQUIRED')
                 return json.loads(raw, object_pairs_hook=A.json_object)
         except urllib.error.HTTPError as error: raise ApiError(error.code, operation) from None
-        except (urllib.error.URLError, TimeoutError, OSError): raise ApiError(None, operation) from None
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.IncompleteRead): raise ApiError(None, operation) from None
 
     def repository(self):
         value = self.request('GET', PREFIX)
@@ -103,6 +114,10 @@ class GitHub:
             if len(chunk) < 100: return rows
         raise ValueError('ASSET_LIST_BOUND_EXCEEDED')
 
+    def release_by_id(self, release_id):
+        need(type(release_id) is int and release_id > 0, 'RELEASE_ID_REQUIRED')
+        return self.request('GET', PREFIX + f'/releases/{release_id}')
+
     def create(self, plan):
         return self.request('POST', PREFIX + '/releases', {'tag_name': plan['tag'], 'target_commitish': plan['sourceCommit'],
             'name': plan['version'], 'body': release_body(plan), 'draft': True, 'prerelease': False, 'make_latest': 'false'})
@@ -147,6 +162,9 @@ class GitHub:
 
 def release_body(plan):
     identity = hashlib.sha256(canonical(plan)).hexdigest()
+    suite = plan.get('releaseQualification', {}).get('suite')
+    need(suite in (None, 'standard', 'full'), 'INVALID_RELEASE_SUITE')
+    marker = f'<!-- multizen-qualification:{suite} -->\n' if suite else ''
     policy = plan.get('releasePolicy')
     support = ''
     if policy:
@@ -164,13 +182,32 @@ def release_body(plan):
             +
             'macOS uses ad-hoc signing and manual DMG installation; Developer ID/notarization is not claimed.\n\n'
             + (plan.get('releaseNotes', '') + '\n\n' if plan.get('releaseNotes') else '') +
-            '<!-- multizen-accepted-plan-sha256:' + identity + ' -->\n')
+            '<!-- multizen-accepted-plan-sha256:' + identity + ' -->\n' + marker)
 
 
 def assert_release(value, plan):
-    need(type(value.get('id')) is int and value['id'] > 0 and value.get('tag_name') == plan['tag']
+    need(isinstance(value, dict) and type(value.get('id')) is int and value['id'] > 0 and value.get('tag_name') == plan['tag']
          and value.get('body') == release_body(plan) and value.get('prerelease') is False, 'RELEASE_IDENTITY_OR_PLAN_CONFLICT')
     need(value.get('target_commitish') == plan['sourceCommit'], 'RELEASE_TARGET_COMMIT_CONFLICT')
+
+
+def read_back(client, release_id, plan):
+    # The tag lookup and list can lag behind a successful draft creation.
+    # Read the actual resource returned by POST, without repeating the write.
+    for retry in range(4):
+        try:
+            current = client.release_by_id(release_id)
+        except ApiError as error:
+            if error.status != 404:
+                raise
+            current = None
+        if current is not None:
+            assert_release(current, plan)
+            need(current['id'] == release_id, 'RELEASE_ID_CHANGED')
+            return current
+        if retry < 3:
+            time.sleep(2 ** (retry + 1))
+    raise ValueError('RELEASE_NOT_VISIBLE_BY_ID')
 
 
 def inventory(client, release, plan, complete=False):
@@ -201,19 +238,19 @@ def execute(client, root, plan, mode, admit):
     found = inventory(client, release, plan)
     for row in plan['assets']:
         if row['name'] in found: continue
-        current = client.find_release(plan['tag']); assert_release(current, plan)
+        current = read_back(client, release['id'], plan)
         need(current['id'] == release['id'] and current['draft'] is True, 'DRAFT_CHANGED_BEFORE_UPLOAD')
         client.verify_ref(plan['tag'], plan['sourceCommit'])
         result = client.upload(release['id'], row, A.owned_file(root, row['path']))
         need(result.get('name') == row['name'] and result.get('state') == 'uploaded' and result.get('size') == row['bytes'], 'UPLOAD_RESPONSE_MISMATCH')
         need(client.remote_sha256(result) == row['sha256'], 'UPLOADED_REMOTE_HASH_MISMATCH')
     admit(mode); inventory(client, release, plan, complete=True); client.verify_ref(plan['tag'], plan['sourceCommit'])
-    current = client.find_release(plan['tag']); assert_release(current, plan)
+    current = read_back(client, release['id'], plan)
     need(current['id'] == release['id'] and current['draft'] is True, 'DRAFT_CHANGED_BEFORE_COMPLETION')
     if mode == 'promote':
         promoted = client.promote(release['id']); assert_release(promoted, plan)
         need(promoted.get('draft') is False, 'RELEASE_PROMOTION_NOT_CONFIRMED')
-        current = client.find_release(plan['tag']); assert_release(current, plan)
+        current = read_back(client, release['id'], plan)
         need(current['id'] == release['id'] and current['draft'] is False, 'PUBLISHED_RELEASE_NOT_CONFIRMED')
         inventory(client, current, plan, complete=True); client.verify_ref(plan['tag'], plan['sourceCommit'])
     verified = inventory(client, current, plan, complete=True)

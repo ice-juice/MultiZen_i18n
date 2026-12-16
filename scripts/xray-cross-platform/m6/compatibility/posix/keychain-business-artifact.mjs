@@ -11,7 +11,7 @@ import {reduceFaultOriginals} from './keychain-fault-reduce.mjs';
 import {sha256 as digest} from './keychain-fixture-contract.mjs';
 const require=createRequire(join(resolve(dirname(fileURLToPath(import.meta.url)),'../../../../..'),'apps/desktop/package.json'));
 const ROOT_FILES=Object.freeze([...EVIDENCE_ORIGINALS,'case-report.json','collection.json','reduction.json']);
-export async function decodeBusinessFaultArtifact(bytes,{context,caseId,k2aRunId,checkpoint=()=>{}}){
+export async function decodeBusinessFaultArtifact(bytes,{context,caseId,k2aRunId,checkpoint=()=>{},frozen=false}){
   assert.ok(bytes.length>0&&bytes.length<=BUSINESS_LIMITS.faultZip);checkpoint();const yauzl=require('yauzl'),rawFiles={},allowedOriginals=new Set([...RUN_ORIGINALS,...EVIDENCE_ORIGINALS]);
   const zip=await new Promise((yes,no)=>yauzl.fromBuffer(bytes,{lazyEntries:true,validateEntrySizes:true,strictFileNames:true},(error,value)=>error?no(error):yes(value)));
   let executionId,total=0,count=0;try{await new Promise((yes,no)=>{const fail=error=>{zip.close();no(error);};zip.on('error',fail);zip.on('end',yes);
@@ -38,6 +38,14 @@ export async function decodeBusinessFaultArtifact(bytes,{context,caseId,k2aRunId
   assert.deepEqual(Object.keys(rawFiles).filter(name=>name.startsWith('originals/')).sort(),Object.keys(originals).map(name=>'originals/'+name).sort());
   for(const name of EVIDENCE_ORIGINALS)assert.deepEqual(rawFiles[name],originals[name],'K3_ROOT_ORIGINAL_MISMATCH');
   const manifest=JSON.parse(originals['intake-admission.json']);assert.equal(manifest.prerequisiteRunId,k2aRunId,'K3_FAULT_USED_DIFFERENT_K2A');
+  if (frozen) {
+    const producer = JSON.parse(originals['prerequisite-' + context.platformKey + '-config.json']);
+    const current = JSON.parse(originals['config.json']);
+    assert.equal(manifest.apiRun.path,'.github/workflows/release.yml');
+    assert.deepEqual(current.receiptSha256, producer.receiptSha256, 'FROZEN_RECEIPTS_CHANGED');
+    const inventories = config => config.bundles.map(row => [row.role, row.inventorySha256]);
+    assert.deepEqual(inventories(current), inventories(producer), 'FROZEN_APPLICATION_CHANGED');
+  }
   const decoded=await decodeFaultOriginals(originals,{checkpoint}),computed=reduceFaultOriginals(report,originals,decoded);assert.equal(computed.status,'PASS_RECOVERY_VERIFIED');
   assert.deepEqual(savedReduction,computed);assert.deepEqual(report.independentReduction,computed);assert.deepEqual(collection.independentReduction,computed);
   return {context,caseId,executionId,status:computed.status,originalReportSha256:digest(rawFiles['case-report.json']),collectionSha256:digest(rawFiles['collection.json']),

@@ -181,8 +181,10 @@ class Producer:
     def mac_keychain_closure_proof(self):
         need(self.mac_keychain_closure is not None and self.mac_keychain is not None, 'MAC_K3_CLOSURE_ORIGINALS_NOT_PROVIDED')
         prefix = 'raw/mac-keychain-closure/'
+        admission = A.MAC_KEYCHAIN_CLOSURE.read_document(
+            A.owned_file(self.mac_keychain_closure, 'admission.json'), A.MAC_KEYCHAIN_CLOSURE.limit('admission.json'), A)
         files = {name: self.keep_text(A.owned_file(self.mac_keychain_closure, name), prefix + name,
-                                      A.MAC_KEYCHAIN_CLOSURE.limit(name)) for name in A.MAC_KEYCHAIN_CLOSURE.FILES}
+                                      A.MAC_KEYCHAIN_CLOSURE.limit(name)) for name in A.MAC_KEYCHAIN_CLOSURE.required_files(admission)}
         original = self.keep(A.owned_file(self.mac_keychain, 'proof.json'), 'raw/mac-keychain/proof.json')
         return {'schemaVersion': 1, 'kind': 'M6_MAC_BUSINESS_CLOSURE_RETAINED', 'files': files, 'businessProof': original}
 

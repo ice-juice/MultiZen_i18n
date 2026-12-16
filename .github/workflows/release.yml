@@ -10,6 +10,11 @@ on:
         type: choice
         options: [build, draft, publish, resume-draft, resume-publish]
         default: build
+      qualification:
+        description: Standard escalates to full for core changes or an unknown baseline. Quick is for internal preview only.
+        type: choice
+        options: [standard, full, quick]
+        default: standard
       source_run_id:
         description: Original release run ID (resume only; no rebuilding)
         type: string
@@ -25,8 +30,13 @@ concurrency:
   group: accepted-release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  quick:
+    if: inputs.qualification == 'quick' && inputs.operation == 'build'
+    uses: ./.github/workflows/desktop-ci.yml
+    with:
+      quick: true
   admission:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !(inputs.qualification == 'quick' && inputs.operation == 'build')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -48,6 +58,8 @@ jobs:
     outputs:
       resume: ${{ steps.selection.outputs.resume }}
       linux: ${{ steps.selection.outputs.linux }}
+      mode: ${{ steps.checks.outputs.mode }}
+      baseline: ${{ steps.checks.outputs.baseline }}
     steps:
       - uses: actions/checkout@v5
         env:
@@ -76,10 +88,18 @@ jobs:
         env:
           YARN_ENABLE_SCRIPTS: 'false'
         run: corepack yarn install --immutable --mode=skip-build
+      - name: Check desktop types and locales before requesting hosted machines
+        if: "!startsWith(inputs.operation, 'resume-')"
+        run: |
+          corepack enable
+          corepack yarn typecheck
+          corepack yarn workspace @multizen/desktop check:i18n
       - name: Verify release contracts before allocating native runners
         run: |
           node --test scripts/app-release/release-contract.test.mjs
+          node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.test.mjs
           python3 -B -m unittest discover -s scripts/app-release -p 'test_*.py'
+          python3 -B -m unittest discover -s scripts/xray-cross-platform/m6 -p test_native_intake.py
           PUBLISH_TEST_NODE="$(command -v node)" python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/publish -p test_publish.py
       - name: Validate operation and immutable artifact recovery selection
         id: selection
@@ -98,13 +118,20 @@ jobs:
               output.write('resume=' + str(resume).lower() + '\n')
               output.write('linux=' + str(any(t.startswith('linux-') for t in policy['targets'])).lower() + '\n')
           PY
+      - name: Determine required qualification from the published baseline
+        id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_OPERATION: ${{ inputs.operation || 'build' }}
+          QUALIFICATION: ${{ inputs.qualification || 'standard' }}
+        run: python3 -B scripts/app-release/qualification.py
   fingerprint-macos:
     needs: preflight
     if: needs.preflight.outputs.resume != 'true'
     uses: ./.github/workflows/fingerprint-macos.yml
   prerequisites:
     needs: [preflight, fingerprint-macos]
-    if: needs.preflight.outputs.resume != 'true'
+    if: needs.preflight.outputs.resume != 'true' && needs.preflight.outputs.mode != 'standard'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
@@ -120,21 +147,23 @@ jobs:
           GIT_DEFAULT_HASH: sha256
         with:
           persist-credentials: false
-      - name: Run normal and four fault prerequisites on this exact source
+      - name: Wait for both sealed native builds and run isolated recovery checks
         id: native
         env:
           GH_TOKEN: ${{ github.token }}
+          M6_SINGLE_BUILD: 'true'
         run: python3 scripts/app-release/prerequisites.py
   native-desktop:
-    needs: [preflight, prerequisites]
+    needs: [preflight, fingerprint-macos]
     if: needs.preflight.outputs.resume != 'true'
     uses: ./.github/workflows/xray-product.yml
     with:
       require_release_receipt: true
       mac_keychain_validation: business
       business_include_windows: true
-      mac_keychain_prerequisite_run_id: ${{ needs.prerequisites.outputs.prerequisite_run_id }}
-      mac_keychain_fault_run_ids: ${{ needs.prerequisites.outputs.fault_run_ids }}
+      release_suite: ${{ needs.preflight.outputs.mode }}
+      verified_baseline: ${{ needs.preflight.outputs.baseline }}
+      mac_keychain_prerequisite_run_id: ${{ github.run_id }}
   native-linux:
     needs: preflight
     if: needs.preflight.outputs.resume != 'true' && needs.preflight.outputs.linux == 'true'
@@ -148,6 +177,7 @@ jobs:
       always() && !cancelled() && needs.preflight.result == 'success' &&
       (needs.preflight.outputs.resume == 'true' ||
       (needs['native-desktop'].result == 'success' &&
+      (needs.preflight.outputs.mode == 'standard' || needs.prerequisites.result == 'success') &&
       (needs.preflight.outputs.linux != 'true' || needs['native-linux'].result == 'success')))
     runs-on: ubuntu-latest
     timeout-minutes: 90

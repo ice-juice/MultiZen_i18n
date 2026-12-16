@@ -34,6 +34,7 @@ def qualify(api, root, manifest, report, policy):
     """Every selected target must have a validated receipt before this function."""
     need(report['selectedTargetCandidateReady'] is True, 'SELECTED_NATIVE_TARGETS_NOT_ACCEPTED')
     result = {}
+    baselines = set()
     for row in report['platforms']:
         target = row['platformKey']
         receipt = api.referenced(root, manifest['targets'][target])
@@ -47,6 +48,10 @@ def qualify(api, root, manifest, report, policy):
             result[target] = {'method': 'NSIS_PER_USER_MANUAL', 'versions': evidence['versions'],
                               'installerSha256': evidence['installerSha256']}
         elif target.startswith('darwin-'):
+            closure = row['requirements']['mac-keychain-closure']
+            baseline = closure.get('baseline', '')
+            need(closure['archiveCount'] == (2 if baseline else 10), 'MAC_QUALIFICATION_ARCHIVES_CHANGED')
+            baselines.add(baseline)
             # Darwin 24 is macOS 15. Require the actual selected minimum runner,
             # not only a newer OS that cannot establish minimum compatibility.
             version = row['native']['osVersion']
@@ -72,6 +77,9 @@ def qualify(api, root, manifest, report, policy):
                               'artifactSha256': row['artifactSha256']}
         else:
             raise ValueError('LINUX_RELEASE_QUALIFICATION_ADAPTER_PENDING')
+    need(len(baselines) <= 1, 'MAC_QUALIFICATION_BASELINE_MISMATCH')
+    baseline = next(iter(baselines), '')
     return {'status': 'PASS_SELECTED_DISTRIBUTION_QUALIFICATION', 'targets': result,
+            'suite': 'standard' if baseline else 'full', 'baseline': baseline,
             'automaticUpdateEndToEndQualified': False, 'trustedSigningQualified': False,
             'macOS13And14Qualified': False}

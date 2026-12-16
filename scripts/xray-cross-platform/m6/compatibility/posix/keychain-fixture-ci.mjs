@@ -236,6 +236,10 @@ export function requireUnchangedEarlySources(earlySources,completeSources) {
   for(const [name,hash]of Object.entries(earlySources))assert.equal(completeSources[name],hash,'FIXTURE_SOURCE_CHANGED_DURING_ADMISSION:'+name);
 }
 async function admission(context,run,persist) {
+  if (process.env.FROZEN_ATTEMPT) {
+    const {admitFrozenPackages} = await import('./keychain-frozen.mjs');
+    return admitFrozenPackages(context);
+  }
   const diagnostics={steps:[],inventoryBindings:{}},step=(name,work)=>admissionStage(diagnostics,name,work,persist);
   const prep=join(here,'evidence/ci',context.platformKey),candidatePath=join(root,'scripts/xray-cross-platform/evidence/m4/product-ci',context.platformKey,'candidate.json');
   const {aenv,gate,build}=await step('genuine-A-preparation-receipts',async()=>{
@@ -321,6 +325,7 @@ export async function main(mode) {
     const body={schemaVersion:1,runDirectory:run,projectRoot:root,keychainPath:join(run,'private.keychain-db'),label:'m6-keychain-'+randomUUID(),
       uid:process.getuid(),nodeExecutable:await realpath(process.execPath),pythonExecutable,pythonIdentity,context,sourceSha256,bundles:prepared.bundles,receiptSha256:prepared.receiptSha256,
       ...(businessPrerequisites?{businessPrerequisites}:{}),
+      ...(prepared.frozenProducer ? {frozenProducer:prepared.frozenProducer} : {}),
       helperSha256:helper.binarySha256,output,roundtripOutput:join(here,'evidence/keychain-roundtrip',context.platformKey,'roundtrip.json'),
       disabledOutput:join(here,'../disabled-macos/evidence',context.platformKey,'runtime.json')};
     const config={...body,configSha256ForHooks:digest(stable(body))},configPath=join(run,'config.json');await post('write-bound-config-json',()=>atomicJson(configPath,config));

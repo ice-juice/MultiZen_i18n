@@ -12,7 +12,7 @@ export const FIXTURE_SOURCE_FILES=Object.freeze(['mac-keychain-fixture.c','mac-k
   'keychain-fixture-verify.mjs','keychain-fixture-probe.mjs','keychain-fixture-hooks.mjs','keychain-fixture-ci.mjs',
   'test_keychain_lease.py','test_keychain_identity_chain.py','keychain-fixture-ci.test.mjs','mac-storage-diagnostics.mjs',
   'keychain-business-gate.mjs','keychain-business-gate.test.mjs','keychain-business-test-fixture.mjs','keychain-fixture-hooks.test.mjs',
-  'keychain-business-prerequisites.mjs','keychain-business-artifact.mjs','keychain-business-admission.mjs',
+  'keychain-business-prerequisites.mjs','keychain-business-artifact.mjs','keychain-business-admission.mjs','keychain-frozen.mjs',
   'keychain-business-admission.test.mjs','keychain-business-admission-test-fixture.mjs',...FAULT_SOURCE_FILES]);
 export function validateFixtureBinding(context,config,environment,ready,sealedBytes) {
   for(const value of [config.context,environment])for(const key of ['sourceCommit','platformKey','runId','runAttempt'])assert.equal(value[key],context[key],'FIXTURE_CONTEXT_CHANGED:'+key);

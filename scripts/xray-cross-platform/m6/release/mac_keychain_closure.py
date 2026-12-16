@@ -39,6 +39,16 @@ def limit(name):
     return (4 if name == 'admission.json' else 2) * 1024 * 1024
 
 
+def required_files(admission):
+    selection = admission['selection']
+    if 'baseline' not in selection:
+        return FILES
+    need(re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', selection['baseline'])
+         and selection.get('producerAttempt') and selection['faults'] == {}
+         and selection['k2aRunId'] == admission['runId'], 'STANDARD_BASELINE_REQUIRED')
+    return tuple(name for name in FILES if not name.startswith('archives/KF'))
+
+
 def context_for(receipt):
     return {'sourceCommit': receipt['candidate']['sourceCommit'], 'platformKey': receipt['platformKey'],
             'arch': receipt['platformKey'].split('-')[1], 'runId': receipt['run']['id'], 'runAttempt': receipt['run']['attempt']}
@@ -145,16 +155,20 @@ def validate(root, proof, receipt, source, api):
     need(source is not None and source['sourceCommit'] == receipt['candidate']['sourceCommit'], 'CANONICAL_SOURCE_REQUIRED')
     need(set(proof) == {'schemaVersion', 'kind', 'files', 'businessProof'}, 'EXACT_SIDECAR_SHAPE')
     need(proof['schemaVersion'] == 1 and proof['kind'] == 'M6_MAC_BUSINESS_CLOSURE_RETAINED', 'SIDECAR_SCHEMA')
-    need(set(proof['files']) == set(FILES), 'COMPLETE_FIXED_ORIGINALS_REQUIRED')
+    need('admission.json' in proof['files'], 'COMPLETE_FIXED_ORIGINALS_REQUIRED')
+    admission = read_document(api.referenced(root, proof['files']['admission.json'], as_json=False),
+                              limit('admission.json'), api)
+    files = required_files(admission)
+    archives = tuple(name for name in files if name.startswith('archives/'))
+    need(set(proof['files']) == set(files), 'COMPLETE_FIXED_ORIGINALS_REQUIRED')
     context = context_for(receipt); paths = {}; rows = []
-    for name in FILES:
+    for name in files:
         path = api.referenced(root, proof['files'][name], as_json=False)
         need(0 < path.stat().st_size <= limit(name), 'BOUNDED_ORIGINAL_REQUIRED:' + name)
         paths[name] = path
         rows.append({'path': str(path), 'sha256': proof['files'][name]['sha256'], 'limit': limit(name)})
     directory = paths['closure.json'].parent
     need(all(path == directory / name for name, path in paths.items()), 'RELOCATED_ORIGINAL_LAYOUT_CHANGED')
-    admission = read_document(paths['admission.json'], limit('admission.json'), api)
     closure = read_document(paths['closure.json'], limit('closure.json'), api)
     for document in (admission, closure):
         need(all(document[key] == value for key, value in context.items()), 'SOURCE_RUN_ATTEMPT_TARGET_CHANGED')
@@ -162,9 +176,9 @@ def validate(root, proof, receipt, source, api):
     need(closure['schemaVersion'] == 1 and closure['kind'] == 'M6_MAC_BUSINESS_PREREQUISITE_CLOSURE'
          and closure['status'] == STATUS and closure['publicationAuthorized'] is False, 'CLOSURE_SCHEMA')
     need(closure['admissionSha256'] == proof['files']['admission.json']['sha256'], 'ADMISSION_BYTES_CHANGED')
-    need(set(admission['archives']) == set(ARCHIVES), 'TEN_ARCHIVES_REQUIRED')
-    need(sum(paths[name].stat().st_size for name in ARCHIVES) <= 512 * 1024 * 1024, 'TOTAL_ARCHIVE_LIMIT')
-    need(all(admission['archives'][name] == proof['files'][name]['sha256'] for name in ARCHIVES), 'ARCHIVE_HASH_CHANGED')
+    need(set(admission['archives']) == set(archives), 'EXACT_ARCHIVES_REQUIRED')
+    need(sum(paths[name].stat().st_size for name in archives) <= 512 * 1024 * 1024, 'TOTAL_ARCHIVE_LIMIT')
+    need(all(admission['archives'][name] == proof['files'][name]['sha256'] for name in archives), 'ARCHIVE_HASH_CHANGED')
     need(set(closure['identityOriginals']) == set(IDENTITY_FILES), 'COMPLETE_CREATION_GRAPH_REQUIRED')
     need(all(closure['identityOriginals'][name] == proof['files']['identity/' + name]['sha256'] for name in IDENTITY_FILES), 'CREATION_GRAPH_HASH_CHANGED')
     original_path = api.referenced(root, proof['businessProof'], as_json=False)
@@ -197,4 +211,6 @@ def validate(root, proof, receipt, source, api):
     need(result == {'status': STATUS, 'closureSha256': proof['files']['closure.json']['sha256'],
                     'admissionSha256': proof['files']['admission.json']['sha256'],
                     'businessProofSha256': proof['businessProof']['sha256']}, 'REPLAY_RESULT_CHANGED')
-    return {**result, 'archiveCount': len(ARCHIVES), 'identityOriginalCount': len(IDENTITY_FILES), 'publicationAuthorized': False}
+    if 'baseline' in admission['selection']:
+        result['baseline'] = admission['selection']['baseline']
+    return {**result, 'archiveCount': len(archives), 'identityOriginalCount': len(IDENTITY_FILES), 'publicationAuthorized': False}

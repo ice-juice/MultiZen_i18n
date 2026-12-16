@@ -7,10 +7,13 @@ import urllib.error
 import urllib.request
 
 REPO = 'ice-juice/MultiZen_i18n'
-WORKFLOW = 'xray-product.yml'
 CASES = ('KF01-owner-after-seal', 'KF02-worker-native-ready', 'KF03-guardian-before-worker', 'KF04-owner-and-guardian')
 CAPACITY_MESSAGE = 'The job was not acquired by Runner of type hosted even after multiple attempts'
 MAX_CAPACITY_RETRIES = 3
+
+
+def workflow():
+    return 'release-fault.yml' if os.environ.get('M6_SINGLE_BUILD') == 'true' else 'xray-product.yml'
 
 
 def need(value, code):
@@ -49,7 +52,7 @@ def request(method, path, data=None):
 def find(name, commit):
     matches = []
     for page in range(1, 6):
-        data = request('GET', '/actions/workflows/' + WORKFLOW + '/runs?event=workflow_dispatch&per_page=100&page=' + str(page))
+        data = request('GET', '/actions/workflows/' + workflow() + '/runs?event=workflow_dispatch&per_page=100&page=' + str(page))
         matches.extend(run for run in data['workflow_runs'] if run['head_sha'] == commit and run['display_title'] == name)
         if len(data['workflow_runs']) < 100:
             break
@@ -62,7 +65,7 @@ def dispatch(label, inputs):
     name = 'release-' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT'] + '-' + label
     run = find(name, commit)
     if run is None:
-        request('POST', '/actions/workflows/' + WORKFLOW + '/dispatches',
+        request('POST', '/actions/workflows/' + workflow() + '/dispatches',
                 {'ref': ref, 'inputs': {**inputs, 'release_request_id': name}})
         deadline = time.monotonic() + 180
         while run is None and time.monotonic() < deadline:
@@ -75,7 +78,7 @@ def dispatch(label, inputs):
 
 def validate_run(run, identifier):
     need(str(run.get('id')) == identifier and run.get('head_sha') == os.environ['GITHUB_SHA']
-         and run.get('path') == '.github/workflows/' + WORKFLOW and run.get('event') == 'workflow_dispatch',
+         and run.get('path') == '.github/workflows/' + workflow() and run.get('event') == 'workflow_dispatch',
          'PREREQUISITE_SOURCE_CHANGED')
     need(type(run.get('run_attempt')) is int and run['run_attempt'] > 0, 'PREREQUISITE_ATTEMPT_REQUIRED')
     return run
@@ -183,23 +186,129 @@ def main():
     need(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('GITHUB_REPOSITORY') == REPO,
          'EXACT_REPOSITORY_ACTIONS_REQUIRED')
     need(re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', os.environ['GITHUB_REF_NAME']), 'STABLE_TAG_REQUIRED')
-    normal = dispatch('normal', {'target_scope': 'macos', 'mac_keychain_validation': 'gate'})
-    wait([normal])
+    shared = os.environ.get('M6_SINGLE_BUILD') == 'true'
+    if shared:
+        normal = os.environ['GITHUB_RUN_ID']
+        wait_for_inputs(normal, os.environ['GITHUB_RUN_ATTEMPT'])
+    else:
+        normal = dispatch('normal', {'target_scope': 'macos', 'mac_keychain_validation': 'gate'})
+        wait([normal])
     faults = []
     # Bound demand to four Mac runners while keeping fixed case ordering in
     # the final receipt; a third and fourth case wait for the first pair.
     for offset in range(0, len(CASES), 2):
-        wave = [dispatch(case, {'mac_keychain_validation': 'fault', 'mac_keychain_fault_case': case,
-                               'mac_keychain_prerequisite_run_id': normal}) for case in CASES[offset:offset + 2]]
+        wave = []
+        for case in CASES[offset:offset + 2]:
+            inputs = ({'producer': normal, 'attempt': os.environ['GITHUB_RUN_ATTEMPT'], 'case_id': case} if shared else
+                      {'mac_keychain_validation': 'fault', 'mac_keychain_fault_case': case,
+                       'mac_keychain_prerequisite_run_id': normal})
+            wave.append(dispatch(case, inputs))
         faults.extend(wave)
         wait(wave)
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
         output.write('prerequisite_run_id=' + normal + '\nfault_run_ids=' + ','.join(faults) + '\n')
 
 
+def available_inputs(identifier):
+    data = request('GET', f'/actions/runs/{identifier}/artifacts?per_page=100')
+    need(data['total_count'] == len(data['artifacts']), 'INCOMPLETE_INPUT_LIST')
+    return {row['name'] for row in data['artifacts'] if not row['expired']
+            and row['workflow_run']['id'] == int(identifier)
+            and row['workflow_run']['head_sha'] == os.environ['GITHUB_SHA']}
+
+
+def input_names(attempt, full):
+    prefixes = ('xray-m6-keychain-k2a', 'mac-inputs') if full else ('xray-m6-keychain-k2a',)
+    return {f'{prefix}-{target}-{attempt}' for target in ('darwin-arm64', 'darwin-x64') for prefix in prefixes}
+
+
+def wait_for_inputs(identifier, attempt, full=True):
+    """Only dispatch checks after both producers have sealed their original apps."""
+    expected = input_names(attempt, full)
+    run = {'id': int(identifier), 'run_attempt': int(attempt)}
+    deadline = time.monotonic() + 150 * 60
+    while time.monotonic() < deadline:
+        jobs = run_jobs(run)
+        macs = [job for job in jobs if job['name'].endswith((' / PRODUCT darwin-x64', ' / PRODUCT darwin-arm64'))]
+        need(not any(job['status'] == 'completed' and job['conclusion'] != 'success' for job in macs),
+             'MAC_PRODUCER_STOPPED')
+        names = available_inputs(identifier)
+        if expected <= names:
+            return
+        print(json.dumps({'waitingForInputs': sorted(expected - names)}), flush=True)
+        time.sleep(30)
+    raise ValueError('MAC_INPUTS_TIMEOUT')
+
+
+def normal_attempt(parent, attempt, full):
+    """Reuse a completed pair after a downstream job failed in only one architecture."""
+    if attempt == '1':
+        return attempt
+    jobs = run_jobs({'id': int(parent), 'run_attempt': int(attempt)})
+    if full:
+        if any(job['name'] == 'prerequisites' for job in jobs):
+            return attempt
+    elif sum(job['name'].endswith((' / PRODUCT darwin-x64', ' / PRODUCT darwin-arm64')) for job in jobs) == 2:
+        return attempt
+    names = available_inputs(parent)
+    for number in range(int(attempt) - 1, 0, -1):
+        if not input_names(number, False) <= names:
+            continue
+        if full:
+            prior = run_jobs({'id': int(parent), 'run_attempt': number})
+            if not any(job['name'] == 'prerequisites' and job['conclusion'] == 'success' for job in prior):
+                continue
+        return str(number)
+    raise ValueError('NO_COMPLETE_NORMAL_PAIR_RERUN_BOTH_MACS')
+
+
+def await_faults():
+    """Read only the four child runs dispatched for this exact tag and attempt."""
+    need(os.environ.get('M6_SINGLE_BUILD') == 'true' and os.environ.get('RELEASE_SUITE') in ('standard','full'),
+         'UNKNOWN_NATIVE_SUITE')
+    parent, current = os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT']
+    full = os.environ['RELEASE_SUITE'] == 'full'
+    attempt = normal_attempt(parent, current, full)
+    with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+        output.write('M6_NORMAL_ATTEMPT=' + attempt + '\n')
+    if not full:
+        if current == attempt:
+            wait_for_inputs(parent, attempt, full=False)
+        return
+    prefix = f'release-{parent}-{attempt}-'
+    deadline = time.monotonic() + 190 * 60
+    while time.monotonic() < deadline:
+        runs = request('GET', '/actions/workflows/release-fault.yml/runs?event=workflow_dispatch&per_page=100')['workflow_runs']
+        selected = {}
+        for run in runs:
+            label = run['display_title']
+            if not label.startswith(prefix) or label[len(prefix):] not in CASES:
+                continue
+            case = label[len(prefix):]
+            need(case not in selected and run['head_branch'] == os.environ['GITHUB_REF_NAME'],
+                 'AMBIGUOUS_FROZEN_CASE')
+            selected[case] = validate_run(run, str(run['id']))
+        if len(selected) == len(CASES) and all(row.get('conclusion') == 'success' and row['status'] == 'completed'
+                                               for row in selected.values()):
+            ids = ','.join(str(selected[case]['id']) for case in CASES)
+            with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as output:
+                output.write('M6_KEYCHAIN_FAULT_RUN_IDS=' + ids + '\n')
+            return
+        jobs = run_jobs({'id': int(parent), 'run_attempt': int(attempt)})
+        coordinator = [job for job in jobs if job['name'] == 'prerequisites']
+        need(len(coordinator) == 1 and coordinator[0]['status'] != 'completed', 'FAULT_COORDINATOR_STOPPED_OR_CASES_MISSING')
+        time.sleep(45)
+    raise ValueError('FROZEN_FAULTS_TIMEOUT')
+
+
 if __name__ == '__main__':
     try:
-        main()
+        import sys
+        if sys.argv[1:] == ['await-faults']:
+            await_faults()
+        else:
+            need(len(sys.argv) == 1, 'UNKNOWN_PREREQUISITE_OPERATION')
+            main()
     except Exception as error:
         print(json.dumps({'status': 'BLOCKED_PREREQUISITES', 'reason': str(error) if isinstance(error, ValueError) else type(error).__name__}))
         raise SystemExit(2)

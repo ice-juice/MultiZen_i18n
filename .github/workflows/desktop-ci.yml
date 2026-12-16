@@ -1,0 +1,112 @@
+name: Desktop checks and internal preview
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 20 * * 6'
+  workflow_dispatch:
+    inputs:
+      quick:
+        type: boolean
+        description: Build internal preview installers for the three supported targets
+        default: false
+  workflow_call:
+    inputs:
+      quick:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: .yarn/cache
+          key: ci-yarn-${{ runner.os }}-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
+      - run: corepack yarn install --immutable --mode=skip-build
+        env:
+          YARN_ENABLE_GLOBAL_CACHE: 'false'
+          YARN_ENABLE_SCRIPTS: 'false'
+      - run: corepack enable
+      - run: corepack yarn typecheck
+      - run: corepack yarn workspace @multizen/desktop check:i18n
+      - run: node --test scripts/app-release/*.test.mjs
+      - run: node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.test.mjs
+      - run: python3 -B -m unittest discover -s scripts/app-release -p 'test_*.py'
+      - run: python3 -B -m unittest discover -s scripts/xray-cross-platform/m6 -p test_native_intake.py
+      - run: PUBLISH_TEST_NODE="$(command -v node)" python3 -B -m unittest discover -s scripts/xray-cross-platform/m6/publish -p test_publish.py
+  weekly-native:
+    needs: checks
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/xray-product.yml
+  weekly-fingerprint:
+    needs: checks
+    if: github.event_name == 'schedule'
+    uses: ./.github/workflows/fingerprint-macos.yml
+  preview:
+    needs: checks
+    if: inputs.quick == true && github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win32-x64
+          - os: macos-15
+            target: darwin-arm64
+          - os: macos-15-intel
+            target: darwin-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            .yarn/cache
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: preview-v1-${{ matrix.target }}-${{ hashFiles('yarn.lock', '.yarnrc.yml', 'apps/desktop/package.json') }}
+      - run: corepack yarn install --immutable --mode=skip-build
+        env:
+          YARN_ENABLE_GLOBAL_CACHE: 'false'
+          YARN_ENABLE_SCRIPTS: 'false'
+      - name: Package internal preview
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: node scripts/xray/entry.mjs package --target ${{ matrix.target }} --publish never --output release/preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.target }}-${{ github.run_attempt }}
+          path: |
+            apps/desktop/release/preview/*.exe
+            apps/desktop/release/preview/*.dmg
+            apps/desktop/release/preview/*.zip
+          retention-days: 7
+          if-no-files-found: error

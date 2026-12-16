@@ -38,7 +38,12 @@ export async function inspectFaultPackage(row,config,here,{execute=bounded,withi
   const receiptPath=row.role==='A'?join(here,'evidence/ci',config.context.platformKey,'baseline-build.json'):join(here,'../disabled-macos/evidence',config.context.platformKey,'preparation.json');
   const bytes=await within(()=>readFile(receiptPath));assert.ok(bytes.length<2*1024*1024);assert.equal(digest(bytes),config.receiptSha256[row.role==='A'?'a':'d'],'FAULT_PREPARATION_RECEIPT_CHANGED');
   const receipt=JSON.parse(bytes),evidence=row.role==='B'?receipt.baseBinding.package:receipt.package;
-  if(row.role==='A'||row.role==='D')assert.equal(receipt.app,row.bundle);
+  if(config.frozenProducer){
+    assert.equal(row.bundle,join(here,'.runtime/frozen-apps',config.context.platformKey,row.role,'MultiZen.app'));
+    assert.equal(config.frozenProducer.sourceCommit,config.context.sourceCommit);
+    assert.equal(receipt.runId,config.frozenProducer.runId);
+    assert.equal(receipt.runAttempt,config.frozenProducer.runAttempt);
+  }else if(row.role==='A'||row.role==='D')assert.equal(receipt.app,row.bundle);
   assert.equal(evidence.platformKey,config.context.platformKey);assert.equal(evidence.bundleInventorySha256,row.inventorySha256);
   // The current K2a admitted these exact receipts. Rehash every byte/link/execute bit;
   // never rebuild/import a runtime verifier or execute packaged code during inspection.
@@ -116,6 +121,13 @@ export async function admitFault(context,here,{read=privateBytes,readImage=image
   assert.deepEqual(sourceSha256,current.config.sourceSha256,'CURRENT_K2A_SOURCE_CHANGED');
   for(const name of sourceNames)assert.equal(sourceSha256[name],pair.targets[context.platformKey].fixture.sourceSha256[name],'K2A_ADMITTED_IMPLEMENTATION_CHANGED');
   const config=current.config;assert.equal(config.uid,process.getuid());assert.equal(config.nodeExecutable,await realpath(process.execPath));
+  if (config.frozenProducer) {
+    const parent = pair.targets[context.platformKey].config;
+    sameContext(config.frozenProducer, parent.context);
+    assert.deepEqual(config.receiptSha256, parent.receiptSha256);
+    assert.deepEqual(config.bundles.map(row => [row.role,row.inventorySha256]),
+      parent.bundles.map(row => [row.role,row.inventorySha256]));
+  }
   await verifyPythonImages(config,{readImage});
   assert.equal(digest(await readImage(join(config.runDirectory,'mac-keychain-fixture'))),config.helperSha256);
   const packages={};

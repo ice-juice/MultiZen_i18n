@@ -43,7 +43,9 @@ def local_identity(repository, tag, commit):
                   'apps/desktop/package.json', 'scripts/release-notes.sh', '.github/workflows/release.yml', '.github/workflows/xray-product.yml', '.github/workflows/xray-linux-product.yml'))
     policy_path = repository / SCOPE.POLICY_PATH
     if policy_path.exists():
-        names.update((SCOPE.POLICY_PATH, 'scripts/xray-cross-platform/m6/release/scope.py'))
+        names.update((SCOPE.POLICY_PATH, 'scripts/xray-cross-platform/m6/release/scope.py',
+                      'scripts/app-release/qualification.py', 'scripts/app-release/prerequisites.py',
+                      'scripts/app-release/frozen_mac.py', '.github/workflows/release-fault.yml'))
     sources = {}
     for name in sorted(names):
         file = repository / name; raw = git(repository, 'show', commit + ':' + name)
@@ -101,11 +103,17 @@ def intake_binding(root, manifest, intake_root, environment, client=None):
         records.extend(value['artifacts'])
         if len(records) >= total: break
     need(len(records) == total and len({row['id'] for row in records}) == total, 'COMPLETE_INTAKE_API_LIST_REQUIRED')
-    selected = I.select_artifacts(records, run_id, attempt, commit, targets); result = {}
+    attempts = I.producer_attempts(records, targets, attempt)
+    def jobs(number):
+        if client is not None:
+            return client.request('GET', PREFIX + f'/actions/runs/{run_id}/attempts/{number}/jobs?per_page=100')
+        return read(A.owned_file(intake_root, f'api/jobs-{number}.json'))
+    I.verify_partial_rerun(attempts, run_id, attempt, jobs)
+    selected = I.select_artifacts(records, run_id, attempt, commit, targets, attempts); result = {}
     if client is not None:
         # The saved API JSON is a record, not an authentication credential.
         remote = [client.request('GET', PREFIX + '/actions/artifacts/' + str(value['id'])) for value in selected.values()]
-        live = I.select_artifacts(remote, run_id, attempt, commit, targets)
+        live = I.select_artifacts(remote, run_id, attempt, commit, targets, attempts)
         for target in selected:
             for key in ('id', 'name', 'digest', 'size_in_bytes'):
                 need(live[target][key] == selected[target][key], 'REMOTE_NATIVE_ARTIFACT_CHANGED')
@@ -125,8 +133,21 @@ def intake_binding(root, manifest, intake_root, environment, client=None):
              'ASSEMBLY_RECEIPT_NOT_AUTHENTICATED_ARCHIVE_BYTES')
         need({key: value for key, value in assembled.items() if key != 'nativeReceiptEvidence'} == mapped_receipt(original, 'targets/' + target + '/'),
              'ASSEMBLY_WRAPPER_CHANGED_NATIVE_RECEIPT')
-        need(original['run']['id'] == str(run_id) and original['run']['attempt'] == str(attempt), 'MIXED_NATIVE_RUN_ATTEMPTS_REFUSED')
+        producer = attempts[target]
+        need(original['run']['id'] == str(run_id) and original['run']['attempt'] == str(producer),
+             'NATIVE_PRODUCER_ATTEMPT_CHANGED:' + target)
         result[target] = {'artifactId': artifact['id'], 'apiDigest': artifact['digest'], 'nativeReceiptSha256': raw_sha}
+        if environment.get('GITHUB_ACTIONS') == 'true' or producer != attempt or 'producerAttempt' in saved:
+            job_id = original['run']['jobId']
+            need(type(job_id) is int and job_id > 0 and saved.get('jobId') == job_id
+                 and saved.get('producerAttempt') == producer, 'PRODUCER_BINDING_CHANGED:' + target)
+            run = read(A.owned_file(intake_root, 'api/' + target + '-run.json'))
+            job = read(A.owned_file(intake_root, 'api/' + target + '-job.json'))
+            if client is not None:
+                run = client.request('GET', PREFIX + f'/actions/runs/{run_id}/attempts/{producer}')
+                job = client.request('GET', PREFIX + f'/actions/jobs/{job_id}')
+            I.validate_producer(run, job, original, run_id, producer, commit, target, environment['GITHUB_REF_NAME'])
+            result[target].update(runId=run_id, runAttempt=producer, jobId=job_id)
     return {'intakeSha256': A.digest(intake_root / 'intake.json'), 'runId': run_id, 'runAttempt': attempt, 'targets': result}
 
 
@@ -172,6 +193,15 @@ def verify(root, intake_root, repository, environment, plan=None, mode='plan', a
     if policy:
         header['releasePolicy'] = policy
         header['releaseQualification'] = scope['releaseQualification']
+        baseline = scope['releaseQualification']['baseline']
+        if baseline:
+            spec = importlib.util.spec_from_file_location('qualification', repository / 'scripts/app-release/qualification.py')
+            qualification = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(qualification)
+            need(qualification.select('standard', mode, baseline, common['sourceCommit']) == 'standard',
+                 'STANDARD_RELEASE_DELTA_CHANGED')
+            if client is not None:
+                need(qualification.latest_full(client, baseline) == baseline, 'UNVERIFIED_FULL_RELEASE_BASELINE')
     if plan is not None:
         need({key: value for key, value in plan.items() if key != 'assets'} == header, 'PUBLICATION_PLAN_BINDING_CHANGED')
         verify_derived(root, plan['assets'], identity['version'], identity['releaseDate'], policy['targets'] if policy else None, checksums=policy is not None)

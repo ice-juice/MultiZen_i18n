@@ -1,11 +1,13 @@
-"""Download this run's five native bundles, verify API digests, and extract safely."""
+"""Download native bundles with independently authenticated producer attempts."""
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,11 +33,13 @@ def digest(path):
     return result.hexdigest()
 
 
-def select_artifacts(artifacts, run_id, attempt, commit, targets=TARGETS):
+def select_artifacts(artifacts, run_id, attempt, commit, targets=TARGETS, attempts=None):
     selected = {}
     need(targets and len(targets) == len(set(targets)) and set(targets) <= set(TARGETS), 'VALID_TARGETS_REQUIRED')
     for target in targets:
-        name = f'xray-native-release-{target}-{attempt}'
+        source_attempt = attempts[target] if attempts is not None else attempt
+        need(type(source_attempt) is int and 0 < source_attempt <= attempt, 'INVALID_PRODUCER_ATTEMPT')
+        name = f'xray-native-release-{target}-{source_attempt}'
         matches = [row for row in artifacts if row.get('name') == name]
         need(len(matches) == 1, 'ONE_CURRENT_ATTEMPT_ARTIFACT_REQUIRED:' + target)
         row = matches[0]
@@ -46,6 +50,73 @@ def select_artifacts(artifacts, run_id, attempt, commit, targets=TARGETS):
         selected[target] = row
     need(len({value['id'] for value in selected.values()}) == len(targets), 'UNIQUE_ARTIFACT_IDS_REQUIRED')
     return selected
+
+
+def producer_attempts(artifacts, targets, attempt):
+    """A partial GitHub re-run only creates new artifacts for re-executed jobs.
+
+    Never fall back past a newer failed/expired producer or outside this run.
+    Validate the chosen job and its raw receipt separately, including on resume.
+    """
+    result = {}
+    for target in targets:
+        pattern = re.compile(r'xray-native-release-' + re.escape(target) + r'-([1-9][0-9]*)')
+        versions = [int(match[1]) for row in artifacts
+                    if (match := pattern.fullmatch(row.get('name', ''))) and int(match[1]) <= attempt]
+        need(versions, 'NO_NATIVE_ARTIFACT:' + target)
+        result[target] = max(versions)
+    return result
+
+
+def verify_partial_rerun(attempts, run_id, attempt, read_jobs):
+    """An absent artifact may mean a failed job, not an untouched platform."""
+    oldest = min(attempts.values())
+    need(attempt - oldest <= 50, 'ATTEMPT_HISTORY_LIMIT')
+    for number in range(oldest + 1, attempt + 1):
+        page = read_jobs(number)
+        jobs = page['jobs']
+        need(0 < len(jobs) == page['total_count'] <= 100, 'INCOMPLETE_RERUN_JOB_HISTORY')
+        for job in jobs:
+            need(job['run_id'] == run_id and job['run_attempt'] == number, 'RERUN_JOB_IDENTITY_CHANGED')
+            for target, producer in attempts.items():
+                label = 'M5 UNPACKED + APPIMAGE ' if target.startswith('linux-') else 'PRODUCT '
+                if producer < number and job['name'].endswith(' / ' + label + target):
+                    raise ValueError('NEWER_PRODUCER_WITHOUT_ARTIFACT:' + target)
+
+
+def validate_producer(run, job, original, run_id, attempt, commit, target, tag):
+    need(run.get('id') == run_id and run.get('run_attempt') == attempt
+         and run.get('head_sha') == commit and run.get('head_branch') == tag
+         and run.get('status') in ('completed', 'in_progress', 'queued')
+         and run.get('path') == '.github/workflows/release.yml'
+         and run.get('event') in ('push', 'workflow_dispatch')
+         and run.get('repository', {}).get('full_name') == REPOSITORY
+         and run.get('head_repository', {}).get('full_name') == REPOSITORY,
+         'UNTRUSTED_NATIVE_RUN:' + target)
+    label = 'M5 UNPACKED + APPIMAGE ' if target.startswith('linux-') else 'PRODUCT '
+    need(job.get('id') == original['run']['jobId'] and job.get('run_id') == run_id
+         and job.get('run_attempt') == attempt and job.get('head_sha') == commit
+         and job.get('name') == original['run']['job'] and job['name'].endswith(' / ' + label + target)
+         and job.get('status') == 'completed' and job.get('conclusion') == 'success'
+         and original.get('platformKey') == target and original.get('status') == 'PASS_NATIVE_RELEASE_RECEIPT'
+         and original.get('candidate', {}).get('sourceCommit') == commit
+         and original['run']['id'] == str(run_id) and original['run']['attempt'] == str(attempt),
+         'NATIVE_PRODUCER_NOT_SUCCESSFUL:' + target)
+    if not target.startswith('linux-'):
+        gates = [s for s in job.get('steps', []) if s.get('name') ==
+                 'Enforce the complete receipt when invoked for a release candidate']
+        need(len(gates) == 1 and gates[0].get('conclusion') == 'success',
+             'MISSING_NATIVE_RELEASE_GATE:' + target)
+
+
+def read_with_retry(operation):
+    for retry in range(4):
+        try:
+            return operation()
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as exc:
+            if retry == 3 or getattr(exc, 'code', None) not in (None, 500, 502, 503, 504):
+                raise
+            time.sleep(2 ** (retry + 1))
 
 
 def extract_verified(archive, output, expected_sha256):
@@ -128,9 +199,15 @@ def main(output, environment, targets=TARGETS):
         return urllib.request.Request('https://api.github.com' + path, headers={'Authorization': 'Bearer ' + token,
             'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'MultiZen-native-intake'})
 
+    def api_bytes(path):
+        with opener.open(api_request(path), timeout=30) as response:
+            need(response.status == 200, 'ARTIFACT_LIST_API_FAILED')
+            data = response.read(MAX_API + 1)
+        need(len(data) <= MAX_API, 'BOUNDED_API_RESPONSE_REQUIRED')
+        return data
+
     if environment.get('MULTIZEN_SOURCE_RUN_ID'):
-        with opener.open(api_request(f'{prefix}/runs/{run_id}/attempts/{attempt}'), timeout=30) as response:
-            run_raw = response.read(MAX_API + 1)
+        run_raw = read_with_retry(lambda: api_bytes(f'{prefix}/runs/{run_id}/attempts/{attempt}'))
         need(len(run_raw) <= MAX_API, 'BOUNDED_SOURCE_RUN_REQUIRED')
         original = json.loads(run_raw)
         need(original.get('id') == run_id and original.get('run_attempt') == attempt
@@ -141,9 +218,7 @@ def main(output, environment, targets=TARGETS):
     artifacts, total = [], None
     for page in range(1, 6):
         path = f'{prefix}/runs/{run_id}/artifacts?per_page=100&page={page}'
-        with opener.open(api_request(path), timeout=30) as response:
-            need(response.status == 200, 'ARTIFACT_LIST_API_FAILED')
-            content = response.read(MAX_API + 1)
+        content = read_with_retry(lambda: api_bytes(path))
         need(len(content) <= MAX_API, 'BOUNDED_ARTIFACT_LIST_REQUIRED')
         (raw / f'artifacts-page-{page}.json').write_bytes(content)
         value = json.loads(content)
@@ -154,12 +229,19 @@ def main(output, environment, targets=TARGETS):
         if len(artifacts) >= total:
             break
     need(len(artifacts) == total and len({row['id'] for row in artifacts}) == total, 'COMPLETE_ARTIFACT_LIST_REQUIRED')
-    selected = select_artifacts(artifacts, run_id, attempt, commit, targets)
+    attempts = producer_attempts(artifacts, targets, attempt)
+    def jobs(number):
+        path = f'{prefix}/runs/{run_id}/attempts/{number}/jobs?per_page=100'
+        data = read_with_retry(lambda: api_bytes(path))
+        (raw / f'jobs-{number}.json').write_bytes(data)
+        return json.loads(data)
+    verify_partial_rerun(attempts, run_id, attempt, jobs)
+    selected = select_artifacts(artifacts, run_id, attempt, commit, targets, attempts)
     receipt = {'schemaVersion': 1, 'kind': 'XRAY_AUTHENTICATED_NATIVE_ARTIFACT_INTAKE', 'sourceCommit': commit,
                'runId': run_id, 'runAttempt': attempt, 'status': 'INCOMPLETE', 'targets': {}, 'productAcceptanceGranted': False}
     receipt_path = output / 'intake.json'
     receipt_path.write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
-    for target, artifact in selected.items():
+    def download(artifact, archive):
         try:
             response = opener.open(api_request(prefix + '/artifacts/' + str(artifact['id']) + '/zip'), timeout=30)
         except urllib.error.HTTPError as error:
@@ -167,17 +249,34 @@ def main(output, environment, targets=TARGETS):
             location = download_url(error.headers['Location'])
             # No Authorization header crosses the API origin.
             response = opener.open(urllib.request.Request(location), timeout=60)
-        archive = output / (target + '.zip')
         count = 0
-        with response, archive.open('xb') as stream:
+        with response, archive.open('wb') as stream:
             need(response.status == 200, 'ARTIFACT_DOWNLOAD_FAILED')
             for block in iter(lambda: response.read(1024 * 1024), b''):
                 count += len(block)
                 need(count <= MAX_ARCHIVE, 'ARTIFACT_DOWNLOAD_SIZE_LIMIT')
                 stream.write(block)
+        if count < artifact['size_in_bytes']:
+            raise http.client.IncompleteRead(b'', artifact['size_in_bytes'] - count)
         need(count == artifact['size_in_bytes'], 'ARTIFACT_API_SIZE_MISMATCH')
+        return count
+
+    for target, artifact in selected.items():
+        archive = output / (target + '.zip')
+        count = read_with_retry(lambda: download(artifact, archive))
         extracted = extract_verified(archive, bundles / target, artifact['digest'].split(':', 1)[1])
+        original = json.loads((bundles / target / 'receipt.json').read_bytes())
+        producer = attempts[target]
+        job_id = original['run']['jobId']
+        need(type(job_id) is int and job_id > 0, 'INVALID_PRODUCER_JOB_ID')
+        run_data = read_with_retry(lambda: api_bytes(f'{prefix}/runs/{run_id}/attempts/{producer}'))
+        job_data = read_with_retry(lambda: api_bytes(f'{prefix}/jobs/{job_id}'))
+        validate_producer(json.loads(run_data), json.loads(job_data), original, run_id,
+                          producer, commit, target, environment['GITHUB_REF_NAME'])
+        (raw / (target + '-run.json')).write_bytes(run_data)
+        (raw / (target + '-job.json')).write_bytes(job_data)
         receipt['targets'][target] = {'artifactId': artifact['id'], 'name': artifact['name'], 'apiDigest': artifact['digest'],
+            'producerAttempt': producer, 'jobId': job_id,
             'downloadedBytes': count, 'bundle': 'targets/' + target, **extracted}
         receipt_path.write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     receipt['status'] = 'PASS_AUTHENTICATED_ARTIFACT_INTAKE'

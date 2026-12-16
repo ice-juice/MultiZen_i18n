@@ -62,6 +62,12 @@ on:
 
   workflow_call:
     inputs:
+      release_suite:
+        type: string
+        default: ''
+      verified_baseline:
+        type: string
+        default: ''
       target_scope:
         type: string
         default: default
@@ -90,7 +96,7 @@ permissions:
 
 concurrency:
   group: xray-product-${{ github.ref }}-${{ inputs.mac_keychain_validation || 'gate' }}-${{ inputs.mac_keychain_fault_case || 'none' }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   product:
@@ -127,6 +133,9 @@ jobs:
       M6_KEYCHAIN_FAULT_CASE: ${{ inputs.mac_keychain_fault_case || 'KF01-owner-after-seal' }}
       M6_KEYCHAIN_PREREQUISITE_RUN_ID: ${{ (matrix.platform != 'win32-x64' || !inputs.business_include_windows) && inputs.mac_keychain_prerequisite_run_id || '' }}
       M6_KEYCHAIN_FAULT_RUN_IDS: ${{ (matrix.platform != 'win32-x64' || !inputs.business_include_windows) && inputs.mac_keychain_fault_run_ids || '' }}
+      M6_SINGLE_BUILD: ${{ inputs.release_suite != '' && startsWith(matrix.platform, 'darwin-') && 'true' || 'false' }}
+      RELEASE_SUITE: ${{ inputs.release_suite || '' }}
+      VERIFIED_BASELINE: ${{ inputs.verified_baseline || '' }}
     steps:
       - uses: actions/checkout@v5
         env:
@@ -188,9 +197,16 @@ jobs:
               assert os.environ['PRODUCT_PLATFORM'] in ('darwin-arm64', 'darwin-x64')
               assert os.environ['M6_KEYCHAIN_FAULT_CASE'] == 'KF01-owner-after-seal', 'Business does not select a fault case'
               assert re.fullmatch(r'[1-9][0-9]*', os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID']), 'Prerequisite run required'
-              runs = os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'].split(',')
-              assert len(runs) == len(set(runs)) == 4 and all(re.fullmatch(r'[1-9][0-9]*', run) for run in runs), 'Four distinct ordered fault runs required'
-              assert os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'] not in runs
+              if os.environ.get('RELEASE_SUITE'):
+                  assert os.environ['RELEASE_SUITE'] in ('standard', 'full') and include_windows == 'true'
+                  assert os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'] == os.environ['GITHUB_RUN_ID']
+                  assert not os.environ['M6_KEYCHAIN_FAULT_RUN_IDS']
+                  if os.environ['RELEASE_SUITE'] == 'standard':
+                      assert re.fullmatch(r'v\d+\.\d+\.\d+', os.environ['VERIFIED_BASELINE'])
+              else:
+                  runs = os.environ['M6_KEYCHAIN_FAULT_RUN_IDS'].split(',')
+                  assert len(runs) == len(set(runs)) == 4 and all(re.fullmatch(r'[1-9][0-9]*', run) for run in runs), 'Four distinct ordered fault runs required'
+                  assert os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'] not in runs
               if os.environ['WORKFLOW_EVENT'] == 'push' and include_windows != 'true':
                   assert os.environ['WORKFLOW_CREATED'] == 'true'
                   expected = 'ci/xray-keychain-business/' + '/'.join([os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID'], *runs])
@@ -227,6 +243,15 @@ jobs:
           path: scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-compile/${{ matrix.platform }}/compile.json
           if-no-files-found: warn
           retention-days: 14
+      - uses: actions/cache@v5
+        with:
+          path: |
+            .yarn/cache
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: native-v1-${{ matrix.platform }}-${{ hashFiles('yarn.lock', '.yarnrc.yml', 'apps/desktop/package.json', 'apps/desktop/electron-builder.yml') }}
       - name: Install locked build tools without changing native ABIs
         run: corepack yarn install --immutable --mode=skip-build
       - name: Admit authenticated two-architecture normal K2a originals for this exact source
@@ -236,13 +261,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs intake
-      - name: Admit same-source normal K2a and all four native fault originals for business
-        id: mac_keychain_business_intake
-        if: ${{ env.M6_KEYCHAIN_VALIDATION == 'business' }}
-        timeout-minutes: 12
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.mjs intake
       - name: Check original packaged updater configuration boundaries
         run: node --test scripts/xray-cross-platform/m4/installation/windows/updater-config.test.mjs
       - name: Check owned Windows installer transitions
@@ -475,6 +493,60 @@ jobs:
           node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.test.mjs
           node --test scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-*.test.mjs
           "$PRODUCT_PYTHON" -B -m unittest discover -s scripts/xray-cross-platform/m6/compatibility/posix -p 'test_keychain*.py'
+      - name: Validate the original signed A B D applications before sharing
+        id: shared_gate
+        if: ${{ env.M6_SINGLE_BUILD == 'true' && steps.mac_keychain_test.outcome == 'success' }}
+        timeout-minutes: 60
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs gate
+      - name: Independently restore the original normal Keychain
+        id: shared_recovery
+        if: ${{ !cancelled() && env.M6_SINGLE_BUILD == 'true' && steps.shared_gate.outcome != 'skipped' && steps.shared_gate.outcome != '' }}
+        timeout-minutes: 6
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs recover
+      - name: Export independently verified normal originals
+        if: ${{ env.M6_SINGLE_BUILD == 'true' && steps.shared_gate.outcome == 'success' && steps.shared_recovery.outcome == 'success' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs export
+      - name: Retain the normal originals for the paired native check
+        if: ${{ env.M6_SINGLE_BUILD == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-k2a-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fixture/${{ matrix.platform }}/k2a-proof/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Seal only the original signed applications and preparation receipts
+        if: ${{ env.M6_SINGLE_BUILD == 'true' && env.RELEASE_SUITE == 'full' }}
+        run: python3 -B scripts/app-release/frozen_mac.py seal
+      - name: Share sealed applications with isolated fault runners
+        if: ${{ env.M6_SINGLE_BUILD == 'true' && env.RELEASE_SUITE == 'full' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-inputs-${{ matrix.platform }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/multizen-frozen/packages.tar
+          compression-level: 1
+          if-no-files-found: error
+          retention-days: 1
+      - name: Wait for paired normal evidence and required isolated cases
+        if: ${{ env.M6_SINGLE_BUILD == 'true' }}
+        timeout-minutes: 195
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/app-release/prerequisites.py await-faults
+      - name: Preserve the completed normal lease before fresh upgrade checks
+        if: ${{ env.M6_SINGLE_BUILD == 'true' }}
+        run: |
+          node --input-type=module - <<'JS'
+          import {preserveNormal} from './scripts/xray-cross-platform/m6/compatibility/posix/keychain-frozen.mjs';
+          import {nativeContext} from './scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs';
+          await preserveNormal({...nativeContext(),arch:process.arch});
+          JS
+      - name: Admit the original native evidence for the selected release scope
+        id: mac_keychain_business_intake
+        if: ${{ env.M6_KEYCHAIN_VALIDATION == 'business' }}
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-business-admission.mjs intake
       - name: Validate real native Keychain access and restoration for exact A B D builds
         id: mac_keychain_fixture
         if: ${{ startsWith(matrix.platform, 'darwin-') && !cancelled() && env.M6_MAC_KEYCHAIN_MODE != 'off' && steps.mac_keychain_test.outcome == 'success' && (env.M6_MAC_KEYCHAIN_MODE != 'business' || steps.mac_keychain_business_intake.outcome == 'success') }}
@@ -629,7 +701,7 @@ jobs:
           --output scripts/xray-cross-platform/evidence/m6/actions-context/${{ matrix.platform }}
       - name: Retain exact tested distribution bytes and produce scoped receipt
         id: native_receipt
-        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' && (matrix.platform != 'win32-x64' || steps.m6_windows_installer_gate.outcome == 'success') && (env.M6_MAC_KEYCHAIN_MODE != 'business' || steps.mac_keychain_business_closure.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.m4_product.outcome == 'success' && ((matrix.platform == 'win32-x64' && steps.m6_windows_installer_gate.outcome == 'success') || (env.M6_MAC_KEYCHAIN_MODE == 'business' && steps.mac_keychain_business_closure.outcome == 'success')) }}
         continue-on-error: true
         timeout-minutes: 12
         run: >-
@@ -654,7 +726,7 @@ jobs:
           include-hidden-files: true
           compression-level: 0
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
       - name: Enforce the complete receipt when invoked for a release candidate
         if: ${{ !cancelled() && (inputs.require_release_receipt == true || inputs.target_scope == 'windows-x64') }}
         env:

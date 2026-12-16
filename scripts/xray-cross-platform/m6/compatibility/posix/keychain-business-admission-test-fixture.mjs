@@ -12,8 +12,8 @@ import {CASES,caseSpec} from './keychain-fault-contract.mjs';
 import {normalK2aRaw,rawNormalK2aGraph,protocolFixture,recoveredReport,context as defaultContext,syntheticPlist,syntheticIdentityChain} from './keychain-fault-test-fixture.mjs';
 import {TRANSITION_FILES} from './keychain-fault-identity.mjs';
 import {digest} from './mac-keychain-compile.mjs';
-import {REPOSITORY,WORKFLOW,artifactName} from './keychain-fault-intake.mjs';
-import {BUSINESS_CASES,BUSINESS_TARGETS,FAULT_WORKFLOW,FAULT_STEPS,businessArtifactName} from './keychain-business-prerequisites.mjs';
+import {REPOSITORY,WORKFLOW,RELEASE_WORKFLOW,artifactName} from './keychain-fault-intake.mjs';
+import {BUSINESS_CASES,BUSINESS_TARGETS,FAULT_WORKFLOW,FROZEN_WORKFLOW,FAULT_STEPS,businessArtifactName} from './keychain-business-prerequisites.mjs';
 import {decodeFaultOriginals} from './keychain-fault-archive.mjs';
 import {collectBusinessPrerequisites,verifyBusinessAdmission,admissionBinding,recomputeBusinessClosure,verifyBusinessClosure} from './keychain-business-admission.mjs';
 import {writeSyntheticProof} from './keychain-business-test-fixture.mjs';
@@ -24,11 +24,12 @@ function normalFixture(context,target,runId='100',runAttempt='2',sources){
   if(sources)for(const row of [graph.config,graph.fixture,graph.environment,graph.recovery])row.sourceSha256=sources;
   return rawNormalK2aGraph(graph,runId,runAttempt);
 }
-export function faultOriginals(caseId,{context: selectedContext,sourceSha256}={}){
+export function faultOriginals(caseId,{context: selectedContext,sourceSha256,producer}={}){
   const context=selectedContext??defaultContext;
   const current=normalFixture(context,context.platformKey,context.runId,context.runAttempt,sourceSha256),targets=Object.fromEntries(['darwin-x64','darwin-arm64'].map(target=>[target,normalFixture(context,target,'100','2',sourceSha256)])),
     raw={},decoded={},json=value=>Buffer.from(JSON.stringify(value,null,2)+'\n'),put=(name,value)=>{raw[name]=json(value);};
   const apiRun={id:100,run_attempt:2,repository:{id:9,full_name:REPOSITORY},head_repository:{id:9},head_sha:context.sourceCommit,path:WORKFLOW,event:'workflow_dispatch',status:'completed'},apiArtifacts=[],artifacts={};
+  if (producer) Object.assign(apiRun,producer);
   for(const [index,target]of ['darwin-x64','darwin-arm64'].entries()){
     raw['intake-'+target+'.zip']=zipFixture(targets[target].raw);const sha=digest(raw['intake-'+target+'.zip']),proof=JSON.parse(targets[target].raw['proof.json']);
     decoded[target]={archiveSha256:sha,proofSha256:digest(targets[target].raw['proof.json']),proof,originals:proof.originals};
@@ -99,8 +100,8 @@ export function zipFixture(raw,{rename=name=>name,mode=0o100600}={}){
   const directory=Buffer.concat(centrals),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(raw).length,8);end.writeUInt16LE(Object.keys(raw).length,10);end.writeUInt32LE(directory.length,12);end.writeUInt32LE(offset,16);
   return Buffer.concat([...locals,directory,end]);
 }
-export async function faultArchive(caseId,context,sourceSha256){
-  const f=faultOriginals(caseId,{context,sourceSha256}),decoded=await decodeFaultOriginals(f.raw),result=reduceFaultOriginals(f.report,f.raw,decoded);
+export async function faultArchive(caseId,context,sourceSha256,producer){
+  const f=faultOriginals(caseId,{context,sourceSha256,producer}),decoded=await decodeFaultOriginals(f.raw),result=reduceFaultOriginals(f.report,f.raw,decoded);
   assert.equal(result.status,'PASS_RECOVERY_VERIFIED');
   Object.assign(f.report,{status:result.status,checkpointConfirmed:true,faultObserved:true,originalFixtureModified:false,restoreVerified:true,
     businessAcceptanceGranted:false,publicationAuthorized:false,writeIntentApiWindowsCovered:false,independentReduction:result});
@@ -111,13 +112,18 @@ export async function faultArchive(caseId,context,sourceSha256){
   const packed=Object.fromEntries(Object.entries(files).map(([name,bytes])=>[f.report.executionId+'/'+name,bytes]));
   return {...f,files:packed,bytes:zipFixture(packed),decoded};
 }
-export async function businessProtocolFixture({context:providedContext={},sourceSha256:providedSources}={}){
+export async function businessProtocolFixture({context:providedContext={},sourceSha256:providedSources,frozen=false}={}){
   const context={...defaultContext,runId:'999',...providedContext},selection={k2aRunId:'100',faults:Object.fromEntries(BUSINESS_CASES.map((name,i)=>[name,String(201+i)]))},apiRows=new Map(),downloads=new Map(),faultFiles={};
   const sourceSha256=providedSources??normalK2aRaw().graph.config.sourceSha256;
   const run=(id,attempt=1,extra={})=>({id:Number(id),run_attempt:attempt,repository:{id:9,full_name:REPOSITORY},head_repository:{id:9},head_sha:context.sourceCommit,
     path:WORKFLOW,event:'workflow_dispatch',status:'completed',conclusion:'success',...extra});
   const putRun=value=>{const path='/repos/'+REPOSITORY+'/actions/runs/'+value.id;apiRows.set(path,value);apiRows.set(path+'/attempts/'+value.run_attempt,value);return path;};
   const normal=run(100,2),base=putRun(normal),normalRows=[];
+  if(frozen){
+    Object.assign(normal,{path:RELEASE_WORKFLOW,head_branch:'v0.4.18',head_repository:{...normal.repository},status:'in_progress',conclusion:null});
+    selection.producerAttempt='2';
+    Object.assign(context,{runId:'100',runAttempt:'2'});
+  }
   for(const [i,target]of BUSINESS_TARGETS.entries()){
     const bytes=zipFixture(normalFixture(context,target,'100','2',sourceSha256).raw),id=500+i;downloads.set(id,bytes);
     normalRows.push({id,name:artifactName(target,2),expired:false,size_in_bytes:bytes.length,digest:'sha256:'+digest(bytes),workflow_run:{id:100,head_sha:context.sourceCommit}});
@@ -125,10 +131,12 @@ export async function businessProtocolFixture({context:providedContext={},source
   apiRows.set(base+'/artifacts?per_page=100&page=1',{total_count:2,artifacts:normalRows});
   for(const [i,caseId]of BUSINESS_CASES.entries()){
     const value=run(selection.faults[caseId],1,{path:FAULT_WORKFLOW,event:'push',head_branch:'ci/xray-keychain-fault/100/'+caseId}),path=putRun(value),jobs=[],artifacts=[];
+    if(frozen) Object.assign(value,{path:FROZEN_WORKFLOW,event:'workflow_dispatch',head_branch:normal.head_branch,display_title:`release-100-2-${caseId}`});
     for(const [j,target]of BUSINESS_TARGETS.entries()){
-      const ctx={...context,platformKey:target,arch:target.slice(7),runId:String(value.id)},f=await faultArchive(caseId,ctx,sourceSha256),id=600+i*2+j;
+      const ctx={...context,platformKey:target,arch:target.slice(7),runId:String(value.id),runAttempt:String(value.run_attempt)};
+      const f=await faultArchive(caseId,ctx,sourceSha256,frozen ? normal : undefined),id=600+i*2+j;
       downloads.set(id,f.bytes);faultFiles[id]=f;
-      jobs.push({id:900+i*2+j,run_id:value.id,run_attempt:1,head_sha:context.sourceCommit,name:'KEYCHAIN FAULT / PRODUCT '+target,status:'completed',conclusion:'success',
+      jobs.push({id:900+i*2+j,run_id:value.id,run_attempt:1,head_sha:context.sourceCommit,name:(frozen?'':'KEYCHAIN FAULT / ')+'PRODUCT '+target,status:'completed',conclusion:'success',
         steps:FAULT_STEPS.map((name,index)=>({name,number:index+1,status:'completed',conclusion:'success'}))});
       artifacts.push({id,name:businessArtifactName(target,caseId,1),expired:false,size_in_bytes:f.bytes.length,digest:'sha256:'+digest(f.bytes),workflow_run:{id:value.id,head_sha:context.sourceCommit}});
     }

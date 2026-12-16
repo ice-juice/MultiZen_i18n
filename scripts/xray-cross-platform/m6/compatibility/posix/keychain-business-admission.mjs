@@ -21,8 +21,17 @@ export const businessAdmissionDirectory=context=>join(here,'evidence/keychain-bu
 const fixtureDirectory=context=>join(here,'evidence/keychain-fixture',context.platformKey);
 export const businessArchiveName=(target,caseId)=>'archives/'+(caseId??'K2a')+'-'+target+'.zip';
 const contextFor=(context,target,run)=>({sourceCommit:context.sourceCommit,platformKey:target,arch:target.slice(7),runId:String(run.id),runAttempt:String(run.run_attempt)});
-function selectionFromEnvironment(context,env){return businessSelection(context,env.M6_KEYCHAIN_PREREQUISITE_RUN_ID,env.M6_KEYCHAIN_FAULT_RUN_IDS);}
-function validateSelection(context,selection){assert.deepEqual(selection,businessSelection(context,selection.k2aRunId,BUSINESS_CASES.map(id=>selection.faults[id]).join(',')));}
+function selectionFromEnvironment(context,env){
+  const baseline = env.RELEASE_SUITE === 'standard' ? env.VERIFIED_BASELINE : '';
+  if (env.RELEASE_SUITE === 'standard') assert.ok(baseline, 'VERIFIED_BASELINE_REQUIRED');
+  return businessSelection(context,env.M6_KEYCHAIN_PREREQUISITE_RUN_ID,env.M6_KEYCHAIN_FAULT_RUN_IDS,
+    env.M6_SINGLE_BUILD==='true',baseline,env.M6_NORMAL_ATTEMPT);
+}
+function validateSelection(context,selection){
+  const ids=selection.baseline ? '' : BUSINESS_CASES.map(id=>selection.faults[id]).join(',');
+  assert.deepEqual(selection,businessSelection(context,selection.k2aRunId,ids,Boolean(selection.producerAttempt),
+    selection.baseline,selection.producerAttempt));
+}
 async function list(api,path,field,max){
   const rows=[];for(let page=1;page<=Math.ceil(max/100);page++){
     const response=await api(path+'?per_page=100&page='+page);assert.ok(Number.isSafeInteger(response.total_count)&&response.total_count>=0&&response.total_count<=max);
@@ -33,23 +42,31 @@ async function list(api,path,field,max){
 /** Dependency-injected transport enables complete offline replay without accepting saved PASS flags. */
 export async function collectBusinessPrerequisites(context,selection,io){
   validateFaultContext(context);validateSelection(context,selection);const checkpoint=io.checkpoint??(()=>{}),ledger={},archives={},faults={};let downloaded=0;
-  const api=async path=>{checkpoint();const value=await io.api(path);assert.ok(jsonBytes(value).length<=BUSINESS_LIMITS.api);
+  const api=async path=>{checkpoint();let value=await io.api(path);assert.ok(jsonBytes(value).length<=BUSINESS_LIMITS.api);
+    if (selection.producerAttempt && value.id === Number(context.runId) && value.path === '.github/workflows/release.yml') {
+      // The live parent continues uploading unrelated artifacts. Only its
+      // immutable provenance and running state participate in this ledger.
+      value=Object.fromEntries(['id','head_sha','head_branch','run_attempt','event','path','repository','head_repository','status','referenced_workflows'].filter(key=>Object.hasOwn(value,key))
+        .map(key=>[key,value[key]]));
+    }
     if(Object.hasOwn(ledger,path))assert.deepEqual(value,ledger[path],'K3_API_STATE_CHANGED_DURING_INTAKE');else ledger[path]=structuredClone(value);
     assert.ok(jsonBytes(ledger).length<=BUSINESS_LIMITS.api);return value;};
   const archive=async(id,max)=>{checkpoint();const bytes=await io.archive(id,max);assert.ok(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=max);
     downloaded+=bytes.length;assert.ok(downloaded<=BUSINESS_LIMITS.totalDownload,'K3_TOTAL_ARCHIVE_LIMIT');return bytes;};
-  const k2a=await intakeK2a(context,selection.k2aRunId,{api,archive:id=>archive(id,BUSINESS_LIMITS.k2aZip),
+  const k2a=await intakeK2a(context,selection.k2aRunId,{api,frozenAttempt:selection.producerAttempt,archive:id=>archive(id,BUSINESS_LIMITS.k2aZip),
     unpack:(_run,_attempt,_target,bytes)=>decodeK2aArchive(bytes,{checkpoint}),freeze:io.freeze,
     persist:async(_manifest,_originals,values)=>{for(const target of BUSINESS_TARGETS)archives[businessArchiveName(target)]=values[target];}});
   const sources=await io.freeze(fixedNames(),context);
-  for(const caseId of BUSINESS_CASES){
+  for(const caseId of Object.keys(selection.faults)){
     const runPath='/repos/'+REPOSITORY+'/actions/runs/'+selection.faults[caseId],run=await api(runPath),attempt=validateFaultRun(run,context,selection,caseId);
+    if (selection.producerAttempt) assert.equal(run.head_branch,k2a.apiRun.head_branch,'FROZEN_FAULT_TAG_CHANGED');
     const exact=await api(runPath+'/attempts/'+attempt);assert.equal(validateFaultRun(exact,context,selection,caseId),attempt);
     const jobs=validateFaultJobs(await list(api,runPath+'/attempts/'+attempt+'/jobs','jobs',100),context,exact,caseId);
     const selected=selectFaultArtifacts(await list(api,runPath+'/artifacts','artifacts',500),context,exact,caseId),artifacts={};
     for(const target of BUSINESS_TARGETS){
       const artifact=selected[target],bytes=await archive(artifact.id,BUSINESS_LIMITS.faultZip);assert.equal(digest(bytes),artifact.digest.slice(7),'K3_FAULT_ARCHIVE_DIGEST_CHANGED');
-      const summary=await decodeBusinessFaultArtifact(bytes,{context:contextFor(context,target,exact),caseId,k2aRunId:selection.k2aRunId,checkpoint});
+      const summary=await decodeBusinessFaultArtifact(bytes,{context:contextFor(context,target,exact),caseId,k2aRunId:selection.k2aRunId,checkpoint,
+        frozen: Boolean(selection.producerAttempt)});
       assert.equal(summary.k2aRunAttempt,k2a.prerequisiteRunAttempt,'K3_FAULT_USED_DIFFERENT_K2A_ATTEMPT');assert.deepEqual(summary.k2aArtifacts,k2a.artifacts,'K3_FAULT_USED_DIFFERENT_K2A_ORIGINALS');
       for(const name of fixedNames())assert.equal(summary.sourceSha256[name],sources[name],'K3_FAULT_SOURCE_CHANGED:'+name);
       // Any additional source asserted by fault evidence must also match this checkout.
@@ -77,11 +94,12 @@ export async function verifyBusinessAdmission(context,{read=privateBytes,freeze=
   noBusinessToken(env);validateFaultContext(context);const expected=selection??selectionFromEnvironment(context,env);validateSelection(context,expected);
   const bytes=await read(join(directory,'admission.json'),BUSINESS_LIMITS.api),saved=JSON.parse(bytes);
   sameContext(saved,context);assert.deepEqual(saved.selection,expected,'K3_PREREQUISITE_SELECTION_CHANGED');
-  const paths=BUSINESS_TARGETS.flatMap(target=>[businessArchiveName(target),...BUSINESS_CASES.map(id=>businessArchiveName(target,id))]);
-  assert.deepEqual(Object.keys(saved.archives).sort(),paths.sort(),'K3_EXACT_TEN_ARCHIVES_REQUIRED');
+  const cases=Object.keys(expected.faults);
+  const paths=BUSINESS_TARGETS.flatMap(target=>[businessArchiveName(target),...cases.map(id=>businessArchiveName(target,id))]);
+  assert.deepEqual(Object.keys(saved.archives).sort(),paths.sort(),'K3_EXACT_ARCHIVES_REQUIRED');
   const byId=new Map();for(const target of BUSINESS_TARGETS){byId.set(saved.k2a.artifacts[target].id,businessArchiveName(target));
-    for(const id of BUSINESS_CASES)byId.set(saved.faults[id].artifacts[target].id,businessArchiveName(target,id));}
-  assert.equal(byId.size,10,'K3_DISTINCT_ARTIFACT_IDS_REQUIRED');
+    for(const id of cases)byId.set(saved.faults[id].artifacts[target].id,businessArchiveName(target,id));}
+  assert.equal(byId.size,paths.length,'K3_DISTINCT_ARTIFACT_IDS_REQUIRED');
   const verified=await collectBusinessPrerequisites(context,expected,{checkpoint,freeze,
     api:async path=>{assert.ok(Object.hasOwn(saved.apiLedger,path),'K3_MISSING_API_ORIGINAL');return structuredClone(saved.apiLedger[path]);},
     archive:async(id,max)=>{assert.ok(byId.has(id));const name=byId.get(id),raw=await read(join(directory,name),max);assert.equal(digest(raw),saved.archives[name],'K3_RETAINED_ARCHIVE_CHANGED');return raw;}});
@@ -105,6 +123,10 @@ async function computeClosure(context,options,{retained}){
   const read=options.read??privateBytes,freeze=options.freeze??bindSources,admitted=await verifyBusinessAdmission(context,options),directory=admitted.directory;
   const proofDirectory=options.businessDirectory??join(fixtureDirectory(context),'business-proof'),proofBytes=await read(join(proofDirectory,'proof.json'),BUSINESS_LIMITS.json),proof=JSON.parse(proofBytes);
   const raw=await (options.readProof??readProofBundle)(proofDirectory,proof);sameContext(raw.configFile.context,context);
+  if (admitted.admission.selection.producerAttempt) {
+    assert.deepEqual(raw.configFile.bundles.map(row=>[row.role,row.inventorySha256]),
+      admitted.admission.k2a.inventories[context.platformKey],'QUALIFIED_PACKAGE_INVENTORY_CHANGED');
+  }
   assert.deepEqual(raw.configFile.businessPrerequisites,admissionBinding(admitted),'K3_CONFIG_ADMISSION_BINDING_CHANGED');
   const sourceNames=new Set([...fixedNames(),...Object.keys(raw.configFile.sourceSha256),...Object.keys(raw.business.roundtrip.rawReport.sourceSha256),...Object.keys(raw.business.disabled.rawReport.sourceSha256)]);
   const sources=await freeze([...sourceNames],context),computed=validateBusinessEvidence(proof,raw,inputHashes(proof),sources);

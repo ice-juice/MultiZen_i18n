@@ -1,0 +1,123 @@
+name: Isolated macOS recovery check
+run-name: ${{ inputs.release_request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      release_request_id:
+        type: string
+        required: true
+      producer:
+        type: string
+        required: true
+      attempt:
+        type: string
+        required: true
+      case_id:
+        type: choice
+        options: [KF01-owner-after-seal, KF02-worker-native-ready, KF03-guardian-before-worker, KF04-owner-and-guardian]
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  product:
+    name: PRODUCT ${{ matrix.platform }}
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: darwin-arm64
+            os: macos-15
+          - platform: darwin-x64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 70
+    env:
+      PRODUCT_PHASE: m4
+      PRODUCT_PLATFORM: ${{ matrix.platform }}
+      PRODUCT_PYTHON: python3
+      M6_KEYCHAIN_VALIDATION: fault
+      M6_KEYCHAIN_PREREQUISITE_RUN_ID: ${{ inputs.producer }}
+      M6_KEYCHAIN_FAULT_CASE: ${{ inputs.case_id }}
+      FROZEN_ATTEMPT: ${{ inputs.attempt }}
+      YARN_ENABLE_SCRIPTS: 'false'
+      YARN_ENABLE_GLOBAL_CACHE: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v5
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - name: Check fixed scenario and producer
+        env:
+          REQUEST_ID: ${{ inputs.release_request_id }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          sys.path.insert(0, 'scripts/app-release')
+          from prerequisites import CASES
+          case = os.environ['M6_KEYCHAIN_FAULT_CASE']
+          parent = os.environ['M6_KEYCHAIN_PREREQUISITE_RUN_ID']
+          attempt = os.environ['FROZEN_ATTEMPT']
+          assert case in CASES and all(re.fullmatch('[1-9][0-9]*', n) for n in (parent, attempt))
+          assert os.environ['REQUEST_ID'] == f'release-{parent}-{attempt}-{case}'
+          PY
+      - uses: actions/cache@v5
+        with:
+          path: .yarn/cache
+          key: fault-v1-${{ matrix.platform }}-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
+      - run: corepack yarn install --immutable --mode=skip-build
+      - run: node scripts/xray-cross-platform/m6/compatibility/posix/mac-keychain-compile.mjs compile
+      - name: Verify both normal proofs and fetch the sealed apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-intake.mjs intake
+          python3 scripts/app-release/frozen_mac.py fetch
+      - name: Verify signed applications in a new runner account
+        run: python3 scripts/app-release/frozen_mac.py restore
+      - name: Check actual storage in a new private Keychain
+        id: gate
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs gate
+      - name: Independently restore the normal fixture
+        if: ${{ !cancelled() && steps.gate.outcome != 'skipped' && steps.gate.outcome != '' }}
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fixture-ci.mjs recover
+      - name: Execute the selected fixed fault with fresh owned resources
+        id: fault
+        timeout-minutes: 17
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs run --case "$M6_KEYCHAIN_FAULT_CASE"
+      - name: Independently confirm or recover only the selected fault lease
+        id: recover
+        if: ${{ !cancelled() && steps.fault.outcome != 'skipped' && steps.fault.outcome != '' }}
+        timeout-minutes: 6
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs recover --case "$M6_KEYCHAIN_FAULT_CASE"
+      - name: Independently reduce the original selected fault evidence
+        id: collect
+        if: ${{ !cancelled() && steps.fault.outcome != 'skipped' && steps.fault.outcome != '' }}
+        timeout-minutes: 3
+        run: node scripts/xray-cross-platform/m6/compatibility/posix/keychain-fault-ci.mjs collect --case "$M6_KEYCHAIN_FAULT_CASE"
+      - name: Retain only the bounded original evidence
+        if: ${{ !cancelled() && steps.fault.outcome != 'skipped' && steps.fault.outcome != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: xray-m6-keychain-fault-${{ matrix.platform }}-${{ inputs.case_id }}-${{ github.run_attempt }}
+          path: |
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.case_id }}/*/*.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.case_id }}/*/originals/*.json
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.case_id }}/*/originals/*.plist
+            scripts/xray-cross-platform/m6/compatibility/posix/evidence/keychain-fault/${{ matrix.platform }}/${{ inputs.case_id }}/*/originals/intake-darwin-*.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Require selected fault injection and independent restoration
+        if: ${{ !cancelled() }}
+        env:
+          FAULT: ${{ steps.fault.outcome }}
+          RECOVERY: ${{ steps.recover.outcome }}
+          COLLECTION: ${{ steps.collect.outcome }}
+        run: test "$FAULT" = success && test "$RECOVERY" = success && test "$COLLECTION" = success
